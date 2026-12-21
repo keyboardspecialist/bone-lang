@@ -1,0 +1,230 @@
+module tools
+
+use contract_diff.{DeltaOptions, SourceLines, compare_boundaries, delta, held_names, meaning}
+use contract_view.contracts_command
+use declarations.{Index, header_of, index_build, resolve_target, unresolved}
+use ir.Ir
+use load.{Build, Given, Naming}
+use patch.apply
+use merge.{merge_file, merge_packages}
+use report.{check_files, human}
+use typecheck.BoundaryFacts
+
+/// A package or file a command names, as the host gives it: the path the
+/// user wrote, and the path it resolves to below the directory the
+/// compiler reads, or, when it cannot be resolved, why not.
+public record Operand { shown: Text, path: Option<Text>, failure: Text }
+
+/// The operand given at position in arguments as two arguments: the path
+/// the user wrote, and `/` followed by the path it resolves to, or what
+/// the C library says of a path it cannot resolve, which never begins with
+/// `/`.
+public function operand_at(arguments: List<Text>, position: Int64) -> Operand effects { pure } {
+    let shown = arguments[position]
+    let resolved = arguments[position + 1]
+    if starts_with(resolved, "/") {
+        return Operand { shown, path = Option.some(slice(resolved, 1, byte_length(resolved))), failure = "" }
+    }
+    return Operand { shown, path = Option.none, failure = "cannot inspect '" + shown + "': " + resolved }
+}
+
+/// What the host prints on standard output.
+public function out(text: Text) -> Text effects { pure } {
+    if text == "" { return "" }
+    return "@@ out " + to_text(byte_length(text)) + "\n" + text
+}
+
+/// What the host prints on standard error.
+public function err(text: Text) -> Text effects { pure } {
+    if text == "" { return "" }
+    return "@@ err " + to_text(byte_length(text)) + "\n" + text
+}
+
+/// The status the command exits with.
+public function exit(status: Int64) -> Text effects { pure } {
+    return "@@ exit " + to_text(status) + "\n"
+}
+
+/// A program that checks, as the contract tools see it: its build, its IR,
+/// the index of its root package and what its boundaries are to the tools.
+public record Program { build: Build, ir: Ir, index: Index, facts: BoundaryFacts }
+
+/// A program that checks, or what `bone` prints when it does not.
+public enum Compiled { failed(report: Text), compiled(program: Program) }
+
+/// Loads and checks the package or file of an operand as `bone check`
+/// does. When it does not check, the report is what the contract tools
+/// print: `bone: the SIDE side 'PATH' does not check` when side is not
+/// empty, then why it cannot be loaded, or its diagnostics.
+public function compile_operand(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    resolution: borrow capability Configuration, operand: Operand, side: Text) -> Compiled
+effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+{
+    let heading = if side == "" { "" } else { "bone: the " + side + " side '" + operand.shown + "' does not check\n" }
+    let some(path) = operand.path else { return Compiled.failed(heading + "bone: " + operand.failure + "\n") }
+    return compile_files(source, prelude, resolution, path, Naming { shown = operand.shown, rooted = true },
+        Option.none, heading)
+}
+
+/// Loads and checks the package or file at path as compile_operand does;
+/// when files are given they are the files of its root package (see
+/// load_files). heading begins the report when it does not check.
+public function compile_files(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    resolution: borrow capability Configuration, path: Text, naming: Naming, files: Option<List<Given>>,
+    heading: Text) -> Compiled
+effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+{
+    return match check_files(source, prelude, resolution, path, naming, files) {
+        unloadable(message) => Compiled.failed(heading + "bone: " + message + "\n")
+        rejected(diagnostics) => {
+            var report = heading
+            for line in human(diagnostics) { report += line + "\n" }
+            Compiled.failed(report)
+        }
+        accepted(build, ir, _, facts) => Compiled.compiled(Program { build, ir, index = index_build(build), facts })
+    }
+}
+
+/// Runs a contract tool, named by the first of arguments, and prints what
+/// the host is to do, as records: `@@ out N` and N bytes for standard
+/// output, `@@ err N` and N bytes for standard error, in the order they are
+/// printed, and `@@ exit S`, the status the command exits with. An operand
+/// is given as two arguments (operand_at).
+///
+/// - `--show PATH RESOLVED TARGET`: `bone show`.
+/// - `--patch PATH RESOLVED NAME DRY`: `bone patch`, of the patch the host
+///   gives as the file `patch` beside the prelude, named NAME in messages;
+///   DRY is `--dry-run` or `-`. It prints a `@@ write` record for every
+///   file of the build but the prelude, so that the host checks each is
+///   still a regular file: one that does not change as `@@ write 0 0 NAME`,
+///   with no bytes. Then `@@ commit`; with `--dry-run` neither.
+/// - `--diff LINES OLD RESOLVED NEW RESOLVED`: `bone diff`, LINES `none`,
+///   `where-needed` or `all` for `--no-source`, the default and `--source`.
+/// - `--contracts [--all] [--calls] [--targets] [--stats] [--json] PATH
+///   RESOLVED [TARGET...]`: `bone contracts` (see contract_view.bone).
+/// - `--merge MODE OUTPUT BASE RESOLVED OURS RESOLVED THEIRS RESOLVED`:
+///   `bone merge` (merge.merge_packages; MODE is `dry`, `new` or `place`,
+///   OUTPUT empty when none is given).
+/// - `--merge-file BASE OURS THEIRS NAME`: `bone merge-file`
+///   (merge.merge_file); the host gives the three files' bytes in memory,
+///   beside the prelude, as `merge-base`, `merge-ours` and `merge-theirs`.
+///
+/// Besides `@@ out`, `@@ err` and `@@ exit`, a tool that writes files
+/// prints records the host collects, then `@@ commit` or `@@ commit S`:
+/// the host writes all the files collected so far, or none, and when it
+/// cannot, it has said why and the command exits with S (1 when not given)
+/// without reading further records. A record names its file NAME escaped
+/// as report.escaped_field escapes it:
+///
+/// - `@@ write L M NAME`, L bytes and M bytes: rewrite the file, read as
+///   the L bytes, with the M bytes, unless it changed since it was read.
+/// - `@@ create M NAME` and M bytes: create the file, and the directories
+///   above it, with the M bytes.
+/// - `@@ remove L NAME` and L bytes: remove the file, read as the L bytes,
+///   unless it changed since it was read.
+///
+/// What the host does with them is the command's: `bone merge` into a new
+/// directory creates it from its `@@ create` records with NAME below it.
+public function tool_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    resolution: borrow capability Configuration, console: borrow capability Console,
+    errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    configuration.read<resolution>,
+    console.write<console>,
+    error_console.write<errors>,
+}
+{
+    let mode = arguments[0]
+    if mode == "--show" && length(arguments) == 4 {
+        console.write(show(source, prelude, resolution, operand_at(arguments, 1), arguments[3]))
+        return 0
+    }
+    if mode == "--patch" && length(arguments) == 5 {
+        let patch = try prelude.read_text("patch") recover {
+            _: FileError => {
+                errors.write("compiler: the patch was not given\n")
+                return 2
+            }
+        }
+        for printed in apply(source, prelude, resolution, operand_at(arguments, 1), patch, arguments[3],
+            arguments[4] == "--dry-run") {
+            console.write(printed)
+        }
+        return 0
+    }
+    if mode == "--merge" && length(arguments) == 9 {
+        let operands = [operand_at(arguments, 3), operand_at(arguments, 5), operand_at(arguments, 7)]
+        console.write(merge_packages(source, prelude, resolution, operands, arguments[2], arguments[1]))
+        return 0
+    }
+    if mode == "--merge-file" && length(arguments) == 5 {
+        var texts: List<Bytes> = []
+        for side in ["base", "ours", "theirs"] {
+            let text = try prelude.read_bytes("merge-" + side) recover {
+                _: FileError => {
+                    errors.write("compiler: --merge-file: the host gave no " + side + " version\n")
+                    return 2
+                }
+            }
+            texts += [text]
+        }
+        console.write(merge_file(slice(arguments, 1, 4), texts, arguments[4]))
+        return 0
+    }
+    if mode == "--diff" && length(arguments) == 6 {
+        console.write(diff(source, prelude, resolution, arguments[1], operand_at(arguments, 2), operand_at(arguments, 4)))
+        return 0
+    }
+    if mode == "--contracts" {
+        console.write(contracts_command(source, prelude, resolution, arguments))
+        return 0
+    }
+    errors.write("compiler: " + mode + ": not a tool, or the wrong arguments\n")
+    return 2
+}
+
+/// `bone show`: a declaration's target line and its text.
+function show(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    resolution: borrow capability Configuration, operand: Operand, target: Text) -> Text
+effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+{
+    let index = match compile_operand(source, prelude, resolution, operand, "") {
+        failed(report) => { return err(report) + exit(1) }
+        compiled(program) => program.index
+    }
+    let matches = resolve_target(index, target)
+    if length(matches) != 1 { return err(unresolved(index, target, matches)) + exit(1) }
+    let entry = index.declarations[matches[0]]
+    return out(header_of(entry) + entry.text) + exit(0)
+}
+
+/// `bone diff`: the contract delta from the old version to the new one.
+/// Both are checked before either report is printed.
+function diff(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    resolution: borrow capability Configuration, written_lines: Text, old_operand: Operand, new_operand: Operand) -> Text
+effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+{
+    let old_compiled = compile_operand(source, prelude, resolution, old_operand, "old")
+    let new_compiled = compile_operand(source, prelude, resolution, new_operand, "new")
+    var reports = ""
+    if old_compiled is failed(report) { reports += report }
+    if new_compiled is failed(report) { reports += report }
+    let compiled(old) = old_compiled else { return err(reports) + exit(1) }
+    let compiled(new) = new_compiled else { return err(reports) + exit(1) }
+    let lines = if written_lines == "none" { SourceLines.none } else if written_lines == "all" {
+        SourceLines.all
+    } else {
+        SourceLines.where_needed
+    }
+    let change = compare_boundaries(meaning(old), meaning(new), Option.none)
+    let options = DeltaOptions {
+        lines,
+        old_held = held_names(old),
+        new_held = held_names(new),
+        manifest_entry = change.entry,
+        boundaries_summary = change.summary,
+    }
+    return out(delta(old.index, new.index, options)) + exit(0)
+}

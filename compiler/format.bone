@@ -880,6 +880,12 @@ function fault(message: Text) -> List<Diagnostic> effects { pure } {
 /// parses, keeps the tokens but trailing commas, and formats to itself;
 /// when it does not, the error is `BONE-FMT-001`.
 public function format_parsed(source: Bytes, file: File) -> Bytes effects { fails<List<Diagnostic>> } {
+    let (formatted, _, _) = try format_tree(source, file)
+    return formatted
+}
+
+/// format_parsed's result with its tokens and its tree.
+public function format_tree(source: Bytes, file: File) -> (Bytes, List<Token>, File) effects { fails<List<Diagnostic>> } {
     let original_tokens = lex(source).tokens
     let sorted = sort_imports(source, original_tokens, file)
     var input = source
@@ -904,7 +910,7 @@ public function format_parsed(source: Bytes, file: File) -> Bytes effects { fail
         fail fault("formatter did not preserve the source token sequence")
     }
     if render(first, lexed.tokens, first_facts) != first { fail fault("formatter output is not idempotent") }
-    return first
+    return (first, lexed.tokens, reparsed)
 }
 
 /// source as `bone fmt` formats it, or the errors in it.

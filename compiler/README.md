@@ -123,6 +123,36 @@ accept the same files and report the same errors.
   errors that stop the formatter, after which it stops. The host prints the
   file of `bone fmt --stdout`, names the files `--check` finds not
   formatted, and writes those that change all or none.
+- `digest.bone` (`digest`): SHA-256, for fingerprints, and the semantic
+  identities of declarations (`bone.semantic-id/1`, 64-bit products taken
+  with their overflow discarded, as C's unsigned arithmetic does).
+- `declarations.bone` (`declarations`): the declaration index the contract
+  tools share: each file of the root package as
+  `format.bone` formats it (the author's text when the formatter declines),
+  and each top-level declaration's kind, name, `@stable` token, identity,
+  span with the `///` lines above it, implementation bodies, text and
+  fingerprint; the targets of `bone show` and their candidates.
+- `tools.bone` (`tools`): `tool_main`, the contract tools as modes of the
+  entry: `--show`, `--contracts`, `--diff`, `--patch`, `--merge` and
+  `--merge-file`. The host gives each package or file the user names as two
+  arguments, the path written and the path it resolves to (or why it does
+  not resolve), and files it reads itself, such as a patch, in memory beside
+  the prelude. A tool prints records the host carries out in order: text
+  for standard output and standard error, files to rewrite, which the host
+  writes all or none, and the exit status.
+- `contract_view.bone` and `contract_vacuity.bone` (`contract_view`,
+  `contract_vacuity`): `bone contracts`, the compact contract view of the
+  public declarations (`--all`, `--calls`, `--targets`), and `--stats`, with
+  the conditions that say nothing.
+- `contract_diff.bone` (`contract_diff`): `bone diff`, the contract delta
+  between two versions of a package, declaration by declaration, with the
+  boundary and holds changes, which `patch` and `merge` also report.
+- `patch.bone` (`patch`): `bone patch`, which applies a patch's operations by
+  declaration identity, formats and checks the patched package, and has the
+  host write it all or none.
+- `merge.bone` (`merge`): `bone merge` and `bone merge-file`, the three-way
+  merge of packages by declaration identity and of single files, with the
+  merged package checked before the host writes it.
 - `main.bone` (`main`): the entry. It reads each file named on the command
   line below the directory `source` and prints `@@ path ok N` and the N
   bytes of the formatted file, or `@@ path error N` and N lines

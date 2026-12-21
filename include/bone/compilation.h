@@ -1,8 +1,6 @@
 #ifndef BONE_COMPILATION_H
 #define BONE_COMPILATION_H
 
-#include "bone/contract_view.h"
-
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -10,8 +8,6 @@
 
 typedef struct BoneCompilationSession BoneCompilationSession;
 typedef struct BoneValidatedIr BoneValidatedIr;
-typedef struct BoneContractView BoneContractView;
-typedef struct BoneDeclarationIndex BoneDeclarationIndex;
 
 typedef enum {
     BONE_COMPILATION_SUCCEEDED,
@@ -198,32 +194,6 @@ bool bone_compilation_ir_text_render(
     const BoneCompilationSession *session,
     bool with_prelude
 );
-/*
- * Renders the compact contract view (see bone/contract_view.h) into an
- * initialized view. Available only after a successful compile and before
- * take_ir.
- */
-bool bone_compilation_contract_view_render(
-    const BoneCompilationSession *session,
-    const BoneContractViewOptions *options,
-    BoneContractView *view
-);
-/*
- * Builds the declaration index (see bone/declaration_index.h) of a successfully
- * compiled session, with semantic identities, into an initialized index.
- * Available only before take_ir.
- */
-bool bone_compilation_declaration_index(
-    const BoneCompilationSession *session,
-    BoneDeclarationIndex *index
-);
-/*
- * The boundaries of a successfully compiled session (bone/boundary.h): the
- * root manifest's meaning, NULL when out of memory, and what each of the
- * root's declarations holds. Available only before take_ir.
- */
-typedef struct BoneBoundaryMeaning BoneBoundaryMeaning;
-BoneBoundaryMeaning *bone_compilation_boundary_meaning(const BoneCompilationSession *session);
 /* Borrowed from the session and valid until bone_compilation_free. */
 const char *bone_compilation_error(const BoneCompilationSession *session);
 /* Names the BoneCompilationLimits budget that stopped compilation, or NULL when

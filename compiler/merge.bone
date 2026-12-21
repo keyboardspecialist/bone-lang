@@ -1,0 +1,1227 @@
+module merge
+
+use contract_diff.{DeltaOptions, Meaning, SourceLines, compare_boundaries, declaration_delta, delta, held_names, meaning}
+use declarations.{Index, Indexed, ViewFile, index_files, kind_and_name, kind_word, name_of, path_of, stable_span, token_at, view_file}
+use format.format_source
+use lexer.{Diagnostic, Kind, in_source_order, lex}
+use load.{Build, Given, Naming, Source, child}
+use parser.parse
+use report.{Checked, Reported, check_files, escaped_field, human}
+use resolved.DeclarationKind
+use syntax.{Declaration, File, Span}
+use tools.{Operand, Program, compile_files, err, exit, out}
+
+// The declaration-level three-way merge of `bone merge` and `bone
+// merge-file` (docs/merging.md). Top-level declarations of base, ours and
+// theirs are matched by identity and compared by their text in the view
+// of the declaration index; files and declaration order start from ours.
+
+/// The sides of a merge, as indexes into its lists.
+function base() -> Int64 effects { pure } {
+    return 0
+}
+
+function ours() -> Int64 effects { pure } {
+    return 1
+}
+
+function theirs() -> Int64 effects { pure } {
+    return 2
+}
+
+function side_name(side: Int64) -> Text effects { pure } {
+    return ["base", "ours", "theirs"][side]
+}
+
+/// How a side changed a declaration of base.
+enum Change { absent, unchanged, changed, added, removed }
+
+/// What the merge does with a declaration.
+enum Action { keep, remove, conflict }
+
+/// Why a declaration conflicts.
+enum Conflict { none, changed_both, removed_changed, added_both }
+
+/// A file of one side as the merge reads it, in its view text: its path
+/// below the package (empty for a lone file), its declarations (positions
+/// in the side's index from first up to last), where its module line and
+/// `use` lines end and the text after its last declaration starts, the
+/// comments before header_end, each with a line feed, and each name it
+/// imports as `module.Name` with the span of the `use` line that imports
+/// it: for a group, from the module to the `}`.
+record Layout {
+    relative: Text,
+    first: Int64,
+    last: Int64,
+    header_end: Int64,
+    eof_start: Int64,
+    header_comments: Text,
+    uses: List<Text>,
+    use_spans: List<Span>,
+    use_grouped: List<Bool>,
+}
+
+/// One side: its index, its files, for each declaration where the text
+/// between it and what precedes it starts and its merge entry, and its
+/// files by relative path.
+record Side { index: Index, files: List<Layout>, gap_start: List<Int64>, entry: List<Int64>, file_of: Map<Text, Int64> }
+
+/// A declaration the merge matched on the sides: its position on each side
+/// or -1, how ours and theirs changed it, what the merge does, the side
+/// whose text and whose file the result uses, whether that file is not
+/// base's, and its file of the result, or -1.
+record Entry {
+    declaration: List<Int64>,
+    change: List<Change>,
+    action: Action,
+    conflict: Conflict,
+    text_side: Int64,
+    file_side: Int64,
+    moved: Bool,
+    file: Int64,
+    placed: Bool,
+}
+
+/// A file of the result: its path, its index on each side or -1, its
+/// entries in order, whether it is kept, and whether ours and theirs give
+/// it different module lines.
+record Merged { relative: Text, side_file: List<Int64>, order: List<Int64>, keep: Bool, module_conflict: Bool }
+
+/// A merge of three sides.
+record Merge {
+    sides: List<Side>,
+    entries: List<Entry>,
+    /// Entries by identity: the `@stable` token, or kind, module and name.
+    keys: Map<Text, List<Int64>>,
+    files: List<Merged>,
+    /// Conflicts by kind, indexed as Conflict's variants.
+    conflicts: List<Int64>,
+    module_conflicts: Int64,
+    /// How ours and theirs changed base's boundaries, each a line or empty,
+    /// and whether theirs changed them where ours' do not mean the same.
+    boundary_changes: List<Text>,
+    boundary_conflict: Bool,
+}
+
+function conflict_number(conflict: Conflict) -> Int64 effects { pure } {
+    return match conflict {
+        none => 0
+        changed_both => 1
+        removed_changed => 2
+        added_both => 3
+    }
+}
+
+function bytes_text(bytes: Bytes) -> Text effects { pure } {
+    let some(text) = to_text(bytes) else { return "" }
+    return text
+}
+
+/// The bytes of a span without blanks and line breaks.
+function compact(bytes: Bytes, start: Int64, end: Int64) -> Text effects { pure } {
+    var kept: Bytes = []
+    for at in start .. end {
+        if !(bytes[at] is ' ' | '\t' | '\r' | '\n') { kept += [bytes[at]] }
+    }
+    return bytes_text(kept)
+}
+
+/// text followed by spaces up to width bytes.
+function padded(text: Text, width: Int64) -> Text effects { pure } {
+    var result = text
+    for _ in byte_length(text) .. width { result += " " }
+    return result
+}
+
+/// path with the `/` at its end left out, then `/` and relative unless
+/// relative is empty.
+function joined(root: Text, relative: Text) -> Text effects { pure } {
+    var end = byte_length(root)
+    while end > 1 && slice(root, end - 1, end) == "/" decreases { end } { end -= 1 }
+    let trimmed = slice(root, 0, end)
+    if relative == "" { return trimmed }
+    return trimmed + "/" + relative
+}
+
+/// The last component of a path.
+function basename(path: Text) -> Text effects { pure } {
+    let bytes = to_bytes(path)
+    var at = length(bytes)
+    while at > 0 && bytes[at - 1] != '/' decreases { at } { at -= 1 }
+    return slice(path, at, byte_length(path))
+}
+
+// ---- Sides ------------------------------------------------------------------
+
+/// The layout of each file of an index, whose files have the paths
+/// relatives below their package.
+function side_of(index: Index, relatives: List<Text>) -> Side effects { pure } {
+    var files: List<Layout> = []
+    var gap_start: List<Int64> = []
+    var file_of: Map<Text, Int64> = [:]
+    var next = 0
+    var position = 0
+    let count = length(index.declarations)
+    for view in index.files {
+        let first = next
+        var last = first
+        while last < count && index.declarations[last].file == position decreases { count - last } { last += 1 }
+        next = last
+        let limit = if first < last { index.declarations[first].start } else { length(view.bytes) }
+        var header_end = 0
+        for token in view.tokens {
+            if token.kind == Kind.eof || token.start >= limit { break }
+            if !(token.kind is whitespace | newline | line_comment | block_comment) { header_end = token.end }
+        }
+        var comments = ""
+        for token in view.tokens {
+            if token.kind == Kind.eof || token.start >= header_end { break }
+            if token.kind is line_comment | block_comment { comments += slice(view.text, token.start, token.end) + "\n" }
+        }
+        var uses: List<Text> = []
+        var use_spans: List<Span> = []
+        var use_grouped: List<Bool> = []
+        for import in view.tree.imports {
+            let path = import.path
+            let start = path[0].start
+            match import.group {
+                some(names) => {
+                    let module_name = compact(view.bytes, start, path[length(path) - 1].end)
+                    var close = token_at(view.tokens, names[length(names) - 1].end)
+                    while view.tokens[close].kind != Kind.right_brace decreases { length(view.tokens) - close } { close += 1 }
+                    for name in names {
+                        uses += [module_name + "." + slice(view.text, name.start, name.end)]
+                        use_spans += [Span { start, end = view.tokens[close].end }]
+                        use_grouped += [true]
+                    }
+                }
+                none => {
+                    let name = path[length(path) - 1]
+                    uses += [compact(view.bytes, start, path[length(path) - 2].end) + "." + slice(view.text, name.start, name.end)]
+                    use_spans += [Span { start, end = name.end }]
+                    use_grouped += [false]
+                }
+            }
+        }
+        var previous = header_end
+        for declaration in first .. last {
+            gap_start += [previous]
+            previous = index.declarations[declaration].end
+        }
+        files += [Layout {
+            relative = relatives[position],
+            first,
+            last,
+            header_end,
+            eof_start = previous,
+            header_comments = comments,
+            uses,
+            use_spans,
+            use_grouped,
+        }]
+        file_of[relatives[position]] = position
+        position += 1
+    }
+    return Side { index, files, gap_start, entry = [], file_of }
+}
+
+function declaration_at(m: Merge, entry: Entry, side: Int64) -> Option<Indexed> effects { pure } {
+    let position = entry.declaration[side]
+    if position < 0 { return Option.none }
+    return Option.some(m.sides[side].index.declarations[position])
+}
+
+/// The relative path of the file of the entry's declaration on side; the
+/// declaration must exist.
+function declaration_file(m: Merge, entry: Entry, side: Int64) -> Text effects { pure } {
+    let declared = m.sides[side].index.declarations[entry.declaration[side]]
+    return m.sides[side].files[declared.file].relative
+}
+
+/// Any declaration of the entry, preferring ours, then theirs, then base.
+function any_of(m: Merge, entry: Entry) -> Indexed effects { pure } {
+    for side in [ours(), theirs(), base()] {
+        if entry.declaration[side] >= 0 { return m.sides[side].index.declarations[entry.declaration[side]] }
+    }
+    unreachable
+}
+
+// ---- Matching and decisions -------------------------------------------------
+
+/// What identifies a declaration across the sides: its `@stable` token when
+/// it has one, else its kind, module and name.
+function key_of(kind: DeclarationKind, module_name: Text, name: Text, stable: Option<Text>) -> Text effects { pure } {
+    if stable is some(token) { return "stable " + token }
+    return kind_word(kind) + " " + module_name + "::" + name
+}
+
+function key_of_indexed(declared: Indexed) -> Text effects { pure } {
+    return key_of(declared.kind, declared.module_name, declared.name, declared.stable)
+}
+
+function new_entry() -> Entry effects { pure } {
+    return Entry {
+        declaration = [-1, -1, -1],
+        change = [Change.absent, Change.absent, Change.absent],
+        action = Action.keep,
+        conflict = Conflict.none,
+        text_side = 0,
+        file_side = 0,
+        moved = false,
+        file = -1,
+        placed = false,
+    }
+}
+
+/// Matches the declarations of the sides by identity, each with the first
+/// entry of its identity the side has no declaration in yet.
+function match_entries(m: inout Merge) -> () effects { pure } {
+    for side in 0 .. 3 {
+        var positions: List<Int64> = []
+        var position = 0
+        for declared in m.sides[side].index.declarations {
+            let key = key_of_indexed(declared)
+            var found = -1
+            let known = match get(m.keys, key) {
+                some(list) => list
+                none => []
+            }
+            for candidate in known {
+                if m.entries[candidate].declaration[side] < 0 {
+                    found = candidate
+                    break
+                }
+            }
+            if found < 0 {
+                found = length(m.entries)
+                m.entries += [new_entry()]
+                m.keys[key] = known + [found]
+            }
+            m.entries[found].declaration[side] = position
+            positions += [found]
+            position += 1
+        }
+        m.sides[side].entry = positions
+    }
+}
+
+function change_of(old: Option<Indexed>, new: Option<Indexed>) -> Change effects { pure } {
+    let some(was) = old else { return if new is some(_) { Change.added } else { Change.absent } }
+    let some(now) = new else { return Change.removed }
+    return if was.text == now.text { Change.unchanged } else { Change.changed }
+}
+
+function same_text(left: Option<Indexed>, right: Option<Indexed>) -> Bool effects { pure } {
+    let some(a) = left else { return false }
+    let some(b) = right else { return false }
+    return a.text == b.text
+}
+
+/// Decides what the merge does with the entry at index, by the table of
+/// docs/merging.md, and which side's file it goes in.
+function decide(m: inout Merge, index: Int64) -> () effects { pure } {
+    let entry = m.entries[index]
+    let in_base = declaration_at(m, entry, base())
+    let in_ours = declaration_at(m, entry, ours())
+    let in_theirs = declaration_at(m, entry, theirs())
+    let by_ours = change_of(in_base, in_ours)
+    let by_theirs = change_of(in_base, in_theirs)
+    var decided = entry with {
+        change = [Change.absent, by_ours, by_theirs],
+        action = Action.keep,
+        text_side = if in_ours is some(_) { ours() } else { theirs() },
+    }
+    if in_base is some(_) {
+        if by_ours == Change.removed || by_theirs == Change.removed {
+            let other = if by_ours == Change.removed { by_theirs } else { by_ours }
+            if other == Change.changed {
+                decided.action = Action.conflict
+                decided.conflict = Conflict.removed_changed
+            } else {
+                decided.action = Action.remove
+            }
+        } else if by_ours == Change.changed && by_theirs == Change.changed && !same_text(in_ours, in_theirs) {
+            decided.action = Action.conflict
+            decided.conflict = Conflict.changed_both
+        } else if by_ours == Change.unchanged && by_theirs == Change.changed {
+            decided.text_side = theirs()
+        }
+    } else if in_ours is some(_) && in_theirs is some(_) && !same_text(in_ours, in_theirs) {
+        decided.action = Action.conflict
+        decided.conflict = Conflict.added_both
+    }
+    if decided.action == Action.conflict {
+        let number = conflict_number(decided.conflict)
+        m.conflicts[number] += 1
+    }
+    decided.file_side = if in_ours is some(_) { ours() } else { theirs() }
+    if decided.action == Action.keep && in_ours is some(_) && in_theirs is some(_) && in_base is some(_) {
+        let base_file = declaration_file(m, decided, base())
+        let moved_ours = declaration_file(m, decided, ours()) != base_file
+        let moved_theirs = declaration_file(m, decided, theirs()) != base_file
+        if moved_theirs && !moved_ours { decided.file_side = theirs() }
+    }
+    if in_base is some(_) && decided.action != Action.remove {
+        decided.moved = declaration_file(m, decided, decided.file_side) != declaration_file(m, decided, base())
+    }
+    m.entries[index] = decided
+}
+
+// ---- Result files and placement ---------------------------------------------
+
+/// The file of the result at relative, added when there is none yet.
+function out_file(m: inout Merge, file_of: inout Map<Text, Int64>, relative: Text) -> Int64 effects { pure } {
+    if get(file_of, relative) is some(found) { return found }
+    var side_file: List<Int64> = []
+    for side in 0 .. 3 {
+        side_file += [match get(m.sides[side].file_of, relative) {
+            some(found) => found
+            none => -1
+        }]
+    }
+    let index = length(m.files)
+    m.files += [Merged { relative, side_file, order = [], keep = false, module_conflict = false }]
+    file_of[relative] = index
+    return index
+}
+
+/// Puts each entry in its file of the result: ours' order first, then what
+/// only theirs supplies after its nearest predecessor in theirs.
+function place(m: inout Merge) -> () effects { pure } {
+    var file_of: Map<Text, Int64> = [:]
+    for side in [ours(), theirs()] {
+        for layout in m.sides[side].files { let _ = out_file(inout m, inout file_of, layout.relative) }
+    }
+    for index in 0 .. length(m.entries) {
+        let entry = m.entries[index]
+        if entry.action == Action.remove { continue }
+        let file = out_file(inout m, inout file_of, declaration_file(m, entry, entry.file_side))
+        m.entries[index].file = file
+    }
+    var assigned: List<List<Int64>> = []
+    for _ in m.files { assigned += [[]] }
+    for index in 0 .. length(m.entries) {
+        let file = m.entries[index].file
+        if file >= 0 { assigned[file] += [index] }
+    }
+    for index in 0 .. length(m.files) {
+        var order: List<Int64> = []
+        let in_ours = m.files[index].side_file[ours()]
+        if in_ours >= 0 {
+            let layout = m.sides[ours()].files[in_ours]
+            for position in layout.first .. layout.last {
+                let found = m.sides[ours()].entry[position]
+                let entry = m.entries[found]
+                if entry.action == Action.remove || entry.file != index || entry.placed { continue }
+                order += [found]
+                m.entries[found].placed = true
+            }
+        }
+        let in_theirs = m.files[index].side_file[theirs()]
+        if in_theirs >= 0 {
+            let layout = m.sides[theirs()].files[in_theirs]
+            for position in layout.first .. layout.last {
+                let found = m.sides[theirs()].entry[position]
+                let entry = m.entries[found]
+                if entry.action == Action.remove || entry.file != index || entry.placed { continue }
+                var at = length(order)
+                var previous = position
+                while previous > layout.first decreases { previous } {
+                    let anchor = m.sides[theirs()].entry[previous - 1]
+                    var slot = -1
+                    for candidate in 0 .. length(order) {
+                        if order[candidate] == anchor { slot = candidate }
+                    }
+                    if slot >= 0 {
+                        at = slot + 1
+                        break
+                    }
+                    previous -= 1
+                }
+                order = slice(order, 0, at) + [found] + slice(order, at, length(order))
+                m.entries[found].placed = true
+            }
+        }
+        for found in assigned[index] {
+            if !m.entries[found].placed && m.entries[found].action != Action.remove {
+                order += [found]
+                m.entries[found].placed = true
+            }
+        }
+        let file = m.files[index]
+        let in_base = file.side_file[base()] >= 0
+        let has_ours = file.side_file[ours()] >= 0
+        let has_theirs = file.side_file[theirs()] >= 0
+        var module_conflict = false
+        if has_ours && has_theirs {
+            let ours_module = m.sides[ours()].index.files[file.side_file[ours()]].module_name
+            let theirs_module = m.sides[theirs()].index.files[file.side_file[theirs()]].module_name
+            if ours_module != theirs_module {
+                module_conflict = true
+                m.module_conflicts += 1
+            }
+        }
+        m.files[index] = file with {
+            order,
+            keep = length(order) != 0 || (has_ours && (has_theirs || !in_base)) || (has_theirs && !has_ours && !in_base),
+            module_conflict,
+        }
+    }
+}
+
+function conflict_total(m: Merge) -> Int64 effects { pure } {
+    return m.conflicts[1] + m.conflicts[2] + m.conflicts[3] + m.module_conflicts + (if m.boundary_conflict { 1 } else { 0 })
+}
+
+/// Matches, decides and places the declarations of three sides.
+function run(sides: List<Side>) -> Merge effects { pure } {
+    var m = Merge {
+        sides,
+        entries = [],
+        keys = [:],
+        files = [],
+        conflicts = [0, 0, 0, 0],
+        module_conflicts = 0,
+        boundary_changes = ["", "", ""],
+        boundary_conflict = false,
+    }
+    match_entries(inout m)
+    for index in 0 .. length(m.entries) { decide(inout m, index) }
+    place(inout m)
+    return m
+}
+
+// ---- Rendering merged files -------------------------------------------------
+
+function layout_of(m: Merge, file: Merged, side: Int64) -> Option<Layout> effects { pure } {
+    let index = file.side_file[side]
+    if index < 0 { return Option.none }
+    return Option.some(m.sides[side].files[index])
+}
+
+function has_use(layout: Option<Layout>, imported: Text) -> Bool effects { pure } {
+    let some(found) = layout else { return false }
+    return any name in found.uses { name == imported }
+}
+
+function module_part(imported: Text) -> Text effects { pure } {
+    let bytes = to_bytes(imported)
+    var at = length(bytes)
+    while at > 0 && bytes[at - 1] != '.' decreases { at } { at -= 1 }
+    return slice(imported, 0, at - 1)
+}
+
+function name_part(imported: Text) -> Text effects { pure } {
+    return slice(imported, byte_length(module_part(imported)) + 1, byte_length(imported))
+}
+
+/// The first name of the layout's first group for the module of imported, or -1.
+function group_of(layout: Layout, imported: Text) -> Int64 effects { pure } {
+    for index in 0 .. length(layout.uses) {
+        if layout.use_grouped[index] && module_part(layout.uses[index]) == module_part(imported) {
+            var first = index
+            while first != 0 && layout.use_spans[first - 1].start == layout.use_spans[first].start decreases { first } {
+                first -= 1
+            }
+            return first
+        }
+    }
+    return -1
+}
+
+/// Whether use belongs to the merged `use` set of file.
+function use_kept(m: Merge, file: Merged, imported: Text) -> Bool effects { pure } {
+    let in_ours = has_use(layout_of(m, file, ours()), imported)
+    let in_theirs = has_use(layout_of(m, file, theirs()), imported)
+    if file.side_file[ours()] < 0 { return in_theirs }
+    if file.side_file[theirs()] < 0 { return in_ours }
+    let in_base = has_use(layout_of(m, file, base()), imported)
+    if in_ours { return !(in_base && !in_theirs) }
+    return in_theirs && !in_base
+}
+
+/// The comments of a file's header on side, or none.
+function header_comments(m: Merge, file: Merged, side: Int64) -> Option<Text> effects { pure } {
+    let some(layout) = layout_of(m, file, side) else { return Option.none }
+    return Option.some(layout.header_comments)
+}
+
+/// Text outside declarations: ours unless only theirs changed it.
+function pick_side(base_text: Option<Text>, ours_text: Option<Text>, theirs_text: Option<Text>) -> Int64 effects { pure } {
+    let ours_changed = ours_text != base_text
+    let theirs_changed = theirs_text != base_text
+    if ours_text == Option.none || (!ours_changed && theirs_changed && theirs_text != Option.none) { return theirs() }
+    return ours()
+}
+
+/// The module line and `use` lines of a file of the result.
+function render_header(m: Merge, file: Merged, markers: Bool) -> Text effects { pure } {
+    if file.module_conflict && markers {
+        let ours_view = m.sides[ours()].index.files[file.side_file[ours()]]
+        let theirs_view = m.sides[theirs()].index.files[file.side_file[theirs()]]
+        let ours_end = m.sides[ours()].files[file.side_file[ours()]].header_end
+        let theirs_end = m.sides[theirs()].files[file.side_file[theirs()]].header_end
+        return "<<<<<<< ours\n" + slice(ours_view.text, 0, ours_end) + "\n=======\n" + slice(theirs_view.text, 0, theirs_end)
+            + "\n>>>>>>> theirs"
+    }
+    let chosen = pick_side(header_comments(m, file, base()), header_comments(m, file, ours()),
+        header_comments(m, file, theirs()))
+    let other_side = if chosen == ours() { theirs() } else { ours() }
+    let some(layout) = layout_of(m, file, chosen) else { unreachable }
+    let other = layout_of(m, file, other_side)
+    let view = m.sides[chosen].index.files[file.side_file[chosen]]
+    let source = view.bytes
+    // The chosen header with its `use` lines restricted to the merged set: a
+    // line that keeps none of its names is deleted, and a group that loses
+    // names, or gains the names the other side adds for its module, is
+    // rewritten.
+    var text = ""
+    var cursor = 0
+    var kept = 0
+    var line_use = 0
+    let count = length(layout.uses)
+    while line_use < count decreases { count - line_use } {
+        let span = layout.use_spans[line_use]
+        var end = line_use + 1
+        while end < count && layout.use_spans[end].start == span.start decreases { count - end } { end += 1 }
+        let lines = any at in span.start .. span.end { source[at] == '\n' }
+        let separator = if lines { ",\n" } else { ", " }
+        var unchanged = true
+        var remaining = 0
+        var names = ""
+        for name in line_use .. end {
+            if !use_kept(m, file, layout.uses[name]) {
+                unchanged = false
+                continue
+            }
+            if remaining != 0 { names += separator }
+            names += name_part(layout.uses[name])
+            remaining += 1
+        }
+        if layout.use_grouped[line_use] && group_of(layout, layout.uses[line_use]) == line_use && other is some(added) {
+            for path in added.uses {
+                if module_part(path) != module_part(layout.uses[line_use]) || has_use(Option.some(layout), path)
+                    || !use_kept(m, file, path) {
+                        continue
+                    }
+                if remaining != 0 { names += separator }
+                names += name_part(path)
+                remaining += 1
+                unchanged = false
+            }
+        }
+        kept += remaining
+        if !unchanged {
+            var line = span.start
+            if remaining == 0 {
+                while line > cursor && source[line - 1] != '\n' decreases { line } { line -= 1 }
+                if line > cursor { line -= 1 }
+            }
+            text += slice(view.text, cursor, line)
+            if remaining != 0 {
+                text += module_part(layout.uses[line_use]) + (if lines { ".{\n" } else { ".{" }) + names
+                    + (if lines { ",\n}" } else { "}" })
+            }
+            cursor = span.end
+        }
+        line_use = end
+    }
+    text += slice(view.text, cursor, layout.header_end)
+    // Then the other merged names the chosen header lacks, one `use` line each.
+    var first_added = kept == 0
+    if other is some(added) {
+        for path in added.uses {
+            if has_use(Option.some(layout), path) || !use_kept(m, file, path) || group_of(layout, path) != -1 { continue }
+            text += (if first_added { "\n\nuse " } else { "\nuse " }) + path
+            first_added = false
+        }
+    }
+    return text
+}
+
+/// The text between the entry's declaration on side and what precedes it,
+/// when it is in file on that side.
+function gap(m: Merge, file: Merged, entry: Entry, side: Int64) -> Option<Text> effects { pure } {
+    let some(declared) = declaration_at(m, entry, side) else { return Option.none }
+    let owner = m.sides[side]
+    if owner.files[declared.file].relative != file.relative { return Option.none }
+    let start = owner.gap_start[entry.declaration[side]]
+    return Option.some(slice(owner.index.files[declared.file].text, start, declared.start))
+}
+
+/// The text after the last declaration of file on side.
+function trailer(m: Merge, file: Merged, side: Int64) -> Option<Text> effects { pure } {
+    let index = file.side_file[side]
+    if index < 0 { return Option.none }
+    let text = m.sides[side].index.files[index].text
+    return Option.some(slice(text, m.sides[side].files[index].eof_start, byte_length(text)))
+}
+
+/// The text between, by the comment rule; fallback when the chosen text
+/// has no line break.
+function between(base_text: Option<Text>, ours_text: Option<Text>, theirs_text: Option<Text>, fallback: Text) -> Text
+effects { pure }
+{
+    let chosen = if pick_side(base_text, ours_text, theirs_text) == ours() { ours_text } else { theirs_text }
+    let some(text) = chosen else { return fallback }
+    if !contains(text, "\n") { return fallback }
+    return text
+}
+
+/// The text of a file of the result; with markers, a conflicting
+/// declaration appears whole from each side between conflict markers.
+function render_file(m: Merge, file: Merged, markers: Bool) -> Text effects { pure } {
+    var text = render_header(m, file, markers)
+    for found in file.order {
+        let entry = m.entries[found]
+        text += between(gap(m, file, entry, base()), gap(m, file, entry, ours()), gap(m, file, entry, theirs()), "\n\n")
+        if entry.action == Action.conflict {
+            text += "<<<<<<< ours\n"
+            if declaration_at(m, entry, ours()) is some(declared) { text += declared.text }
+            text += "=======\n"
+            if declaration_at(m, entry, theirs()) is some(declared) { text += declared.text }
+            text += ">>>>>>> theirs"
+            continue
+        }
+        let some(declared) = declaration_at(m, entry, entry.text_side) else { unreachable }
+        text += slice(declared.text, 0, byte_length(declared.text) - 1)
+    }
+    text += between(trailer(m, file, base()), trailer(m, file, ours()), trailer(m, file, theirs()), "\n")
+    if text == "" || !ends_with(text, "\n") { text += "\n" }
+    return text
+}
+
+/// text as `bone fmt` formats it, and true; or text and false when the
+/// formatter does not accept it.
+function formatted(text: Text) -> (Text, Bool) effects { pure } {
+    let bytes = try format_source(to_bytes(text)) recover {
+        _ => { return (text, false) }
+    }
+    return (bytes_text(bytes), true)
+}
+
+// ---- Reports ----------------------------------------------------------------
+
+function name_line(declared: Indexed) -> Text effects { pure } {
+    return kind_word(declared.kind) + " " + path_of(declared)
+}
+
+/// The entries in `bone diff` order: module, declarations before tests,
+/// name, kind, then as matched.
+function sorted_entries(m: Merge) -> List<Int64> effects { pure } {
+    var keys: List<Indexed> = []
+    for entry in m.entries { keys += [any_of(m, entry)] }
+    var positions: List<Int64> = []
+    for index in 0 .. length(m.entries) { positions += [index] }
+    return sort_by(positions, function(left: Int64, right: Int64) -> Bool {
+        let a = keys[left]
+        let b = keys[right]
+        if a.module_name != b.module_name { return a.module_name < b.module_name }
+        let a_test = a.kind == DeclarationKind.test_
+        let b_test = b.kind == DeclarationKind.test_
+        if a_test != b_test { return b_test }
+        if a.name != b.name { return a.name < b.name }
+        if kind_word(a.kind) != kind_word(b.kind) { return kind_word(a.kind) < kind_word(b.kind) }
+        return left < right
+    })
+}
+
+/// `bone diff`'s lines for a declaration on two sides, each indented by
+/// four spaces.
+function indented_delta(m: Merge, old_side: Int64, old_position: Int64, new_side: Int64, new_position: Int64) -> Text
+effects { pure }
+{
+    let lines = declaration_delta(m.sides[old_side].index, old_position, m.sides[new_side].index, new_position)
+    if lines == "" { return "" }
+    var text = ""
+    var parts = split(lines, "\n")
+    if ends_with(lines, "\n") { parts = slice(parts, 0, length(parts) - 1) }
+    for line in parts { text += "    " + line + "\n" }
+    return text
+}
+
+function conflict_phrase(conflict: Conflict) -> Text effects { pure } {
+    return match conflict {
+        changed_both => "changed differently on both sides"
+        removed_changed => "removed on one side and changed on the other"
+        added_both => "added on both sides with different text"
+        none => "conflict"
+    }
+}
+
+function describe_side(m: Merge, entry: Entry, side: Int64) -> Text effects { pure } {
+    let name = side_name(side)
+    let file = if entry.declaration[side] >= 0 { declaration_file(m, entry, side) } else { "" }
+    return match entry.change[side] {
+        removed => "  " + name + " removed it\n"
+        changed => "  " + name + " changed it (in " + file + "):\n"
+            + indented_delta(m, base(), entry.declaration[base()], side, entry.declaration[side])
+        added => if side == theirs() && entry.conflict == Conflict.added_both {
+            "  theirs added it (in " + file + "); compared with ours' version:\n"
+                + indented_delta(m, ours(), entry.declaration[ours()], side, entry.declaration[side])
+        } else {
+            "  " + name + " added it (in " + file + ")\n"
+        }
+        unchanged => "  " + name + " left it unchanged\n"
+        absent => ""
+    }
+}
+
+function conflict_summary(m: Merge) -> Text effects { pure } {
+    let total = conflict_total(m)
+    var text = to_text(total) + " conflict" + (if total == 1 { "" } else { "s" }) + ":"
+    var separator = " "
+    for conflict in [Conflict.changed_both, Conflict.removed_changed, Conflict.added_both] {
+        let count = m.conflicts[conflict_number(conflict)]
+        if count == 0 { continue }
+        text += separator + to_text(count) + " " + conflict_phrase(conflict)
+        separator = ", "
+    }
+    if m.module_conflicts != 0 {
+        text += separator + to_text(m.module_conflicts) + " module line" + (if m.module_conflicts == 1 { "" } else { "s" })
+        separator = ", "
+    }
+    if m.boundary_conflict { text += separator + "1 boundary change" }
+    return text + "\n"
+}
+
+/// The conflict report of package mode.
+function conflict_report(m: Merge) -> Text effects { pure } {
+    var text = ""
+    for file in m.files {
+        if !file.module_conflict { continue }
+        text += "conflict  module line of " + (if file.relative == "" { "the file" } else { file.relative }) + "\n"
+        text += "  ours declares:   module " + m.sides[ours()].index.files[file.side_file[ours()]].module_name + "\n"
+        text += "  theirs declares: module " + m.sides[theirs()].index.files[file.side_file[theirs()]].module_name + "\n\n"
+    }
+    for index in sorted_entries(m) {
+        let entry = m.entries[index]
+        if entry.action != Action.conflict { continue }
+        text += "conflict  " + name_line(any_of(m, entry)) + "  (" + conflict_phrase(entry.conflict) + ")\n"
+        text += describe_side(m, entry, ours()) + describe_side(m, entry, theirs()) + "\n"
+    }
+    if m.boundary_conflict {
+        text += "conflict  boundaries of bone.package  (changed by theirs; the manifest is not merged)\n"
+        for side in [ours(), theirs()] {
+            let change = m.boundary_changes[side]
+            text += "  " + side_name(side) + ":" + (if side == ours() { "  " } else { "" }) + " "
+                + (if change == "" { "unchanged" } else { change }) + "\n"
+        }
+        text += "\n"
+    }
+    return text + conflict_summary(m) + "nothing was written\n"
+}
+
+function by_sides(entry: Entry, change: Change) -> Text effects { pure } {
+    let by_ours = entry.change[ours()] == change
+    let by_theirs = entry.change[theirs()] == change
+    return if by_ours && by_theirs { "both sides" } else if by_ours { "ours" } else { "theirs" }
+}
+
+/// One line per declaration taken from theirs, added, removed or moved,
+/// then one per file theirs deleted that is dropped.
+function success_lines(m: Merge) -> Text effects { pure } {
+    var text = ""
+    for index in sorted_entries(m) {
+        let entry = m.entries[index]
+        let key = any_of(m, entry)
+        let file = if entry.file < 0 { "" } else { m.files[entry.file].relative }
+        var status = ""
+        var detail = ""
+        if entry.action == Action.remove {
+            status = "removed"
+            detail = "by " + by_sides(entry, Change.removed)
+        } else if entry.declaration[base()] < 0 {
+            status = "added"
+            detail = "by " + by_sides(entry, Change.added)
+            if file != "" { detail += ", in " + file }
+        } else if entry.change[ours()] == Change.changed && entry.change[theirs()] == Change.changed {
+            status = "both"
+            detail = "changed identically by both sides"
+        } else if entry.text_side == theirs() {
+            status = "theirs"
+            detail = "changed by theirs"
+        }
+        if entry.moved && entry.file_side == theirs() && entry.action == Action.keep {
+            if status == "" { status = "moved" } else { detail += ";" }
+            detail += (if detail == "" { "" } else { " " }) + "moved to " + file + " by theirs"
+        }
+        if status != "" {
+            text += padded(status, 8) + " " + padded(kind_word(key.kind), 14) + " " + path_of(key) + "  (" + detail + ")\n"
+        }
+    }
+    for file in m.files {
+        if file.keep || file.side_file[ours()] < 0 { continue }
+        text += padded("removed", 8) + " " + padded("file", 14) + " " + file.relative
+            + "  (deleted by theirs; no declarations left)\n"
+    }
+    return text
+}
+
+/// What happened to an entry, for attributing a diagnostic.
+function history(m: Merge, entry: Entry) -> Text effects { pure } {
+    var text = if entry.declaration[base()] < 0 {
+        "added by " + by_sides(entry, Change.added)
+    } else if entry.change[ours()] == Change.changed && entry.change[theirs()] == Change.changed {
+        "changed identically by both sides"
+    } else if entry.change[ours()] == Change.changed {
+        "last changed by ours"
+    } else if entry.change[theirs()] == Change.changed {
+        "last changed by theirs"
+    } else {
+        "unchanged on both sides since base"
+    }
+    if entry.moved { text += "; moved to " + m.files[entry.file].relative + " by " + side_name(entry.file_side) }
+    return text
+}
+
+// ---- Single-file mode -------------------------------------------------------
+
+/// A lone file of a side that parses, for the index.
+function parsed_source(shown: Text, bytes: Bytes, file: File) -> Source effects { pure } {
+    return Source { path = shown, shown, text = bytes_text(bytes), bytes, file, package = 0 }
+}
+
+/// `bone merge-file`: merges the files base, ours and theirs, named so in
+/// messages (`shown`), whose bytes are texts, and labeled name; the host
+/// writes the result over ours, which it read as texts[1]. Exits with 0
+/// when the merge is clean, 1 on conflicts, 2 when a side does not parse
+/// or ours cannot be written.
+public function merge_file(shown: List<Text>, texts: List<Bytes>, name: Text) -> Text effects { pure } {
+    var problems = ""
+    var sides: List<Side> = []
+    for side in 0 .. 3 {
+        let file = try parse(texts[side]) recover {
+            errors: List<Diagnostic> => {
+                problems += "bone: merge-file " + name + ": the " + side_name(side)
+                    + " version does not parse; leaving the file for git to report as conflicted\n"
+                var reported: List<Reported> = []
+                for error in in_source_order(errors) {
+                    reported += [Reported { path = shown[side], bytes = texts[side], diagnostic = error, second = Option.none }]
+                }
+                for line in human(reported) { problems += line + "\n" }
+                continue
+            }
+        }
+        sides += [side_of(index_files([view_file(parsed_source(shown[side], texts[side], file))]), [""])]
+    }
+    if problems != "" { return err(problems) + exit(2) }
+    let m = run(sides)
+    let conflicted = conflict_total(m) != 0
+    let file = m.files[0]
+    var text = render_file(m, file, true)
+    var parses = true
+    if !conflicted {
+        let (result, accepted) = formatted(text)
+        text = result
+        parses = accepted
+    }
+    var records = write_record(shown[ours()], texts[ours()], text) + "@@ commit 2\n"
+    var status = 0
+    var messages = ""
+    if !parses {
+        messages += "bone: merge-file " + name + ": the merged file does not format; review it before committing\n"
+        status = 1
+    }
+    if conflicted {
+        status = 1
+        if file.module_conflict { messages += "bone: merge-file " + name + ": conflict: module line differs\n" }
+        for index in sorted_entries(m) {
+            let entry = m.entries[index]
+            if entry.action != Action.conflict { continue }
+            messages += "bone: merge-file " + name + ": conflict: " + name_line(any_of(m, entry)) + " "
+                + conflict_phrase(entry.conflict) + "\n"
+        }
+    }
+    return records + err(messages) + exit(status)
+}
+
+/// The record that has the host rewrite the file at path, which was read
+/// as original, with text.
+function write_record(path: Text, original: Bytes, text: Text) -> Text effects { pure } {
+    return "@@ write " + to_text(length(original)) + " " + to_text(byte_length(text)) + " " + escaped_field(path) + "\n"
+        + bytes_text(original) + text
+}
+
+// ---- Package mode -----------------------------------------------------------
+
+/// The path of each file of a program's index below its package, or empty
+/// for a lone file.
+function relatives_of(program: Program) -> List<Text> effects { pure } {
+    var relatives: List<Text> = []
+    for view in program.index.files {
+        if !program.build.packaged {
+            relatives += [""]
+            continue
+        }
+        let directory = program.build.packages[0].directory + "/"
+        let path = view.source.path
+        relatives += [if starts_with(path, directory) { slice(path, byte_length(directory), byte_length(path)) } else { path }]
+    }
+    return relatives
+}
+
+/// How ours and theirs changed base's boundaries, and whether that is a
+/// conflict, judged on the files of all three.
+function judge_boundaries(m: inout Merge, programs: List<Program>) -> () effects { pure } {
+    var meanings: List<Meaning> = []
+    for program in programs { meanings += [meaning(program)] }
+    var theirs_changed = false
+    for side in [ours(), theirs()] {
+        let other = if side == ours() { theirs() } else { ours() }
+        let change = compare_boundaries(meanings[base()], meanings[side], Option.some(meanings[other]))
+        m.boundary_changes[side] = change.summary
+        if side == theirs() { theirs_changed = change.changed }
+    }
+    if theirs_changed {
+        m.boundary_conflict = compare_boundaries(meanings[ours()], meanings[theirs()], Option.some(meanings[base()])).changed
+    }
+}
+
+/// A merged file to be checked and written: its file of the result, the
+/// path it is named by, its text, and whether the formatter formatted it.
+record Written { file: Int64, label: Text, text: Text, formatted: Bool }
+
+/// The entry of the declaration of a merged file a diagnostic at offset is
+/// in, or -1.
+function located_entry(m: Merge, bytes: Bytes, tree: File, offset: Int64) -> Int64 effects { pure } {
+    let module_name = if length(tree.module_path) == 0 { "" } else {
+        compact(bytes, tree.module_path[0].start, tree.module_path[length(tree.module_path) - 1].end)
+    }
+    for declaration in tree.declarations {
+        if offset < declaration.span.start || offset >= declaration.span.end { continue }
+        let (kind, _) = kind_and_name(bytes, declaration)
+        let stable = match stable_span(bytes, declaration) {
+            some(written) => Option.some(bytes_text(slice(bytes, written.start + 1, written.end - 1)))
+            none => Option.none
+        }
+        let some(candidates) = get(m.keys, key_of(kind, module_name, name_of(bytes, declaration), stable)) else { continue }
+        for candidate in candidates {
+            if m.entries[candidate].action != Action.remove { return candidate }
+        }
+    }
+    return -1
+}
+
+/// Explains a merged package that does not check: the semantic conflict.
+/// manifest is the path ours' manifest is named by, or empty: a
+/// diagnostic in it is outside any declaration of it.
+function semantic_report(m: Merge, written: List<Written>, manifest: Text, failure: Text, diagnostics: List<Reported>)
+    -> Text
+effects { pure }
+{
+    var text = "bone: semantic conflict: the merged declarations do not check together; nothing was written\n"
+        + "bone: positions below refer to the merged text, which exists only in memory\n" + failure
+        + "\nwhere the errors are, and which side last changed each declaration:\n"
+    for reported in diagnostics {
+        text += "  " + reported.diagnostic.code + " "
+        var place = "outside any declaration\n"
+        if manifest != "" && reported.path == manifest {
+            place = "outside any declaration of " + manifest + " (module line or `use` lines)\n"
+        }
+        for merged in written {
+            if merged.label != reported.path { continue }
+            place = "outside any declaration of " + merged.label + " (module line or `use` lines)\n"
+            let bytes = to_bytes(merged.text)
+            let tree = try parse(bytes) recover {
+                _ => { break }
+            }
+            let found = located_entry(m, bytes, tree, reported.diagnostic.start)
+            if found >= 0 { place = "in " + name_line(any_of(m, m.entries[found])) + ": " + history(m, m.entries[found]) + "\n" }
+            break
+        }
+        text += place
+    }
+    text += "\nwhat each side changed:\n"
+    var listed = 0
+    let sorted = sorted_entries(m)
+    for side in [ours(), theirs()] {
+        for index in sorted {
+            let entry = m.entries[index]
+            let verb = match entry.change[side] {
+                changed => "changed"
+                added => "added"
+                removed => "removed"
+                _ => { continue }
+            }
+            text += "  " + padded(side_name(side), 7) + " " + padded(verb, 8) + " " + name_line(any_of(m, entry)) + "\n"
+            if entry.change[side] == Change.changed {
+                text += indented_delta(m, base(), entry.declaration[base()], side, entry.declaration[side])
+            }
+            listed += 1
+        }
+    }
+    if listed == 0 { text += "  (no declaration changes)\n" }
+    return text
+}
+
+/// The record that has the host create the file at path with text.
+function create_record(path: Text, text: Text) -> Text effects { pure } {
+    return "@@ create " + to_text(byte_length(text)) + " " + escaped_field(path) + "\n" + text
+}
+
+/// The record that has the host remove the file at path, which was read as
+/// original.
+function remove_record(path: Text, original: Text) -> Text effects { pure } {
+    return "@@ remove " + to_text(byte_length(original)) + " " + escaped_field(path) + "\n" + original
+}
+
+/// `bone merge`: merges the packages or files of operands, base, ours and
+/// theirs, and checks the result. mode says where it goes: `dry` (nowhere;
+/// output, when not empty, names it), `new` (output is a directory that
+/// does not exist yet or is empty: the host creates it with the files
+/// given by `@@ create`, named below it) or `place` (output is ours' own
+/// package directory: the files that change are rewritten, created and
+/// removed in it, all or none).
+public function merge_packages(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    resolution: borrow capability Configuration, operands: List<Operand>, output: Text, mode: Text) -> Text
+effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+{
+    var programs: List<Program> = []
+    var problems = ""
+    for side in 0 .. 3 {
+        let operand = operands[side]
+        let heading = "bone: " + side_name(side) + " '" + operand.shown + "' does not check; nothing was merged\n"
+        let some(path) = operand.path else {
+            problems += heading + "bone: " + operand.failure + "\n"
+            continue
+        }
+        match compile_files(source, prelude, resolution, path, Naming { shown = operand.shown, rooted = true }, Option.none,
+            heading) {
+            failed(report) => { problems += report }
+            compiled(program) => { programs += [program] }
+        }
+    }
+    if problems != "" { return err(problems) + exit(1) }
+    let directory = programs[ours()].build.packaged
+    var sides: List<Side> = []
+    for program in programs { sides += [side_of(program.index, relatives_of(program))] }
+    var m = run(sides)
+    if directory { judge_boundaries(inout m, programs) }
+    if conflict_total(m) != 0 { return out(conflict_report(m)) + exit(1) }
+
+    var kept: List<Int64> = []
+    for index in 0 .. length(m.files) {
+        if m.files[index].keep { kept += [index] }
+    }
+    kept = sort_by(kept, function(left: Int64, right: Int64) -> Bool { m.files[left].relative < m.files[right].relative })
+    let ours_operand = operands[ours()]
+    let some(ours_path) = ours_operand.path else { unreachable }
+    let label_root = if output != "" { output } else { ours_operand.shown }
+    let single = basename(ours_operand.shown)
+    var written: List<Written> = []
+    var given: List<Given> = []
+    for index in kept {
+        let relative = m.files[index].relative
+        let label = if directory { joined(label_root, relative) } else if output != "" { joined(label_root, single) } else {
+            ours_operand.shown
+        }
+        let (text, formatted_text) = formatted(render_file(m, m.files[index], false))
+        written += [Written { file = index, label, text, formatted = formatted_text }]
+        given += [Given { path = if directory { child(ours_path, relative) } else { ours_path }, shown = label, bytes = to_bytes(text) }]
+    }
+    // The manifest is not merged: a package is checked with the
+    // dependencies and boundaries of ours' manifest.
+    let shown = if directory { ours_operand.shown } else if length(written) != 0 { written[0].label } else { label_root }
+    let manifest = if directory { child(ours_operand.shown, "bone.package") } else { "" }
+    let merged = match check_files(source, prelude, resolution, ours_path, Naming { shown, rooted = true }, Option.some(given)) {
+        unloadable(message) => { return err(semantic_report(m, written, manifest, "bone: " + message + "\n", [])) + exit(1) }
+        rejected(diagnostics) => {
+            var failure = ""
+            for line in human(diagnostics) { failure += line + "\n" }
+            return err(semantic_report(m, written, manifest, failure, diagnostics)) + exit(1)
+        }
+        accepted(build, ir, _, facts) => Program { build, ir, index = merged_index(build, written), facts }
+    }
+    var report = success_lines(m)
+    for side in [ours(), theirs()] {
+        if m.boundary_changes[side] == "" { continue }
+        report += padded(side_name(side), 8) + " " + padded("boundaries", 14) + " " + m.boundary_changes[side] + "  (by "
+            + side_name(side) + "; ours' manifest is kept)\n"
+    }
+    var records = ""
+    if mode == "dry" {
+        for merged_file in written { report += "dry run, would write " + merged_file.label + "\n" }
+    } else if mode == "place" {
+        var texts: Map<Int64, Text> = [:]
+        for merged_file in written { texts[merged_file.file] = merged_file.text }
+        var lines = ""
+        for index in 0 .. length(m.files) {
+            let file = m.files[index]
+            let in_ours = file.side_file[ours()] >= 0
+            if !file.keep && !in_ours { continue }
+            let path = joined(output, file.relative)
+            let current = read_current(source, child(ours_path, file.relative))
+            if file.keep {
+                let text = match get(texts, index) {
+                    some(found) => found
+                    none => ""
+                }
+                if current == Option.some(to_bytes(text)) { continue }
+                records += match current {
+                    some(bytes) => write_record(path, bytes, text)
+                    none => create_record(path, text)
+                }
+                lines += "wrote " + path + "\n"
+            } else {
+                if current is some(bytes) { records += remove_record(path, bytes_text(bytes)) }
+                lines += "removed " + path + "\n"
+            }
+        }
+        report += if lines == "" { output + " already holds the merge\n" } else { lines }
+    } else {
+        for merged_file in written {
+            records += create_record(if directory { m.files[merged_file.file].relative } else { single }, merged_file.text)
+        }
+        for merged_file in written { report += "wrote " + merged_file.label + "\n" }
+    }
+    if mode != "dry" { records += "@@ commit\n" }
+    let options = DeltaOptions {
+        lines = SourceLines.none,
+        old_held = held_names(programs[base()]),
+        new_held = held_names(merged),
+        manifest_entry = "",
+        boundaries_summary = "",
+    }
+    return records + out(report + "\n" + delta(programs[base()].index, merged.index, options)) + exit(0)
+}
+
+/// The bytes of the file at path, or none when it cannot be read.
+function read_current(source: borrow capability ReadDirectory, path: Text) -> Option<Bytes>
+effects { filesystem.read<source> }
+{
+    let bytes = try source.read_bytes(path) recover {
+        _: FileError => { return Option.none }
+    }
+    return Option.some(bytes)
+}
+
+/// The index of the merged package: a file the formatter formatted is its
+/// own view, as declarations.view_file would find it again.
+function merged_index(build: Build, written: List<Written>) -> Index effects { pure } {
+    var files: List<ViewFile> = []
+    var position = 0
+    for source in build.sources {
+        if source.package != 0 { continue }
+        if position < length(written) && written[position].formatted {
+            let module_name = if length(source.file.module_path) == 0 { "" } else {
+                compact(source.bytes, source.file.module_path[0].start,
+                    source.file.module_path[length(source.file.module_path) - 1].end)
+            }
+            files += [ViewFile {
+                path = source.shown,
+                source,
+                bytes = source.bytes,
+                text = source.text,
+                tokens = lex(source.bytes).tokens,
+                tree = source.file,
+                formatted = true,
+                module_name,
+            }]
+        } else {
+            files += [view_file(source)]
+        }
+        position += 1
+    }
+    return index_files(files)
+}

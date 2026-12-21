@@ -1365,6 +1365,196 @@ void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool jso
     bone_wasm_cli_program_free(compiler);
 }
 
+/* contract tools */
+
+/* The second argument the compiler is given for an operand (operand_at in
+   compiler/tools.bone): `/` and the path it resolves to, or why it cannot
+   be resolved, which never begins with `/`. NULL when memory runs out. */
+static char *operand_resolution(const char *path) {
+    char *resolved = realpath(path, NULL);
+    if (resolved != NULL) return resolved;
+    if (errno == ENOMEM) return NULL;
+    return strdup(strerror(errno));
+}
+
+static void writes_free(BoneWasmCliWrite *writes, size_t count) {
+    for (size_t index = 0; index < count; ++index) {
+        free(writes[index].path);
+        free(writes[index].original);
+        free(writes[index].rewritten);
+    }
+    free(writes);
+}
+
+/* Adds the file named (escaped) by a `@@ write`, `@@ create` or `@@ remove`
+   record to writes, with the bytes that follow it from at: original_length
+   bytes when it has an original, then rewritten_length bytes when it has
+   new bytes. False when they are missing or memory runs out. */
+static bool add_write(BoneWasmCliWrite **writes, size_t *count, char *name, const char **at,
+    const char *end, size_t original_length, size_t rewritten_length, bool has_original,
+    bool has_rewritten) {
+    BoneWasmCliWrite *grown = realloc(*writes, (*count + 1) * sizeof(**writes));
+    if (grown == NULL) return false;
+    *writes = grown;
+    BoneWasmCliWrite *write = &grown[(*count)++];
+    memset(write, 0, sizeof(*write));
+    unescape_field(name);
+    write->path = strdup(name);
+    write->original_length = original_length;
+    write->rewritten_length = rewritten_length;
+    return write->path != NULL
+        && (!has_original || (write->original = take_bytes(at, end, original_length)) != NULL)
+        && (!has_rewritten || (write->rewritten = take_bytes(at, end, rewritten_length)) != NULL);
+}
+
+/* Reads the records the tool printed (tool_main in compiler/tools.bone)
+   from at to end and does what they say; the exit status, or -1 when they
+   are malformed. */
+static int tool_records(const char *at, const char *end, BoneWasmCliCommit commit,
+    void *context) {
+    BoneWasmCliWrite *writes = NULL;
+    size_t write_count = 0;
+    int status = -1;
+    while (at < end) {
+        const char *stop = memchr(at, '\n', (size_t)(end - at));
+        if (stop == NULL) break;
+        char *line = copy_text(at, stop);
+        if (line == NULL) break;
+        at = stop + 1;
+        size_t first = 0;
+        size_t second = 0;
+        int name = -1;
+        int exit_status = 0;
+        bool read = true;
+        if (sscanf(line, "@@ out %zu", &first) == 1 || sscanf(line, "@@ err %zu", &first) == 1) {
+            if ((size_t)(end - at) < first) {
+                read = false;
+            } else {
+                (void)fwrite(at, 1, first, line[3] == 'o' ? stdout : stderr);
+                at += first;
+            }
+        } else if (sscanf(line, "@@ write %zu %zu %n", &first, &second, &name) == 2 && name > 0) {
+            read = add_write(&writes, &write_count, line + name, &at, end, first, second, true, true);
+        } else if (sscanf(line, "@@ create %zu %n", &second, &name) == 1 && name > 0) {
+            read = add_write(&writes, &write_count, line + name, &at, end, 0, second, false, true);
+        } else if (sscanf(line, "@@ remove %zu %n", &first, &name) == 1 && name > 0) {
+            read = add_write(&writes, &write_count, line + name, &at, end, first, 0, true, false);
+        } else if (strcmp(line, "@@ commit") == 0 || sscanf(line, "@@ commit %d", &exit_status) == 1) {
+            if (!commit(context, writes, write_count)) {
+                free(line);
+                status = exit_status != 0 ? exit_status : 1;
+                break;
+            }
+        } else if (sscanf(line, "@@ exit %d", &exit_status) == 1) {
+            status = exit_status;
+            free(line);
+            break;
+        } else {
+            read = false;
+        }
+        free(line);
+        if (!read) break;
+    }
+    writes_free(writes, write_count);
+    return status;
+}
+
+int bone_wasm_cli_tool(const char *const *arguments, const bool *operands, size_t count,
+    const BoneWasmCliInput *inputs, size_t input_count, BoneWasmCliCommit commit, void *context) {
+    const char *reason = NULL;
+    BoneWasmCliProgram *compiler = open_compiler(&reason);
+    if (compiler == NULL) {
+        fprintf(stderr, "bone: the compiler cannot be opened: %s\n", reason);
+        return 1;
+    }
+    size_t operand_count = 0;
+    for (size_t index = 0; index < count; ++index) {
+        if (operands[index]) ++operand_count;
+    }
+    const char **given = calloc(count + operand_count + 1, sizeof(*given));
+    char **resolutions = calloc(operand_count + 1, sizeof(*resolutions));
+    const char **memory_paths = calloc(input_count + 1, sizeof(*memory_paths));
+    const uint8_t **memory_bytes = calloc(input_count + 1, sizeof(*memory_bytes));
+    size_t *memory_lengths = calloc(input_count + 1, sizeof(*memory_lengths));
+    BoneHostFiles *files = bone_host_files_create();
+    Report report = {0};
+    int status = 1;
+    reason = "out of memory";
+    bool ready = given != NULL && resolutions != NULL && memory_paths != NULL
+        && memory_bytes != NULL && memory_lengths != NULL && files != NULL;
+    size_t given_count = 0;
+    size_t resolved_count = 0;
+    for (size_t index = 0; ready && index < count; ++index) {
+        given[given_count++] = arguments[index];
+        if (!operands[index]) continue;
+        char *resolved = operand_resolution(arguments[index]);
+        if (resolved == NULL) {
+            ready = false;
+            break;
+        }
+        resolutions[resolved_count++] = resolved;
+        given[given_count++] = resolved;
+    }
+    if (ready) {
+        memory_paths[0] = "prelude.bone";
+        memory_bytes[0] = (const uint8_t *)bone_prelude_source;
+        memory_lengths[0] = bone_prelude_source_length;
+        for (size_t index = 0; index < input_count; ++index) {
+            memory_paths[index + 1] = inputs[index].path;
+            memory_bytes[index + 1] = inputs[index].bytes;
+            memory_lengths[index + 1] = inputs[index].length;
+        }
+    }
+    if (ready && (!bone_host_files_open_followed_root(files, 1, "ReadDirectory", "/", &reason)
+            || !bone_host_files_memory_root(files, 2, "ReadDirectory", memory_paths,
+                memory_bytes, memory_lengths, input_count + 1, &reason)
+            || !bone_host_files_memory_root(files, 3, "Directory", NULL, NULL, NULL, 0,
+                &reason))) {
+        ready = false;
+    }
+    if (!ready) {
+        fprintf(stderr, "bone: the compiler cannot be granted its sources: %s\n", reason);
+    } else {
+        BoneWasmCliHost host = {
+            .console_write = report_write,
+            .error_console_write = error_write,
+            .configuration_read = resolution_read,
+            .context = &report,
+            .files = files,
+        };
+        BoneRunOutcome result;
+        char error[512] = "";
+        BoneArgumentsOutcome bound = bone_wasm_cli_run_entrypoint(compiler, &host, given,
+            given_count, NULL, &result, error, sizeof(error));
+        if (bound != BONE_ARGUMENTS_BOUND) {
+            fprintf(stderr, "bone: the compiler cannot be run: %s\n", error);
+        } else if (!result.returned) {
+            fprintf(stderr, "bone: the compiler failed: %s\n", result.error.message);
+        } else if (result.value != 0) {
+            fputs("bone: the compiler failed with an exit status\n", stderr);
+        } else {
+            const char *start = report.bytes == NULL ? "" : report.bytes;
+            status = tool_records(start, start + report.length, commit, context);
+            if (status < 0) {
+                fputs("bone: the compiler reported nothing on the program\n", stderr);
+                status = 1;
+            }
+        }
+        if (bound == BONE_ARGUMENTS_BOUND) bone_run_outcome_free(&result);
+    }
+    for (size_t index = 0; index < resolved_count; ++index) free(resolutions[index]);
+    free(resolutions);
+    free(given);
+    free(memory_paths);
+    free(memory_bytes);
+    free(memory_lengths);
+    bone_host_files_free(files);
+    free(report.bytes);
+    free(report.resolved);
+    bone_wasm_cli_program_free(compiler);
+    return status;
+}
+
 int bone_wasm_cli_serialize_compiler(const char *module, const char *output) {
     BoneWasmCliProgram *compiler = NULL;
     const char *reason = NULL;

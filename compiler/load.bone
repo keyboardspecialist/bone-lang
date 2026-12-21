@@ -127,11 +127,32 @@ public function load(source: borrow capability ReadDirectory, prelude: borrow ca
     resolution: borrow capability Configuration, path: Text, naming: Naming) -> Loaded
 effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
 {
-    let gathered = try gather(source, resolution, path, naming) recover {
+    return load_files(source, prelude, resolution, path, naming, Option.none)
+}
+
+/// A file given in memory: its path below the directory the compiler
+/// reads, the path diagnostics name it by, and its bytes.
+public record Given { path: Text, shown: Text, bytes: Bytes }
+
+/// Loads as load does; when files are given, they are the files of the
+/// root package, in package order, instead of those in its directory, and
+/// only its manifest and dependencies are read from there. A lone file is
+/// then the one file given.
+public function load_files(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    resolution: borrow capability Configuration, path: Text, naming: Naming, files: Option<List<Given>>) -> Loaded
+effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+{
+    let gathered = try gather(source, resolution, path, naming, files) recover {
         message: Text => { return Loaded.unreadable(message) }
     }
     var reads: List<Read> = []
+    var given_index = 0
     for (file, shown, package) in gathered.paths {
+        if package == 0 && files is some(given) {
+            reads += [Read { path = file, shown, bytes = given[given_index].bytes, package }]
+            given_index += 1
+            continue
+        }
         let bytes = try source.read_bytes(file) recover {
             error: FileError => { return Loaded.unreadable("cannot open '" + shown + "': " + reason(error)) }
         }
@@ -171,7 +192,7 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
 /// The files of the package or the file at path, and the packages of the
 /// build.
 function gather(source: borrow capability ReadDirectory, resolution: borrow capability Configuration, path: Text,
-    naming: Naming) -> Gathered
+    naming: Naming, files: Option<List<Given>>) -> Gathered
 effects { filesystem.read<source>, configuration.read<resolution>, fails<Text> }
 {
     let shown = naming.shown
@@ -182,6 +203,9 @@ effects { filesystem.read<source>, configuration.read<resolution>, fails<Text> }
     let some(kind) = found else { fail "cannot inspect '" + shown + "': " + missing() }
     // The name the user gave must end in `.bone`, not the one it resolves to.
     if kind == EntryKind.file && ends_with(shown, ".bone") {
+        if files is some(given) && length(given) == 1 {
+            return Gathered { paths = [(given[0].path, given[0].shown, 0)], packages = [], loading = [], packaged = false }
+        }
         return Gathered { paths = [(path, shown, 0)], packages = [], loading = [], packaged = false }
     }
     if kind != EntryKind.directory { fail "not a directory or regular .bone file: '" + shown + "'" }
@@ -191,8 +215,12 @@ effects { filesystem.read<source>, configuration.read<resolution>, fails<Text> }
         loading = [true],
         packaged = true,
     }
-    for (file, named) in sorted_files(try discover(source, path, shown, deepest_directory())) {
-        try add_path(inout gathered, file, named, 0)
+    if files is some(given) {
+        for file in given { try add_path(inout gathered, file.path, file.shown, 0) }
+    } else {
+        for (file, named) in sorted_files(try discover(source, path, shown, deepest_directory())) {
+            try add_path(inout gathered, file, named, 0)
+        }
     }
     try add_dependencies(source, resolution, inout gathered, 0, naming.rooted, deepest_directory())
     return gathered
