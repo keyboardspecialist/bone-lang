@@ -62,7 +62,7 @@ function(bone_configure_target target)
 endfunction()
 
 # The standard prelude is Bone source embedded in every binary.
-set(BONE_PRELUDE_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/src/prelude.bone)
+set(BONE_PRELUDE_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/prelude/prelude.bone)
 set(BONE_PRELUDE_GENERATED ${CMAKE_CURRENT_BINARY_DIR}/generated/bone_prelude_source.c)
 add_custom_command(
     OUTPUT ${BONE_PRELUDE_GENERATED}
@@ -123,7 +123,7 @@ foreach(stage A B)
             -DOUTPUT=${BONE_STAGE_${stage}}
             -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/BoneCompilerStage.cmake
         DEPENDS bone_bootstrap ${stage_compiler} ${BONE_COMPILER_PACKAGE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/src/prelude.bone
+            ${CMAKE_CURRENT_SOURCE_DIR}/prelude/prelude.bone
             ${CMAKE_CURRENT_SOURCE_DIR}/cmake/BoneCompilerStage.cmake
         COMMENT "${stage_comment}"
         VERBATIM)
@@ -282,7 +282,7 @@ if(BUILD_TESTING)
     bone_add_test(formatter_canonical_compiler
         COMMAND $<TARGET_FILE:bone> fmt --check ${CMAKE_CURRENT_SOURCE_DIR}/compiler)
     bone_add_test(formatter_canonical_prelude
-        COMMAND $<TARGET_FILE:bone> fmt --check ${CMAKE_CURRENT_SOURCE_DIR}/src/prelude.bone)
+        COMMAND $<TARGET_FILE:bone> fmt --check ${CMAKE_CURRENT_SOURCE_DIR}/prelude/prelude.bone)
     bone_add_test(test_cli
         COMMAND ${CMAKE_COMMAND}
             -DBONE_EXECUTABLE=$<TARGET_FILE:bone>

@@ -450,7 +450,7 @@ copies like an `Int64`.
 
 *Settled.*
 
-- The prelude is a Bone source file (`src/prelude.bone`, module `bone.prelude`)
+- The prelude is a Bone source file (`prelude/prelude.bone`, module `bone.prelude`)
   compiled with every package. Its public declarations are visible in every
   module without `use`, after the module's own declarations and its imports,
   so a module that declares its own `Option` uses that one. The module name

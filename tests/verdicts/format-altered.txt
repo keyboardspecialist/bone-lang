@@ -60,9 +60,9 @@
 @ examples__word_count__tests.cut.bone error
 63:1: error[BONE-PARSE-001]: expected '}' after capability members; found end of file
 @ examples__word_count__tests.dropped.bone ok 0d613869ca3245b7
-@ src__prelude.cut.bone error
+@ prelude__prelude.cut.bone error
 532:2: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ src__prelude.dropped.bone ok 559a52f7c0ef7424
+@ prelude__prelude.dropped.bone ok 559a52f7c0ef7424
 @ tests__programs__arith_add__main.cut.bone error
 9:79: error[BONE-PARSE-001]: expected a function body; found end of file
 @ tests__programs__arith_add__main.dropped.bone ok fa40666bff777b5a

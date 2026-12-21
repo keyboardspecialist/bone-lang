@@ -27,7 +27,7 @@ import shutil
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PRELUDE = "src/prelude.bone"
+PRELUDE = "prelude/prelude.bone"
 
 DECLARATION = re.compile(rb"^(@|public |private |function |record |enum |type |capability |trait "
                          rb"|implementation |test )")

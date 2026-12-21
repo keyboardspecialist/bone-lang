@@ -185,11 +185,11 @@ resolver, the type checker and the back end can hold none of them.
 ## Running it
 
 ```sh
-bone run compiler --dir=source=. --dir=prelude=src --dir=out=build -- examples/json/main.bone
-bone run compiler --dir=source=. --dir=prelude=src --dir=out=build -- compiler/parser.bone compiler/syntax.bone
-bone run compiler --dir=source=. --dir=prelude=src --dir=out=build -- --resolve compiler examples/json
-bone run compiler --dir=source=. --dir=prelude=src --dir=out=build -- --types compiler examples/json
-bone run compiler --dir=source=. --dir=prelude=src --dir=out=build -- --build tests/programs/cli_exit_42
+bone run compiler --dir=source=. --dir=prelude=prelude --dir=out=build -- examples/json/main.bone
+bone run compiler --dir=source=. --dir=prelude=prelude --dir=out=build -- compiler/parser.bone compiler/syntax.bone
+bone run compiler --dir=source=. --dir=prelude=prelude --dir=out=build -- --resolve compiler examples/json
+bone run compiler --dir=source=. --dir=prelude=prelude --dir=out=build -- --types compiler examples/json
+bone run compiler --dir=source=. --dir=prelude=prelude --dir=out=build -- --build tests/programs/cli_exit_42
 bone run build/tests_programs_cli_exit_42.wasm
 bone test compiler
 ```
@@ -651,7 +651,7 @@ and 100 s of processor time, against 0.53 s without.
 Stage 6 is the bootstrap (design, sections 7 to 9). `seed/compiler.wasm`
 is a module of this package, committed with `seed/source.sha256`, the
 digest of the sources it was built from (`scripts/source-digest.sh`: this
-package's `.bone` files and `bone.package` and `src/prelude.bone`). The
+package's `.bone` files and `bone.package` and `prelude/prelude.bone`). The
 first seed was stage 2 above. A Wasm build makes `bone_bootstrap`, a `bone`
 without a compiler module, which runs the seed with `--build compiler` to
 build A; A builds B; `bone_serialize_compiler` writes Wasmtime's

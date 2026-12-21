@@ -56,7 +56,7 @@ def units(sample):
     for name in ["valid.bone", "mutable.bone", "invalid.bone", "unresolved.bone"]:
         found.append(os.path.join(REPO, "tests", name))
     found.append(os.path.join(REPO, "compiler"))
-    found.append(os.path.join(REPO, "src", "prelude.bone"))
+    found.append(os.path.join(REPO, "prelude", "prelude.bone"))
     if sample:
         random.Random(0).shuffle(found)
         found = found[:sample] + [os.path.join(REPO, "compiler")]

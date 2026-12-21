@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Prints the digest of the sources the seed is built from: the SHA-256 of a
 # listing of compiler/'s `.bone` files and `bone.package` and of
-# src/prelude.bone, sorted by path in byte order, one line `<sha256>  <path>`
-# each, as `sha256sum` prints them (docs/design/bone-wasm-backend.md,
+# prelude/prelude.bone, sorted by path in byte order, one line
+# `<sha256>  <path>` each, as `sha256sum` prints them (docs/design/bone-wasm-backend.md,
 # section 7). seed/source.sha256 holds the digest of the sources of
 # seed/compiler.wasm.
 #
@@ -20,7 +20,7 @@ sha256_of() {
 cd "$(dirname "$0")/.."
 {
     find compiler -type f \( -name '*.bone' -o -name bone.package \)
-    echo src/prelude.bone
+    echo prelude/prelude.bone
 } | LC_ALL=C sort | while IFS= read -r path; do
     printf '%s  %s\n' "$(sha256_of < "$path")" "$path"
 done | sha256_of

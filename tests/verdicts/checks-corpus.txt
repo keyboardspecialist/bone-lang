@@ -179,7 +179,7 @@
 90:19: BONE-RESOLVE-002: unresolved name
 93:12: BONE-RESOLVE-002: unresolved name
 93:29: BONE-RESOLVE-002: unresolved name
-@ src/prelude.bone errors
+@ prelude/prelude.bone errors
 1:8: BONE-RESOLVE-013: module name is reserved for the standard prelude
 137:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
 144:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude

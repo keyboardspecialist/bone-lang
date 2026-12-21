@@ -24,7 +24,7 @@ trap 'rm -rf "$work"' EXIT
 stage() {
     local compiler=$1 name=$2 report
     mkdir "$work/$name"
-    report=$(cd "$repo" && "$bone" run "$compiler" --dir=source=. --dir=prelude=src \
+    report=$(cd "$repo" && "$bone" run "$compiler" --dir=source=. --dir=prelude=prelude \
         "--dir=out=$work/$name" -- --build compiler)
     if [ "$report" != "@@ compiler built $(wc -c < "$work/$name/compiler.wasm" | tr -d ' ')" ]; then
         echo "update-seed: stage $name did not build compiler/:" >&2
