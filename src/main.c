@@ -1335,6 +1335,26 @@ static int bone_show_command(const char *path, const char *target) {
     return bone_wasm_cli_tool(arguments, operands, 3, NULL, 0, bone_commit_nothing, NULL);
 }
 
+/* `bone --probe PATH TARGET INPUT [TARGET INPUT ...]`, which no usage text
+   names: what functions do with given inputs (compiler/tools.bone). */
+static int bone_probe_command(const char *const *given, size_t count) {
+    const char **arguments = calloc(count + 1, sizeof(*arguments));
+    bool *operands = calloc(count + 1, sizeof(*operands));
+    int status = 1;
+    if (arguments == NULL || operands == NULL) {
+        fputs("bone: out of memory\n", stderr);
+    } else {
+        arguments[0] = "--probe";
+        memcpy(arguments + 1, given, count * sizeof(*arguments));
+        operands[1] = true;
+        status = bone_wasm_cli_tool(arguments, operands, count + 1, NULL, 0,
+            bone_commit_nothing, NULL);
+    }
+    free(arguments);
+    free(operands);
+    return status;
+}
+
 /* The bytes of stream, NUL-terminated; false when it cannot be read or
    memory runs out. */
 static bool bone_read_stream(FILE *stream, char **text, size_t *length) {
@@ -2167,6 +2187,10 @@ static int bone_main(int argc, char **argv) {
             return 2;
         }
         return bone_show_command(argv[2], argv[3]);
+    }
+
+    if (strcmp(argv[1], "--probe") == 0 && argc >= 5 && argc % 2 == 1) {
+        return bone_probe_command((const char *const *)argv + 2, (size_t)argc - 2);
     }
 
     if (strcmp(argv[1], "inspect") == 0) {

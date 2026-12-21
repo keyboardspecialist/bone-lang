@@ -1,0 +1,111 @@
+module values
+
+// A type of each kind, and a function that gives back a value of all of
+// them: a probe reads its argument and renders it again.
+
+record Empty {}
+
+record Line { sku: Text, quantity: Int64 }
+
+/// Its fields hold one another's types through the prelude's.
+record Mixed {
+    flag: Bool,
+    nothing: (),
+    pair: (Int64, Text),
+    lines: List<Line>,
+    raw: Bytes,
+    counts: Map<Text, Int64>,
+    maybe: Option<Line>,
+    empty: Empty,
+}
+
+enum Shape { point, circle(radius: Int64), box(width: Int64, height: Int64), named(name: Text, of: List<Shape>) }
+
+record Tree { value: Int64, children: List<Tree> }
+
+enum Chain { end, link(value: Int64, next: Chain) }
+
+/// Nested by as few characters as can be, for the deepest inputs.
+enum N { z, s(n: N) }
+
+/// The same with a refined value at each level.
+enum R { z, s(r: R, p: P) }
+
+type P = refined Int64 where self > 0
+
+record Table { rows: Map<Int64, Table> }
+
+type Id = distinct Int64
+
+type Label = distinct Text
+
+type Price = refined Int64 where self >= 0 && self <= 1000
+
+type Short = refined Text where length(self) <= 3
+
+type Order = refined Line where self.quantity > 0
+
+type NonEmpty<T> = refined List<T> where length(self) > 0
+
+type Boxed<T> = distinct Option<T>
+
+record Priced { price: Price, short: Short, order: Order, many: NonEmpty<Price>, boxed: Boxed<Id>, label: Label }
+
+record Pair<A, B> { first: A, second: B }
+
+/// More fields than one word has bits.
+record Wide {
+    a0: Int64, a1: Int64, a2: Int64, a3: Int64, a4: Int64, a5: Int64, a6: Int64, a7: Int64, a8: Int64, a9: Int64,
+    b0: Int64, b1: Int64, b2: Int64, b3: Int64, b4: Int64, b5: Int64, b6: Int64, b7: Int64, b8: Int64, b9: Int64,
+    c0: Int64, c1: Int64, c2: Int64, c3: Int64, c4: Int64, c5: Int64, c6: Int64, c7: Int64, c8: Int64, c9: Int64,
+    d0: Int64, d1: Int64, d2: Int64, d3: Int64, d4: Int64, d5: Int64, d6: Int64, d7: Int64, d8: Int64, d9: Int64,
+    e0: Int64, e1: Int64, e2: Int64, e3: Int64, e4: Int64, e5: Int64, e6: Int64, e7: Int64, e8: Int64, e9: Int64,
+    f0: Int64, f1: Int64, f2: Int64, f3: Int64, f4: Int64, f5: Int64, f6: Int64, f7: Int64, f8: Int64, f9: Int64,
+    g0: Int64, g1: Int64, g2: Int64, g3: Int64, g4: Int64,
+}
+
+function integer(value: Int64) -> Int64 effects { pure } { return value }
+
+function boolean(value: Bool) -> Bool effects { pure } { return value }
+
+function text(value: Text) -> Text effects { pure } { return value }
+
+function unit(value: ()) -> () effects { pure } { return value }
+
+function tuple(value: (Int64, (Bool, Text))) -> (Int64, (Bool, Text)) effects { pure } { return value }
+
+function raw(value: Bytes) -> Bytes effects { pure } { return value }
+
+function line(value: Line) -> Line effects { pure } { return value }
+
+function mixed(value: Mixed) -> Mixed effects { pure } { return value }
+
+function shape(value: Shape) -> Shape effects { pure } { return value }
+
+function tree(value: Tree) -> Tree effects { pure } { return value }
+
+function chain(value: Chain) -> Chain effects { pure } { return value }
+
+function nested(value: N) -> N effects { pure } { return value }
+
+function nested_refined(value: R) -> R effects { pure } { return value }
+
+function table(value: Table) -> Table effects { pure } { return value }
+
+function lines(value: Map<Line, List<Int64>>) -> Map<Line, List<Int64>> effects { pure } { return value }
+
+function priced(value: Priced) -> Priced effects { pure } { return value }
+
+function generic<T>(value: List<T>) -> Option<T> effects { pure } {
+    if length(value) == 0 { return Option.none }
+    return Option.some(value[0])
+}
+
+function pairs(value: Pair<Text, Pair<Int64, Option<Bool>>>) -> Pair<Text, Pair<Int64, Option<Bool>>> effects { pure } { return value }
+
+function non_empty(value: NonEmpty<Text>) -> NonEmpty<Text> effects { pure } { return value }
+
+function wide(value: Wide) -> Wide effects { pure } { return value }
+
+/// Looks a key up, so that an entry read is found by its key.
+function find_row(value: Map<Text, Int64>, key: Text) -> Option<Int64> effects { pure } { return get(value, key) }

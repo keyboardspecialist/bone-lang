@@ -22,6 +22,9 @@
 #define BONE_WASM_EXPORT_FAILURE_MESSAGE "bone_failure_message"
 /* Mutable i64: a host may set the call-depth limit before calling an entry. */
 #define BONE_WASM_EXPORT_CALL_DEPTH_LIMIT "bone_call_depth_limit"
+/* In a module of probes: the call depth, and the Text the last call left, or 0. */
+#define BONE_WASM_EXPORT_CALL_DEPTH "bone_call_depth"
+#define BONE_WASM_EXPORT_PROBE_TEXT "bone_probe_text"
 /* In a module of tests: the Text explaining the last false test, or 0. */
 #define BONE_WASM_EXPORT_TEST_EXPLANATION "bone_test_explanation"
 
@@ -33,12 +36,16 @@
  * host returns the argument's value, allocated through bone_alloc.
  */
 #define BONE_WASM_IMPORT_ARGUMENT "bone:argument"
+/* In a module of probes: called with a phase's number as the phase begins. */
+#define BONE_WASM_IMPORT_PHASE "bone:phase"
 /* The host's capability operations: `<Capability>.<operation>`. */
 #define BONE_WASM_IMPORT_CONSOLE_WRITE "Console.write"
 #define BONE_WASM_IMPORT_ERROR_CONSOLE_WRITE "ErrorConsole.write"
 #define BONE_WASM_IMPORT_CONFIGURATION_READ "Configuration.read"
 /* Served to the compiler `bone` embeds alone (compiler/host.bone). */
 #define BONE_WASM_IMPORT_PACKAGE_PATHS_RESOLVE "PackagePaths.resolve"
+#define BONE_WASM_IMPORT_PROBE_MODULES_LOAD "ProbeModules.load"
+#define BONE_WASM_IMPORT_PROBE_MODULE_CALL "ProbeModule.call"
 
 /* Access to the guest during one host-function call. */
 typedef struct BoneWasmHostCall BoneWasmHostCall;
@@ -141,8 +148,9 @@ bool bone_wasm_host_serialize(const BoneWasmHostRequest *request, uint8_t **byte
 void bone_wasm_host_outcome_free(BoneWasmHostOutcome *outcome);
 
 /*
- * A module compiled and instantiated once and then called repeatedly. Every
- * exported call starts from a reset heap and reset failure state, so calls are independent. Each call's
+ * A module compiled and instantiated once and then called repeatedly, on a
+ * thread of its own. Every exported call starts from a reset heap and reset
+ * failure state, so calls are independent. Each call's
  * request must have the bytes, import names and parameter counts, stack_bytes
  * and fuel metering (zero or not) of the request the instance was opened
  * with; its entry, arguments, import functions and contexts, call-depth limit,
@@ -157,6 +165,14 @@ bool bone_wasm_host_open(const BoneWasmHostRequest *request,
 bool bone_wasm_host_call(BoneWasmHostInstance *instance,
     const BoneWasmHostRequest *request, BoneWasmHostOutcome *outcome);
 void bone_wasm_host_close(BoneWasmHostInstance *instance);
+/*
+ * Makes the instance's memory as large as the request's memory limit, so that
+ * what a call may use and the steps it takes do not depend on what earlier
+ * calls grew: a memory that is larger is replaced, with its instance. On
+ * failure fills outcome with BONE_WASM_HOST_ERROR and returns false.
+ */
+bool bone_wasm_host_set_memory(BoneWasmHostInstance *instance,
+    const BoneWasmHostRequest *request, BoneWasmHostOutcome *outcome);
 
 /* The value of an exported global of type i64; false when there is none. */
 bool bone_wasm_host_global(BoneWasmHostInstance *instance, const char *name, int64_t *value);
@@ -168,6 +184,8 @@ bool bone_wasm_host_instance_memory(BoneWasmHostInstance *instance, const uint8_
 bool bone_wasm_host_memory(BoneWasmHostCall *call, uint8_t **data, size_t *size);
 /* Allocates guest storage through the module's bone_alloc export. */
 bool bone_wasm_host_alloc(BoneWasmHostCall *call, size_t size, int64_t *address);
+/* Sets the fuel left to the entry call; false when it is not metered. */
+bool bone_wasm_host_set_fuel(BoneWasmHostCall *call, uint64_t fuel);
 /* Describes the failure a host function is about to report by returning false. */
 void bone_wasm_host_fail(BoneWasmHostCall *call, int32_t code,
     const char *message, size_t length);

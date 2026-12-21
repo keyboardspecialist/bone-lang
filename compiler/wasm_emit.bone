@@ -12,12 +12,12 @@ use wasm_encode.{
     Global,
     Import,
     Module,
+    append,
     call,
     code,
     empty,
     encode,
     end,
-    global_get,
     global_set,
     i32,
     i32_const,
@@ -30,7 +30,6 @@ use wasm_encode.{
     little_endian,
     local_get,
     local_set,
-    return_,
     unreachable_,
 }
 
@@ -154,6 +153,13 @@ public enum Routine {
     list_reserve,
     list_concat,
     text_hash,
+    // Reading values in a module of probes (wasm_emit_read.bone).
+    read_refuse,
+    read_peek,
+    read_take,
+    read_word,
+    read_int,
+    read_text,
 }
 
 /// A construct the back end cannot compile yet, and where it is.
@@ -220,6 +226,8 @@ public record Emitter {
     /// The explanations of false tests in a module of tests
     /// (wasm_emit_tests.bone).
     tests: Explanations,
+    /// The readers of a module of probes (wasm_emit_read.bone).
+    probes: Probes,
 }
 
 /// What building a module came to: its bytes; a reason the program cannot
@@ -763,6 +771,7 @@ function new_emitter(ir: Ir) -> Emitter effects { pure } {
         function_objects = [:],
         failures = no_failures(),
         tests = no_explanations(),
+        probes = no_probes(),
     }
     // Static data begins with the free-list heads, all empty.
     for _ in 0 .. class_count() { little_endian(inout e.data, 0) }
@@ -853,6 +862,37 @@ function emit_module(ir: Ir, entries: List<Int64>, written: List<Text>, sources:
     }
     // The argument checks are all requested by now; they request the
     // checks of refined types, which the worklist writes with the rest.
+    write_units(ir, inout e)
+    define_failure_helpers(ir, inout e)
+    define_walks(ir, inout e)
+    define_runtime(ir, inout e)
+    if length(e.unsupported) != 0 { return Built.unsupported(e.unsupported) }
+    if length(e.internal) != 0 { return Built.internal(e.internal[0]) }
+
+    // All static data is known now; the heap starts right after it.
+    let data_length = length(e.data)
+    let heap_base = heap_start(e)
+    var exported: List<(Text, Int64)> = []
+    for index in 0 .. length(entries) {
+        let entry = entries[index]
+        let entry_function = define_entry(ir, inout e, entry, bodies[index], heap_base, written)
+        let name = if ir.callables[entry].kind == CallableKind.test_ { "test:" + to_text(entry) } else { ir.callables[entry].name }
+        exported += [(name, entry_function)]
+    }
+    if length(e.data) != data_length || length(e.unsupported) != 0 || length(e.internal) != 0 {
+        return Built.internal("the entry point needed more than was prepared for it")
+    }
+    var described = tests_description(ir, frame_bytes(e))
+    if sources is none {
+        let some(found) = description(ir, frame_bytes(e)) else { return Built.rejected("", "the entry point's parameters cannot be described") }
+        described = found
+    }
+    return finish_module(ir, inout e, exported, described)
+}
+
+/// Writes the units requested so far, and those they and the helpers of
+/// types request.
+function write_units(ir: Ir, e: inout Emitter) -> () effects { pure } {
     let _ = define_type_helpers(ir, inout e)
     while e.next_unit < length(e.units) && e.next_unit < unit_limit() decreases { unit_limit() - e.next_unit } {
         let index = e.next_unit
@@ -864,44 +904,35 @@ function emit_module(ir: Ir, entries: List<Int64>, written: List<Text>, sources:
             let _ = define_type_helpers(ir, inout e)
         }
     }
-    if e.next_unit < length(e.units) { return Built.internal("the program needs more than " + to_text(unit_limit()) + " functions") }
-    define_failure_helpers(ir, inout e)
-    define_walks(ir, inout e)
-    define_runtime(ir, inout e)
-    if length(e.unsupported) != 0 { return Built.unsupported(e.unsupported) }
-    if length(e.internal) != 0 { return Built.internal(e.internal[0]) }
+    if e.next_unit < length(e.units) { e.internal += ["the program needs more than " + to_text(unit_limit()) + " functions"] }
+}
 
-    // All static data is known now; the heap starts right after it.
-    let data_length = length(e.data)
-    let heap_base = (static_base() + data_length + 7) / 8 * 8
+/// The first multiple of 8 after the static data, where the heap starts.
+function heap_start(e: Emitter) -> Int64 effects { pure } {
+    return (static_base() + length(e.data) + 7) / 8 * 8
+}
+
+/// The most native stack one level of call depth takes: one body frame, the
+/// frame of a refinement check it may call, and the frames of the dispatch
+/// units a call passes through: the operation's own and, through an
+/// interface, the implementing operation's.
+function frame_bytes(e: Emitter) -> Int64 effects { pure } {
+    let frames = 1 + (if e.checks_refinements { 1 } else { 0 }) + if e.dispatches { 2 } else { 0 }
+    return frames * (128 + 16 * e.frame_slots)
+}
+
+/// The module, once everything in it is written: exported are its functions'
+/// names and call targets, described its description.
+function finish_module(ir: Ir, e: inout Emitter, exported: List<(Text, Int64)>, described: List<Int64>) -> Built effects { pure } {
+    let heap_base = heap_start(e)
     let heap = heap_global(inout e)
     e.globals[heap].initial = heap_base
-    var exported: List<Export> = []
-    for index in 0 .. length(entries) {
-        let entry = entries[index]
-        let entry_function = define_entry(ir, inout e, entry, bodies[index], heap_base, written)
-        let name = if ir.callables[entry].kind == CallableKind.test_ { "test:" + to_text(entry) } else { ir.callables[entry].name }
-        exported += [Export { name, kind = ExportKind.function_, index = length(e.imports) + entry_function }]
-    }
-    if length(e.data) != data_length || length(e.unsupported) != 0 || length(e.internal) != 0 {
-        return Built.internal("the entry point needed more than was prepared for it")
-    }
-    e.exports = exported + [
+    var exports: List<Export> = []
+    for (name, target) in exported { exports += [Export { name, kind = ExportKind.function_, index = length(e.imports) + target }] }
+    exports += [
         Export { name = "memory", kind = ExportKind.memory_, index = 0 },
         Export { name = "bone_alloc", kind = ExportKind.function_, index = length(e.imports) + routine(ir, inout e, Routine.host_alloc) },
-    ] + e.exports
-
-    // One level of call depth is one body frame, the frame of a refinement
-    // check it may call, and the frames of the dispatch units a call passes
-    // through: the operation's own and, through an interface, the
-    // implementing operation's.
-    let frames = 1 + (if e.checks_refinements { 1 } else { 0 }) + if e.dispatches { 2 } else { 0 }
-    let frame_bytes = frames * (128 + 16 * e.frame_slots)
-    var described = tests_description(ir, frame_bytes)
-    if sources is none {
-        let some(found) = description(ir, frame_bytes) else { return Built.rejected("", "the entry point's parameters cannot be described") }
-        described = found
-    }
+    ]
     var section: Bytes = []
     for byte in described { section += [byte] }
     var functions: List<Function> = []
@@ -916,7 +947,7 @@ function emit_module(ir: Ir, entries: List<Int64>, written: List<Text>, sources:
         memory_minimum = if pages == 0 { 1 } else { pages },
         memory_maximum = memory_page_limit(),
         globals = e.globals,
-        exports = e.exports,
+        exports = exports + e.exports,
         data_offset = static_base(),
         data = e.data,
         custom = [("bone", section)],
@@ -961,25 +992,10 @@ function argument_import(e: inout Emitter) -> Int64 effects { pure } {
     return import_function(inout e, "bone:argument", type_index)
 }
 
-/// The exported entry: starts from a clean heap, depth and failure state,
-/// gets the data arguments from the host and checks the refined values
-/// among them, then calls the entry's body as any other caller would. Its
-/// call target.
-function define_entry(ir: Ir, e: inout Emitter, entry: Int64, body: Int64, heap_base: Int64, written: List<Text>) -> Int64 effects { pure } {
-    let callable = ir.callables[entry]
-    let count = length(callable.parameters)
-    var handles = 0
-    for local in callable.parameters {
-        if capability_of(ir, ir.locals[local].ty) >= 0 { handles += 1 }
-    }
-    // After the handles: the result, the capability being boxed, what a
-    // check found, then one local per parameter.
-    let result = handles
-    let boxed = handles + 1
-    let found = handles + 2
-    let first = handles + 3
-    var c = code()
-    i64_const(inout c, heap_base)
+/// Clears what an earlier call of an export may have left: the heap, which
+/// begins at heap_base, the call depth, the failure and the measures.
+function clear_call(ir: Ir, e: inout Emitter, c: inout Code, heap_base: Code) -> () effects { pure } {
+    append(inout c, heap_base)
     call(inout c, routine(ir, inout e, Routine.reset))
     i64_const(inout c, 0)
     global_set(inout c, depth_global(inout e))
@@ -1009,6 +1025,27 @@ function define_entry(ir: Ir, e: inout Emitter, entry: Int64, body: Int64, heap_
         i64_const(inout c, 0)
         global_set(inout c, lambda_mark_global(inout e, index))
     }
+}
+
+/// The exported entry: starts from a clean heap, depth and failure state,
+/// gets the data arguments from the host and checks the refined values
+/// among them, then calls the entry's body as any other caller would. Its
+/// call target.
+function define_entry(ir: Ir, e: inout Emitter, entry: Int64, body: Int64, heap_base: Int64, written: List<Text>) -> Int64 effects { pure } {
+    let callable = ir.callables[entry]
+    let count = length(callable.parameters)
+    var handles = 0
+    for local in callable.parameters {
+        if capability_of(ir, ir.locals[local].ty) >= 0 { handles += 1 }
+    }
+    // After the handles: the result, the capability being boxed, what a
+    // check found, then one local per parameter.
+    let result = handles
+    let boxed = handles + 1
+    let found = handles + 2
+    let first = handles + 3
+    var c = code()
+    clear_call(ir, inout e, inout c, constant_code(heap_base))
     // A data parameter's value comes from the host once the heap is reset;
     // a capability's is `[definition][handle]`, as for any capability.
     var handle = 0

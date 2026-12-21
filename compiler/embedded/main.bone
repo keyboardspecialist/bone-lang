@@ -1,6 +1,6 @@
 module main
 
-use compiler.host.PackagePaths
+use compiler.host.{PackagePaths, ProbeModules}
 use compiler.main.run
 
 /// The compiler `bone` embeds: run, with the capabilities the host serves to
@@ -9,15 +9,17 @@ use compiler.main.run
 @entry
 public function main(source: capability ReadDirectory, prelude: capability ReadDirectory, out: capability Directory,
     console: capability Console, errors: capability ErrorConsole, package_paths: capability PackagePaths,
-    paths: List<Text>) -> Int64
+    probe_modules: capability ProbeModules, paths: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
     package_paths.resolve<package_paths>,
+    probe_modules.load<probe_modules>,
+    probe_modules.call<probe_modules>,
     filesystem.write<out>,
     console.write<console>,
     error_console.write<errors>,
 }
 {
-    return run(source, prelude, out, console, errors, package_paths, paths)
+    return run(source, prelude, out, console, errors, package_paths, probe_modules, paths)
 }

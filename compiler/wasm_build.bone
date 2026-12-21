@@ -4,8 +4,9 @@ use host.PackagePaths
 use ir.{DefinitionKind, Ir, IrFile}
 use load.{Build, Source, normalized, prelude_path}
 use main.line_and_column
+use probes.{not_run, predicate_type}
 use report.{Options, check_program, escaped_field, human, json, naming_of, options_of, section}
-use wasm.{build_module, build_tests}
+use wasm.{build_module, build_probes, build_tests}
 
 /// The file of the module built from path: path with each `/` made `_`,
 /// then `.wasm`.
@@ -18,7 +19,8 @@ public function module_file(path: Text) -> Text effects { pure } {
 
 /// Builds each package directory or file named after `--build`, the first
 /// of arguments, as `bone build` does, or its module of tests after
-/// `--build-tests`, as `bone test` does, and writes the module to out (see
+/// `--build-tests`, as `bone test` does, or a module of probes of every
+/// function and refined type of it after `--build-probes`, and writes the module to out (see
 /// module_file). `--build-embedded` builds as `--build` does, but lets the
 /// entry point take any capability; only the build of `bone` uses it, for the
 /// module `bone` embeds. The options options_of reads come right after the
@@ -32,7 +34,9 @@ public function module_file(path: Text) -> Text effects { pure } {
 /// module of tests `@@ path tests N` and a line for each of its N tests,
 /// in order: the offset of the test's definition, the path diagnostics
 /// name its file by and its label, separated by tabs, each with `\`, a
-/// tab and a line feed written `\\`, `\t` and `\n`. When there is no
+/// tab and a line feed written `\\`, `\t` and `\n`. For a module of probes it
+/// prints `@@ path probes N` and a line for each export, its name and the name
+/// of its function or type, separated by a tab. When there is no
 /// module it prints `@@ path load 1` and why the program cannot be loaded;
 /// `@@ path errors N` and the N lines of its diagnostics, as `--check`
 /// prints them; `@@ path application 2`, the code of the application error
@@ -80,7 +84,9 @@ effects {
             }
         }
         let (named, sources) = renamed(lowered, build.sources, options)
-        let built = if tests { build_tests(named, sources) } else { build_module(named, arguments[0] == "--build-embedded") }
+        let probed = arguments[0] == "--build-probes"
+        let (functions, predicated) = if probed { probed_of(lowered) } else { ([], []) }
+        let built = if tests { build_tests(named, sources) } else if probed { build_probes(named, functions, predicated) } else { build_module(named, arguments[0] == "--build-embedded") }
         match built {
             module_(bytes) => {
                 try out.write_bytes(module_file(path), bytes) recover {
@@ -91,6 +97,7 @@ effects {
                 }
                 var report = "@@ " + path + " built " + to_text(length(bytes)) + "\n"
                 if tests { report += section(path, "tests", test_lines(lowered, build)) }
+                if probed { report += section(path, "probes", probe_lines(lowered, functions, predicated)) }
                 console.write(report)
             }
             rejected(code, reason) => console.write(if code == "" {
@@ -101,16 +108,7 @@ effects {
             unsupported(found) => {
                 var lines: List<Text> = []
                 for item in found {
-                    var located = "offset " + to_text(item.span.start)
-                    for file in lowered.files {
-                        if item.span.start < file.start || item.span.start >= file.end { continue }
-                        for read in build.sources {
-                            if read.path != file.path { continue }
-                            let (line, column) = line_and_column(read.bytes, item.span.start - file.start)
-                            located = read.shown + ":" + to_text(line) + ":" + to_text(column)
-                        }
-                    }
-                    lines += [located + ": " + item.what]
+                    lines += [located(lowered, build, item.span.start) + ": " + item.what]
                 }
                 console.write(section(path, "unsupported", lines))
             }
@@ -121,6 +119,45 @@ effects {
         }
     }
     return 0
+}
+
+/// Where an offset of the aggregate source is, as diagnostics say it:
+/// `file:line:col`.
+public function located(ir: Ir, build: Build, offset: Int64) -> Text effects { pure } {
+    for file in ir.files {
+        if offset < file.start || offset >= file.end { continue }
+        for read in build.sources {
+            if read.path != file.path { continue }
+            let (line, column) = line_and_column(read.bytes, offset - file.start)
+            return read.shown + ":" + to_text(line) + ":" + to_text(column)
+        }
+    }
+    return "offset " + to_text(offset)
+}
+
+/// The callables of the functions of the package of ir that can be tried on
+/// inputs, and its refined types without type parameters, as IR types.
+function probed_of(ir: Ir) -> (List<Int64>, List<Int64>) effects { pure } {
+    var functions: List<Int64> = []
+    var predicated: List<Int64> = []
+    for index in 0 .. length(ir.definitions) {
+        let definition = ir.definitions[index]
+        if definition.in_dependency || definition.span.start >= ir.prelude_start { continue }
+        if definition.kind == DefinitionKind.function_ && not_run(ir, definition.callable) is none { functions += [definition.callable] }
+        if predicate_type(ir, index) is some(ty) { predicated += [ty] }
+    }
+    return (functions, predicated)
+}
+
+/// The exports of the module of probes of these functions and types, in
+/// order (see build_paths).
+function probe_lines(ir: Ir, functions: List<Int64>, predicated: List<Int64>) -> List<Text> effects { pure } {
+    var lines: List<Text> = []
+    for callable in functions { lines += ["probe:" + to_text(callable) + "\t" + ir.callables[callable].name] }
+    for ty in predicated {
+        if ir.types[ty] is nominal(definition, _) { lines += ["holds:" + to_text(ty) + "\t" + ir.definitions[definition].name] }
+    }
+    return lines
 }
 
 /// The tests of the package of ir, not of its dependencies, in the order

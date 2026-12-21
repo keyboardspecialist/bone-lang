@@ -1,0 +1,121 @@
+module probes
+
+use declarations.{Index, Indexed}
+use host.{Called, Ending, Phase}
+use ir.{DefinitionKind, Ir, IrType}
+use load.Build
+
+// Trying functions on inputs (docs/design/probes.md): which functions can be
+// tried, and what a call of a module of probes (wasm.build_probes) came to.
+
+/// Why the callable cannot be run on inputs, by its types alone, or none
+/// when it can.
+public function not_run(ir: Ir, callable: Int64) -> Option<Text> effects { pure } {
+    let tried = ir.callables[callable]
+    var parts: List<Int64> = []
+    for local in tried.parameters { parts += [ir.locals[local].ty] }
+    // Every type a value of these types can hold, each once.
+    var found: List<Int64> = []
+    var known: Map<Int64, ()> = [:]
+    for at in 0 .. length(ir.types) {
+        for ty in parts {
+            if get(known, ty) is some(_) { continue }
+            known[ty] = ()
+            found += [ty]
+        }
+        if at == length(found) { break }
+        parts = []
+        match ir.types[found[at]] {
+            signature(_, _, _, _, _, _) => { return Option.some("takes a function") }
+            tuple(elements) => { parts += elements }
+            nominal(definition, arguments) => {
+                let declared = ir.definitions[definition]
+                if declared.kind == DefinitionKind.capability_ { return Option.some("takes a capability") }
+                parts += arguments
+                for field in declared.fields { parts += [ir.fields[field].ty] }
+                for variant in declared.variants {
+                    for field in ir.variants[variant].fields { parts += [ir.fields[field].ty] }
+                }
+                if declared.representation >= 0 { parts += [declared.representation] }
+            }
+            _ => {}
+        }
+    }
+    for generic in tried.generics {
+        if ir.generics[generic].bound >= 0 { return Option.some("takes a type parameter with a trait bound") }
+    }
+    return Option.none
+}
+
+/// The definition in the IR of a declaration of the root package's index.
+public function definition_of(ir: Ir, build: Build, index: Index, entry: Indexed) -> Option<Int64> effects { pure } {
+    let source = index.files[entry.file].source
+    let span = source.file.declarations[entry.item].span
+    for file in ir.files {
+        if file.path != source.path { continue }
+        for definition in 0 .. length(ir.definitions) {
+            let found = ir.definitions[definition].span
+            if found.start >= file.start + span.start && found.end <= file.start + span.end { return Option.some(definition) }
+        }
+    }
+    return Option.none
+}
+
+/// The type of a definition whose values can be checked on their own: a
+/// refined type without type parameters.
+public function predicate_type(ir: Ir, definition: Int64) -> Option<Int64> effects { pure } {
+    let declared = ir.definitions[definition]
+    if declared.kind != DefinitionKind.refined_ || length(declared.generics) != 0 { return Option.none }
+    return get(ir.type_ids, IrType.nominal(definition, []))
+}
+
+/// A runtime error a call stopped with.
+public record Stop { code: Int64, start: Int64, end: Int64, call_depth: Int64, message: Text }
+
+/// What a call means (docs/design/probes.md, 4.6).
+public enum Verdict {
+    /// The outcome the module rendered: what the function returned, or the
+    /// error it failed with, which its contract allows.
+    finished(outcome: Text),
+    /// A refined value in the input does not satisfy its predicate.
+    invalid(stop: Stop),
+    /// The function's own `requires` does not hold for the input.
+    refused(stop: Stop),
+    /// A contract is broken: the function's own `ensures` or `fails`, or
+    /// what a function it calls, a refined type or a loop states.
+    broken(stop: Stop),
+    /// A stop no contract describes.
+    defect(stop: Stop),
+    /// A limit was reached: the input is too large, the function did not
+    /// finish, or its outcome is too large to show.
+    unfinished(phase: Phase, limit: Text),
+    /// Nothing a program can do: the input was no text of these types, or
+    /// the module is wrong.
+    impossible(stop: Stop),
+}
+
+public function verdict_of(called: Called) -> Verdict effects { pure } {
+    return match called.ending {
+        returned => Verdict.finished(called.text)
+        out_of_steps => Verdict.unfinished(called.phase, "step limit exceeded")
+        stopped(code, start, end, call_depth, message) => {
+            let stop = Stop { code, start, end, call_depth, message }
+            // The call depth limit and the memory limit; then what only a
+            // wrong module or host reports.
+            if code is 10 | 11 { return Verdict.unfinished(called.phase, message) }
+            if code is 4 | 5 | 6 | 21 { return Verdict.impossible(stop) }
+            match called.phase {
+                reading | rendering => Verdict.impossible(stop)
+                checking => Verdict.invalid(stop)
+                running => {
+                    // The function runs at call depth 1, and so does its own
+                    // `requires`; every call it makes is deeper.
+                    if code == 18 && call_depth == 1 { return Verdict.refused(stop) }
+                    if code is 17 | 18 | 19 | 20 | 22 | 26 | 27 { return Verdict.broken(stop) }
+                    if code is 7 | 8 | 15 | 16 | 24 | 25 | 28 { return Verdict.defect(stop) }
+                    Verdict.impossible(stop)
+                }
+            }
+        }
+    }
+}

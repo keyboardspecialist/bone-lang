@@ -15,6 +15,10 @@
 /* Native stack kept free below the deepest Wasm frame for host functions. */
 #define HOST_STACK_HEADROOM ((size_t)4 * 1024 * 1024)
 #define STACK_GRANULARITY ((size_t)1024 * 1024)
+#define WASM_PAGE ((uint64_t)65536)
+/* Far more than placing a module's data takes, and an end to the start
+   function of a module the compiler did not write. */
+#define INSTANTIATION_FUEL UINT64_C(10000000000)
 
 typedef struct BoneWasmHostInstance Run;
 
@@ -43,6 +47,16 @@ struct BoneWasmHostInstance {
     ImportBinding *bindings;
     /* Set by bone_wasm_host_fail during a host function. */
     bool host_failed;
+    /* The fuel ran out while a host function allocated. */
+    bool out_of_fuel;
+    /* The thread the module runs on, and the function it is to run there,
+       NULL once it has; closing ends it. */
+    pthread_t thread;
+    pthread_mutex_t mutex;
+    pthread_cond_t changed;
+    void (*job)(Run *run);
+    bool closing;
+    bool threaded;
 };
 
 struct BoneWasmHostCall {
@@ -98,6 +112,12 @@ bool bone_wasm_host_memory(BoneWasmHostCall *call, uint8_t **data, size_t *size)
     return *data != NULL;
 }
 
+static bool ran_out_of_fuel(const wasm_trap_t *trap) {
+    wasmtime_trap_code_t code;
+    return trap != NULL && wasmtime_trap_code(trap, &code)
+        && code == WASMTIME_TRAP_CODE_OUT_OF_FUEL;
+}
+
 bool bone_wasm_host_alloc(BoneWasmHostCall *call, size_t size, int64_t *address) {
     if (call == NULL || address == NULL || size > (size_t)INT64_MAX) return false;
     wasmtime_val_t argument = {.kind = WASMTIME_I64, .of.i64 = (int64_t)size};
@@ -107,12 +127,19 @@ bool bone_wasm_host_alloc(BoneWasmHostCall *call, size_t size, int64_t *address)
         &argument, 1, &result, 1, &trap);
     if (error != NULL || trap != NULL) {
         /* An allocation failure has already been published by the module. */
+        call->run->out_of_fuel = ran_out_of_fuel(trap);
         if (error != NULL) wasmtime_error_delete(error);
         if (trap != NULL) wasm_trap_delete(trap);
         return false;
     }
     *address = result.of.i64;
     return true;
+}
+
+bool bone_wasm_host_set_fuel(BoneWasmHostCall *call, uint64_t fuel) {
+    wasmtime_error_t *error = wasmtime_context_set_fuel(call->run->context, fuel);
+    if (error != NULL) wasmtime_error_delete(error);
+    return error == NULL;
 }
 
 void bone_wasm_host_fail(BoneWasmHostCall *call, int32_t code,
@@ -196,6 +223,13 @@ static bool read_global(Run *run, const wasmtime_instance_t *instance,
 static void read_failure(Run *run, const wasmtime_instance_t *instance,
     wasmtime_error_t *error, wasm_trap_t *trap) {
     BoneWasmHostOutcome *outcome = run->outcome;
+    /* First, since the globals may still hold the last call's failure. */
+    if (run->out_of_fuel || ran_out_of_fuel(trap)) {
+        if (error != NULL) wasmtime_error_delete(error);
+        if (trap != NULL) wasm_trap_delete(trap);
+        outcome->status = BONE_WASM_HOST_OUT_OF_FUEL;
+        return;
+    }
     wasmtime_val_t code;
     wasmtime_val_t start;
     wasmtime_val_t end;
@@ -209,15 +243,7 @@ static void read_failure(Run *run, const wasmtime_instance_t *instance,
         return;
     }
     if (code.of.i32 == 0 && !run->host_failed) {
-        wasmtime_trap_code_t trap_code;
-        if (trap != NULL && wasmtime_trap_code(trap, &trap_code)
-            && trap_code == WASMTIME_TRAP_CODE_OUT_OF_FUEL) {
-            wasm_trap_delete(trap);
-            outcome->status = BONE_WASM_HOST_OUT_OF_FUEL;
-        } else {
-            set_engine_error(outcome, "the entry stopped without a Bone failure",
-                error, trap);
-        }
+        set_engine_error(outcome, "the entry stopped without a Bone failure", error, trap);
         return;
     }
     if (error != NULL) wasmtime_error_delete(error);
@@ -248,11 +274,6 @@ static void read_failure(Run *run, const wasmtime_instance_t *instance,
     }
 }
 
-/*
- * Compiles and instantiates the module once. The engine settings (stack size,
- * fuel metering) and the imports' shape are fixed here; the import functions
- * and contexts are taken from each call's request.
- */
 static bool request_valid(const BoneWasmHostRequest *request, BoneWasmHostOutcome *outcome);
 
 /* The engine a request's module runs on; NULL when there is none. */
@@ -305,20 +326,25 @@ bool bone_wasm_host_serialize(const BoneWasmHostRequest *request, uint8_t **byte
     return *bytes != NULL;
 }
 
-static void instantiate(Run *run) {
+static void instantiate(Run *run);
+
+/*
+ * Compiles and instantiates the module once. The engine settings (stack size,
+ * fuel metering) and the imports' shape are fixed here; the import functions
+ * and contexts are taken from each call's request.
+ */
+static void compile(Run *run) {
     const BoneWasmHostRequest *request = run->request;
     BoneWasmHostOutcome *outcome = run->outcome;
     run->stack_bytes = request->stack_bytes;
     run->metered = request->fuel != 0;
     run->import_count = request->import_count;
     run->engine = new_engine(request);
-    run->store = run->engine == NULL ? NULL : wasmtime_store_new(run->engine, NULL, NULL);
     run->linker = run->engine == NULL ? NULL : wasmtime_linker_new(run->engine);
-    if (run->store == NULL || run->linker == NULL) {
+    if (run->linker == NULL) {
         set_error(outcome, "cannot create the Wasm engine");
         return;
     }
-    run->context = wasmtime_store_context(run->store);
     wasmtime_error_t *error = NULL;
     if (request->serialized != NULL) {
         /* Compiled for another engine, it is refused, and compiled again. */
@@ -338,10 +364,25 @@ static void instantiate(Run *run) {
         set_engine_error(outcome, "cannot compile module", error, NULL);
         return;
     }
-    if (!define_imports(run, run->linker)) return;
-    /* The budget is for the entry call; instantiation is not charged to it. */
-    if (request->fuel != 0) {
-        error = wasmtime_context_set_fuel(run->context, UINT64_MAX);
+    if (define_imports(run, run->linker)) instantiate(run);
+}
+
+/* Gives the run a store and an instance of the compiled module in it, in
+   place of those it had. */
+static void instantiate(Run *run) {
+    BoneWasmHostOutcome *outcome = run->outcome;
+    run->instantiated = false;
+    if (run->store != NULL) wasmtime_store_delete(run->store);
+    run->store = wasmtime_store_new(run->engine, NULL, NULL);
+    if (run->store == NULL) {
+        set_error(outcome, "cannot create the Wasm engine");
+        return;
+    }
+    run->context = wasmtime_store_context(run->store);
+    wasmtime_error_t *error = NULL;
+    /* The budget is for the entry call; instantiation has its own. */
+    if (run->metered) {
+        error = wasmtime_context_set_fuel(run->context, INSTANTIATION_FUEL);
         if (error != NULL) {
             set_engine_error(outcome, "cannot set the fuel budget", error, NULL);
             return;
@@ -382,6 +423,7 @@ static void call_entry(Run *run) {
     wasmtime_val_t *arguments = NULL;
     wasm_trap_t *trap = NULL;
     run->host_failed = false;
+    run->out_of_fuel = false;
     for (size_t index = 0; index < request->import_count; ++index) {
         run->bindings[index].import = &request->imports[index];
     }
@@ -459,16 +501,6 @@ static void call_entry(Run *run) {
     free(arguments);
 }
 
-static void *instantiate_thread(void *context) {
-    instantiate(context);
-    return NULL;
-}
-
-static void *call_thread(void *context) {
-    call_entry(context);
-    return NULL;
-}
-
 static bool request_valid(const BoneWasmHostRequest *request, BoneWasmHostOutcome *outcome) {
     if (outcome == NULL) return false;
     memset(outcome, 0, sizeof(*outcome));
@@ -482,32 +514,68 @@ static bool request_valid(const BoneWasmHostRequest *request, BoneWasmHostOutcom
     return true;
 }
 
+/* The run's thread: runs one job after the other. */
+static void *serve(void *context) {
+    Run *run = context;
+    (void)pthread_mutex_lock(&run->mutex);
+    while (!run->closing) {
+        if (run->job == NULL) {
+            (void)pthread_cond_wait(&run->changed, &run->mutex);
+            continue;
+        }
+        (void)pthread_mutex_unlock(&run->mutex);
+        run->job(run);
+        (void)pthread_mutex_lock(&run->mutex);
+        run->job = NULL;
+        (void)pthread_cond_signal(&run->changed);
+    }
+    (void)pthread_mutex_unlock(&run->mutex);
+    return NULL;
+}
+
 /*
  * The engine runs Wasm on the calling thread's stack, so the thread must
  * really have the stack the engine is told it may use. A dedicated thread
- * makes that independent of how the process was started.
+ * makes that independent of how the process was started. It is kept until the
+ * run is closed: handing it a call costs far less than starting one.
  */
-static void run_on_thread(Run *run, void *(*function)(void *)) {
-    size_t stack = run->request->stack_bytes;
-    if (stack > SIZE_MAX - HOST_STACK_HEADROOM - STACK_GRANULARITY) {
+static bool start_thread(Run *run, size_t stack_bytes) {
+    if (stack_bytes > SIZE_MAX - HOST_STACK_HEADROOM - STACK_GRANULARITY) {
         set_error(run->outcome, "requested Wasm stack is too large");
-        return;
+        return false;
     }
-    stack = (stack + HOST_STACK_HEADROOM + STACK_GRANULARITY - 1)
+    size_t stack = (stack_bytes + HOST_STACK_HEADROOM + STACK_GRANULARITY - 1)
         / STACK_GRANULARITY * STACK_GRANULARITY;
     pthread_attr_t attributes;
-    pthread_t thread;
-    bool started = pthread_attr_init(&attributes) == 0;
-    if (started) {
-        started = pthread_attr_setstacksize(&attributes, stack) == 0
-            && pthread_create(&thread, &attributes, function, run) == 0;
-        (void)pthread_attr_destroy(&attributes);
+    if (pthread_mutex_init(&run->mutex, NULL) == 0) {
+        if (pthread_cond_init(&run->changed, NULL) == 0) {
+            if (pthread_attr_init(&attributes) == 0) {
+                run->threaded = pthread_attr_setstacksize(&attributes, stack) == 0
+                    && pthread_create(&run->thread, &attributes, serve, run) == 0;
+                (void)pthread_attr_destroy(&attributes);
+            }
+            if (!run->threaded) (void)pthread_cond_destroy(&run->changed);
+        }
+        if (!run->threaded) (void)pthread_mutex_destroy(&run->mutex);
     }
-    if (!started) {
+    if (!run->threaded) {
         set_error(run->outcome, "cannot start a thread with a %zu-byte stack", stack);
-    } else if (pthread_join(thread, NULL) != 0) {
-        set_error(run->outcome, "cannot join the Wasm thread");
     }
+    return run->threaded;
+}
+
+/* Runs the function on the run's thread and waits until it returns. */
+static void run_on_thread(Run *run, void (*job)(Run *run), const BoneWasmHostRequest *request,
+    BoneWasmHostOutcome *outcome) {
+    run->request = request;
+    run->outcome = outcome;
+    (void)pthread_mutex_lock(&run->mutex);
+    run->job = job;
+    (void)pthread_cond_signal(&run->changed);
+    while (run->job != NULL) (void)pthread_cond_wait(&run->changed, &run->mutex);
+    (void)pthread_mutex_unlock(&run->mutex);
+    run->request = NULL;
+    run->outcome = NULL;
 }
 
 bool bone_wasm_host_open(const BoneWasmHostRequest *request,
@@ -525,11 +593,8 @@ bool bone_wasm_host_open(const BoneWasmHostRequest *request,
         set_error(outcome, "out of memory");
         return false;
     }
-    run->request = request;
     run->outcome = outcome;
-    run_on_thread(run, instantiate_thread);
-    run->request = NULL;
-    run->outcome = NULL;
+    if (start_thread(run, request->stack_bytes)) run_on_thread(run, compile, request, outcome);
     if (!run->instantiated) {
         if (outcome->status != BONE_WASM_HOST_ERROR) {
             set_error(outcome, "cannot instantiate module");
@@ -544,18 +609,38 @@ bool bone_wasm_host_open(const BoneWasmHostRequest *request,
 bool bone_wasm_host_call(BoneWasmHostInstance *instance,
     const BoneWasmHostRequest *request, BoneWasmHostOutcome *outcome) {
     if (!request_valid(request, outcome)) return false;
-    if (instance == NULL || request->stack_bytes != instance->stack_bytes
+    if (instance == NULL || !instance->instantiated
+        || request->stack_bytes != instance->stack_bytes
         || (request->fuel != 0) != instance->metered
         || request->import_count != instance->import_count) {
         set_error(outcome, "Wasm host request does not match the instance");
         return false;
     }
-    instance->request = request;
-    instance->outcome = outcome;
-    run_on_thread(instance, call_thread);
-    instance->request = NULL;
-    instance->outcome = NULL;
+    run_on_thread(instance, call_entry, request, outcome);
     return outcome->status != BONE_WASM_HOST_ERROR;
+}
+
+bool bone_wasm_host_set_memory(BoneWasmHostInstance *instance,
+    const BoneWasmHostRequest *request, BoneWasmHostOutcome *outcome) {
+    if (!request_valid(request, outcome)) return false;
+    if (instance == NULL) return false;
+    uint64_t pages = request->memory_bytes / WASM_PAGE;
+    if (instance->instantiated
+        && wasmtime_memory_size(instance->context, &instance->memory) > pages) {
+        run_on_thread(instance, instantiate, request, outcome);
+    }
+    if (!instance->instantiated) return false;
+    uint64_t size = wasmtime_memory_size(instance->context, &instance->memory);
+    if (size >= pages) return true;
+    wasmtime_store_limiter(instance->store, -1, -1, -1, -1, -1);
+    uint64_t before = 0;
+    wasmtime_error_t *error = wasmtime_memory_grow(instance->context, &instance->memory,
+        pages - size, &before);
+    if (error != NULL) {
+        set_engine_error(outcome, "cannot give the module its memory", error, NULL);
+        return false;
+    }
+    return true;
 }
 
 bool bone_wasm_host_global(BoneWasmHostInstance *instance, const char *name, int64_t *value) {
@@ -576,6 +661,15 @@ bool bone_wasm_host_instance_memory(BoneWasmHostInstance *instance, const uint8_
 
 void bone_wasm_host_close(BoneWasmHostInstance *instance) {
     if (instance == NULL) return;
+    if (instance->threaded) {
+        (void)pthread_mutex_lock(&instance->mutex);
+        instance->closing = true;
+        (void)pthread_cond_signal(&instance->changed);
+        (void)pthread_mutex_unlock(&instance->mutex);
+        (void)pthread_join(instance->thread, NULL);
+        (void)pthread_cond_destroy(&instance->changed);
+        (void)pthread_mutex_destroy(&instance->mutex);
+    }
     if (instance->linker != NULL) wasmtime_linker_delete(instance->linker);
     if (instance->module != NULL) wasmtime_module_delete(instance->module);
     if (instance->store != NULL) wasmtime_store_delete(instance->store);

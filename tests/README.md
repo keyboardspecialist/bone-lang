@@ -40,8 +40,8 @@ The build bootstraps the compiler in Bone (`compiler/README.md`, stage 6):
 tests A also builds B (`b.wasm`) from `compiler/`, the compiler as a program
 that `bone run` runs. `bootstrap_fixed_point` builds `compiler/` with
 `bone build` (E builds C) and requires C = B byte for byte;
-`package_paths` checks that the capability `compiler/host.bone` declares is
-served to E and to no other module;
+`host_capabilities` checks that the capabilities `compiler/host.bone`
+declares are served to E and to no other module;
 `bootstrap_seed` requires A = seed when `seed/source.sha256` is the digest
 of the current sources (`scripts/source-digest.sh`), and is skipped
 otherwise. After a change to `compiler/` or the prelude that the seed must
