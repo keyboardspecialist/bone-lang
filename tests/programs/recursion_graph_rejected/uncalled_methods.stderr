@@ -1,0 +1,4 @@
+recursion_graph_rejected/uncalled_methods.bone:7:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
+recursion_graph_rejected/uncalled_methods.bone:21:5: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
+recursion_graph_rejected/uncalled_methods.bone:29:1: error[BONE-CONTRACT-006]: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts
+recursion_graph_rejected/uncalled_methods.bone:36:5: error[BONE-CONTRACT-006]: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts

@@ -1,0 +1,64 @@
+module programs.recursion_graph_rejected.uncalled_methods
+
+trait Size {
+    function size(self: Self) -> Int64 effects { pure }
+}
+
+function total<T: Size>(value: T) -> Int64 effects { pure } {
+    return value.size()
+}
+
+implementation Size for Int64 {
+    function size(self: Self) -> Int64 effects { pure } { return self }
+}
+
+/// A method call through a type parameter reaches every implementation of
+/// the method, also this one, though nothing in the program calls `size` or
+/// `total` for a Box.
+record Box { inner: Int64 }
+
+implementation Size for Box {
+    function size(self: Self) -> Int64 effects { pure } { return total(self.inner + 1) }
+}
+
+/// Here the generic function calls the method in its contract.
+trait Weight {
+    function weight(self: Self) -> Int64 effects { pure }
+}
+
+function weighed<T: Weight>(value: T) -> Int64 effects { pure }
+requires { value.weight() >= 0 }
+{
+    return 1
+}
+
+implementation Weight for Box {
+    function weight(self: Self) -> Int64 effects { pure }
+    decreases { self.inner }
+    { return weighed(self.inner + 1) }
+}
+
+implementation Weight for Int64 {
+    function weight(self: Self) -> Int64 effects { pure } { return self }
+}
+
+/// The implementation nothing calls passes a part of itself, which needs no
+/// measure.
+trait Named {
+    function name(self: Self) -> Text effects { pure }
+}
+
+function title<T: Named>(value: T) -> Text effects { pure } { return value.name() }
+
+implementation Named for Int64 {
+    function name(self: Self) -> Text effects { pure } { return to_text(self) }
+}
+
+implementation Named for Box {
+    function name(self: Self) -> Text effects { pure } { return title(self.inner) }
+}
+
+@entry
+public function launch() -> Int64 effects { pure } {
+    return total(1) + weighed(2) + length(title(3))
+}

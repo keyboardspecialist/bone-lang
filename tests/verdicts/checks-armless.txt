@@ -916,7 +916,7 @@ main.bone:46:18: BONE-MATCH-001: match expression is not exhaustive
 main.bone:11:12: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/recursion_deep_nesting/main.bone errors
 11:12: BONE-MATCH-001: match expression is not exhaustive
-@ tests/programs/recursion_graph_rejected errors
+@corpus tests/programs/recursion_graph_rejected errors
 function_values.bone:36:1: BONE-ENTRY-002: a package may declare at most one @entry function
 helpers.bone:45:1: BONE-ENTRY-002: a package may declare at most one @entry function
 known_lambda.bone:30:1: BONE-ENTRY-002: a package may declare at most one @entry function
@@ -925,6 +925,7 @@ methods.bone:35:1: BONE-ENTRY-002: a package may declare at most one @entry func
 search_limit.bone:57:1: BONE-ENTRY-002: a package may declare at most one @entry function
 separate_cycles.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
 trait_clauses.bone:33:1: BONE-ENTRY-002: a package may declare at most one @entry function
+uncalled_methods.bone:61:1: BONE-ENTRY-002: a package may declare at most one @entry function
 @ tests/programs/recursion_graph_rejected/helpers.bone errors
 8:12: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/recursion_graph_rejected/methods.bone errors

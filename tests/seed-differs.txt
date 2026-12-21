@@ -19,3 +19,4 @@ retyped compiler/resolved.bone: the seed reports a type again for a wrong argume
 retyped compiler/types.bone: the seed reports a type again for a wrong argument of it
 quoted compiler/types.bone: the seed reports a type again for a wrong argument of it
 armless compiler/types.bone: the seed reports a type again for a wrong argument of it
+programs recursion_graph_rejected: the seed takes a method call through a type parameter as reaching only the implementations that some call selects

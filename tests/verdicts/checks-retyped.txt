@@ -6381,7 +6381,7 @@ main.bone:19:18: BONE-TYPE-005: function argument type does not match parameter 
 @ tests/programs/recursion_function_values/main.bone errors
 12:28: BONE-TYPE-013: record field value has the wrong type
 19:18: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/recursion_graph_rejected errors
+@corpus tests/programs/recursion_graph_rejected errors
 function_values.bone:36:1: BONE-ENTRY-002: a package may declare at most one @entry function
 helpers.bone:46:1: BONE-ENTRY-002: a package may declare at most one @entry function
 known_lambda.bone:30:1: BONE-ENTRY-002: a package may declare at most one @entry function
@@ -6390,6 +6390,7 @@ methods.bone:36:1: BONE-ENTRY-002: a package may declare at most one @entry func
 search_limit.bone:57:1: BONE-ENTRY-002: a package may declare at most one @entry function
 separate_cycles.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
 trait_clauses.bone:33:1: BONE-ENTRY-002: a package may declare at most one @entry function
+uncalled_methods.bone:61:1: BONE-ENTRY-002: a package may declare at most one @entry function
 @ tests/programs/recursion_graph_rejected/contract_calls_back.bone errors
 5:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
 7:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
@@ -6424,6 +6425,10 @@ trait_clauses.bone:33:1: BONE-ENTRY-002: a package may declare at most one @entr
 18:16: BONE-TYPE-002: invalid operand types for binary operator
 25:5: BONE-TYPE-023: implementation method signature does not match its requirement
 29:16: BONE-TYPE-002: invalid operand types for binary operator
+@corpus tests/programs/recursion_graph_rejected/uncalled_methods.bone errors
+8:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+12:5: BONE-TYPE-023: implementation method signature does not match its requirement
+21:5: BONE-TYPE-023: implementation method signature does not match its requirement
 @ tests/programs/recursion_helper_part errors
 main.bone:36:9: BONE-TYPE-008: match arms must produce the same type
 main.bone:45:38: BONE-TYPE-014: variant payload has the wrong type

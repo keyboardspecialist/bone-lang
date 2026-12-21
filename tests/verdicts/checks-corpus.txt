@@ -3354,7 +3354,7 @@ used_after_move.bone:15:1: BONE-ENTRY-002: a package may declare at most one @en
 @ tests/programs/recursion_deep_nesting/main.bone ok
 @ tests/programs/recursion_function_values ok
 @ tests/programs/recursion_function_values/main.bone ok
-@ tests/programs/recursion_graph_rejected errors
+@corpus tests/programs/recursion_graph_rejected errors
 function_values.bone:36:1: BONE-ENTRY-002: a package may declare at most one @entry function
 helpers.bone:46:1: BONE-ENTRY-002: a package may declare at most one @entry function
 known_lambda.bone:30:1: BONE-ENTRY-002: a package may declare at most one @entry function
@@ -3363,6 +3363,7 @@ methods.bone:36:1: BONE-ENTRY-002: a package may declare at most one @entry func
 search_limit.bone:57:1: BONE-ENTRY-002: a package may declare at most one @entry function
 separate_cycles.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
 trait_clauses.bone:33:1: BONE-ENTRY-002: a package may declare at most one @entry function
+uncalled_methods.bone:61:1: BONE-ENTRY-002: a package may declare at most one @entry function
 @ tests/programs/recursion_graph_rejected/contract_calls_back.bone errors
 10:1: BONE-CONTRACT-006: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts
 17:1: BONE-CONTRACT-006: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts
@@ -3403,6 +3404,11 @@ trait_clauses.bone:33:1: BONE-ENTRY-002: a package may declare at most one @entr
 @ tests/programs/recursion_graph_rejected/trait_clauses.bone errors
 25:5: BONE-CONTRACT-006: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts
 28:5: BONE-CONTRACT-006: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts
+@corpus tests/programs/recursion_graph_rejected/uncalled_methods.bone errors
+7:1: BONE-CONTRACT-006: a recursive function needs 'decreases' unless it declares the 'diverge' effect
+21:5: BONE-CONTRACT-006: a recursive function needs 'decreases' unless it declares the 'diverge' effect
+29:1: BONE-CONTRACT-006: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts
+36:5: BONE-CONTRACT-006: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts
 @ tests/programs/recursion_helper_part ok
 @ tests/programs/recursion_helper_part/main.bone ok
 @ tests/programs/recursion_helper_wide ok

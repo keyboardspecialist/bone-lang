@@ -91,10 +91,8 @@ record Graph {
     callables: List<Callable>,
     items: Map<Int64, Int64>,
     members: Map<(Int64, Int64), Int64>,
-    /// By trait method: the implementation methods that some call of a
-    /// known implementation, or some generic call's type argument, selects.
-    evidence: Map<Int64, List<Int64>>,
-    /// By operation: the capability operations with a body that implement it.
+    /// By trait method: every implementation of it. By operation: the
+    /// capability operations with a body that implement it.
     implementers: Map<Int64, List<Int64>>,
     /// Per local: the expression an immutable `let` binds it to.
     initializers: Map<Int64, Expr>,
@@ -582,56 +580,6 @@ effects { pure }
     return (callables, items, members)
 }
 
-/// The implementation methods that calls select: those of method calls on a
-/// type that implements the trait, and those a generic call's type argument
-/// selects for its bound.
-function evidence_of(c: Checker, members: Map<(Int64, Int64), Int64>) -> Map<Int64, List<Int64>> effects { pure } {
-    var evidence: Map<Int64, List<Int64>> = [:]
-    for (key, (target, method)) in c.method_targets {
-        if target < 0 || kind_of(c, target) != DeclarationKind.implementation_ { continue }
-        let some((trait_id, requirement)) = get(c.method_calls, key) else { continue }
-        let some(required) = get(members, (trait_id, requirement)) else { continue }
-        let some(selected) = get(members, (target, method)) else { continue }
-        evidence[required] = match get(evidence, required) {
-            some(list) => list + [selected]
-            none => [selected]
-        }
-    }
-    for (_, (function_id, arguments)) in c.call_arguments {
-        for ordinal in 0 .. length(arguments) {
-            let bound = bound_of(c, function_id, ordinal)
-            if bound < 0 || arguments[ordinal] is parameter(_, _) { continue }
-            // `Self` in a trait's clauses is the type of every implementation.
-            let any_target = arguments[ordinal] is self_type(_)
-            var requirement = 0
-            for required in members_of(c, bound) {
-                let name = declared_text(c, bound, required.name)
-                var selected: List<Int64> = []
-                for index in 0 .. length(c.entries) {
-                    if c.entries[index].declared.lambda || kind_of(c, index) != DeclarationKind.implementation_
-                        || trait_of(c, index) != bound || !(any_target || c.targets[index] == arguments[ordinal]) {
-                            continue
-                        }
-                    let method = member_named(c, index, name)
-                    if method < 0 { continue }
-                    if get(members, (index, method)) is some(found) { selected += [found] }
-                    if !any_target { break }
-                }
-                if length(selected) != 0 {
-                    if get(members, (bound, requirement)) is some(node) {
-                        evidence[node] = match get(evidence, node) {
-                            some(list) => list + selected
-                            none => selected
-                        }
-                    }
-                }
-                requirement += 1
-            }
-        }
-    }
-    return evidence
-}
-
 /// The callable whose body or contracts contain a lambda, through any
 /// lambdas around it: its function or test, or the capability operation or
 /// method of its declaration whose source holds it; -1 for a lambda in a
@@ -958,8 +906,8 @@ function collect(c: Checker, g: inout Graph, expression: Expr) -> () effects { p
             add_call_edge(inout g, self_method(g, requirement), Option.some(expression), c.source)
             return
         }
-        // Through a type parameter: any implementation may run.
-        if get(g.evidence, requirement) is some(methods) {
+        // Through a type parameter: every implementation of the method.
+        if get(g.implementers, requirement) is some(methods) {
             for method in methods { add_call_edge(inout g, method, Option.some(expression), c.source) }
         }
     }
@@ -1716,7 +1664,7 @@ function recursion_of(c: inout Checker, rows: Rows) -> (List<Located>, Recursion
     var implementers: Map<Int64, List<Int64>> = [:]
     for index in 0 .. length(callables) {
         let callable = callables[index]
-        if callable.kind != 3 || callable.requirement < 0 || callable.body is none { continue }
+        if callable.requirement < 0 || callable.body is none { continue }
         implementers[callable.requirement] = match get(implementers, callable.requirement) {
             some(list) => list + [index]
             none => [index]
@@ -1733,7 +1681,7 @@ function recursion_of(c: inout Checker, rows: Rows) -> (List<Located>, Recursion
         refinements += [(index, predicate, failure)]
     }
     var g = Graph {
-        callables, items, members, evidence = evidence_of(c, members), implementers, initializers = [:], rows,
+        callables, items, members, implementers, initializers = [:], rows,
         edges = [], holders = [], value_calls = [], predicates, from = 0, contract = false,
     }
     // What the bodies and the contracts reach, each lambda's in its own.
