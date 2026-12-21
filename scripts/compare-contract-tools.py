@@ -2,7 +2,7 @@
 """Compares the contract tools of two `bone` binaries.
 
     scripts/compare-contract-tools.py OLD NEW [--tools show,contracts,...]
-        [--jobs N] [--work DIR] [--sample N]
+        [--jobs N] [--work DIR] [--sample N] [--every N] [--list]
 
 Runs `bone show`, `contracts`, `diff`, `patch`, `merge` and `merge-file` of
 OLD and NEW on the same inputs and reports every run where they differ in
@@ -13,6 +13,11 @@ directory: declarations renamed, removed, reordered and edited, `@stable`
 tokens added and moved, and the boundary lines of manifests changed. It was
 written for stage 5 of docs/design/retire-c-front-end.md, to hold the
 contract tools ported to Bone to the C ones they replace.
+
+With --every N it runs a deterministic sample: the cases are grouped by
+kind (the label without the unit, file and declaration it names), and of
+each kind the first and every Nth after it run, so every kind the
+generator makes is kept. --list prints the chosen cases and runs nothing.
 """
 
 import argparse
@@ -911,6 +916,9 @@ def diff_cases(old, unit_list, limit):
     ]:
         cases.append(Case("diff error %s" % " ".join(os.path.relpath(item, REPO) if item.startswith("/") else item
             for item in arguments), ["diff"] + arguments))
+    return cases
+
+
 # ---- bone contracts ----------------------------------------------------------
 
 CONTRACTS_OPTIONS = [
@@ -1340,7 +1348,18 @@ def merge_write(root, contents, lone):
             handle.write(text)
 
 
+MERGE_MADE = {}
+
+
 def merge_variants(unit_list, limit):
+    """merge_variants_made, once for merge and merge-file alike."""
+    key = (tuple(unit_list), limit)
+    if key not in MERGE_MADE:
+        MERGE_MADE[key] = merge_variants_made(unit_list, limit)
+    return MERGE_MADE[key]
+
+
+def merge_variants_made(unit_list, limit):
     """Writes the scenarios of each unit below a scratch directory: for each,
     (label, base, ours, theirs, lone), the three sides' paths and whether
     they are lone files."""
@@ -1487,6 +1506,40 @@ TOOLS = {
 }
 
 
+KIND_WORDS = {"record", "enum", "type", "capability", "function", "trait", "implementation", "test",
+    "no", "module", "nothing"}
+
+
+def kind_of(label, names):
+    """The kind of a case: its label without the unit, file, declaration
+    and identity it names."""
+    for name in names:
+        label = label.replace(name, "_")
+    tool = label.split()[0]
+    words = []
+    for word in re.sub(r"[\[\]',]", " ", label).split()[1:]:
+        bare = word.strip("():")
+        if ":" in bare or "/" in bare or "." in bare or re.fullmatch(r"[0-9a-f]{16,}|\d+", bare) \
+                or tool in ("show", "contracts") and re.fullmatch(r"[A-Za-z_]\w*", bare) and bare not in KIND_WORDS:
+            word = word.replace(bare, "_") if bare else word
+        if not (word == "_" and words and words[-1] == "_"):
+            words.append(word)
+    return " ".join([tool] + words)
+
+
+def every_nth(cases, every, unit_list):
+    names = sorted({os.path.relpath(unit, REPO) for unit in unit_list}, key=len, reverse=True)
+    seen = {}
+    chosen = []
+    for case in cases:
+        kind = kind_of(case.label, names)
+        count = seen.get(kind, 0)
+        seen[kind] = count + 1
+        if count % every == 0:
+            chosen.append(case)
+    return chosen, len(seen)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("old")
@@ -1498,6 +1551,9 @@ def main():
         help="only this many units of the corpus, and compiler/")
     parser.add_argument("--limit", type=int, default=20,
         help="declarations of compiler/ to try a tool on")
+    parser.add_argument("--every", type=int, default=1,
+        help="run the first and every Nth case of each kind")
+    parser.add_argument("--list", action="store_true", help="print the cases and run nothing")
     arguments = parser.parse_args()
     old = os.path.abspath(arguments.old)
     new = os.path.abspath(arguments.new)
@@ -1507,8 +1563,13 @@ def main():
     cases = []
     for tool in arguments.tools.split(","):
         made = TOOLS[tool](old, unit_list, arguments.limit)
-        print("%s: %d runs" % (tool, len(made)), flush=True)
-        cases += made
+        chosen, kinds = every_nth(made, arguments.every, unit_list)
+        print("%s: %d runs of %d, %d kinds" % (tool, len(chosen), len(made), kinds), flush=True)
+        cases += chosen
+    if arguments.list:
+        for case in cases:
+            print(case.label)
+        cases = []
     differences = []
     with concurrent.futures.ThreadPoolExecutor(arguments.jobs) as pool:
         for difference in pool.map(lambda case: run_case(case, old, new, work), cases):
