@@ -3,15 +3,15 @@ module tools
 use contract_diff.{DeltaOptions, SourceLines, compare_boundaries, delta, held_names, meaning}
 use contract_view.contracts_command
 use declarations.{Index, header_of, index_build, resolve_target, unresolved}
-use host.{CallLimits, PackagePaths, Phase, ProbeModules, Refused}
+use host.{CallLimits, PackagePaths, Phase, ProbeModule, ProbeModules, Refused}
 use ir.{DefinitionKind, Ir}
 use load.{Build, Given, Naming}
 use patch.apply
 use merge.{merge_file, merge_packages}
-use probes.{Stop, Verdict, definition_of, not_run, predicate_type, verdict_of}
+use probes.{Stop, TestCalls, Verdict, add_calls, definition_of, not_run, predicate_type, recording_of, verdict_of}
 use report.{check_files, check_program, human}
 use typecheck.BoundaryFacts
-use wasm.build_probes
+use wasm.{Probed, build_probes}
 use wasm_build.located
 
 /// A package or file a command names, as the host gives it: the path the
@@ -248,12 +248,40 @@ function probe_limits() -> CallLimits effects { pure } {
     return CallLimits { steps = 1600000, other_steps = 16000000, call_depth = 10000, memory = 67108864 }
 }
 
+/// The limits of a test whose calls are recorded (the same section). Recording
+/// takes steps of them.
+function test_limits() -> CallLimits effects { pure } {
+    return CallLimits { steps = 160000000, other_steps = 16000000, call_depth = 10000, memory = 268435456 }
+}
+
+/// Runs the tests, each once, in a module of probes that has them, and gives
+/// the calls they made. Fails when a test cannot be run or the module is wrong.
+/// Tests may use more memory than other calls, and a module that once had more
+/// is made anew to have less, so tests are best run before anything else.
+public function test_calls(module_: borrow capability ProbeModule, tests: List<Int64>) -> TestCalls
+effects { probe_modules.call<module_>, fails<Refused> }
+{
+    var found = TestCalls { calls = [:], unfinished = 0 }
+    for test_ in tests {
+        let called = try module_.call("test:" + to_text(test_), "", test_limits())
+        match verdict_of(called) {
+            unfinished(_, _) => { found.unfinished += 1 }
+            impossible(stop) => { fail Refused { reason = stop.message } }
+            _ => {}
+        }
+        add_calls(inout found, called.text)
+    }
+    return found
+}
+
 /// `bone --probe`: calls all is a list of targets, each followed by an input
 /// for it, as wasm.build_probes describes the input of `probe:N` and
 /// `holds:T`. Prints a line for each, in order, all from one module, and
 /// fails when the compiler or the host does. The target `--limits` with the
 /// four numbers of a CallLimits, `steps, other_steps, call_depth, memory`,
-/// gives the calls after it these limits.
+/// gives the calls after it these limits. The target `--recorded` with a
+/// function in place of the input prints the calls the package's tests make to
+/// it: their number and how many tests did not finish, then a line for each.
 function probe(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     package_paths: borrow capability PackagePaths, probe_modules: borrow capability ProbeModules, operand: Operand,
     calls: List<Text>) -> Text
@@ -280,16 +308,22 @@ effects {
     var exports: List<(Text, Text)> = []
     var functions: Map<Int64, ()> = [:]
     var predicated: Map<Int64, ()> = [:]
+    var recording = false
     for at in 0 .. length(calls) / 2 {
-        let target = calls[2 * at]
-        if target == "--limits" {
+        if calls[2 * at] == "--limits" {
             exports += [("", "")]
             continue
         }
+        let target = if calls[2 * at] == "--recorded" { calls[2 * at + 1] } else { calls[2 * at] }
         let matches = resolve_target(index, target)
         if length(matches) != 1 { return err(unresolved(index, target, matches)) + exit(1) }
         let some(definition) = definition_of(ir, build, index, index.declarations[matches[0]]) else { unreachable }
         let declared = ir.definitions[definition]
+        if calls[2 * at] == "--recorded" {
+            recording = true
+            exports += [("", to_text(declared.callable))]
+            continue
+        }
         if declared.kind == DefinitionKind.function_ {
             if not_run(ir, declared.callable) is some(reason) {
                 exports += [("", reason)]
@@ -304,7 +338,8 @@ effects {
             exports += [("", "no function, and no refined type without type parameters")]
         }
     }
-    let contents = match build_probes(ir, keys(functions), keys(predicated)) {
+    let (tests, recorded) = if recording { recording_of(ir) } else { ([], []) }
+    let contents = match build_probes(ir, Probed { functions = keys(functions), predicated = keys(predicated), tests, recorded }) {
         module_(bytes) => bytes
         rejected(_, reason) => { return err("bone: " + reason + "\n") + exit(1) }
         unsupported(found) => { return err("bone: " + located(ir, build, found[0].span.start) + ": " + found[0].what + "\n") + exit(1) }
@@ -312,6 +347,9 @@ effects {
     }
     let module_ = try probe_modules.load(contents) recover {
         Refused { reason } => { return err("bone: a module of probes cannot be loaded: " + reason + "\n") + exit(1) }
+    }
+    let made = try test_calls(module_, tests) recover {
+        Refused { reason } => { return err("bone: a test cannot be run: " + reason + "\n") + exit(1) }
     }
     var report = ""
     var limits = probe_limits()
@@ -324,6 +362,13 @@ effects {
             }
             if length(given) != 4 { return err("bone: --limits takes four numbers\n") + exit(2) }
             limits = CallLimits { steps = given[0], other_steps = given[1], call_depth = given[2], memory = given[3] }
+            continue
+        }
+        if calls[2 * at] == "--recorded" {
+            let some(callable) = to_int(reason) else { unreachable }
+            let inputs = if get(made.calls, callable) is some(kept) { keys(kept) } else { [] }
+            report += to_text(length(inputs)) + " calls, " + to_text(made.unfinished) + " tests did not finish\n"
+            for input in inputs { report += input + "\n" }
             continue
         }
         if name == "" {

@@ -847,8 +847,12 @@ function define_renderer(ir: Ir, e: inout Emitter, ty: Int64, target: Int64) -> 
         locals = if walk { 0 } else { 1 }
         render_items(ir, inout e, inout c, ty, walk, is_map(ir, e, ty))
     } else if is_bytes(ir, e, ty) {
-        locals = 2
-        render_bytes(ir, inout e, inout c)
+        if e.probes.active {
+            locals = render_bytes_at_once(ir, inout e, inout c)
+        } else {
+            locals = 2
+            render_bytes(ir, inout e, inout c)
+        }
     } else if held is nominal(definition, _) {
         let declared = ir.definitions[definition]
         let env = nominal_env(ir, e, ty)

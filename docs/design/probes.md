@@ -5,7 +5,8 @@ section 12 accepted except two. Methods (question 6) wait until after v0.1.
 The compiler does not call modules through a `Directory` (question 7): it
 gets a capability of its own that no other program is given, designed in
 [compiler-host.md](compiler-host.md). Stage 1 is built; what it found wrong in
-this design is corrected in place and listed in section 13. Probes are stage 7
+this design is corrected in place and listed in section 13. Stage 2 is built
+too (section 14). Probes are stage 7
 of [retire-c-front-end.md](retire-c-front-end.md) (section 4.4).
 
 A _probe_ is one call of one function of a package, on an input nobody wrote
@@ -242,15 +243,16 @@ In a module of probes the body of each top-level function of the root package
 starts with a test of a global that only `test:N` sets. When it is set, the
 function renders its arguments as they are at the call, before `requires` is
 checked, and appends them to a list of its own unless the same text is there.
-At 40 distinct texts it stops for good. The list lives in the module's memory,
-which the host can still read after a test has stopped, as it reads
-`bone_test_explanation`. So "A test that fails or does not finish still shows
-the calls it made before that" costs nothing extra.
+At 40 distinct texts it stops for good. Each text is also added to the
+export's outcome, which the host can still read after a test has stopped. So "A
+test that fails or does not finish still shows the calls it made before that"
+costs nothing extra. The compiler puts the lists of the tests together, in the
+order the tests are run, and keeps the first 40 distinct calls of each function.
 
 Not kept, by the specification: calls of generic functions and calls that pass
 a capability or a function. Not kept, by this design (question 3): a call
 whose arguments take more than 64 KiB as text, and calls of a function after
-400 have been rendered in one test. Without the second a test that calls a
+its 400th in one test. Without the second a test that calls a
 helper a million times with the same few arguments would spend its time
 rendering.
 
@@ -579,7 +581,7 @@ one function for each row of the table in 4.6; `inout` parameters; endless
 recursion, an endless loop and a doubling text end at their limits; the same
 function called again after each gives the same outcome.
 
-**Stage 2: record test calls.** 250 lines of Bone; medium risk.
+**Stage 2: record test calls** (built; section 14).
 _Tests:_ direct and indirect calls, a repeated call, a 41st call, a test that
 fails after two calls, a generic callee, an argument over 64 KiB; the results
 of `bone test` are not affected, as its module has no recording.
@@ -753,3 +755,44 @@ Measured, Release, on the machine of section 9.1, the least of 7 runs:
 | Reading, checking and writing a record of 194 bytes | 7 to 9 µs | 3 µs more than that |
 | Reading and writing a text of 400 characters | | 5 µs more |
 | A call as the compiler sees it, those three | | 14, 21 and 22 µs |
+
+## 14. Stage 2 as built
+
+`docs/wasm-backend.md` (Modules of probes) describes `test:N`,
+`compiler/wasm_emit_record.bone` writes it, and `test_calls` in
+`compiler/tools.bone` runs the tests and gives the calls by function.
+`tests/probes/fixture/recordings.bone` has a function for each way a call is
+recorded or not.
+
+What the design did not foresee is what recording costs. The first version took
+the 160,000,000 steps of a test of `examples/json` that alone takes fewer than
+5,000,000, so its calls were cut off and it counted as not finished. Two
+things took the steps:
+
+- Finding a repeated call. The parser's functions are given the whole source
+  and an offset, so 40 long texts are alike up to their last bytes, and each
+  new one was compared with all of them. Now their hashes are compared first.
+- Rendering, which appended byte by byte. A module of probes now has
+  routines of its own that append what needs no escape at once. Modules of
+  `bone build` and `bone test` keep the ones they had, byte for byte.
+
+They are about 250 of the 590 lines of Bone the stage took instead of 250. The
+rest is again code written instruction by instruction. It needed no C.
+
+A text or bytes of more than 65,536 bytes among the arguments is not rendered at
+all. One inside a record is, and such calls are rendered up to 400 times, so a
+test that passes large records around can still run out of steps by being
+recorded.
+
+Measured on the machine of section 9.1, the least of 7 runs, from checking the
+package to the calls in the compiler; the difference is the recorders' code,
+compiling it, running it and reading the lists:
+
+| Package | Calls kept | Their text | Tests run, nothing recorded | Recorded |
+| --- | ---: | ---: | ---: | ---: |
+| `examples/expense_policy`, 12 tests | 42 | 5 KB | 43 ms | 44 ms |
+| `examples/json`, 10 tests | 700 | 370 KB | 89 ms | 114 ms |
+| `billing`, 44 tests | 774 | 323 KB | 287 ms | 321 ms |
+
+In `compiler/`, whose tests pass whole parsers around, one of 12 tests does not
+finish while it is recorded; it would with more than twice the steps.

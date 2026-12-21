@@ -160,6 +160,9 @@ public enum Routine {
     read_word,
     read_int,
     read_text,
+    // Recording the calls of tests there (wasm_emit_record.bone).
+    record_keep,
+    text_room,
 }
 
 /// A construct the back end cannot compile yet, and where it is.

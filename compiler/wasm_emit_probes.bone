@@ -41,9 +41,12 @@ function phase_rendering() -> Int64 effects { pure } { return 3 }
 function probe_text_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone_probe_text", i64()) }
 function heap_base_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.heap.base", i64()) }
 
+/// What a module of probes is to try: callables, and types (see build_probes).
+public record Probed { functions: List<Int64>, predicated: List<Int64>, tests: List<Int64>, recorded: List<Int64> }
+
 /// The module of probes of the IR:
 ///
-/// - `probe:N` for each callable N of callables, functions with a body that
+/// - `probe:N` for each callable N of functions, functions with a body that
 ///   take only data: its input is `name = value, name = value`, a value for
 ///   each parameter in order, and its outcome `returned V`, then
 ///   `; name = V` for each `inout` parameter, or `failed with E`. Type
@@ -53,15 +56,23 @@ function heap_base_global(e: inout Emitter) -> Int64 effects { pure } { return g
 ///   and its outcome the position of the first that satisfies the predicate,
 ///   or their number. When a check stops, the outcome is the position of the
 ///   value being checked.
-public function build_probes(ir: Ir, callables: List<Int64>, predicated: List<Int64>) -> Built effects { pure } {
+/// - `test:N` for each callable N of tests: runs the test, and its outcome,
+///   there also when the test stops, is a line `N name = value, name = value`
+///   for each distinct call it made to a callable N of recorded, functions as
+///   those of the first kind without type parameters, in the order of the
+///   calls: the first calls_kept() of each function. What follows N is the
+///   input of `probe:N`.
+public function build_probes(ir: Ir, probed: Probed) -> Built effects { pure } {
     var e = new_emitter(ir)
     e.probes.active = true
+    for callable in probed.recorded { e.probes.recorded[callable] = length(e.probes.recorded) }
     let _ = routine(ir, inout e, Routine.host_alloc)
     let entry_type = function_type(inout e, [], [])
     let begin = reserve_function(inout e, entry_type)
     var exported: List<(Text, Int64)> = []
-    for callable in callables { exported += [("probe:" + to_text(callable), define_probe(ir, inout e, begin, callable))] }
-    for ty in predicated { exported += [("holds:" + to_text(ty), define_holds(ir, inout e, begin, ty))] }
+    for callable in probed.functions { exported += [("probe:" + to_text(callable), define_probe(ir, inout e, begin, callable))] }
+    for ty in probed.predicated { exported += [("holds:" + to_text(ty), define_holds(ir, inout e, begin, ty))] }
+    for test_ in probed.tests { exported += [("test:" + to_text(test_), define_recorded_test(ir, inout e, begin, test_))] }
     define_readers(ir, inout e)
     write_units(ir, inout e)
     define_begin(ir, inout e, begin)
@@ -91,8 +102,10 @@ function define_begin(ir: Ir, e: inout Emitter, target: Int64) -> () effects { p
     var c = code()
     clear_call(ir, inout e, inout c, heap_base)
     entry_failure(inout e, inout c, false)
-    i64_const(inout c, 0)
-    global_set(inout c, probe_text_global(inout e))
+    for cleared in [probe_text_global(inout e), recording_global(inout e)] {
+        i64_const(inout c, 0)
+        global_set(inout c, cleared)
+    }
     i64_const(inout c, 0)
     call(inout c, argument_import(inout e))
     local_set(inout c, input)
