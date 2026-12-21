@@ -110,6 +110,7 @@ public enum Routine {
     reset,
     retain,
     release,
+    free_object,
     children,
     free_block,
     add,
