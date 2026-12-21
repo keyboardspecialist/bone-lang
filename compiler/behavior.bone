@@ -280,7 +280,7 @@ function choose(functions: inout List<Compared>, choice: Choice) -> () effects {
 /// what has to be exported for them.
 function probed_of(ir: Ir, functions: List<Int64>) -> Probed effects { pure } {
     // The functions called for values are known before any call the tests make.
-    let (planned, makers) = material_of(ir, functions, TestCalls { calls = [:], unfinished = 0 })
+    let (planned, makers) = material_of(ir, functions, TestCalls { calls = [:], unfinished = [] })
     var predicated: Map<Int64, ()> = [:]
     for shape in planned.shapes.list {
         if shape is wrapper(_, _, _, _, checked) && checked >= 0 { predicated[checked] = () }
@@ -379,7 +379,12 @@ effects { probe_modules.load<probe_modules>, probe_modules.call<probe_modules>, 
             }
             if found is some(finding) { findings.by_position[one.now_at] = finding }
         }
-        findings.notes = unfinished_recordings(old_side.calls.unfinished + new_side.calls.unfinished)
+        // A test of both versions is counted once.
+        var unfinished: Map<Text, ()> = [:]
+        for side in [old_side, new_side] {
+            for test_ in side.calls.unfinished { unfinished[side.version.ir.callables[test_].name] = () }
+        }
+        findings.notes = unfinished_recordings(length(unfinished))
         if findings.notes != "" { findings.notes = "  " + findings.notes + "\n" }
     }
     findings.counts = counted(counts)
@@ -495,9 +500,9 @@ function finding(t: Trial, one: Compared, check: Tally, unchecked: Text, compari
     if comparison is some(tally) {
         lines += behavior_lines(t, tally, unchecked, takes_none, ensures_, tests, inout counts)
         if tally.unfinished + tally.lost != 0 || tally.exhausted || tally.inputs == 0 { finished = false }
-        if tally.unfinished == 0 && check.unfinished != 0 && tally.lost == 0 { lines += unfinished_line(check.unfinished) }
+        if tally.unfinished == 0 && check.unfinished != 0 && tally.lost == 0 && check.inputs != 0 { lines += unfinished_line(check.unfinished) }
     } else {
-        if check.unfinished != 0 { lines += unfinished_line(check.unfinished) }
+        if check.unfinished != 0 && check.inputs != 0 { lines += unfinished_line(check.unfinished) }
         if one.was >= 0 {
             counts.uncompared += 1
             if uncompared != unchecked { lines += line("not compared:", uncompared) }
@@ -569,7 +574,7 @@ function behavior_lines(t: Trial, tally: Tally, unchecked: Text, takes_none: Boo
             "same " + on_inputs(tally.inputs, tally) + returned_on(tally, tally.inputs)
         })
     }
-    if tally.unfinished != 0 { lines += unfinished_line(tally.unfinished) }
+    if tally.unfinished != 0 && tally.inputs != 0 { lines += unfinished_line(tally.unfinished) }
     if tally.lost != 0 {
         lines += line("did not finish:", if takes_none { "the new version, where the old one finished" } else {
             "the new version on " + plural(tally.lost, "input") + " the old one finished on"
@@ -618,7 +623,7 @@ function counted(c: Counts) -> Text effects { pure } {
     var behavior = to_text(c.differing) + (if c.differing == 1 { " function differs" } else { " functions differ" })
     if c.silent != 0 { behavior += " (" + to_text(c.silent) + " only where the contract is silent)" }
     behavior += ", " + to_text(c.same) + " same"
-    if c.lost != 0 { behavior += ", " + to_text(c.lost) + " did not finish where the old version did" }
+    if c.lost != 0 { behavior += ", " + to_text(c.lost) + (if c.lost == 1 { " finishes" } else { " finish" }) + " on fewer inputs" }
     if c.uncompared != 0 { behavior += ", " + to_text(c.uncompared) + " not compared" }
     if c.left_out != 0 { behavior += ", " + to_text(c.left_out) + " not run" }
     return line("honored:", honored) + line("behavior:", behavior)

@@ -247,7 +247,8 @@ endif()
 
 # ---- Held capabilities -------------------------------------------------------
 
-# The delta is that of `bone diff --no-source`, with what the declarations hold:
+# The delta is that of `bone diff --no-source --no-behavior`, as patch runs
+# nothing yet, with what the declarations hold:
 # one changed to hold a capability and one added that holds one, then the
 # patch that takes both back.
 foreach(step holding holding_undo)
@@ -268,7 +269,7 @@ foreach(step holding holding_undo)
     if(NOT holding_report STREQUAL expected_holding)
         message(FATAL_ERROR "${step} report differs:\n${holding_report}")
     endif()
-    run_bone(holding_diff diff --no-source "${WORK_DIR}/holding_before" "${package}")
+    run_bone(holding_diff diff --no-behavior --no-source "${WORK_DIR}/holding_before" "${package}")
     string(FIND "${${step}_output}" "\n\n${holding_diff_output}" holding_diff_at)
     if(NOT holding_diff_result EQUAL 0 OR holding_diff_at EQUAL -1)
         message(FATAL_ERROR "${step}: the delta is not that of bone diff:\n${${step}_output}${holding_diff_output}")

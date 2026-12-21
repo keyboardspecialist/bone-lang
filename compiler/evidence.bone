@@ -44,7 +44,7 @@ effects { probe_modules.load<probe_modules>, probe_modules.call<probe_modules>, 
     }
     let (tests, recorded) = recording_of(ir)
     // The functions called for values are known before any call the tests make.
-    let (planned, makers) = material_of(ir, functions, TestCalls { calls = [:], unfinished = 0 })
+    let (planned, makers) = material_of(ir, functions, TestCalls { calls = [:], unfinished = [] })
     var predicated: Map<Int64, ()> = [:]
     for shape in planned.shapes.list {
         if shape is wrapper(_, _, _, _, checked) && checked >= 0 { predicated[checked] = () }
@@ -55,7 +55,7 @@ effects { probe_modules.load<probe_modules>, probe_modules.call<probe_modules>, 
     let module_ = try probe_modules.load(try probes_module(ir, build, probed))
     let version = Version { ir, build }
     let made = try test_calls(module_, tests)
-    evidence.recording = unfinished_recordings(made.unfinished)
+    evidence.recording = unfinished_recordings(length(made.unfinished))
     let (material, _) = material_of(ir, functions, made)
     for place in places {
         let callable = callables[place]

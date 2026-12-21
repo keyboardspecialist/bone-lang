@@ -34,11 +34,11 @@ public function probes_module(ir: Ir, build: Build, probed: Probed) -> Bytes eff
 public function test_calls(module_: borrow capability ProbeModule, tests: List<Int64>) -> TestCalls
 effects { probe_modules.call<module_>, fails<Refused> }
 {
-    var found = TestCalls { calls = [:], unfinished = 0 }
+    var found = TestCalls { calls = [:], unfinished = [] }
     for test_ in tests {
         let called = try module_.call("test:" + to_text(test_), "", test_limits())
         match verdict_of(called) {
-            unfinished(_, _) => { found.unfinished += 1 }
+            unfinished(_, _) => { found.unfinished += [test_] }
             impossible(stop) => { fail Refused { reason = stop.message } }
             _ => {}
         }

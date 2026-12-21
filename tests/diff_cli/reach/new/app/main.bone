@@ -1,0 +1,99 @@
+module reach.main
+
+use money.coins.round
+use reach.shapes.{Clock, Shape, Ticker, Small, Square, bump, double, limit}
+use reach.steps.first
+
+// The functions of this module are the same in both versions. Those that reach
+// a changed declaration are run and listed when they differ; the others are
+// counted as the same without a run.
+
+/// Through a refined type.
+public function small(x: Int64) -> Int64 effects { pure } {
+    return Small(x).value
+}
+
+/// Through a function that stands for a constant.
+public function capped(x: Int64) -> Int64 effects { pure } {
+    return if x > limit() { limit() } else { x }
+}
+
+/// Through a trait's implementation, called as a method.
+public function square_area(side: Int64) -> Int64 effects { pure }
+requires { side >= 0 && side <= 1000 }
+{
+    return Square { side }.area()
+}
+
+/// Through a trait's implementation, called through a bound.
+function measured<T: Shape>(shape: T) -> Int64 effects { pure } {
+    return shape.area()
+}
+
+public function measured_square(side: Int64) -> Int64 effects { pure }
+requires { side >= 0 && side <= 1000 }
+{
+    return measured(Square { side })
+}
+
+/// Through an interface: a capability it makes and a function that takes
+/// one.
+function ticked(ticker: borrow capability Ticker, x: Int64) -> Int64 effects { ticker.tick<ticker> } {
+    return ticker.tick() + x
+}
+
+public function clocked(x: Int64) -> Int64 effects { pure }
+requires { x >= 0 && x <= 1000 }
+{
+    let clock = Clock {}
+    return ticked(clock, x)
+}
+
+/// Through a function value.
+function applied(f: function(Int64) -> Int64 effects { pure }, x: Int64) -> Int64 effects { pure } {
+    return f(x)
+}
+
+public function doubled(x: Int64) -> Int64 effects { pure }
+requires { x >= 0 && x <= 1000 }
+{
+    return applied(double, x)
+}
+
+/// Through a lambda.
+public function in_lambda(x: Int64) -> Int64 effects { pure }
+requires { x >= 0 && x <= 1000 }
+{
+    let f = function(value: Int64) -> Int64 effects { pure } { double(value) }
+    return f(x)
+}
+
+/// Through an inout parameter.
+public function bumped(x: Int64) -> Int64 effects { pure }
+requires { x >= 0 && x <= 1000 }
+{
+    var y = x
+    bump(inout y)
+    return y
+}
+
+/// Through a function of another package.
+public function rounded(cents: Int64) -> Int64 effects { pure }
+requires { cents >= 0 && cents <= 100000 }
+{
+    return round(cents)
+}
+
+/// Through a name that a `use` line of the new version makes another function's.
+public function stepped(x: Int64) -> Int64 effects { pure }
+requires { x >= 0 && x <= 1000 }
+{
+    return first(x)
+}
+
+/// Reaches nothing that changed.
+public function untouched(x: Int64) -> Int64 effects { pure }
+requires { x >= 0 && x <= 1000 }
+{
+    return x + 1
+}

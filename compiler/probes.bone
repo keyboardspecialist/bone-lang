@@ -82,9 +82,9 @@ public function recording_of(ir: Ir) -> (List<Int64>, List<Int64>) effects { pur
 /// The calls the tests of a package make (`@diff-inputs`): for each callable
 /// called, the arguments of its first distinct calls, at most
 /// wasm.calls_kept(), in the order the tests are run and make them, each the
-/// input of `probe:N` and a key of the map; and how many tests did not finish,
+/// input of `probe:N` and a key of the map; and the tests that did not finish,
 /// which would have made more.
-public record TestCalls { calls: Map<Int64, Map<Text, ()>>, unfinished: Int64 }
+public record TestCalls { calls: Map<Int64, Map<Text, ()>>, unfinished: List<Int64> }
 
 /// Adds the calls of a test, the outcome of its `test:N`.
 public function add_calls(found: inout TestCalls, log: Text) -> () effects { pure } {

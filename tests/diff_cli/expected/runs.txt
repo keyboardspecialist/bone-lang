@@ -1,0 +1,55 @@
+changed public record runs.main::Box
+  field added: height: Int64
+changed public enum runs.main::Fault
+  variant was: missing(key: Text)
+  variant now: missing(key: Text, at: Int64)
+changed public function runs.main::adder (body)
+  not compared: its result holds a function
+changed public function runs.main::area (body)
+  stopped on a defect: on 12 of 200 generated inputs
+    with: box = Box { width = 4611686018427387904, height = 0 }
+    result: stopped: checked Int64 arithmetic overflow
+  not compared: the types of its parameters changed (Box)
+changed public function runs.main::boxed (body)
+  not compared: the type of its result changed (Box)
+changed public function runs.main::count_down (body)
+  behavior: same on 138 generated inputs
+  did not finish: the new version on 39 inputs the old one finished on
+    with: count = 51524
+changed public function runs.main::count_up (body)
+  contract honored: on 146 generated inputs
+  behavior: same on 146 generated inputs
+  did not finish: on 18 more inputs
+changed public function runs.main::find (body)
+  not compared: the type of its error changed (Fault)
+changed public function runs.main::heavy (body)
+  behavior: differs on 70 generated inputs (stopped at its step limit); no ensures to tell them apart
+    with: seed = 0
+    was: returned 0
+    now: returned 78
+changed public function runs.main::next (body)
+  contract honored: on 6 generated inputs
+  behavior: differs on 1 of 6 generated inputs; allowed by the contract
+    with: light = Light.amber, faulty = false
+    was: returned Light.red
+    now: returned Light.green
+changed public function runs.main::odd (body)
+  not run: no value of Odd could be generated
+changed public function runs.main::refused (body)
+  not run: no generated input satisfied its requires
+changed public function runs.main::rings (body)
+  not run: takes a capability
+changed public function runs.main::scaled (body)
+  contract broken: on 1 of 178 inputs (1 from the tests)
+  behavior: differs on 1 of 178 inputs (1 from the tests); 1 break a contract
+    with (from a test): x = 77
+    was: returned 231
+    now: stopped: ensures contract was not satisfied
+changed public function runs.main::slow (body)
+  not run: it did not finish on any input
+
+summary
+  public API: 0 added, 0 removed, 2 changed in signature or shape
+  honored: 2 functions honor their contracts, 1 breaks one, 5 state no ensures, 1 stops on a defect, 4 not checked
+  behavior: 3 functions differ (2 only where the contract is silent), 1 same, 1 finishes on fewer inputs, 8 not compared
+  recording the calls of 1 test did not finish; calls it would have made are not among the inputs

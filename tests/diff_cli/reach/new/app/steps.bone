@@ -1,0 +1,5 @@
+module reach.steps
+
+/// The same name as reach.shapes::first, which the new version's reach.main
+/// uses instead.
+public function first(x: Int64) -> Int64 effects { pure } { return x + 2 }

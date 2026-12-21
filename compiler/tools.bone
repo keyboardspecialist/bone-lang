@@ -357,7 +357,7 @@ effects {
         if calls[2 * at] == "--recorded" {
             let some(callable) = to_int(reason) else { unreachable }
             let inputs = if get(made.calls, callable) is some(kept) { keys(kept) } else { [] }
-            report += to_text(length(inputs)) + " calls, " + to_text(made.unfinished) + " tests did not finish\n"
+            report += to_text(length(inputs)) + " calls, " + to_text(length(made.unfinished)) + " tests did not finish\n"
             for input in inputs { report += input + "\n" }
             continue
         }
