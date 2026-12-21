@@ -376,6 +376,7 @@
 @ tests/programs/files_valid_path_table/main.bone ok 61d197cd61e5b27e
 @ tests/programs/files_wrapper_propagates/main.bone ok 1364241fcb5df00d
 @ tests/programs/files_write_read_back/main.bone ok 085cd99675712b11
+@corpus tests/programs/follow_on_errors_rejected/ambiguous_methods.bone ok aa31c83ce5f1755c
 @corpus tests/programs/follow_on_errors_rejected/calls.bone ok 51792126cde264b6
 @corpus tests/programs/follow_on_errors_rejected/main.bone ok aefc377f212b44a3
 @corpus tests/programs/follow_on_errors_rejected/types.bone ok 13b566ba0e8763f9

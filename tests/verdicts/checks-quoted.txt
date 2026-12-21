@@ -159,16 +159,14 @@ recovery.bone:3:6: BONE-PARSE-001: expected a text literal as the test label; fo
 main.bone:25:9: BONE-TYPE-004: return type mismatch: expected Bool, found Text
 @ tests/programs/dropped_values/main.bone errors
 25:9: BONE-TYPE-004: return type mismatch: expected Bool, found Text
-@ tests/programs/effects_rows errors
+@follow-on tests/programs/effects_rows errors
 accepted.bone:9:51: BONE-TYPE-004: return type mismatch: expected Bool, found Text
-accepted.bone:343:70: BONE-TYPE-021: no trait method candidate for receiver type
 accepted.bone:343:76: BONE-TYPE-021: method call is ambiguous across trait implementations
 callback_authority.bone:5:67: BONE-EFFECT-010: callback effects require an explicit lexical capability authority
 callback_authority.bone:7:82: BONE-EFFECT-010: static authority is unavailable in callback function types
 callback_authority.bone:14:63: BONE-EFFECT-010: static authority is unavailable in callback function types
 rejected.bone:123:25: BONE-MATCH-001: match expression is not exhaustive
 rejected.bone:123:38: BONE-MATCH-001: a text pattern requires an exact Text value
-rejected.bone:159:68: BONE-TYPE-021: no trait method candidate for receiver type
 rejected.bone:159:74: BONE-TYPE-021: method call is ambiguous across trait implementations
 @ tests/programs/effects_rows/accepted.bone errors
 9:51: BONE-TYPE-004: return type mismatch: expected Bool, found Text
@@ -277,6 +275,16 @@ main.bone:21:22: BONE-TYPE-003: if condition must have type Bool
 18:35: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 21:22: BONE-TYPE-003: if condition must have type Bool
 @corpus tests/programs/follow_on_errors_rejected errors
+ambiguous_methods.bone:83:74: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:85:69: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:87:70: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:89:79: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:91:76: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:94:67: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:97:74: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:97:80: BONE-TYPE-002: invalid operand types for binary operator
+ambiguous_methods.bone:97:101: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:100:72: BONE-TYPE-021: no trait method candidate for receiver type
 calls.bone:24:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 calls.bone:24:31: BONE-TYPE-005: function argument type does not match parameter type
 calls.bone:28:12: BONE-TYPE-006: function call has the wrong number of arguments
@@ -320,6 +328,17 @@ types.bone:68:23: BONE-TYPE-009: type arguments do not match the type parameters
 types.bone:73:57: BONE-TYPE-009: type arguments do not match the type parameters of the type
 types.bone:80:77: BONE-TYPE-009: type arguments do not match the type parameters of the type
 types.bone:87:68: BONE-TYPE-009: type arguments do not match the type parameters of the type
+@corpus tests/programs/follow_on_errors_rejected/ambiguous_methods.bone errors
+83:74: BONE-TYPE-021: method call is ambiguous across trait implementations
+85:69: BONE-TYPE-021: method call is ambiguous across trait implementations
+87:70: BONE-TYPE-021: method call is ambiguous across trait implementations
+89:79: BONE-TYPE-021: method call is ambiguous across trait implementations
+91:76: BONE-TYPE-021: method call is ambiguous across trait implementations
+94:67: BONE-TYPE-021: method call is ambiguous across trait implementations
+97:74: BONE-TYPE-021: method call is ambiguous across trait implementations
+97:80: BONE-TYPE-002: invalid operand types for binary operator
+97:101: BONE-TYPE-021: method call is ambiguous across trait implementations
+100:72: BONE-TYPE-021: no trait method candidate for receiver type
 @corpus tests/programs/follow_on_errors_rejected/main.bone errors
 12:36: BONE-TYPE-009: type arguments do not match the type parameters of the type
 25:53: BONE-TYPE-034: no function of this name takes a first argument of type Text

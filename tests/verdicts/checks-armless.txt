@@ -255,6 +255,16 @@ main.bone:10:17: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/files_text_not_validated/main.bone errors
 10:17: BONE-MATCH-001: match expression is not exhaustive
 @corpus tests/programs/follow_on_errors_rejected errors
+ambiguous_methods.bone:83:74: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:85:69: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:87:70: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:89:79: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:91:76: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:94:67: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:97:74: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:97:80: BONE-TYPE-002: invalid operand types for binary operator
+ambiguous_methods.bone:97:99: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:100:72: BONE-TYPE-021: no trait method candidate for receiver type
 calls.bone:24:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 calls.bone:24:31: BONE-TYPE-005: function argument type does not match parameter type
 calls.bone:28:12: BONE-TYPE-006: function call has the wrong number of arguments

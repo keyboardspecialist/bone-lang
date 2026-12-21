@@ -859,14 +859,21 @@ function is_definition_head(c: Checker, expression: Expr, definition: Int64) -> 
     }
 }
 
-function method_or_error(c: inout Checker, receiver: Ty, name: Span, at: Span) -> Ty effects { pure } {
+/// The method of receiver named name; an error when an error already
+/// reported hides which it is, and none when there is none.
+function method_of(c: inout Checker, receiver: Ty, name: Span) -> Option<Ty> effects { pure } {
     let (trait_id, implementation_id, method) = resolve_method(inout c, receiver, name)
-    if method < 0 {
-        if method_in_doubt(c, name) { return Ty.error }
-        report(inout c, at, "BONE-TYPE-021", "no trait method candidate for receiver type")
-        return Ty.error
+    if method >= 0 {
+        return Option.some(Ty.method(if implementation_id >= 0 { implementation_id } else { trait_id }, method))
     }
-    return Ty.method(if implementation_id >= 0 { implementation_id } else { trait_id }, method)
+    if method == -2 || method_in_doubt(c, name) { return Option.some(Ty.error) }
+    return Option.none
+}
+
+function method_or_error(c: inout Checker, receiver: Ty, name: Span, at: Span) -> Ty effects { pure } {
+    if method_of(inout c, receiver, name) is some(found) { return found }
+    report(inout c, at, "BONE-TYPE-021", "no trait method candidate for receiver type")
+    return Ty.error
 }
 
 function field_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Expr, base_expression: Expr,
@@ -879,11 +886,7 @@ effects { pure }
         let some(position) = ordinal else {
             // A name that is not an index can only be a method of an
             // implementation for the tuple's type.
-            let (trait_id, implementation_id, method) = resolve_method(inout c, base, name)
-            if method >= 0 {
-                return Ty.method(if implementation_id >= 0 { implementation_id } else { trait_id }, method)
-            }
-            if method_in_doubt(c, name) { return Ty.error }
+            if method_of(inout c, base, name) is some(found) { return found }
             report(inout c, name, "BONE-TYPE-021", "tuple fields require a canonical numeric index")
             return Ty.error
         }
@@ -948,17 +951,13 @@ effects { pure }
         }
     }
     if base == Ty.error { return base }
-    let (trait_id, implementation_id, method) = resolve_method(inout c, base, name)
-    if method < 0 && method_in_doubt(c, name) { return Ty.error }
-    if method < 0 && definition >= 0 && kind_of(c, definition) == DeclarationKind.type_ && text_of(c, name) == "value" {
+    if method_of(inout c, base, name) is some(found) { return found }
+    if definition >= 0 && kind_of(c, definition) == DeclarationKind.type_ && text_of(c, name) == "value" {
         c.value_reads[key] = false
         return member_template(base, c.representations[definition])
     }
-    if method < 0 {
-        report(inout c, c_span(c, expression), "BONE-TYPE-021", "no trait method candidate for receiver type")
-        return Ty.error
-    }
-    return Ty.method(if implementation_id >= 0 { implementation_id } else { trait_id }, method)
+    report(inout c, c_span(c, expression), "BONE-TYPE-021", "no trait method candidate for receiver type")
+    return Ty.error
 }
 
 function tuple_type(c: inout Checker, elements: List<Expr>) -> Ty effects { pure } {

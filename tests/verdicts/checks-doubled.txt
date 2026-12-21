@@ -1852,9 +1852,12 @@ main.bone:28:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/files_write_read_back/main.bone errors
 28:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/follow_on_errors_rejected errors
+ambiguous_methods.bone:102:10: BONE-RESOLVE-001: duplicate declaration in module
 calls.bone:54:10: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:78:10: BONE-RESOLVE-001: duplicate declaration in module
 types.bone:91:10: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/follow_on_errors_rejected/ambiguous_methods.bone errors
+102:10: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/follow_on_errors_rejected/calls.bone errors
 54:10: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/follow_on_errors_rejected/main.bone errors
