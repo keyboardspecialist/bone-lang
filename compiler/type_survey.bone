@@ -288,9 +288,9 @@ function call_edges(c: Checker) -> List<(Int64, Int64)> effects { pure } {
     return edges
 }
 
-/// What `bone_type_check` reports after the recursion check: trait methods
-/// used other than as immediate calls, generic types named without
-/// arguments, and type names used as values.
+/// What is reported after the recursion check: trait methods used other than
+/// as immediate calls, generic types named without arguments, and type names
+/// used as values.
 function after_bodies(c: inout Checker) -> () effects { pure } {
     var callees: Map<(Int64, Int64, Int64), ()> = [:]
     var applied: Map<(Int64, Int64, Int64), ()> = [:]

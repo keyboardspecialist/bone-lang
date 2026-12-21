@@ -8,19 +8,17 @@ use syntax.Span
 use wasm_encode.{Code, Export, ExportKind, empty, global_get, global_set, i32_and, i64, i64_const, i64_eqz}
 
 // The explanation of a false test, in a module of tests: what `bone test`
-// reports of it, as the interpreter does (src/interpreter.c,
-// mark_conjuncts, explain_comparison and explain_locate). The conjuncts of
-// a test are those of its final expression: through a block's final
-// expression statement, both operands of `&&`, and the first arm of a
-// binding test, whose `true` takes in the conjuncts after it; a binding
-// test that does not match is a conjunct itself. Each conjunct is evaluated
-// into a local, and the first that is false leaves its explanation in the
-// exported global `bone_test_explanation`, which the entry sets to 0: a
-// `Text` of lines, the first `<offset> <line> <column>` of the conjunct in
-// its file, the second its source on one line, and for a comparison three
-// more, the operator and both operands rendered as diagnostics render
-// values. The location and the source are known now, so they are static
-// text; only the operands are rendered when the test runs.
+// reports of it. The conjuncts of a test are those of its final expression:
+// through a block's final expression statement, both operands of `&&`, and
+// the first arm of a binding test, whose `true` takes in the conjuncts after
+// it; a binding test that does not match is a conjunct itself. Each conjunct
+// is evaluated into a local, and the first that is false leaves its
+// explanation in the exported global `bone_test_explanation`, which the entry
+// sets to 0: a `Text` of lines, the first `<offset> <line> <column>` of the
+// conjunct in its file, the second its source on one line, and for a
+// comparison three more, the operator and both operands rendered as
+// diagnostics render values. The location and the source are known now, so
+// they are static text; only the operands are rendered when the test runs.
 
 /// A comparison that is a conjunct, while it is being lowered: its span,
 /// and the first two lines of its explanation.

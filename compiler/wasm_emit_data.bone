@@ -54,14 +54,12 @@ use wasm_encode.{
     unreachable_,
 }
 
-// The routines that free objects (src/wasm_emit_memory.c: release, children,
-// free_block) and the ones that work on text (src/wasm_emit_runtime.c:
-// text_equal; src/wasm_emit_data.c: text_compare, text_length, int_to_text,
+// The routines that free objects (release, children, free_block) and the ones
+// that work on text (text_equal, text_compare, text_length, int_to_text,
 // text_reserve, text_append, is_boundary, matches_at, slice).
 //
-// Text is `[length: i64][bytes...]`; every routine works on the bytes, as the
-// interpreter does, so text that is not valid UTF-8 behaves the same in both
-// back ends.
+// Text is `[length: i64][bytes...]`; every routine works on the bytes, valid
+// UTF-8 or not.
 
 /// Writes the code of one of the routines this file defines; the number of
 /// Int64 locals it uses after its parameters.
@@ -182,11 +180,10 @@ function copy_text_bytes(c: inout Code, destination: Int64, source: Int64, count
     memory_copy(inout c)
 }
 
-// Freeing (src/wasm_emit_memory.c). A shape is the address, divided by 8,
-// of its entry in static data: a word `kind | detail << 8`, then for some
-// kinds more words; see BoneWasmShapeKind in src/wasm_emit_internal.h. A
-// list is `[reserved][length][capacity][elements...]` and a map is
-// `[index][count][capacity][key, value, ...]`.
+// Freeing. A shape is the address, divided by 8, of its entry in static data:
+// a word `kind | detail << 8`, the kind one of the four below, then for some
+// kinds more words. A list is `[reserved][length][capacity][elements...]` and
+// a map is `[index][count][capacity][key, value, ...]`.
 
 function shape_kind_slots() -> Int64 effects { pure } { return 1 }
 function shape_kind_list() -> Int64 effects { pure } { return 2 }

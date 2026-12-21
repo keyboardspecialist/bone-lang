@@ -24,8 +24,8 @@ use syntax.{
 }
 
 /// What the syntax tree says about each significant token of a source that
-/// its kind alone does not, which is what `bone fmt` needs beyond the tokens
-/// (`src/formatter.c`). Each list has one entry per significant token.
+/// its kind alone does not, which is what `bone fmt` needs beyond the tokens.
+/// Each list has one entry per significant token.
 record Facts {
     /// The significant tokens, `eof` last.
     tokens: List<Token>,
@@ -598,8 +598,7 @@ function sort_imports(source: Bytes, tokens: List<Token>, file: File) -> Bytes e
     return sorted
 }
 
-// Rendering, as `src/formatter.c` renders: the tokens in order, layout
-// replaced.
+// Rendering: the tokens in order, layout replaced.
 
 function is_binary(kind: Kind) -> Bool effects { pure } {
     return kind is less_equal | greater_equal | equal | equal_equal | bang_equal | plus | minus
@@ -875,10 +874,10 @@ function fault(message: Text) -> List<Diagnostic> effects { pure } {
     return [Diagnostic { code = "BONE-FMT-001", start = 0, end = 0, message }]
 }
 
-/// source, whose tree is file, as `bone fmt` formats it, or the errors in
-/// it. Like `src/formatter.c`, it checks its own output: that it lexes and
-/// parses, keeps the tokens but trailing commas, and formats to itself;
-/// when it does not, the error is `BONE-FMT-001`.
+/// source, whose tree is file, as `bone fmt` formats it, or the errors in it.
+/// It checks its own output: that it lexes and parses, keeps the tokens but
+/// trailing commas, and formats to itself; when it does not, the error is
+/// `BONE-FMT-001`.
 public function format_parsed(source: Bytes, file: File) -> Bytes effects { fails<List<Diagnostic>> } {
     let (formatted, _, _) = try format_tree(source, file)
     return formatted

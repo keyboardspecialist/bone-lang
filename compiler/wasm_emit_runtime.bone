@@ -59,12 +59,10 @@ use wasm_encode.{
     unreachable_,
 }
 
-// The routines a module carries (src/wasm_emit_runtime.c and the part of
-// src/wasm_emit_memory.c and src/wasm_emit_data.c this part of the back end
-// needs): the failure protocol, the call-depth check, checked Int64
-// arithmetic, the allocator the host and the entry use, and joining two
-// texts for the message of an argument that does not hold. Each is defined
-// in the module only when something calls it.
+// The routines a module carries: the failure protocol, the call-depth check,
+// checked Int64 arithmetic, the allocator the host and the entry use, and
+// joining two texts for the message of an argument that does not hold. Each
+// is defined in the module only when something calls it.
 
 /// The least Int64.
 public function least_int64() -> Int64 effects { pure } { return -9223372036854775807 - 1 }
@@ -219,9 +217,8 @@ function define_fail(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pu
     unreachable_(inout c)
 }
 
-/// (span start, span end): the interpreter's call-depth check, made by the
-/// caller once its arguments are evaluated. The callee leaves in its
-/// epilogue.
+/// (span start, span end): the call-depth check, made by the caller once its
+/// arguments are evaluated. The callee leaves in its epilogue.
 function define_enter(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
     let depth = depth_global(inout e)
     global_get(inout c, depth)
@@ -333,9 +330,8 @@ function define_neg(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pur
     i64_sub(inout c)
 }
 
-// Memory (src/wasm_emit_memory.c). Every object is preceded by an 8-byte
-// header, `[count: u32][class: u8][shape: u24]`; see "Memory" in
-// docs/wasm-backend.md.
+// Memory. Every object is preceded by an 8-byte header, `[count: u32][class:
+// u8][shape: u24]`; see "Memory" in docs/wasm-backend.md.
 
 function out_of_memory(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
     fail_static(ir, inout e, inout c, code_value_limit(), Span { start = 0, end = 0 }, "memory limit exceeded")
@@ -535,7 +531,7 @@ function define_alloc(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { p
 }
 
 /// (size) -> an object of size bytes that is never freed: what the host
-/// builds in the module's memory (`bone_alloc`).
+/// builds in the module's memory.
 function define_host_alloc(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
     let object = 1
     local_get(inout c, 0)

@@ -439,7 +439,7 @@ function pattern_local(c: Checker, span: Span) -> Int64 effects { pure } {
     return -1
 }
 
-/// Checks a pattern against a value of expected (`bone_type_pattern`).
+/// Checks a pattern against a value of expected.
 function pattern_type(c: inout Checker, pattern: Pattern, expected: Ty, depth: Int64) -> Bool effects { pure } {
     if depth >= 64 {
         report(inout c, pattern_span(pattern), "BONE-MATCH-002", "pattern structure exceeds the semantic limit of 64")
@@ -1254,7 +1254,7 @@ function owner_declares(c: Checker, owner: Owner, error: Ty) -> Bool effects { p
     return any known in errors { known == error }
 }
 
-/// The errors, spelled as the C checker's buffer of 160 bytes holds them.
+/// The errors, spelled in at most 159 bytes.
 function spell_errors(c: Checker, errors: List<Ty>) -> Text effects { pure } {
     var spelled = ""
     for failure in errors {
@@ -1361,8 +1361,7 @@ function fails_clauses(c: inout Checker, clauses: List<Clause>, errors: List<Ty>
     }
 }
 
-/// An arm from its pattern to the end of its value, as the C compiler
-/// spans it.
+/// An arm from its pattern to the end of its value.
 function arm_span(c: Checker, arm: Arm) -> Span effects { pure } {
     return Span { start = pattern_span(arm.pattern).start, end = c_span(c, arm.value).end }
 }

@@ -185,7 +185,7 @@ function walk_type(r: inout Resolver, written: Type) -> () effects { pure } {
         }
         parenthesized(_, inner) => walk_type(inout r, inner)
         function_type(_, parameters, result, row) => {
-            // The C parser numbers a function type before the types in it.
+            // A function type is numbered before the types in it.
             if row is parameter(name) {
                 let row_parameter = effect_parameter(r)
                 if row_parameter is some(declared) && text_of(r, declared) == text_of(r, name) {
@@ -639,11 +639,10 @@ function expression_at(r: inout Resolver, written: Expr, kept: Bool, at: Span) -
     }
 }
 
-/// An `&&` chain, or a test that binds names, as the C parser builds it
-/// (`bone_parser_conjoin`), whose shape the limit on open expressions
-/// counts: `a is some(x) && x > 0` is a test whose first arm's value is
-/// `true && x > 0`, so that the conjuncts after a test that binds names are
-/// within it. Each part has the place where it begins.
+/// An `&&` chain, or a test that binds names, whose shape the limit on open
+/// expressions counts: `a is some(x) && x > 0` is a test whose first arm's
+/// value is `true && x > 0`, so that the conjuncts after a test that binds
+/// names are within it. Each part has the place where it begins.
 enum Conjunction {
     conjunct(at: Span),
     both(at: Span, left: Conjunction, right: Conjunction),

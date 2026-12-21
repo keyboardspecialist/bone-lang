@@ -4,8 +4,8 @@ use resolved.{DeclarationKind, Target}
 use syntax.{Argument, Expr, FieldValue, Mode, Parameter, Span, expr_span}
 use types.{Atom, Ty, any_vacant, kind_code, loosely_equal, mentions, nominal_declaration, replace_self, substitute, vacant}
 
-// Calls, constructions, record literals and updates (`bone_type_call` and
-// the functions around it), and what a call can fail with.
+// Calls, constructions, record literals and updates, and what a call can fail
+// with.
 
 /// The `inout` written before an argument.
 function marker_span(c: Checker, value: Expr) -> Span effects { pure } {

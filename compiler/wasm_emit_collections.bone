@@ -49,13 +49,12 @@ use wasm_encode.{
     unreachable_,
 }
 
-// The routines of memory (src/wasm_emit_memory.c: copy, own, walk_push,
-// render_start, render_grow), of building a failure's message at run time
-// (src/wasm_emit_runtime.c: render_byte, render_text, render_quoted,
-// render_digits, render_int), and of text, bytes and lists
-// (src/wasm_emit_data.c: text_to_int, find, utf8_valid, index_failure,
-// list_slot, bytes_index_failure, bytes_at, byte_check, list_append,
-// list_concat, text_hash).
+// The routines of memory (copy, own, walk_push, render_start, render_grow),
+// of building a failure's message at run time (render_byte, render_text,
+// render_quoted, render_digits, render_int), and of text, bytes and lists
+// (text_to_int, find, utf8_valid, index_failure, list_slot,
+// bytes_index_failure, bytes_at, byte_check, list_append, list_concat,
+// text_hash).
 
 /// Writes the code of one of the routines this file defines; the number of
 /// Int64 locals it uses after its parameters.
@@ -588,10 +587,10 @@ function fail_rendered(ir: Ir, e: inout Emitter, c: inout Code, failure: Int64, 
 
 // Text and bytes.
 
-/// The prelude's `Option` (`bone_ir_prelude_option`): the address of the
-/// shared enum value `none` and the tag of `some`; none when the prelude
-/// has no such enum. The prelude's declarations are found by their spans
-/// (option_tags), since the program's lambdas follow them in the IR.
+/// The prelude's `Option`: the address of the shared enum value `none` and
+/// the tag of `some`; none when the prelude has no such enum. The prelude's
+/// declarations are found by their spans (option_tags), since the program's
+/// lambdas follow them in the IR.
 function option_shape(ir: Ir, e: inout Emitter) -> Option<(Int64, Int64)> effects { pure } {
     let (none_tag, some_tag) = option_tags(ir)
     if none_tag < 0 || some_tag < 0 { return Option.none }
@@ -806,9 +805,9 @@ function set_for_lead(c: inout Code, local: Int64, lead: Int64, lead_byte: Int64
 }
 
 /// (bytes) -> 1 when the bytes are well-formed UTF-8, else 0: shortest
-/// encodings of Unicode scalar values, no surrogates, nothing above
-/// U+10FFFF. Each lead byte gives the number of bytes that follow it and
-/// the range of the first of them, as in the interpreter's utf8_valid().
+/// encodings of Unicode scalar values, no surrogates, nothing above U+10FFFF.
+/// Each lead byte gives the number of bytes that follow it and the range of
+/// the first of them.
 function define_utf8_valid(c: inout Code) -> Int64 effects { pure } {
     let bytes = 0
     let length = 1

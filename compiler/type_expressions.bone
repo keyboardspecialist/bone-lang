@@ -5,11 +5,10 @@ use resolved.{DeclarationKind, Target}
 use syntax.{Arm, Block, Expr, Header, Pattern, Quantifier, Span, Statement, Type, expr_span, pattern_span, type_span}
 use types.{Atom, Ty, any_vacant, kind_code, loosely_equal, mentions, nominal_declaration, replace_self, substitute, vacant}
 
-// The types of expressions (`bone_type_expression_contextual` and the
-// functions it calls for operators, fields, tuples, lists and maps, indexes,
-// loops and lambdas). The functions on the cycle through expressions need no
-// measure: each passes on a part of the expression, block or statement it
-// was given, and every cycle of calls passes a part of a part.
+// The types of expressions: operators, fields, tuples, lists and maps,
+// indexes, loops and lambdas. The functions on the cycle through expressions
+// need no measure: each passes on a part of the expression, block or
+// statement it was given, and every cycle of calls passes a part of a part.
 
 /// Checks an expression where a value of expected is expected.
 function expected_type(c: inout Checker, expression: Expr, expected: Ty) -> Ty effects { pure } {
@@ -67,14 +66,12 @@ function block_expected(c: inout Checker, block: Block, expected: Ty, dropped: B
     return checked(inout c, key, ty)
 }
 
-/// The expression the C compiler checks for the expected type it is in;
-/// checks it once in each pass.
+/// Checks an expression for the type expected of it, once in each pass.
 function expression_expected(c: inout Checker, expression: Expr, expected: Ty) -> Ty effects { pure } {
     return expected_type(inout c, expression, expected)
 }
 
-/// Gives an expression already checked another type, as the C checker does
-/// once it knows more.
+/// Gives an expression already checked another type, once more is known.
 function retype(c: inout Checker, key: (Int64, Int64, Int64), ty: Ty) -> () effects { pure } {
     let pass = match get(c.expressions, key) {
         some((found, _)) => found
@@ -137,7 +134,7 @@ function takes_error(c: Checker, expression: Expr) -> Bool effects { pure } {
     }
 }
 
-/// Checks a `true` or `false` that the C parser adds at span.
+/// Checks a `true` or `false` that a test stands for, at span.
 function added_boolean(c: inout Checker, span: Span) -> Ty effects { pure } {
     let key = (c.source, span.start, span.end)
     if entered(inout c, key) is some(known) { return known }
@@ -491,11 +488,10 @@ function is_character(c: Checker, operand: Expr) -> Bool effects { pure } {
     }
 }
 
-// Conjunctions and `is` tests, in the shape the C parser gives them
-// (`bone_parser_conjoin`): a test is a match whose first arm, for the
-// pattern, is `true` and whose `_` arm is `false`, and a test that binds
-// names takes the conjuncts after it into its first arm. So such a test, and
-// every `&&` on the way to it, is open until the conjunction ends.
+// Conjunctions and `is` tests, as matches: a test is a match whose first arm,
+// for the pattern, is `true` and whose `_` arm is `false`, and a test that
+// binds names takes the conjuncts after it into its first arm. So such a
+// test, and every `&&` on the way to it, is open until the conjunction ends.
 
 /// A node of a conjunction that is open.
 enum Open {
@@ -728,7 +724,7 @@ effects { pure }
 // What decides the order operands and branches are checked in.
 
 /// Whether the type of an expression has to come from the type expected of
-/// it (`bone_type_expression_needs_context`), which gives up at depth 256.
+/// it, which gives up at depth 256.
 function needs_context(c: Checker, written: Expr, depth: Int64) -> Bool effects { pure } {
     if depth >= 256 { return false }
     return match bare(written) {
@@ -1356,7 +1352,7 @@ effects { pure }
     return if kind is all | any { Ty.boolean } else { Ty.int64 }
 }
 
-/// Whether two types are of one kind, as the C checker compares kinds.
+/// Whether two types are of one kind (kind_code).
 function same_kind(left: Ty, right: Ty) -> Bool effects { pure } {
     return kind_code(left) == kind_code(right)
 }

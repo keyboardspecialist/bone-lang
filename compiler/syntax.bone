@@ -139,8 +139,7 @@ public enum Expr {
     /// `function(x: T) -> R effects { … } { body }`.
     lambda(span: Span, parameters: List<Parameter>, result: Type, row: Option<List<Effect>>,
         body: Block),
-    /// What stands for an expression the parser could not read, where the C
-    /// parser makes an error expression.
+    /// What stands for an expression the parser could not read.
     error(span: Span),
 }
 

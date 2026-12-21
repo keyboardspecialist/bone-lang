@@ -34,20 +34,17 @@ use wasm_encode.{
     unreachable_,
 }
 
-// The module-level part of the WebAssembly back end, ported from
-// src/wasm_emit.c: the units a module is made of and the worklist that
-// finds them from the entry point, static data, imports, globals, the
-// exported entry, and the module's assembly with its description. The
-// lowering of bodies is in wasm_emit_body.bone, the routines every module
-// carries in wasm_emit_runtime.bone.
+// The module-level part of the WebAssembly back end: the units a module is
+// made of and the worklist that finds them from the entry point, static data,
+// imports, globals, the exported entry, and the module's assembly with its
+// description. The lowering of bodies is in wasm_emit_body.bone, the routines
+// every module carries in wasm_emit_runtime.bone.
 //
-// Every value of the program is one Wasm i64 (docs/wasm-backend.md,
-// Values). This part of the back end compiles programs whose values are
-// Int64, Bool, () and the distinct and refined types over them; any other
-// construct is recorded as not supported yet, and the emitter goes on, so
-// that one run reports them all. It never fails.
+// Every value of the program is one Wasm i64 (docs/wasm-backend.md, Values).
+// A construct the back end does not support is recorded, and the emitter goes
+// on, so that one run reports them all. It never fails.
 
-// The codes a module reports a runtime failure with (`bone_failure_code`).
+// The codes a module reports a runtime failure with.
 
 public function code_unbound_operation() -> Int64 effects { pure } { return 5 }
 public function code_integer_overflow() -> Int64 effects { pure } { return 7 }
@@ -82,12 +79,11 @@ function unit_limit() -> Int64 effects { pure } { return 1000000 }
 
 function memory_page_limit() -> Int64 effects { pure } { return 65536 }
 
-/// What a unit of the module is (`BoneWasmUnitKind`): a callable's body,
-/// the dispatch of a capability operation, the check of a refined type's
-/// predicate, whose definition stands in `callable`, or the raising of the
-/// error a line of that predicate names, for a value made under `try`; or a
-/// function reached through a value: the entry of the function table that
-/// calls its body.
+/// What a unit of the module is: a callable's body, the dispatch of a
+/// capability operation, the check of a refined type's predicate, whose
+/// definition stands in `callable`, or the raising of the error a line of
+/// that predicate names, for a value made under `try`; or a function reached
+/// through a value: the entry of the function table that calls its body.
 public enum UnitKind { body, operation, refinement, value, refinement_error }
 
 /// A trait method a generic unit calls, resolved when the unit is
@@ -103,8 +99,7 @@ public record Unit { kind: UnitKind, callable: Int64, arguments: List<Int64>, ev
 /// locals and code.
 record Defined { type_index: Int64, locals: List<Int64>, code: Code }
 
-/// The routines a module carries, each defined on first use
-/// (`BoneWasmRuntime`).
+/// The routines a module carries, each defined on first use.
 public enum Routine {
     fail_,
     enter,
@@ -386,7 +381,7 @@ public function static_shape(e: inout Emitter, words: List<Int64>) -> Int64 effe
 }
 
 /// The shape of an object of these slots, a bitmask of those that are
-/// counted (`bone_wasm_slots_shape`); 0, a leaf, when none is.
+/// counted; 0, a leaf, when none is.
 public function slots_shape(e: inout Emitter, counted_slots: List<Bool>) -> Int64 effects { pure } {
     let mask_words = (length(counted_slots) + 63) / 64
     var words = [shape_slots() + shift_left(mask_words, 8)]
@@ -400,8 +395,8 @@ public function slots_shape(e: inout Emitter, counted_slots: List<Bool>) -> Int6
     return if any { static_shape(inout e, words) } else { 0 }
 }
 
-/// The kind of a shape, its first word's low byte
-/// (`BoneWasmShapeKind`): a leaf (0) has no counted slots.
+/// The kind of a shape, its first word's low byte: a leaf (0) has no counted
+/// slots.
 public function shape_slots() -> Int64 effects { pure } { return 1 }
 public function shape_list() -> Int64 effects { pure } { return 2 }
 public function shape_map() -> Int64 effects { pure } { return 3 }
@@ -428,9 +423,8 @@ function type_intrinsic(ir: Ir, e: Emitter, ty: Int64) -> Intrinsic effects { pu
     return Intrinsic.none
 }
 
-/// The shape of the objects a value of the concrete type points to
-/// (`bone_wasm_shape`): 0 for a type whose values are not counted objects
-/// or have no counted slots.
+/// The shape of the objects a value of the concrete type points to: 0 for a
+/// type whose values are not counted objects or have no counted slots.
 public function shape(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure } {
     return shape_at(ir, inout e, ty, type_depth())
 }
@@ -702,10 +696,9 @@ public function capability_type(ir: Ir, e: Emitter, ty: Int64) -> Bool effects {
     return false
 }
 
-/// Whether a value of the concrete type points to a counted object
-/// (`bone_wasm_type_counted`): a Text, a tuple, a function value, or any
-/// named type but a distinct or refined one over a type that is not
-/// counted.
+/// Whether a value of the concrete type points to a counted object: a Text, a
+/// tuple, a function value, or any named type but a distinct or refined one
+/// over a type that is not counted.
 public function counted(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } {
     let held = underlying(ir, inout e, ty)
     return match e.types[held] {
@@ -821,12 +814,12 @@ public function build_module(ir: Ir) -> Built effects { pure } {
     return emit_module(ir, [entry], written, Option.none)
 }
 
-/// The module of tests `bone test` builds (`bone_wasm_cli_compile_tests`):
-/// one export per test of the package, not of its dependencies, in the
-/// order of definition, each named `test:N` with N its callable, and the
-/// description of no entry point. Each test explains itself when false in
-/// `bone_test_explanation` (wasm_emit_tests.bone); sources are the files
-/// the program was read from, which the explanations quote.
+/// The module of tests `bone test` builds: one export per test of the
+/// package, not of its dependencies, in the order of definition, each named
+/// `test:N` with N its callable, and the description of no entry point. Each
+/// test explains itself when false in `bone_test_explanation`
+/// (wasm_emit_tests.bone); sources are the files the program was read from,
+/// which the explanations quote.
 public function build_tests(ir: Ir, sources: List<Source>) -> Built effects { pure } {
     var entries: List<Int64> = []
     for definition in ir.definitions {
@@ -835,9 +828,8 @@ public function build_tests(ir: Ir, sources: List<Source>) -> Built effects { pu
     return emit_module(ir, entries, [], Option.some(sources))
 }
 
-/// The module of the entries (`bone_wasm_emit` with `request->entries`):
-/// written, how source writes each data parameter's type, applies to every
-/// entry; with sources, a module of tests.
+/// The module of the entries: written, how source writes each data
+/// parameter's type, applies to every entry; with sources, a module of tests.
 function emit_module(ir: Ir, entries: List<Int64>, written: List<Text>, sources: Option<List<Source>>) -> Built effects { pure } {
     var e = new_emitter(ir)
     if sources is some(read) { explain_tests(ir, inout e, entries, read) }
@@ -954,8 +946,7 @@ function prepare_entry(ir: Ir, e: inout Emitter, entry: Int64, written: List<Tex
     }
 }
 
-/// The text a failing argument's message begins with
-/// (`bone_program_argument_violation_prefix`).
+/// The text a failing argument's message begins with.
 function argument_prefix(position: Int64, parameter: Text, written: Text) -> Text effects { pure } {
     return "argument " + to_text(position) + " for '" + parameter + ": " + written + "': "
 }

@@ -46,8 +46,7 @@ public record BoundaryItem { span: Span, path: Span, name: Span, star: Bool, dir
 
 /// What `bone check` resolves: the files of the root package in path order,
 /// those of its dependencies, then the prelude, last. A lone file is no
-/// package: its `use` lines are not resolved, as the C compiler does not
-/// resolve them either.
+/// package: its `use` lines are not resolved.
 public record Build { sources: List<Source>, packages: List<Package>, packaged: Bool }
 
 /// A file read, before it is parsed.
@@ -72,9 +71,9 @@ public function located_in_source_order(diagnostics: List<Located>) -> List<Loca
     return kept
 }
 
-/// The result of loading: an error that stops the C compiler before it
-/// reports diagnostics, the errors of the lexer and the parser in every file,
-/// or the build.
+/// The result of loading: an error that is no diagnostic, such as a file that
+/// cannot be read, the errors of the lexer and the parser in every file, or
+/// the build.
 public enum Loaded {
     unreadable(message: Text),
     rejected(reads: List<Read>, diagnostics: List<Located>),
@@ -82,15 +81,15 @@ public enum Loaded {
 }
 
 /// How a build names its files. path, the path the compiler is given, is
-/// below the directory it reads; shown is that path as the user wrote it.
-/// A file of the root package is named by shown followed by its path below
-/// the package, and the package of a dependency by the path its manifest
-/// gives joined to the name of the package that names it, with `.` and the
-/// components `..` cancels left out, as the C compiler names them. When
-/// rooted, the directory the compiler reads is `/`, a dependency may be at
-/// an absolute path, and the host resolves the path of each package (see
-/// resolved): path is then the path of the root package with no symbolic
-/// link and no `.` or `..` in it, as the host resolved it.
+/// below the directory it reads; shown is that path as the user wrote it. A
+/// file of the root package is named by shown followed by its path below the
+/// package, and the package of a dependency by the path its manifest gives
+/// joined to the name of the package that names it, with `.` and the
+/// components `..` cancels left out. When rooted, the directory the compiler
+/// reads is `/`, a dependency may be at an absolute path, and the host
+/// resolves the path of each package (see resolved): path is then the path of
+/// the root package with no symbolic link and no `.` or `..` in it, as the
+/// host resolved it.
 public record Naming { shown: Text, rooted: Bool }
 
 /// The naming of a build named by the path the compiler is given.
@@ -226,16 +225,16 @@ effects { filesystem.read<source>, configuration.read<resolution>, fails<Text> }
     return gathered
 }
 
-/// The path of name in directory, as the C compiler joins them: with a
-/// `/` between them unless directory is empty or ends with one.
+/// The path of name in directory: with a `/` between them unless directory is
+/// empty or ends with one.
 public function child(directory: Text, name: Text) -> Text effects { pure } {
     if directory == "" || ends_with(directory, "/") { return directory + name }
     return directory + "/" + name
 }
 
 /// path with `.` and the components `..` cancels left out, and `.` when
-/// nothing is left: a `..` that leads up out of a relative path is kept,
-/// one above `/` left out (`bone_package_dependency_path`).
+/// nothing is left: a `..` that leads up out of a relative path is kept, one
+/// above `/` left out.
 public function normalized(path: Text) -> Text effects { pure } {
     let absolute = starts_with(path, "/")
     var kept: List<Text> = []
@@ -324,7 +323,7 @@ decreases { depth }
 }
 
 /// Adds the packages the manifest of the package at unit names, and theirs,
-/// each before the next line of the manifest, as the C loader does.
+/// each before the next line of the manifest.
 function add_dependencies(source: borrow capability ReadDirectory, resolution: borrow capability Configuration,
     gathered: inout Gathered, unit: Int64, rooted: Bool, budget: Int64) -> ()
 effects { filesystem.read<source>, configuration.read<resolution>, fails<Text> }
@@ -454,9 +453,9 @@ function manifest_line(line: Text) -> Option<Option<(Text, Text)>> effects { pur
     return Option.some(Option.some((slice(line, name_start, name_end), slice(line, path_start, at))))
 }
 
-/// The `confine` or `deny` line of bytes from start to end, the line
-/// numbered number: none when it is malformed, some(none) when it is
-/// another kind of line (`bone_manifest_parse_boundary`).
+/// The `confine` or `deny` line of bytes from start to end, the line numbered
+/// number: none when it is malformed, some(none) when it is another kind of
+/// line.
 function boundary_line(bytes: Bytes, start: Int64, line_end: Int64, number: Int64) -> Option<Option<BoundaryLine>>
 effects { pure }
 {

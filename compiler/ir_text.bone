@@ -3,18 +3,17 @@ module ir
 use lexer.Kind
 use syntax.{Mode, Span}
 
-// The IR as text, in the form `bone inspect --ir` prints the C compiler's
-// (`src/ir_text.c`), so that tests/compiler_ir.py can compare the two.
-// What the two compilers number differently is named instead: a position
-// is `F:O`, the index of its file, or `p` for the prelude, and the offset
-// in that file; a definition, callable, local, field, variant or generic
-// parameter is `name@position` of where it is written (a capture adds `^`
-// and the position of its lambda; the receiver of a capability operation
+// The IR as text, for reading and for comparing what two versions of the
+// compiler build. What may be numbered differently is named instead: a
+// position is `F:O`, the index of its file, or `p` for the prelude, and the
+// offset in that file; a definition, callable, local, field, variant or
+// generic parameter is `name@position` of where it is written (a capture adds
+// `^` and the position of its lambda; the receiver of a capability operation
 // is `$self@` the operation's position); an obligation is its kind and the
 // position of its line; a type is written out; a cycle is the least key of
 // its callables, and the effects of a row are in the order of their text.
-// Each record starts a line, and its order among the others does not
-// count; what it holds is indented below it.
+// Each record starts a line, and its order among the others does not count;
+// what it holds is indented below it.
 
 record Printer { ir: Ir, prelude: Bool, cycles: Map<Int64, Text> }
 

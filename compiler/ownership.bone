@@ -6,14 +6,14 @@ use resolved.{DeclarationKind, LocalKind, Target}
 use syntax.{Arm, Block, Expr, FieldValue, Mode, Parameter, Pattern, Span, Statement}
 use types.{Ty, nominal_declaration}
 
-// The checks of `src/ownership.c`, run on a build whose types and effects
-// check. Data is copied; capabilities, the values that hold one in a field,
-// and operations bound to a capability are move-only, so a local holding
-// one cannot be used once it was moved. And the places one call takes,
-// its `inout` arguments and its `borrow` arguments that are places other
-// than elements of lists and maps, must not overlap. Every error is
-// reported, except that a moved local is reported once, at its first use
-// after the move; what an error left in place is still there after it.
+// The checks of ownership, run on a build whose types and effects check. Data
+// is copied; capabilities, the values that hold one in a field, and
+// operations bound to a capability are move-only, so a local holding one
+// cannot be used once it was moved. And the places one call takes, its
+// `inout` arguments and its `borrow` arguments that are places other than
+// elements of lists and maps, must not overlap. Every error is reported,
+// except that a moved local is reported once, at its first use after the
+// move; what an error left in place is still there after it.
 
 /// A step from a place to a part of it: a field of a record, an element
 /// of a tuple, an element of a list or a map (`base[index]`), or the
@@ -336,13 +336,12 @@ function begin_loan(c: Checker, o: inout Own, expression: Expr, mode: Mode) -> (
 
 // Calls.
 
-/// What the C compiler makes of a call (`bone_ir_lower_call`): its kind
-/// (0 a function, 1 a function value, 2 a capability operation, 3 a
-/// method, 4 an enum variant, 5 a distinct type), how it takes its
-/// receiver, how it takes each argument it passes, in the order of the
-/// arguments, the order it evaluates them in, whether its callee is an
-/// operation bound to its receiver, and whether its callee has effects or
-/// an effect parameter.
+/// How a call is evaluated: its kind (0 a function, 1 a function value, 2 a
+/// capability operation, 3 a method, 4 an enum variant, 5 a distinct type),
+/// how it takes its receiver, how it takes each argument it passes, in the
+/// order of the arguments, the order it evaluates them in, whether its callee
+/// is an operation bound to its receiver, and whether its callee has effects
+/// or an effect parameter.
 record Shape {
     kind: Int64,
     receiver_mode: Mode,
@@ -790,11 +789,11 @@ effects { pure }
     set_moved(c, inout o, local, true)
 }
 
-// `&&` and `is`. The C parser makes `value is pattern` a `match` with the
-// arms `pattern => true` and `_ => false`, and when the test binds names,
-// the conjuncts after it go into the value of its first arm: so a test that
-// binds stays open until the conjunction ends, and so does each `&&` whose
-// right operand opened one.
+// `&&` and `is`. `value is pattern` is a `match` with the arms `pattern =>
+// true` and `_ => false`, and when the test binds names, the conjuncts after
+// it belong to the value of its first arm: so a test that binds stays open
+// until the conjunction ends, and so does each `&&` whose right operand
+// opened one.
 
 /// A test or a `&&` left open: the locals moved before the test's arms,
 /// or before the `&&`'s right operand.

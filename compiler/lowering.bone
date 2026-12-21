@@ -6,11 +6,10 @@ use resolved.{DeclarationKind, Resolution}
 use syntax.{Arm, Block, Clause, Declaration, Definition, Expr, FailsLine, Function, LoopClauses, Mode, Span, Statement}
 use types.Ty
 
-// What `bone_ir_lower_scoped` checks once the effects check: the values
-// dropped in statement position (`bone_ir_check_dropped_values`), then
-// ownership (ownership.bone). The C compiler numbers expressions as its
-// parser makes them, each after the expressions inside it, and reports the
-// dropped values and the places of calls in that order.
+// What is checked once the effects check: the values dropped in statement
+// position, then ownership (ownership.bone). Expressions are visited each
+// after the expressions inside it, and the dropped values and the places of
+// calls are recorded in that order.
 
 /// What the walk over every expression finds: the values dropped that may
 /// not be, and the first call that takes by `inout` what is not a local
@@ -273,8 +272,8 @@ function lower_declaration(c: Checker, w: inout Lowering, declaration: Declarati
     }
 }
 
-/// How many locals each declaration owns, as the C compiler counts them:
-/// a capability's also one for each operation with a body.
+/// How many locals each declaration owns: a capability's also one for each
+/// operation with a body.
 function owned_counts(c: Checker) -> List<Int64> effects { pure } {
     var counts: List<Int64> = []
     for _ in 0 .. length(c.entries) { counts += [0] }

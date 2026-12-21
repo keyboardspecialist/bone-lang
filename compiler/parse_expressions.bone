@@ -38,7 +38,7 @@ function binary_precedence(k: Kind) -> Int64 effects { pure } {
 
 /// An expression whose binary operators bind at least as tightly as minimum.
 /// No error abandons an expression: what cannot be read is reported, and
-/// stands as an error expression where the C parser makes one.
+/// stands as an error expression.
 function expression(p: inout Parser, d: Int64, minimum: Int64) -> Expr effects { pure }
 decreases { deepest() - d }
 {
@@ -239,9 +239,8 @@ decreases { deepest() - d }
     return Expr.try_expr(span, operation, Option.some(recovery))
 }
 
-/// An expression without the parentheses around it, which the C parser
-/// does not keep: what it decides by an expression's kind or where it ends,
-/// it decides by this.
+/// An expression without the parentheses around it, for what is decided by an
+/// expression's kind or where it ends.
 function bare(value: Expr) -> Expr effects { pure } {
     return match value {
         parenthesized(_, inner) => bare(inner)
@@ -565,8 +564,8 @@ decreases { deepest() - d }
     return Expr.tuple(Span { start = opening.start, end = closing.end }, elements)
 }
 
-/// Reports and skips `name =` where a tuple expression's element begins.
-/// The C parser reports it at the name with the kind of an end of file.
+/// Reports and skips `name =` where a tuple expression's element begins. It
+/// is reported at the name, as if the file ended there.
 function skip_tuple_element_name(p: inout Parser) -> () effects { pure } {
     if kind(p) == Kind.identifier && peek(p, 1) == Kind.equal {
         let name = advance(inout p)

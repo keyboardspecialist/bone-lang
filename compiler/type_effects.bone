@@ -6,16 +6,16 @@ use resolved.{DeclarationKind, Target}
 use syntax.{Argument, Arm, Block, Effect, Expr, Function, Parameter, Span, Statement, Type, type_span}
 use types.{Atom, Ty}
 
-// The effect checker of `src/effectcheck.c`, run on a build whose types
-// check: the rows functions, operations and methods declare, the rows of
-// functions without an effects clause inferred from their bodies, and
-// whether each call performs only effects its caller may.
+// The effect checker, run on a build whose types check: the rows functions,
+// operations and methods declare, the rows of functions without an effects
+// clause inferred from their bodies, and whether each call performs only
+// effects its caller may.
 
-/// An effect of a row (`BoneEffectAtom`). Its kind is 0 for an effect with
-/// no argument, 1 for one whose argument is a static path, 2 for one on a
-/// capability parameter, 3 for one on `Self`, 4 for `fails<E>`. Names and
-/// static paths are compared without layout; a parameter is known by its
-/// source and the start of its name.
+/// An effect of a row. Its kind is 0 for an effect with no argument, 1 for
+/// one whose argument is a static path, 2 for one on a capability parameter,
+/// 3 for one on `Self`, 4 for `fails<E>`. Names and static paths are compared
+/// without layout; a parameter is known by its source and the start of its
+/// name.
 public record EffectAtom {
     kind: Int64,
     name: Text,
@@ -184,8 +184,7 @@ function keyword_argument(text: Text, span: Span, size: Int64) -> Option<Span> e
     return Option.some(Span { start, end })
 }
 
-/// Validates the row a declaration writes and normalizes it
-/// (`bone_effect_validate_and_normalize_row`).
+/// Validates the row a declaration writes and normalizes it.
 function declared_row(c: Checker, e: inout EffectState, source: Int64, entries: List<Effect>, owner_at: Span,
     parameters: List<Parameter>, member: Bool) -> EffectRow
 effects { pure }
@@ -566,7 +565,7 @@ function value_row(c: Checker, e: EffectState, value: Expr) -> Option<(List<Effe
 
 /// The row a call of a function with an effect parameter performs: the
 /// function's own atoms and those of the callbacks given for its open
-/// parameters (`bone_effect_infer_call_row`).
+/// parameters.
 function call_row(c: Checker, e: inout EffectState, call_at: Span, function_id: Int64, arguments: List<Argument>)
     -> EffectRow
 effects { pure }
@@ -618,7 +617,7 @@ function set_caller_row(e: inout EffectState, row: EffectRow) -> () effects { pu
     }
 }
 
-/// A call (`bone_effect_process_call`).
+/// A call.
 function effect_call(c: Checker, e: inout EffectState, expression: Expr) -> () effects { pure } {
     let call(_, callee, arguments, _) = expression else { return }
     let key = key_of(c, expression)
@@ -806,7 +805,7 @@ function effect_panic(e: inout EffectState, span: Span) -> () effects { pure } {
     }
 }
 
-// The walk over a body (`bone_effect_expression`).
+// The walk over a body.
 
 function effect_expression(c: Checker, e: inout EffectState, expression: Expr) -> () effects { pure } {
     match expression {
@@ -943,8 +942,8 @@ function walk_routine(c: inout Checker, e: inout EffectState, index: Int64, mode
 
 // Inference.
 
-/// The declarations in the order the C compiler numbers its items: each
-/// lambda follows the declaration it is written in.
+/// The declarations in order: each lambda follows the declaration it is
+/// written in.
 function c_order(c: Checker) -> List<Int64> effects { pure } {
     var lambdas: Map<Int64, List<Int64>> = [:]
     for index in 0 .. length(c.entries) {
@@ -964,8 +963,8 @@ function c_order(c: Checker) -> List<Int64> effects { pure } {
     return order
 }
 
-/// The strongly connected components of the call graph, numbered as
-/// `bone_effect_find_components` numbers them.
+/// The strongly connected components of the call graph, numbered in the order
+/// they are found.
 function components(e: EffectState, order_of_items: List<Int64>) -> (List<Int64>, Int64) effects { pure } {
     let count = length(e.outgoing)
     var state: List<Int64> = []

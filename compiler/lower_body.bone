@@ -56,10 +56,8 @@ use syntax.{
 use resolved.{DeclarationKind, Target}
 use types.{Ty, nominal_declaration}
 
-// The bodies of the IR's callables and their contracts, as trees: what
-// `bone_ir_lower_expressions`, `bone_ir_lower_statements_arms`,
-// `bone_ir_lower_conditions` and `bone_ir_lower_contracts` make of the
-// syntax tree, the type checker's facts and the contract table.
+// The bodies of the IR's callables and their contracts, as trees, made from
+// the syntax tree, the type checker's facts and the contract table.
 
 // Facts.
 
@@ -71,8 +69,8 @@ function fact_type(c: Checker, key: (Int64, Int64, Int64)) -> Ty effects { pure 
     }
 }
 
-/// Whether the C compiler gives an expression of this type no IR type: a
-/// head that names a variant or a trait method, or an unknown.
+/// Whether an expression of this type has no IR type: a head that names a
+/// variant or a trait method, or an unknown.
 function transient(ty: Ty) -> Bool effects { pure } {
     return ty is unknown | constructor(_, _, _) | method(_, _)
 }
@@ -105,7 +103,7 @@ function made(c: Checker, l: inout IrBuilder, expression: Expr, kind: ExprKind) 
     }
 }
 
-/// An expression the C parser makes up, with no roots.
+/// An expression the source does not write, with no roots.
 function synthetic(kind: ExprKind, span: Span, ty: Int64) -> IrExpr effects { pure } {
     return IrExpr { kind, span, ty, capability_roots = [], operation_roots = [] }
 }
@@ -148,7 +146,7 @@ function type_definition(l: IrBuilder, ty: Int64) -> Int64 effects { pure } {
     }
 }
 
-/// The variant a variant id stands for in the C compiler's table.
+/// The variant a variant id stands for.
 function variant_id(l: IrBuilder, declaration: Int64, index: Int64) -> Int64 effects { pure } {
     return match get(l.variants, (declaration, index)) {
         some(id) => id
@@ -170,7 +168,7 @@ function ir_local(c: Checker, start: Int64) -> Int64 effects { pure } {
     }
 }
 
-/// The type a callable has as a value (`bone_ir_callable_type`).
+/// The type a callable has as a value.
 function callable_type(l: inout IrBuilder, callable: Int64) -> Int64 effects { pure } {
     let entry = l.ir.callables[callable]
     var parameters: List<Int64> = []
@@ -429,8 +427,7 @@ function binding_test(expression: IrExpr) -> Bool effects { pure } {
     }
 }
 
-/// Whether the last conjunct of an `&&` chain is a binding test
-/// (`bone_parser_ends_in_binding_test`).
+/// Whether the last conjunct of an `&&` chain is a binding test.
 function ends_in_binding_test(expression: IrExpr) -> Bool effects { pure } {
     if binding_test(expression) { return true }
     return match expression.kind {
@@ -439,8 +436,8 @@ function ends_in_binding_test(expression: IrExpr) -> Bool effects { pure } {
     }
 }
 
-/// `left && right` when left ends in a binding test: right joins the value
-/// of the test's first arm (`bone_parser_conjoin`).
+/// `left && right` when left ends in a binding test: right joins the value of
+/// the test's first arm.
 function conjoin(left: IrExpr, right: IrExpr, end: Int64, ty: Int64) -> IrExpr effects { pure } {
     if !ends_in_binding_test(left) {
         return synthetic(ExprKind.binary(Kind.amp_amp, left, right), Span { start = left.span.start, end }, ty)
@@ -462,8 +459,7 @@ function conjoin(left: IrExpr, right: IrExpr, end: Int64, ty: Int64) -> IrExpr e
 }
 
 /// The cleanup of the binding tests of a condition, moved from their first
-/// arms, in the reverse of the order they bind, before kept
-/// (`bone_ir_condition_cleanup`).
+/// arms, in the reverse of the order they bind, before kept.
 function condition_cleanup(condition: IrExpr, kept: List<Int64>) -> (IrExpr, List<Int64>) effects { pure } {
     var found: List<List<Int64>> = []
     let moved = take_tests(condition, inout found)
@@ -568,8 +564,7 @@ function named_variant(c: Checker, base: Expr, name: Span) -> Option<(Int64, Int
     return Option.some((declaration, index))
 }
 
-/// The operation a field names on a capability value, or -1
-/// (`bone_ir_bound_member`).
+/// The operation a field names on a capability value, or -1.
 function bound_member(c: Checker, base: Expr, name: Span) -> Int64 effects { pure } {
     let declaration = match fact_type(c, key_of(c, base)) {
         nominal(found) => found
@@ -811,7 +806,7 @@ decreases { depth }
     return length_snapshot(inout l, lowered)
 }
 
-/// The evidence of a method call (`bone_ir_method_evidence`).
+/// The evidence of a method call.
 function method_evidence(c: Checker, l: inout IrBuilder, key: (Int64, Int64, Int64), trait_id: Int64, requirement: Int64,
     receiver: Expr) -> Evidence
 effects { pure }
@@ -844,8 +839,7 @@ effects { pure }
     return evidence
 }
 
-/// The evidence for the trait bounds of a generic call's type arguments
-/// (`bone_ir_append_bound_evidence`).
+/// The evidence for the trait bounds of a generic call's type arguments.
 function bound_evidence(l: IrBuilder, call: Call) -> List<Evidence> effects { pure } {
     if call.callable < 0 { return [] }
     let target = l.ir.callables[call.callable]
@@ -894,8 +888,8 @@ function bound_evidence(l: IrBuilder, call: Call) -> List<Evidence> effects { pu
     return found
 }
 
-/// A call's effects with their authority on the capabilities it is given
-/// (`bone_ir_instantiate_call_effects`), without repeats.
+/// A call's effects with their authority on the capabilities it is given,
+/// without repeats.
 function instantiated(l: IrBuilder, call: Call) -> List<IrEffect> effects { pure } {
     var found: List<IrEffect> = []
     for effect in call.effects_ {
@@ -936,9 +930,8 @@ function instantiated(l: IrBuilder, call: Call) -> List<IrEffect> effects { pure
     return found
 }
 
-/// `length(old(e))` and its kind snapshot the length of e, not e
-/// (`bone_ir_snapshot_lengths`): the call becomes the read of the
-/// snapshot, and the snapshot the call on e.
+/// `length(old(e))` and its kind snapshot the length of e, not e: the call
+/// becomes the read of the snapshot, and the snapshot the call on e.
 function length_snapshot(l: inout IrBuilder, lowered: IrExpr) -> IrExpr effects { pure } {
     let call(call) = lowered.kind else { return lowered }
     if !(call.kind is function_) || length(call.operands) != 1 || call.callable < 0 { return lowered }
@@ -1087,8 +1080,8 @@ decreases { depth }
     }
 }
 
-/// A loop's invariants and measure, each checked twice, in the order of
-/// their spans (`bone_contract_lower_loops`).
+/// A loop's invariants and measure, each checked twice, in the order of their
+/// spans.
 function loop_obligations(c: Checker, l: inout IrBuilder, clauses: LoopClauses, depth: Int64) -> List<LoopObligation> effects { pure }
 decreases { depth }
 {
@@ -1184,7 +1177,7 @@ function pattern_child(pattern: IrPattern, field: Int64, ordinal: Int64) -> Patt
     return PatternChild { field, ordinal, pattern }
 }
 
-/// A pattern, its binding slots not yet given (`bone_ir_lower_pattern`).
+/// A pattern, its binding slots not yet given.
 function lower_pattern(c: Checker, l: inout IrBuilder, pattern: Pattern) -> IrPattern effects { pure } {
     let span = pattern_span(pattern)
     let (found, type_test, _) = pattern_fact(c, span)
@@ -1322,7 +1315,7 @@ effects { pure }
 }
 
 /// A pattern with the slots of its bindings, and the locals it binds in
-/// order (`bone_ir_collect_bindings`).
+/// order.
 function bound_pattern(pattern: IrPattern) -> (IrPattern, List<Int64>) effects { pure } {
     var bindings: List<Int64> = []
     let bound = collect_bindings(pattern, inout bindings, false)

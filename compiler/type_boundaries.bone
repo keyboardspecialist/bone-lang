@@ -6,13 +6,12 @@ use resolved.DeclarationKind
 use syntax.{Span, Type, type_span}
 use types.Ty
 
-// The boundary check of `src/boundary.c` (specification, "Boundaries"):
-// once the types check, the `confine` and `deny` lines of the manifests of
-// the package and its dependencies are resolved (BONE-BOUNDARY-003 to
-// -005), and when they all resolve, each declaration that holds a
-// capability where a line does not allow it is reported (-001), and so is
-// each capability given as an interface that may be held where the
-// capability may not (-002).
+// The boundary check (specification, "Boundaries"): once the types check, the
+// `confine` and `deny` lines of the manifests of the package and its
+// dependencies are resolved (BONE-BOUNDARY-003 to -005), and when they all
+// resolve, each declaration that holds a capability where a line does not
+// allow it is reported (-001), and so is each capability given as an
+// interface that may be held where the capability may not (-002).
 
 /// An error of the boundary check, located in a source file or a manifest
 /// by that file's path and bytes, with, for BONE-BOUNDARY-001 and -002, the
@@ -70,7 +69,7 @@ record Hold { item: Int64, capability_id: Int64, source: Int64, at: Span }
 /// A line a declaration breaks, before the errors are ordered.
 record Violation { source: Int64, at: Span, unit: Int64, line: Int64, code: Int64, message: Text }
 
-/// Checks the boundaries of a build whose types check (`bone_boundary_check`).
+/// Checks the boundaries of a build whose types check.
 function check_boundaries(c: inout Checker) -> () effects { pure } {
     if !(any package in c.build.packages { package.manifest is some(manifest) && length(manifest.boundaries) != 0 }) {
         return
@@ -137,7 +136,7 @@ function manifest_text(manifest: Manifest, span: Span) -> Text effects { pure } 
     return slice(manifest.text, span.start, span.end)
 }
 
-/// text cut to at most limit bytes, as the C compiler's buffers cut it.
+/// text cut to at most limit bytes.
 function clipped(text: Text, limit: Int64) -> Text effects { pure } {
     if byte_length(text) <= limit { return text }
     var end = limit
@@ -226,7 +225,7 @@ function kind_word(kind: DeclarationKind) -> Text effects { pure } {
 }
 
 /// Resolves the lines of every manifest, in package and line order, and
-/// reports what they name that is not there (`bone_boundary_resolve`).
+/// reports what they name that is not there.
 function resolve_boundaries(c: inout Checker, b: inout Bounds) -> () effects { pure } {
     for unit in 0 .. length(c.build.packages) {
         let some(manifest) = c.build.packages[unit].manifest else {
@@ -494,10 +493,9 @@ function top_declarations(c: Checker) -> Map<Int64, List<(Int64, Int64, Int64)>>
 }
 
 /// What every declaration outside the prelude holds, each capability once,
-/// where it first holds it, ordered by declaration and capability
-/// (`bone_boundary_collect`): the types of its expressions, its locals and
-/// the parts of its patterns written `_`, its results, its operations' and
-/// methods' results and its source.
+/// where it first holds it, ordered by declaration and capability: the types
+/// of its expressions, its locals and the parts of its patterns written `_`,
+/// its results, its operations' and methods' results and its source.
 function collect_holds(c: Checker, b: inout Bounds) -> List<Hold> effects { pure } {
     let tops = top_declarations(c)
     var holds: List<Hold> = []
@@ -555,8 +553,8 @@ function collect_holds(c: Checker, b: inout Bounds) -> List<Hold> effects { pure
 
 // Reporting.
 
-/// The lines that do not allow capability in the file of the source at
-/// index file, in package and line order (`bone_boundary_broken`).
+/// The lines that do not allow capability in the file of the source at index
+/// file, in package and line order.
 function broken_lines(c: Checker, b: Bounds, capability_id: Int64, file: Int64) -> List<(Int64, Int64)> effects { pure } {
     let place = b.files[file]
     if !in_prelude(c, capability_id) {
@@ -595,8 +593,7 @@ function manifest_name(c: Checker, unit: Int64) -> Text effects { pure } {
     return relative_path(c.build.packages[0].directory, c.build.packages[unit].directory) + "/bone.package"
 }
 
-/// The path of to relative to from, both directories named the same way
-/// (`bone_package_relative_path`).
+/// The path of to relative to from, both directories named the same way.
 function relative_path(from: Text, to: Text) -> Text effects { pure } {
     let left = split(from, "/")
     let right = split(to, "/")
@@ -639,7 +636,7 @@ function declaration_name(c: Checker, b: Bounds, item: Int64) -> Text effects { 
 }
 
 /// The text with each run of blanks one space and none around it, and an
-/// implementation's keyword left out (`bone_declaration_item_name`).
+/// implementation's keyword left out.
 function collapsed(text: Text, kind: DeclarationKind) -> Text effects { pure } {
     let bytes = to_bytes(text)
     var start = 0
@@ -660,7 +657,7 @@ function collapsed(text: Text, kind: DeclarationKind) -> Text effects { pure } {
 
 /// Reports the lines declarations break by what they hold, and the
 /// capabilities given as interfaces held where they may not be, in source
-/// order (`bone_boundary_report`).
+/// order.
 function report_boundaries(c: inout Checker, b: Bounds, holds: List<Hold>) -> () effects { pure } {
     var violations: List<Violation> = []
     for hold in holds {
@@ -739,7 +736,7 @@ function named(c: Checker, b: Bounds, capability_id: Int64) -> Bool effects { pu
 }
 
 // What the contract tools need: what declarations hold, and what the root's
-// lines mean (`bone_boundary_held_names`, `bone_boundary_meaning`).
+// lines mean.
 
 /// A capability a top-level declaration of the root package holds: the
 /// declaration, by its source and its place among the declarations of the
@@ -854,9 +851,8 @@ function module_as_root_names_it(c: Checker, unit: Int64, module_name: Text) -> 
     return qualifier_of(c, unit) + ":" + module_name
 }
 
-/// A capability as the root's manifest would name it: bare for the
-/// prelude's, else `module::Name`, its module as the root names it
-/// (`bone_boundary_capability_name`).
+/// A capability as the root's manifest would name it: bare for the prelude's,
+/// else `module::Name`, its module as the root names it.
 function capability_name(c: Checker, b: Bounds, capability_id: Int64) -> Text effects { pure } {
     let declared = c.entries[capability_id].declared
     if in_prelude(c, capability_id) { return declared.name }

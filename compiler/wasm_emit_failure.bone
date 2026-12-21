@@ -44,12 +44,11 @@ use wasm_encode.{
     unreachable_,
 }
 
-// Failure, ported from src/wasm_emit_body.c and the renderers of
-// src/wasm_emit_types.c: the pending failure, `fail`, `try` with its
-// `recover` arms, calls that can fail, `fails` clauses (their guards and the
-// check of what a body failed with), host operations that can fail or that
-// mint a capability, and the report of a failure nothing recovered from,
-// with the error rendered as text.
+// Failure: the pending failure, `fail`, `try` with its `recover` arms, calls
+// that can fail, `fails` clauses (their guards and the check of what a body
+// failed with), host operations that can fail or that mint a capability, and
+// the report of a failure nothing recovered from, with the error rendered as
+// text.
 //
 // The pending failure. `bone.pending` is 0, or one more than the concrete
 // type of the error a `fail` raised (error_tag); the error value is in
@@ -79,7 +78,7 @@ public function no_failures() -> Failures effects { pure } {
     return Failures { used = false, errors = [:], renderers = [:], renderers_defined = [:], render_walk = -1, unhandled = -1 }
 }
 
-// The failure codes of this part (`BoneInterpreterCode`).
+// The failure codes of this part.
 function code_type_invariant() -> Int64 effects { pure } { return 4 }
 function code_fails_violation() -> Int64 effects { pure } { return 22 }
 function code_unhandled_failure() -> Int64 effects { pure } { return 23 }
@@ -95,9 +94,9 @@ public function pending_value_global(e: inout Emitter) -> Int64 effects { pure }
 public function pending_start_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.pending.start", i32()) }
 public function pending_end_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.pending.end", i32()) }
 
-/// The tag a pending error of the concrete type has
-/// (`bone_wasm_error_tag`): one more than the type. The type is an error
-/// type from now on, which an unhandled failure can render.
+/// The tag a pending error of the concrete type has: one more than the type.
+/// The type is an error type from now on, which an unhandled failure can
+/// render.
 public function error_tag(e: inout Emitter, ty: Int64) -> Int64 effects { pure } {
     e.failures.used = true
     e.failures.errors[ty] = ()
@@ -471,12 +470,11 @@ function leave_activation(ir: Ir, e: inout Emitter, b: inout Body, recursive: Bo
 }
 
 /// Ends a function body whose normal exit has just left its result on the
-/// stack with the exits begin_failure_exits began
-/// (`bone_wasm_lower_function`): the normal exit returns; a guard that held
-/// leaves past the check of what the body failed with, and a failure is
-/// checked against the `fails` clause; both then leave the activation as
-/// the normal exit does, returning a value the caller ignores with the
-/// failure still pending.
+/// stack with the exits begin_failure_exits began: the normal exit returns; a
+/// guard that held leaves past the check of what the body failed with, and a
+/// failure is checked against the `fails` clause; both then leave the
+/// activation as the normal exit does, returning a value the caller ignores
+/// with the failure still pending.
 function finish_failure_exits(ir: Ir, e: inout Emitter, b: inout Body, recursive: Bool, caller: Caller, cycle: Int64) -> () effects { pure } {
     let guarded = b.guarded_label >= 0
     if !b.failing && !guarded {
@@ -591,17 +589,16 @@ function box_minted(ir: Ir, e: inout Emitter, b: inout Body, minted: Int64, resu
 // Rendering values.
 //
 // Rendering a value as text, for a failure nothing recovered and for the
-// operands of a test's false comparison. Values carry no type at run time,
-// so the text is compiled from the value's static type, as equality is:
-// Int64, Bool, () and Text render inline and every other type gets one
-// helper, `bone:render:<type>`, requested on first use and written by
+// operands of a test's false comparison. Values carry no type at run time, so
+// the text is compiled from the value's static type, as equality is: Int64,
+// Bool, () and Text render inline and every other type gets one helper,
+// `bone:render:<type>`, requested on first use and written by
 // define_renderers; the helpers of recursive types are steps of the walk
-// `bone:render_walk`. The format is the interpreter's render_error(): an
-// integer in decimal, `true`/`false`, `()`, text in double quotes with
-// escapes, a tuple as `(a, b)`, a record as `Name { field = value }`, an
-// enum value as `Name.variant` or `Name.variant(a, b)`, a distinct or
-// refined value as `Name(value)`, a list as `[a, b]`, a map as
-// `[k: v, k: v]` or `[:]`, bytes as `[0x00, 0x61]`.
+// `bone:render_walk`. The format: an integer in decimal, `true`/`false`,
+// `()`, text in double quotes with escapes, a tuple as `(a, b)`, a record as
+// `Name { field = value }`, an enum value as `Name.variant` or
+// `Name.variant(a, b)`, a distinct or refined value as `Name(value)`, a list
+// as `[a, b]`, a map as `[k: v, k: v]` or `[:]`, bytes as `[0x00, 0x61]`.
 
 /// Appends the text of the value of the concrete type on the stack to
 /// `bone.render`, which render_start began, taking the value off
@@ -983,9 +980,9 @@ function define_render_walk(ir: Ir, e: inout Emitter) -> () effects { pure } {
 
 // The entry.
 
-/// `bone:unhandled`: the pending failure reached the entry. Reports it the
-/// way the interpreter does, with the `fail` site as the location and
-/// "unhandled failure: " followed by the error's text as the message.
+/// `bone:unhandled`: the pending failure reached the entry. Reports it with
+/// the `fail` site as the location and "unhandled failure: " followed by the
+/// error's text as the message.
 function define_unhandled(ir: Ir, e: inout Emitter) -> () effects { pure } {
     let type_index = function_type(inout e, [], [])
     let target = reserve_function(inout e, type_index)

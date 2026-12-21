@@ -5,14 +5,13 @@ use load.Located
 use resolved.LocalKind
 use syntax.{Arm, Block, Expr, Function, Header, Mode, Span, Statement, expr_span, pattern_span}
 
-// The checks of `src/contract.c`, run once the effects check: what a
-// contract or refinement predicate, a loop invariant or a loop measure may
-// not do (`BONE-CONTRACT-001` to `-004`) and the loops that need a measure
+// The checks of contracts, run once the effects check: what a contract or
+// refinement predicate, a loop invariant or a loop measure may not do
+// (`BONE-CONTRACT-001` to `-004`) and the loops that need a measure
 // (`BONE-CONTRACT-006`). The effect checker applies the same rules to the
-// guards of arms and the bodies of quantifiers
-// (`bone_contract_validate_guard`), with the same codes.
+// guards of arms and the bodies of quantifiers, with the same codes.
 
-/// The state of a walk over a predicate (`BoneContractLowerer`).
+/// The state of a walk over a predicate.
 record Lowerer {
     diagnostics: List<Located>,
     source: Int64,
@@ -35,8 +34,8 @@ function contract_error(l: inout Lowerer, span: Span, code: Text, message: Text)
     l.diagnostics += [Located { source = l.source, diagnostic = Diagnostic { code, start = span.start, end = span.end, message } }]
 }
 
-/// Enters an expression of the C tree at a span: false, after reporting it
-/// once, when it lies deeper than the limit.
+/// Enters an expression at a span: false, after reporting it once, when it
+/// lies deeper than the limit.
 function enter_node(l: inout Lowerer, at: Span) -> Bool effects { pure } {
     if l.depth >= 256 {
         if !l.depth_reported {
@@ -56,9 +55,9 @@ record Gathered {
     source: Int64,
     /// The names written, by where they are.
     names: List<Span>,
-    /// The guards of arms that are not written in another predicate:
-    /// (source, end of the arm, start of the arm, guard), the C parser
-    /// making an arm once its value is parsed.
+    /// The guards of arms that are not written in another predicate: (source,
+    /// end of the arm, start of the arm, guard), an arm coming after those
+    /// written in it.
     guards: List<(Int64, Int64, Int64, Expr)>,
     /// The quantifiers not written in another predicate: (source, start,
     /// end, body).
@@ -222,9 +221,9 @@ function gather_statement(g: inout Gathered, statement: Statement) -> () effects
     }
 }
 
-/// A contract condition (`BoneContractCondition`) and what checks it needs:
-/// its source, whether it belongs to a refined type, whether it is a
-/// measure, the error of a guard line or a refinement, and its predicate.
+/// A contract condition and what checks it needs: its source, whether it
+/// belongs to a refined type, whether it is a measure, the error of a guard
+/// line or a refinement, and its predicate.
 record Condition {
     source: Int64,
     refinement: Bool,
@@ -276,7 +275,7 @@ function predicate_part(g: inout Gathered, expression: Expr) -> () effects { pur
 }
 
 /// Walks every declaration of the build: what it holds, and its contract
-/// conditions in the order the C parser makes them.
+/// conditions in order.
 function gather(c: Checker) -> (Gathered, List<Condition>) effects { pure } {
     var g = gathered(0)
     var conditions: List<Condition> = []
@@ -308,10 +307,9 @@ function gather(c: Checker) -> (Gathered, List<Condition>) effects { pure } {
 
 // Calls.
 
-/// Whether a call performs no effect (`bone_contract_call_is_pure`): it
-/// constructs a distinct or refined type or a variant, or what it calls has
-/// an empty row, as instantiated at the call for a function with an effect
-/// parameter.
+/// Whether a call performs no effect: it constructs a distinct or refined
+/// type or a variant, or what it calls has an empty row, as instantiated at
+/// the call for a function with an effect parameter.
 function call_is_pure(c: Checker, e: EffectState, expression: Expr) -> Bool effects { pure } {
     let call(_, callee, _, _) = expression else { return false }
     let key = key_of(c, expression)
@@ -338,8 +336,7 @@ function call_is_pure(c: Checker, e: EffectState, expression: Expr) -> Bool effe
     }
 }
 
-/// Whether what a call calls takes an `inout` argument
-/// (`bone_contract_call_writes`).
+/// Whether what a call calls takes an `inout` argument.
 function call_writes(c: Checker, expression: Expr) -> Bool effects { pure } {
     let call(_, callee, _, _) = expression else { return false }
     let parameters = match type_at(c, key_of(c, callee)) {
@@ -356,8 +353,7 @@ function call_writes(c: Checker, expression: Expr) -> Bool effects { pure } {
 }
 
 /// The name of the first local that `old(operand)` reads and that does not
-/// exist on entry: one other than a parameter, bound outside the operand
-/// (`bone_contract_old_reads_later_name`).
+/// exist on entry: one other than a parameter, bound outside the operand.
 function later_name(c: Checker, operand: Expr) -> Option<Text> effects { pure } {
     let within = c_span(c, operand)
     var g = gathered(c.source)
@@ -374,7 +370,7 @@ function later_name(c: Checker, operand: Expr) -> Option<Text> effects { pure } 
     return Option.none
 }
 
-// The walk over a predicate (`bone_contract_expression`).
+// The walk over a predicate.
 
 function contract_expression(c: Checker, e: EffectState, l: inout Lowerer, expression: Expr, in_old: Bool) -> ()
 effects { pure }
@@ -482,7 +478,7 @@ function contract_arms(c: Checker, e: EffectState, l: inout Lowerer, arms: List<
     }
 }
 
-/// A block where the C tree has a block expression.
+/// A block that is an expression.
 function contract_block(c: Checker, e: EffectState, l: inout Lowerer, block: Block, in_old: Bool) -> () effects { pure } {
     if !enter_node(inout l, block.span) { return }
     contract_statements(c, e, inout l, block, in_old)
@@ -534,8 +530,8 @@ effects { pure }
 // The entries.
 
 /// The guards of arms, then the bodies of quantifiers, that are not written
-/// in another predicate, each checked as a predicate, in the order of the C
-/// tree (the end of the effect checker).
+/// in another predicate, each checked as a predicate, in the order of the
+/// source.
 function validate_guards(c: inout Checker, e: EffectState, g: Gathered) -> List<Located> effects { pure } {
     var diagnostics: List<Located> = []
     let guards = sort_by(g.guards, function(a: (Int64, Int64, Int64, Expr), b: (Int64, Int64, Int64, Expr)) -> Bool
@@ -580,8 +576,8 @@ function total_owner(e: EffectState, owner: (Int64, Int64, Int64)) -> Bool effec
     return !any atom in row.atoms { atom.kind == 0 && atom.name == "diverge" }
 }
 
-/// The checks of `bone_contract_lower`: each contract condition, then each
-/// loop's need of a measure and its invariants and measure.
+/// The checks of contracts: each contract condition, then each loop's need of
+/// a measure and its invariants and measure.
 function check_contracts(c: inout Checker, e: EffectState, g: Gathered, conditions: List<Condition>) -> List<Located>
 effects { pure }
 {

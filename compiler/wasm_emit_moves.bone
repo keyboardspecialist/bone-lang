@@ -4,11 +4,10 @@ use ir.{CallKind, ClauseKind, DefinitionKind, Ir, IrArm, IrExpr, IrStatement, Op
 use lexer.Kind
 use syntax.{Mode, Span}
 
-// Last uses of locals (src/wasm_emit_moves.c). A read of a local that
-// nothing reads after it can take the local's reference instead of adding
-// one, leaving 0 in the local, which every later release ignores. Then
-// `state = step(state)` hands `step` the only reference, and `step` can
-// change the value in place.
+// Last uses of locals. A read of a local that nothing reads after it can take
+// the local's reference instead of adding one, leaving 0 in the local, which
+// every later release ignores. Then `state = step(state)` hands `step` the
+// only reference, and `step` can change the value in place.
 //
 // The rule is syntactic and errs toward no move. In a block, a read of a
 // local is its last use when it is the only mention of the local in its
@@ -22,11 +21,10 @@ use syntax.{Mode, Span}
 // A mention is anything that names the local: a read, a place written, an
 // `inout` argument.
 //
-// The C back end knows a read by its expression's index in the IR's table.
-// This IR is a tree without indices, so a read is known by its local and
-// its span: a read of a local names the local where it is written, so two
-// reads of one local have different spans. Should the IR ever hold two reads
-// of one local with the same span, neither moves.
+// The IR is a tree without indices, so a read is known by its local and its
+// span: a read of a local names the local where it is written, so two reads
+// of one local have different spans. Should the IR ever hold two reads of one
+// local with the same span, neither moves.
 
 /// The last uses in one callable's body: the reads that move, by local and
 /// span, and, per parameter, whether the callable owns it (its caller
@@ -412,7 +410,7 @@ function may_own_parameters(ir: Ir, callable: Int64) -> Bool effects { pure } {
     return true
 }
 
-/// The last uses of a callable's body (`bone_wasm_moves`), found on first use.
+/// The last uses of a callable's body, found on first use.
 public function moves_of(ir: Ir, e: inout Emitter, callable: Int64) -> Moves effects { pure } {
     if get(e.moves, callable) is some(found) { return found }
     let entry = ir.callables[callable]

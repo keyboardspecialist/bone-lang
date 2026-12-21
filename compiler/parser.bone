@@ -14,7 +14,7 @@ enum Predicate { outside, quantifier, match_guard, recover_guard, loop_invariant
 
 /// The state of a parse. The parser reads the significant tokens of a source,
 /// layout and comments left out, the last one `eof`. The rest says where the
-/// parse is, as the fields of the C parser's state (`src/parser.c`) do.
+/// parse is.
 record Parser {
     text: Text,
     source: Bytes,
@@ -50,13 +50,13 @@ record Parser {
     loop_depth: Int64,
     expression_depth: Int64,
     type_depth: Int64,
-    /// The errors so far, in the order the C parser reports them.
+    /// The errors so far, in the order they are found.
     diagnostics: List<Diagnostic>,
-    /// An error has abandoned what is being parsed, where the C parser stops
-    /// and returns a failure: a type, a pattern, a declaration's header.
-    /// Until the caller that recovers from it clears this, every token reads
-    /// as the end of the file, so the functions in between return at once
-    /// in effect: they neither consume tokens nor report.
+    /// An error has abandoned what is being parsed: a type, a pattern, a
+    /// declaration's header. Until the caller that recovers from it clears
+    /// this, every token reads as the end of the file, so the functions in
+    /// between return at once in effect: they neither consume tokens nor
+    /// report.
     abandoned: Bool,
     /// The span of each expression written in parentheses (File).
     parentheses: Map<(Int64, Int64), Span>,
@@ -101,9 +101,8 @@ function new_parser(text: Text, source: Bytes, tokens: List<Token>) -> Parser ef
     }
 }
 
-/// Parses a source file, or fails with its errors as the C compiler reports
-/// them: those of the lexer, then those of the parser, which reads an
-/// invalid byte as a token of its own.
+/// Parses a source file, or fails with its errors: those of the lexer, then
+/// those of the parser, which reads an invalid byte as a token of its own.
 public function parse(source: Bytes) -> File
 effects { fails<List<Diagnostic>> }
 {

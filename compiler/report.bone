@@ -54,10 +54,9 @@ public function naming_of(options: Options, path: Text) -> Naming effects { pure
     }
 }
 
-/// The line and the column of a byte offset into source, both from 1, as
-/// the C compiler counts them (`bone_source_position`): a line ends after
-/// `\n`, `\r\n` or `\r`, a column counts bytes, and an offset past the end
-/// is at the end.
+/// The line and the column of a byte offset into source, both from 1: a line
+/// ends after `\n`, `\r\n` or `\r`, a column counts bytes, and an offset past
+/// the end is at the end.
 public function position(source: Bytes, offset: Int64) -> (Int64, Int64) effects { pure } {
     let at = if offset > length(source) { length(source) } else if offset < 0 { 0 } else { offset }
     var line = 1
@@ -203,9 +202,8 @@ function location(path: Text, bytes: Bytes, start: Int64, end: Int64, role: Text
         + "},\"role\":\"" + role + "\"}"
 }
 
-/// text as a JSON string, as the C compiler writes one: `"`, `\` and the
-/// control characters with a short escape are escaped so, the other
-/// control characters as `\u00XX`.
+/// text as a JSON string: `"`, `\` and the control characters with a short
+/// escape are escaped so, the other control characters as `\u00XX`.
 public function json_string(text: Text) -> Text effects { pure } {
     let digits = "0123456789abcdef"
     var out: Bytes = ['"']

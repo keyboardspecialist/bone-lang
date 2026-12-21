@@ -26,9 +26,9 @@ use resolver.text_value
 use syntax.{Field, Function, Mode, Span}
 use types.{Atom, Ty, replace_self}
 
-// The builder of the IR (`bone_ir_lower_scoped`): once a build checks, it
-// makes the IR of compiler/ir.bone from the syntax tree and what the
-// checkers found. It reports nothing: every check is made before it.
+// The builder of the IR: once a build checks, it makes the IR of
+// compiler/ir.bone from the syntax tree and what the checkers found. It
+// reports nothing: every check is made before it.
 
 /// What building the IR keeps besides the IR.
 record IrBuilder {
@@ -76,8 +76,8 @@ enum Phases {
 }
 
 /// Runs the checks `bone check` runs on a build once its types and its
-/// boundaries check, as c did: its effects, its contracts, then dropped
-/// values, ownership and recursion.
+/// boundaries check: its effects, its contracts, then dropped values,
+/// ownership and recursion.
 function check_phases(c: inout Checker) -> Phases effects { pure } {
     var e = effect_state(inout c)
     let effected = effected_of(inout c, inout e)
@@ -643,8 +643,8 @@ function routine_of(c: Checker, callable: Callable) -> Function effects { pure }
 }
 
 function callable_table(c: inout Checker, l: inout IrBuilder, recursion: Recursion) -> () effects { pure } {
-    // The lambdas of each declaration, numbered in the order the C compiler
-    // makes their items.
+    // The lambdas of each declaration, numbered in the order their parses
+    // end.
     var ordinals: Map<Int64, Int64> = [:]
     var ordinal = 0
     for index in ordered_items(c) {

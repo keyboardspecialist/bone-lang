@@ -3,14 +3,13 @@ module wasm
 use ir.{DefinitionKind, Intrinsic, Ir, IrExpr, Operand, Place, ProjectionKind}
 use wasm_encode.{call, else_, i32_wrap_i64, i64, i64_add, i64_load, i64_lt_s, i64_ne, i64_shl, i64_store, i64_store8}
 
-// Aggregates and data in bodies, ported from src/wasm_emit_body.c and
-// src/wasm_emit_data.c: the construction of records, enum values, tuples,
-// lists, maps and bytes; places, read through fields, elements and indexes
-// and written in place (docs/wasm-backend.md, In-place update); and the
-// intrinsics of lists, maps and bytes, and those of text that build an
-// Option. A record or tuple is one slot per field, an enum value its tag
-// and then its payload's slots, a list or map a header of three slots and
-// then its elements or entries, bytes their length and then the bytes.
+// Aggregates and data in bodies: the construction of records, enum values,
+// tuples, lists, maps and bytes; places, read through fields, elements and
+// indexes and written in place (docs/wasm-backend.md, In-place update); and
+// the intrinsics of lists, maps and bytes, and those of text that build an
+// Option. A record or tuple is one slot per field, an enum value its tag and
+// then its payload's slots, a list or map a header of three slots and then
+// its elements or entries, bytes their length and then the bytes.
 
 // Slots.
 
