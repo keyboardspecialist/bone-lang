@@ -1,0 +1,179 @@
+module runs.main
+
+public enum Light { red, amber, green }
+
+public record Missing { key: Text }
+
+trait Named {
+    function name(self: borrow Self) -> Text effects { pure }
+}
+
+/// No Int64 satisfies it.
+public type Never = refined Int64 where self > 10 && self < 5
+
+/// Bounds of fields, which only values at both of them make a large product.
+public type Item = refined Entry where self.price >= 0 && self.price <= 1000000 && self.quantity >= 1 && self.quantity <= 1000
+
+public record Entry { price: Int64, quantity: Int64 }
+
+/// A checksum that no value put together at random has.
+public type Sealed = refined Parcel where self.seal == self.weight * 7919 + 1000003
+
+public record Parcel { weight: Int64, seal: Int64 }
+
+public type NonEmpty<T> = refined List<T> where length(self) > 0
+
+public capability Bell {
+    function ring() -> ()
+    effects { bell.ring<Self> }
+}
+
+// evidence: runtime-checked; held on 6 generated inputs; no test calls it
+/// Run on as many inputs as there are, 6.
+public function next(light: Light, faulty: Bool) -> Light
+effects { pure }
+ensures { faulty == (result == Light.amber) }
+
+// evidence: runtime-checked; held on 200 generated inputs (it states no ensures); no test calls it
+/// Runs of `Bytes`, with no ensures.
+public function first_byte(input: Bytes) -> Int64
+effects { pure }
+requires { length(input) > 0 }
+
+// evidence: runtime-checked; held on 200 generated inputs, 70 of which returned; no test calls it
+/// Fails on every key that is not there.
+public function look(entries: Map<Text, Int64>, key: Text) -> Int64
+effects { fails<Missing> }
+ensures { get(entries, key) == Option.some(result) }
+fails { Missing { key = key } when get(entries, key) is none }
+
+// evidence: runtime-checked; held on 2 test calls
+/// Values the tests built are the well-formed ones there are.
+public function weigh(parcel: Sealed) -> Int64
+effects { pure }
+ensures { result == parcel.value.weight }
+
+// evidence: runtime-checked; held when run (it takes no arguments)
+/// Takes no arguments.
+public function answer() -> Int64
+effects { pure }
+ensures { result == 42 }
+
+// evidence: runtime-checked; held when run (it takes no arguments), but failed (it states no ensures)
+/// Takes no arguments, and fails.
+public function lost() -> Int64
+effects { fails<Missing> }
+fails { Missing { key = "answer" } when true }
+
+// evidence: runtime-checked; held on 200 generated inputs; no test calls it
+/// Changes its argument.
+public function append(row: inout List<Int64>, item: Int64) -> ()
+effects { pure }
+ensures { length(row) == length(old(row)) + 1 }
+
+// evidence: runtime-checked; held on 1 test call and 200 generated inputs
+/// Has a lambda that captures its parameter: a lambda is no function to run.
+public function shifted(x: Int64, by: Int64) -> Int64
+effects { pure }
+requires { x > -1000 && x < 1000 && by > -1000 && by < 1000 }
+ensures { result - by == x }
+
+// evidence: runtime-checked; broken on 1 input, tried on 200 generated inputs; no test calls it; with item = Item(Entry { price = 1000000, quantity = 1000 }): stopped: ensures contract was not satisfied
+/// Broken at the greatest price and quantity alone.
+public function total(item: Item) -> Int64
+effects { pure }
+ensures { result < 1000000000 }
+
+// evidence: runtime-checked; broken on 1 input, tried on 2 test calls and 186 generated inputs; with (from a test) x = 0: stopped: ensures contract was not satisfied
+/// Broken on a call a test makes, which is as small as can be.
+public function negated(x: Int64) -> Int64
+effects { pure }
+requires { x > -9223372036854775807 }
+ensures { result != 0 }
+
+// evidence: runtime-checked; broken when run (it takes no arguments): stopped: ensures contract was not satisfied
+/// Takes no arguments, and breaks its contract.
+public function wrong() -> Int64
+effects { pure }
+ensures { result == 42 }
+
+// evidence: runtime-checked; broken on 66 inputs, tried on 127 generated inputs; no test calls it; with x = 1: stopped: requires contract was not satisfied (in half)
+/// Breaks the requires of a function it calls.
+public function halved(x: Int64) -> Int64
+effects { pure }
+requires { x >= 0 }
+
+// evidence: runtime-checked; broken on 107 inputs, tried on 200 generated inputs; no test calls it; with text = "", end = 1: stopped: requires contract was not satisfied (in slice)
+/// Breaks the requires of a function of the prelude.
+public function head(text: Text, end: Int64) -> Text
+effects { pure }
+requires { end >= 0 }
+
+// evidence: runtime-checked; broken on 130 inputs, tried on 200 generated inputs; with items = NonEmpty([0]), at = 0: stopped: ensures contract was not satisfied
+/// A generic refined type, written as a diagnostic writes it.
+public function last<T>(items: NonEmpty<T>, at: Int64) -> T
+effects { pure }
+requires { at >= 0 }
+ensures { at < length(items.value) - 1 }
+
+// evidence: runtime-checked; broken on 4 inputs, tried on 5 generated inputs; no test calls it; with text = "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901...: stopped: ensures contract was not satisfied
+/// The input shown is long, and cut.
+public function short(text: Text) -> Int64
+effects { pure }
+requires { length(text) == 0 || starts_with(text, "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789") }
+ensures { result < 250 }
+
+// evidence: runtime-checked; stopped on a defect on 5 inputs, tried on 157 generated inputs; no test calls it; with x = 4611686018427387904: stopped: checked Int64 arithmetic overflow
+/// The requires itself overflows.
+public function doubled(x: Int64) -> Int64
+effects { pure }
+requires { x * 2 >= 0 }
+
+// evidence: runtime-checked; held on 101 generated inputs; did not finish on 20 more inputs; no test calls it
+/// Does not finish on a large count.
+public function count_up(count: Int64) -> Int64
+effects { pure }
+requires { count >= 0 }
+ensures { result == count }
+
+// evidence: runtime-checked; not run (it did not finish on any input)
+/// Never finishes within the limit of a call.
+public function slow(count: Int64) -> Int64
+effects { pure }
+requires { count >= 0 }
+
+// evidence: runtime-checked; not run (takes a capability)
+public function rings(bell: borrow capability Bell) -> ()
+effects { bell.ring<bell> }
+requires { 1 == 1 }
+
+// evidence: runtime-checked; not run (takes a function)
+public function applied(change: function(Int64) -> Int64 effects { pure }, x: Int64) -> Int64
+effects { pure }
+requires { x > 0 }
+
+// evidence: runtime-checked; not run (takes a type parameter with a trait bound)
+public function called<T: Named>(value: T, times: Int64) -> Text
+effects { pure }
+requires { times > 0 }
+
+// evidence: runtime-checked; not run (no value of Never could be generated)
+public function never(value: Never) -> Int64
+effects { pure }
+ensures { result > 10 }
+
+/// No value of it is found by trying, and no test builds one.
+public type Odd = refined Int64 where self * self == 2
+
+// evidence: runtime-checked; not run (no value of Odd could be generated)
+public function odd(value: Odd) -> Int64
+effects { pure }
+ensures { result == 2 }
+
+// evidence: runtime-checked; not run (no generated input satisfied its requires)
+public function refused(x: Int64) -> Int64
+effects { pure }
+requires { x > 10 && x < 5 }
+
+/// No contract, no line.
+public function plain(x: Int64) -> Int64 effects { pure }
