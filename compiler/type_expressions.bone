@@ -392,14 +392,7 @@ function overloaded(c: Checker, routine: Int64) -> Bool effects { pure } {
     if !in_prelude(c, routine) || c.entries[routine].declared.lambda || kind_of(c, routine) != DeclarationKind.function_ {
         return false
     }
-    let name = name_of(c, routine)
-    for other in 0 .. length(c.entries) {
-        if other != routine && in_prelude(c, other) && !c.entries[other].declared.lambda
-            && kind_of(c, other) == DeclarationKind.function_ && name_of(c, other) == name {
-                return true
-            }
-    }
-    return false
+    return get(c.prelude_functions, name_of(c, routine)) is some(named_so) && length(named_so) > 1
 }
 
 // Operators.

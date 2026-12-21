@@ -96,6 +96,8 @@ record Checker {
     list_type: Int64,
     map_type: Int64,
     bytes_type: Int64,
+    /// The functions of the prelude, by name.
+    prelude_functions: Map<Text, List<Int64>>,
     survey: Survey,
     /// Per local, from the survey: 1 when it is called with positional
     /// arguments only, more when also with named ones.
@@ -553,6 +555,7 @@ function new_checker(build: Build, resolution: Resolution) -> Checker effects { 
         list_type = -1,
         map_type = -1,
         bytes_type = -1,
+        prelude_functions = [:],
         survey = Survey { lambdas = [], names = [], named_calls = [], calls = [:], nodes = [] },
         call_uses = [:],
         errors = map(entries, function(entry: Entry) -> List<Ty> effects { pure } { [] }),
@@ -601,6 +604,14 @@ function new_checker(build: Build, resolution: Resolution) -> Checker effects { 
     }
     for index in 0 .. count {
         if in_prelude(c, index) && !entries[index].declared.lambda {
+            if kind_of(c, index) == DeclarationKind.function_ {
+                let name = name_of(c, index)
+                let known = match get(c.prelude_functions, name) {
+                    some(list) => list
+                    none => []
+                }
+                c.prelude_functions[name] = known + [index]
+            }
             if annotated(c, index, "intrinsic") is some(written) {
                 if written.argument is some(argument) {
                     let name = declared_text(c, index, argument)
