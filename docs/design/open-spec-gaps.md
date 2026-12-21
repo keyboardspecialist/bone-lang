@@ -994,9 +994,9 @@ ill-formed UTF-8 in a comment is, so loading stopped the compiler on an
 comment, and the only error reported in it (@lexical). Every byte of a source
 file is in a token, so no other ill-formed file reached that `unreachable`:
 bytes outside literals and comments were reported already. A `bone.package`
-whose bytes are not UTF-8 loads, or is malformed, as any other; naming its
-bytes in JSON stopped the compiler as well, and they are now written `\u00XX`,
-as the host writes them.
+MUST be well-formed UTF-8 as well: a line that is not is a malformed line and
+stops the load, as a line with a NUL byte does (@packages). A path the host
+gives may still hold other bytes; JSON writes them `\u00XX`, as the host does.
 
 **The other arguments of a call with an erroneous one.** Landed on 2026-12-21.
 The rule of 3.3 said that "an operator, call, `return` or condition with such

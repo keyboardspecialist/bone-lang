@@ -3233,10 +3233,28 @@ tuple_partial.bone:10:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/lowering_rejected/tuple_partial.bone errors
 9:12: BONE-RESOLVE-001: duplicate declaration in module
 10:10: BONE-RESOLVE-001: duplicate declaration in module
-@corpus tests/programs/manifest_utf8_rejected errors
-main.bone:7:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/manifest_utf8_rejected load tests/programs/manifest_utf8_rejected/bone.package:1: the manifest must be well-formed UTF-8; byte 0xe9 at column 24 is not
+@corpus tests/programs/manifest_utf8_rejected/cut_off load tests/programs/manifest_utf8_rejected/cut_off/bone.package:1: the manifest must be well-formed UTF-8; byte 0xe2 at column 7 is not
+@corpus tests/programs/manifest_utf8_rejected/cut_off/main.bone errors
+5:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/manifest_utf8_rejected/dependency load tests/programs/manifest_utf8_rejected/dependency/bone.package:3: the manifest must be well-formed UTF-8; byte 0xe9 at column 15 is not
+@corpus tests/programs/manifest_utf8_rejected/dependency/main.bone errors
+5:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/manifest_utf8_rejected/directory errors
+main.bone:5:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/manifest_utf8_rejected/directory/main.bone errors
+5:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/manifest_utf8_rejected/main.bone errors
-7:17: BONE-RESOLVE-001: duplicate declaration in module
+8:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/manifest_utf8_rejected/nul load tests/programs/manifest_utf8_rejected/nul/bone.package:1: expected 'dependency NAME = "PATH"', 'confine CAPABILITIES to PLACES' or 'deny CAPABILITIES in PLACES'
+@corpus tests/programs/manifest_utf8_rejected/nul/main.bone errors
+5:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/manifest_utf8_rejected/well_formed load tests/programs/manifest_utf8_rejected/well_formed/bone.package:1: expected 'dependency NAME = "PATH"', 'confine CAPABILITIES to PLACES' or 'deny CAPABILITIES in PLACES'
+@corpus tests/programs/manifest_utf8_rejected/well_formed/main.bone errors
+5:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/manifest_utf8_rejected/within load tests/programs/manifest_utf8_rejected/cut_off/bone.package:1: the manifest must be well-formed UTF-8; byte 0xe2 at column 7 is not
+@corpus tests/programs/manifest_utf8_rejected/within/main.bone errors
+5:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/map_assignment_evaluation_order errors
 main.bone:53:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/map_assignment_evaluation_order/main.bone errors

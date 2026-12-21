@@ -2065,8 +2065,20 @@
 5:58: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__lowering_rejected__tuple_partial.dropped.bone error
 5:1: error[BONE-PARSE-003]: expected a declaration; found let
-@corpus tests__programs__manifest_utf8_rejected__main.cut.bone ok 2d1c66e071880f73
-@corpus tests__programs__manifest_utf8_rejected__main.dropped.bone ok 8acc487b975c6ae0
+@corpus tests__programs__manifest_utf8_rejected__cut_off__main.cut.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__cut_off__main.dropped.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__dependency__main.cut.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__dependency__main.dropped.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__directory__main.cut.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__directory__main.dropped.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__main.cut.bone ok a9082e4772086c06
+@corpus tests__programs__manifest_utf8_rejected__main.dropped.bone ok 2b9c78fc9c80bd75
+@corpus tests__programs__manifest_utf8_rejected__nul__main.cut.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__nul__main.dropped.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__well_formed__main.cut.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__well_formed__main.dropped.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__within__main.cut.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__within__main.dropped.bone ok 116306dbdb230fda
 @ tests__programs__map_assignment_evaluation_order__main.cut.bone error
 34:32: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__map_assignment_evaluation_order__main.dropped.bone ok 5a298451b000212e

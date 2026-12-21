@@ -2567,9 +2567,23 @@ ambiguous.bone:7:45: BONE-TYPE-016: cannot infer the type arguments of this gene
 9:8: BONE-OWNERSHIP-001: 'value' is used after it was moved
 @ tests/programs/lowering_rejected/tuple_partial.bone errors
 7:8: BONE-OWNERSHIP-001: 'value' is used after it was moved
-@corpus tests/programs/manifest_utf8_rejected errors
+@corpus tests/programs/manifest_utf8_rejected load tests/programs/manifest_utf8_rejected/bone.package:1: the manifest must be well-formed UTF-8; byte 0xe9 at column 24 is not
+@corpus tests/programs/manifest_utf8_rejected/cut_off load tests/programs/manifest_utf8_rejected/cut_off/bone.package:1: the manifest must be well-formed UTF-8; byte 0xe2 at column 7 is not
+@corpus tests/programs/manifest_utf8_rejected/cut_off/main.bone ok
+@corpus tests/programs/manifest_utf8_rejected/dependency load tests/programs/manifest_utf8_rejected/dependency/bone.package:3: the manifest must be well-formed UTF-8; byte 0xe9 at column 15 is not
+@corpus tests/programs/manifest_utf8_rejected/dependency/main.bone ok
+@corpus tests/programs/manifest_utf8_rejected/directory errors
 bone.package:1:20: BONE-BOUNDARY-004: no source file of the package is under "café"
+@corpus tests/programs/manifest_utf8_rejected/directory/main.bone ok
+@corpus tests/programs/manifest_utf8_rejected/lib ok
+@corpus tests/programs/manifest_utf8_rejected/lib/lib.bone ok
 @corpus tests/programs/manifest_utf8_rejected/main.bone ok
+@corpus tests/programs/manifest_utf8_rejected/nul load tests/programs/manifest_utf8_rejected/nul/bone.package:1: expected 'dependency NAME = "PATH"', 'confine CAPABILITIES to PLACES' or 'deny CAPABILITIES in PLACES'
+@corpus tests/programs/manifest_utf8_rejected/nul/main.bone ok
+@corpus tests/programs/manifest_utf8_rejected/well_formed load tests/programs/manifest_utf8_rejected/well_formed/bone.package:1: expected 'dependency NAME = "PATH"', 'confine CAPABILITIES to PLACES' or 'deny CAPABILITIES in PLACES'
+@corpus tests/programs/manifest_utf8_rejected/well_formed/main.bone ok
+@corpus tests/programs/manifest_utf8_rejected/within load tests/programs/manifest_utf8_rejected/cut_off/bone.package:1: the manifest must be well-formed UTF-8; byte 0xe2 at column 7 is not
+@corpus tests/programs/manifest_utf8_rejected/within/main.bone ok
 @ tests/programs/map_assignment_evaluation_order ok
 @ tests/programs/map_assignment_evaluation_order/main.bone ok
 @ tests/programs/map_duplicate_keys_in_literal ok

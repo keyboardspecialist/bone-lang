@@ -565,7 +565,7 @@ ensures { result.start == offset && result.end > offset && result.end <= length(
 }
 
 /// Two lowercase hexadecimal digits for a byte.
-function hex_byte(byte: Int64) -> Text effects { pure }
+public function hex_byte(byte: Int64) -> Text effects { pure }
 requires { byte >= 0 && byte <= 0xFF }
 {
     let digits = to_text_base(byte, 16)
@@ -598,13 +598,8 @@ requires { token.start >= 0 && token.start < token.end && token.end <= length(so
             if source[at] == 0 { return [invalid_byte(source, at)] }
         }
     }
-    if kind is line_comment | block_comment {
-        var at = start
-        while at < end decreases { end - at } {
-            let size = if source[at] < 0x80 { 1 } else { utf8_length(source, at, end) }
-            if size == 0 { return [invalid_byte(source, at)] }
-            at += size
-        }
+    if kind is line_comment | block_comment && ill_formed_byte(source, start, end) is some(at) {
+        return [invalid_byte(source, at)]
     }
     return match kind {
         invalid => [invalid_byte(source, start)]
@@ -736,6 +731,20 @@ requires { at >= 0 && at < end && end <= length(source) }
         if !(source[next] is 0x80 ..= 0xBF) { return 0 }
     }
     return size
+}
+
+/// The offset of the first byte from start up to end that is not part of a
+/// well-formed UTF-8 sequence.
+public function ill_formed_byte(source: Bytes, start: Int64, end: Int64) -> Option<Int64> effects { pure }
+requires { start >= 0 && end <= length(source) }
+{
+    var at = start
+    while at < end decreases { end - at } {
+        let size = if source[at] < 0x80 { 1 } else { utf8_length(source, at, end) }
+        if size == 0 { return Option.some(at) }
+        at += size
+    }
+    return Option.none
 }
 
 /// The errors among the characters of a quoted literal from start up to
