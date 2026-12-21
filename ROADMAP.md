@@ -66,8 +66,8 @@ address that). Open:
 
 - `bone merge` does not run the behavior check or merge manifests.
 - `--evidence` and the runs of `bone diff` and `bone patch` wait on running
-  functions as WebAssembly (stage 7); then also methods, and functions taking
-  a capability or function value.
+  functions as WebAssembly ([docs/design/probes.md](docs/design/probes.md));
+  methods after v0.1.
 - Contract clauses are compared as text; private declarations have no
   identity that survives a rename.
 
