@@ -1,8 +1,12 @@
 # Design: probes
 
-Status: draft for the owner's decision. No code depends on it. It is stage 7
-of [retire-c-front-end.md](retire-c-front-end.md) (section 4.4). The open
-questions are in section 12.
+Status: decided by the owner on 2026-12-21, with the recommendations of
+section 12 accepted except two. Methods (question 6) wait until after v0.1.
+The compiler does not call modules through a `Directory` (question 7): it
+gets a capability of its own that no other program can name, to be designed
+in [compiler-host.md](compiler-host.md) and approved before stage 1 starts;
+section 4.4 describes the `Directory` that was turned down. Probes are stage
+7 of [retire-c-front-end.md](retire-c-front-end.md) (section 4.4).
 
 A _probe_ is one call of one function of a package, on an input nobody wrote
 into the program for that purpose: a call a test makes, or a generated value.
@@ -38,7 +42,7 @@ the rejection of a patch that newly breaks a contract.
 - **Methods later; capabilities and function values not now.** In the
   packages measured only entry points and a few helpers take a capability,
   and only two functions take a function value.
-- Seven stages, about 3,000 lines of Bone and 250 of C in all.
+- Seven stages, the last (methods) after v0.1, about 3,000 lines of Bone and 250 of C in all.
 
 ## 2. What the specification decides
 
@@ -138,7 +142,7 @@ the packages at hand:
 
 None has a type parameter with a trait bound.
 
-- **Methods of implementations: yes, as the last stage** (question 6). To the
+- **Methods of implementations: yes, after v0.1** (question 6). To the
   back end a method is a callable like a function, with `self` as its first
   parameter, and a trait's clauses bind every implementation, so a broken one
   matters to every generic caller. What costs is the report: an implementation
@@ -613,7 +617,7 @@ broken does not reject; a function that did not finish does not reject.
 job; low risk. _Tests:_ the job itself, and once by hand that it finds a
 fault put into the emitter on purpose.
 
-**Stage 7: methods** (question 6). 200 lines of Bone; low risk, specification
+**Stage 7, after v0.1: methods** (question 6). 200 lines of Bone; low risk, specification
 text. _Tests:_ an implementation that breaks a trait's `ensures`, in
 `--evidence`, `diff` and `patch`; a method called by tests; an implementation
 for a generic type.
@@ -628,7 +632,7 @@ change, which would report `same` for something that differs (stage 4, held by
 the comparison with the selection off), and the cost for packages with large
 types (measured in stage 4, before `diff` is turned on).
 
-## 12. Open questions
+## 12. Open questions (decided on 2026-12-21; see the status above)
 
 1. **What is said when a function does not finish?** The specification says
    "an input on which the function does not finish is discarded", and nothing
@@ -681,13 +685,14 @@ types (measured in stage 4, before `diff` is turned on).
    more after the common change of adding a field, and can be added later. Now
    it would be one more thing for a reader to weigh.
 
-6. **Are methods run?** "Methods of implementations are not run".
+6. **Are methods run?** _Decided: after v0.1._ "Methods of implementations are not run".
    _Recommended:_ yes, as stage 7, after the rest is in use, with the lines
    naming the method (`contract broken in area: …`). Functions that take a
    capability or a function stay not run (3.2). ROADMAP lists both as later
    work; this would drop the second from it.
 
-7. **How does the compiler call a module?** "The host recognizes an entry
+7. **How does the compiler call a module?** _Decided: through a capability
+   only the compiler can name, not a `Directory`._ "The host recognizes an entry
    point's capability parameter by its type, which MUST be one of those five
    prelude capabilities." (`@host`)
    _Recommended:_ a `Directory` the host serves from memory, behind one Bone
