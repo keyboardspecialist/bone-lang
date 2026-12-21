@@ -1,6 +1,6 @@
 # Design: probes
 
-Status: decided by the owner on 2026-12-21, with the recommendations of
+Status: decided by the owner on 2026-12-20, with the recommendations of
 section 12 accepted except two. Methods (question 6) wait until after v0.1.
 The compiler does not call modules through a `Directory` (question 7): it
 gets a capability of its own that no other program can name, to be designed
@@ -632,7 +632,7 @@ change, which would report `same` for something that differs (stage 4, held by
 the comparison with the selection off), and the cost for packages with large
 types (measured in stage 4, before `diff` is turned on).
 
-## 12. Open questions (decided on 2026-12-21; see the status above)
+## 12. Open questions (decided on 2026-12-20; see the status above)
 
 1. **What is said when a function does not finish?** The specification says
    "an input on which the function does not finish is discarded", and nothing
