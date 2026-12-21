@@ -1,0 +1,272 @@
+module reach
+
+use declarations.kind_and_name
+use ir.{Ir, IrType, ObligationOwner}
+use lexer.{Kind, lex}
+use load.{Build, Source}
+use mentions.{Mentioned, mention_callable, mention_obligation, nothing_mentioned}
+use probes.names_function
+
+// What a change reaches (specification, Behavior on test and generated
+// inputs): the declarations of a program and of its dependencies that refer,
+// directly or through others, to one that is not the same in the other version. A
+// function that reaches none is the same code in both versions, and need not
+// be run to know that it does the same.
+
+/// A top-level declaration outside the prelude: a name for it that is the
+/// same in another version of the program, its span in the aggregate source,
+/// its source in the build and its place there.
+record Placed { key: Text, start: Int64, end: Int64, source: Int64, item: Int64 }
+
+/// The declarations of a program, in the order of the aggregate source, those
+/// of the root package first, as its index has them; the callable of each that is a
+/// function, or -1; what each refers to, by position, in the order found; and
+/// what is said of its functions besides what they refer to: which cycle of
+/// calls a measure is checked on, and which lambdas a lambda may be entered
+/// from.
+public record Outline {
+    placed: List<Placed>,
+    callables: List<Int64>,
+    references: List<List<Int64>>,
+    cycles: List<List<Text>>,
+}
+
+/// The names packages are known by, by their index in the build: the names on
+/// the way to each from the root package.
+function package_keys(build: Build) -> List<Text> effects { pure } {
+    var names: Map<Int64, Text> = [0: ""]
+    for at in 0 .. length(build.packages) {
+        let reached = keys(names)
+        if at >= length(reached) { break }
+        for (name, package) in build.packages[reached[at]].dependencies {
+            if get(names, package) is none { names[package] = names[reached[at]] + name + ":" }
+        }
+    }
+    var listed: List<Text> = []
+    for package in 0 .. length(build.packages) {
+        listed += [match get(names, package) {
+            some(name) => name
+            none => "?" + to_text(package) + ":"
+        }]
+    }
+    return listed
+}
+
+/// The outline of a program that checks.
+public function outline(ir: Ir, build: Build) -> Outline effects { pure } {
+    let packages = package_keys(build)
+    var o = Outline { placed = [], callables = [], references = [], cycles = [] }
+    var known: Map<Text, ()> = [:]
+    for at in 0 .. length(build.sources) {
+        let source = build.sources[at]
+        if source.package < 0 { continue }
+        let offset = ir.files[at].start
+        var module_name = if length(packages) == 0 { "" } else { packages[source.package] }
+        for name in source.file.module_path { module_name += slice(source.text, name.start, name.end) + "." }
+        for item in 0 .. length(source.file.declarations) {
+            let declaration = source.file.declarations[item]
+            let (_, name) = kind_and_name(source.bytes, declaration)
+            var key = module_name + slice(source.text, name.start, name.end)
+            // Two implementations or tests may be written alike.
+            while get(known, key) is some(_) decreases { 1000000 - byte_length(key) } { key += "'" }
+            known[key] = ()
+            let start = offset + declaration.span.start
+            o.placed += [Placed { key, start, end = offset + declaration.span.end, source = at, item }]
+        }
+    }
+    var found: List<Map<Int64, ()>> = []
+    for _ in o.placed {
+        found += [[:]]
+        o.callables += [-1]
+        o.cycles += [[]]
+    }
+    var cycles: Map<Int64, Text> = [:]
+    for at in 0 .. length(ir.callables) {
+        let callable = ir.callables[at]
+        let own = placed_at(o, callable.span.start)
+        if own < 0 { continue }
+        var mentioned = nothing_mentioned()
+        mention_callable(ir, at, inout mentioned)
+        mentioned.types[callable.result] = ()
+        for local in callable.parameters { mentioned.types[ir.locals[local].ty] = () }
+        for effect in callable.effects_ {
+            if effect.error >= 0 { mentioned.types[effect.error] = () }
+        }
+        for generic in callable.generics {
+            if ir.generics[generic].bound >= 0 { mentioned.definitions[ir.generics[generic].bound] = () }
+        }
+        if callable.requirement >= 0 { mentioned.members[callable.requirement] = () }
+        refer(ir, o, mentioned, inout found, own)
+        if callable.cycle != 0 {
+            if get(cycles, callable.cycle) is none { cycles[callable.cycle] = o.placed[own].key + " " + callable.name }
+            o.cycles[own] += [cycles[callable.cycle]]
+        }
+        if callable.lambda_reenters { o.cycles[own] += ["reenters"] }
+        for lambda in callable.lambda_predecessors {
+            let start = ir.callables[lambda].span.start
+            let holder = placed_at(o, start)
+            if holder >= 0 { o.cycles[own] += [o.placed[holder].key + " " + to_text(start - o.placed[holder].start)] }
+        }
+    }
+    for id in 0 .. length(ir.definitions) {
+        let definition = ir.definitions[id]
+        let own = placed_at(o, definition.span.start)
+        if own < 0 { continue }
+        if names_function(ir, definition) { o.callables[own] = definition.callable }
+        var mentioned = nothing_mentioned()
+        for field in definition.fields { mentioned.types[ir.fields[field].ty] = () }
+        for variant in definition.variants {
+            for field in ir.variants[variant].fields { mentioned.types[ir.fields[field].ty] = () }
+        }
+        for ty in [definition.representation, definition.target] {
+            if ty >= 0 { mentioned.types[ty] = () }
+        }
+        if definition.trait_id >= 0 {
+            mentioned.definitions[definition.trait_id] = ()
+            // A call through a trait or an interface may run any of its
+            // implementations.
+            let implemented = placed_at(o, ir.definitions[definition.trait_id].span.start)
+            if implemented >= 0 { found[implemented][own] = () }
+        }
+        refer(ir, o, mentioned, inout found, own)
+    }
+    for obligation in ir.obligations {
+        let type_(id) = obligation.owner else { continue }
+        let own = placed_at(o, ir.definitions[id].span.start)
+        if own < 0 { continue }
+        var mentioned = nothing_mentioned()
+        mention_obligation(obligation, inout mentioned)
+        refer(ir, o, mentioned, inout found, own)
+    }
+    for references in found { o.references += [keys(references)] }
+    return o
+}
+
+/// The declaration that holds an offset of the aggregate source, or -1.
+public function placed_at(o: Outline, offset: Int64) -> Int64 effects { pure }
+ensures { result == -1 || o.placed[result].start <= offset && offset < o.placed[result].end }
+{
+    var low = 0
+    var high = length(o.placed)
+    while low < high
+    invariant { low >= 0 && high <= length(o.placed) }
+    decreases { high - low }
+    {
+        let middle = (low + high) / 2
+        if o.placed[middle].end <= offset { low = middle + 1 } else { high = middle }
+    }
+    return if low < length(o.placed) && o.placed[low].start <= offset { low } else { -1 }
+}
+
+/// Adds the declarations of what is mentioned to those own refers to.
+function refer(ir: Ir, o: Outline, mentioned: Mentioned, found: inout List<Map<Int64, ()>>, own: Int64) -> () effects { pure } {
+    for callable in keys(mentioned.callables) + keys(mentioned.members) {
+        let at = placed_at(o, ir.callables[callable].span.start)
+        if at >= 0 { found[own][at] = () }
+    }
+    for definition in keys(mentioned.definitions) {
+        let at = placed_at(o, ir.definitions[definition].span.start)
+        if at >= 0 { found[own][at] = () }
+    }
+    var pending = keys(mentioned.types)
+    var known = mentioned.types
+    for at in 0 .. length(ir.types) {
+        if at >= length(pending) { break }
+        if pending[at] < 0 { continue }
+        var inner: List<Int64> = []
+        match ir.types[pending[at]] {
+            nominal(definition, arguments) => {
+                let place = placed_at(o, ir.definitions[definition].span.start)
+                if place >= 0 { found[own][place] = () }
+                inner = arguments
+            }
+            tuple(elements) => { inner = elements }
+            signature(definition, parameters, _, result, effects_, _) => {
+                if definition >= 0 {
+                    let place = placed_at(o, ir.definitions[definition].span.start)
+                    if place >= 0 { found[own][place] = () }
+                }
+                inner = parameters + [result]
+                for effect in effects_ { inner += [effect.error] }
+            }
+            _ => ()
+        }
+        for ty in inner {
+            if get(known, ty) is some(_) { continue }
+            known[ty] = ()
+            pending += [ty]
+        }
+    }
+}
+
+/// The code of a declaration: its text without its comments, with one space or
+/// one line feed for the layout between two tokens, as line feeds have a
+/// meaning.
+function code_of(text: Bytes) -> Text effects { pure } {
+    var out = ""
+    var gap = ""
+    let some(written) = to_text(text) else { unreachable }
+    for token in lex(text).tokens {
+        match token.kind {
+            whitespace | line_comment | block_comment => { if gap == "" { gap = " " } }
+            newline => { gap = "\n" }
+            eof => { break }
+            _ => {
+                out += gap + slice(written, token.start, token.end)
+                gap = ""
+            }
+        }
+    }
+    return out
+}
+
+function text_at(build: Build, placed: Placed) -> Bytes effects { pure } {
+    let source: Source = build.sources[placed.source]
+    let span = source.file.declarations[placed.item].span
+    return slice(source.bytes, span.start, span.end)
+}
+
+/// How far each declaration of the new version is from a change, by the
+/// declarations on the way that refer to the next: 0 for one that is not the
+/// same in the old version, and -1 for one that reaches none. A declaration is
+/// the same when its code is and when every name in it refers to a
+/// declaration of the same name. So one from which only the same declarations
+/// are reached is the same code in both versions, with all it can run.
+public function distances(old: Outline, old_build: Build, new: Outline, new_build: Build) -> List<Int64> effects { pure }
+ensures { length(result) == length(new.placed) }
+{
+    var before: Map<Text, Int64> = [:]
+    for at in 0 .. length(old.placed) { before[old.placed[at].key] = at }
+    var far: List<Int64> = []
+    var pending: List<Int64> = []
+    var referring: List<List<Int64>> = []
+    for _ in new.placed { referring += [[]] }
+    for at in 0 .. length(new.placed) {
+        for reached in new.references[at] { referring[reached] += [at] }
+        let same = match get(before, new.placed[at].key) {
+            some(was) => same_declaration(old, old_build, was, new, new_build, at)
+            none => false
+        }
+        far += [if same { -1 } else { 0 }]
+        if !same { pending += [at] }
+    }
+    for next in 0 .. length(new.placed) {
+        if next == length(pending) { break }
+        for at in referring[pending[next]] {
+            if far[at] >= 0 { continue }
+            far[at] = far[pending[next]] + 1
+            pending += [at]
+        }
+    }
+    return far
+}
+
+function same_declaration(old: Outline, old_build: Build, was: Int64, new: Outline, new_build: Build, at: Int64) -> Bool effects { pure } {
+    if length(old.references[was]) != length(new.references[at]) || old.cycles[was] != new.cycles[at] { return false }
+    for number in 0 .. length(new.references[at]) {
+        if old.placed[old.references[was][number]].key != new.placed[new.references[at][number]].key { return false }
+    }
+    let old_text = text_at(old_build, old.placed[was])
+    let new_text = text_at(new_build, new.placed[at])
+    return old_text == new_text || code_of(old_text) == code_of(new_text)
+}

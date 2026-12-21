@@ -1106,10 +1106,9 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
             problems += heading + "bone: " + operand.failure + "\n"
             continue
         }
-        match compile_files(source, prelude, package_paths, path, Naming { shown = operand.shown, rooted = true }, Option.none,
-            heading) {
+        match compile_files(source, prelude, package_paths, path, Naming { shown = operand.shown, rooted = true }, false, heading) {
             failed(report) => { problems += report }
-            compiled(program) => { programs += [program] }
+            compiled(program, _) => { programs += [program] }
         }
     }
     if problems != "" { return err(problems) + exit(1) }
@@ -1202,6 +1201,7 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
         new_held = held_names(merged),
         manifest_entry = "",
         boundaries_summary = "",
+        findings = Option.none,
     }
     return records + out(report + "\n" + delta(programs[base()].index, merged.index, options)) + exit(0)
 }

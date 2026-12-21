@@ -1320,12 +1320,16 @@ static bool bone_commit_nothing(void *context, const BoneWasmCliWrite *writes, s
 }
 
 /* `bone diff`, on the embedded compiler (compiler/tools.bone). */
-/* lines is "none", "where-needed" or "all", for `--no-source`, the
-   default and `--source`. */
-static int bone_diff_command(const char *old_path, const char *new_path, const char *lines) {
-    const char *arguments[] = {"--diff", lines, old_path, new_path};
-    const bool operands[] = {false, false, true, true};
-    return bone_wasm_cli_tool(arguments, operands, 4, NULL, 0, bone_commit_nothing, NULL);
+/* lines is "none", "where-needed" or "all", for `--no-source`, the default and
+   `--source`; runs is "none", "reached" or "every", for `--no-behavior`, the
+   default and `--every-function`. */
+static int bone_diff_command(const char *old_path, const char *new_path, const char *lines,
+    const char *runs, uint64_t seed) {
+    char seed_text[24];
+    snprintf(seed_text, sizeof(seed_text), "%" PRIu64, seed);
+    const char *arguments[] = {"--diff", lines, runs, seed_text, old_path, new_path};
+    const bool operands[] = {false, false, false, false, true, true};
+    return bone_wasm_cli_tool(arguments, operands, 6, NULL, 0, bone_commit_nothing, NULL);
 }
 
 /* `bone show`, on the embedded compiler (compiler/tools.bone). */
@@ -2164,8 +2168,7 @@ static int bone_main(int argc, char **argv) {
 
     if (strcmp(argv[1], "diff") == 0) {
         const char *source = "where-needed";
-        /* --no-behavior and --seed are about the runs, which are not
-           supported yet: they are accepted and have no effect. */
+        const char *runs = "reached";
         uint64_t seed = 0;
         int first = 2;
         for (; first < argc; ++first) {
@@ -2174,7 +2177,11 @@ static int bone_main(int argc, char **argv) {
             if (seed_status == 1) continue;
             if (strcmp(argv[first], "--no-source") == 0) source = "none";
             else if (strcmp(argv[first], "--source") == 0) source = "all";
-            else if (strcmp(argv[first], "--no-behavior") != 0) break;
+            else if (strcmp(argv[first], "--no-behavior") == 0) runs = "none";
+            /* Runs also the functions that no change reaches, without a limit:
+               for tests, and named by no usage text. */
+            else if (strcmp(argv[first], "--every-function") == 0) runs = "every";
+            else break;
         }
         if (argc != first + 2 || (argv[first][0] == '-' && argv[first][1] != '\0')
             || argv[first + 1][0] == '-') {
@@ -2182,7 +2189,7 @@ static int bone_main(int argc, char **argv) {
                 "source file or package directory\n", stderr);
             return 2;
         }
-        return bone_diff_command(argv[first], argv[first + 1], source);
+        return bone_diff_command(argv[first], argv[first + 1], source, runs, seed);
     }
 
     if (strcmp(argv[1], "show") == 0) {

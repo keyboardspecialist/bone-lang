@@ -15,6 +15,17 @@ public function not_run(ir: Ir, callable: Int64) -> Option<Text> effects { pure 
     let tried = ir.callables[callable]
     var parts: List<Int64> = []
     for local in tried.parameters { parts += [ir.locals[local].ty] }
+    if held_in(ir, parts) is some(held) { return Option.some("takes " + held) }
+    for generic in tried.generics {
+        if ir.generics[generic].bound >= 0 { return Option.some("takes a type parameter with a trait bound") }
+    }
+    return Option.none
+}
+
+/// `a function` or `a capability`, when a value of one of the types can hold
+/// one: such a value has no text that says all it is.
+public function held_in(ir: Ir, types: List<Int64>) -> Option<Text> effects { pure } {
+    var parts = types
     // Every type a value of these types can hold, each once.
     var found: List<Int64> = []
     var known: Map<Int64, ()> = [:]
@@ -27,11 +38,11 @@ public function not_run(ir: Ir, callable: Int64) -> Option<Text> effects { pure 
         if at == length(found) { break }
         parts = []
         match ir.types[found[at]] {
-            signature(_, _, _, _, _, _) => { return Option.some("takes a function") }
+            signature(_, _, _, _, _, _) => { return Option.some("a function") }
             tuple(elements) => { parts += elements }
             nominal(definition, arguments) => {
                 let declared = ir.definitions[definition]
-                if declared.kind == DefinitionKind.capability_ { return Option.some("takes a capability") }
+                if declared.kind == DefinitionKind.capability_ { return Option.some("a capability") }
                 parts += arguments
                 for field in declared.fields { parts += [ir.fields[field].ty] }
                 for variant in declared.variants {
@@ -41,9 +52,6 @@ public function not_run(ir: Ir, callable: Int64) -> Option<Text> effects { pure 
             }
             _ => {}
         }
-    }
-    for generic in tried.generics {
-        if ir.generics[generic].bound >= 0 { return Option.some("takes a type parameter with a trait bound") }
     }
     return Option.none
 }

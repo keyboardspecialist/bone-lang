@@ -1,0 +1,168 @@
+module mentions
+
+use ir.{CallKind, Ir, IrExpr, IrPattern, IrStatement, LoopObligation, Obligation, Operand}
+use lexer.Kind
+
+// What the code of a program mentions: a walk over the typed IR that both the
+// generator of inputs (probe_inputs) and the search for what a change reaches
+// (reach) take what they need from.
+
+/// What code mentions, each once, in the order it is found: its literals; the
+/// functions it calls and the lambdas in it; the other callables it may call,
+/// operations and methods; the definitions it names; and the types of its
+/// expressions and patterns.
+public record Mentioned {
+    integers: Map<Int64, ()>,
+    texts: Map<Text, ()>,
+    callables: Map<Int64, ()>,
+    members: Map<Int64, ()>,
+    definitions: Map<Int64, ()>,
+    types: Map<Int64, ()>,
+}
+
+public function nothing_mentioned() -> Mentioned effects { pure } {
+    return Mentioned { integers = [:], texts = [:], callables = [:], members = [:], definitions = [:], types = [:] }
+}
+
+/// Adds what an expression mentions.
+public function mention(expression: IrExpr, found: inout Mentioned) -> () effects { pure } {
+    found.types[expression.ty] = ()
+    match expression.kind {
+        integer(value) => { found.integers[value] = () }
+        text(value) => { found.texts[value] = () }
+        place(place) => {
+            if place.root is temporary(value) { mention(value, inout found) }
+            for projection in place.projections {
+                if projection.kind is index(value) { mention(value, inout found) }
+            }
+        }
+        unary(operator, operand) => {
+            if operator == Kind.minus && operand.kind is integer(value) {
+                found.integers[0 - value] = ()
+            } else {
+                mention(operand, inout found)
+            }
+        }
+        binary(_, left, right) => {
+            mention(left, inout found)
+            mention(right, inout found)
+        }
+        call(call) => {
+            if call.kind == CallKind.function_ {
+                found.callables[call.callable] = ()
+            } else if call.callable >= 0 {
+                found.members[call.callable] = ()
+            }
+            if call.definition >= 0 { found.definitions[call.definition] = () }
+            for ty in call.type_arguments { found.types[ty] = () }
+            for evidence in call.evidence {
+                for definition in [evidence.trait_id, evidence.implementation_] {
+                    if definition >= 0 { found.definitions[definition] = () }
+                }
+            }
+            if call.kind is callback | capability_ { mention(call.callee, inout found) }
+            if call.receiver is some(receiver) { mention(receiver, inout found) }
+            mention_operands(call.operands, inout found)
+        }
+        operation(receiver, callable) => {
+            found.members[callable] = ()
+            mention(receiver, inout found)
+        }
+        definition(id) | refinement_self(id) => { found.definitions[id] = () }
+        lambda(callable, _) => { found.callables[callable] = () }
+        record_(definition, fields, base, wrapper) => {
+            for named in [definition, wrapper] {
+                if named >= 0 { found.definitions[named] = () }
+            }
+            if base is some(value) { mention(value, inout found) }
+            mention_operands(fields, inout found)
+        }
+        tuple(operands) | collection(_, operands) => mention_operands(operands, inout found)
+        conditional(condition, then_branch, else_branch, _) => {
+            mention(condition, inout found)
+            mention(then_branch, inout found)
+            if else_branch is some(value) { mention(value, inout found) }
+        }
+        match_(tested, arms, _) | try_(tested, arms, _) => {
+            mention(tested, inout found)
+            for arm in arms {
+                mention_pattern(arm.pattern, inout found)
+                if arm.guard is some(guard) { mention(guard, inout found) }
+                mention(arm.body, inout found)
+            }
+        }
+        iteration(iteration) => {
+            mention(iteration.source, inout found)
+            if iteration.range_end is some(value) { mention(value, inout found) }
+            mention_pattern(iteration.pattern, inout found)
+            mention(iteration.body, inout found)
+        }
+        block(statements, _) => {
+            for statement in statements { mention_statement(statement, inout found) }
+        }
+        _ => ()
+    }
+}
+
+function mention_operands(operands: List<Operand>, found: inout Mentioned) -> () effects { pure } {
+    for operand in operands { mention(operand.value, inout found) }
+}
+
+function mention_obligations(obligations: List<LoopObligation>, found: inout Mentioned) -> () effects { pure } {
+    for obligation in obligations { mention(obligation.expression, inout found) }
+}
+
+function mention_statement(statement: IrStatement, found: inout Mentioned) -> () effects { pure } {
+    match statement.kind {
+        let_(_, value, pattern, _, else_block) => {
+            mention(value, inout found)
+            if pattern is some(taken) { mention_pattern(taken, inout found) }
+            if else_block is some(block) { mention(block, inout found) }
+        }
+        assignment(target, _, value) => {
+            mention(target, inout found)
+            mention(value, inout found)
+        }
+        return_(value) | expression(value) | panic_(value) | fail_(value) | for_(value) => mention(value, inout found)
+        loop_(body, obligations) => {
+            mention_obligations(obligations, inout found)
+            mention(body, inout found)
+        }
+        while_(condition, body, _, obligations) => {
+            mention(condition, inout found)
+            mention_obligations(obligations, inout found)
+            mention(body, inout found)
+        }
+        require_(condition, else_block) => {
+            mention(condition, inout found)
+            mention(else_block, inout found)
+        }
+        _ => ()
+    }
+}
+
+function mention_pattern(pattern: IrPattern, found: inout Mentioned) -> () effects { pure } {
+    found.types[pattern.ty] = ()
+    match pattern.kind {
+        integer(value) => { found.integers[value] = () }
+        text(value) => { found.texts[value] = () }
+        variant(_, children) | record_(_, children) | tuple(children) | alternatives(children) | range(children) => {
+            for child in children { mention_pattern(child.pattern, inout found) }
+        }
+        _ => ()
+    }
+}
+
+/// Adds what a callable's contract and body mention.
+public function mention_callable(ir: Ir, callable: Int64, found: inout Mentioned) -> () effects { pure } {
+    for clause in ir.callables[callable].contracts { mention_obligation(ir.obligations[clause], inout found) }
+    if ir.callables[callable].body is some(body) { mention(body, inout found) }
+}
+
+/// Adds what a line of a contract mentions.
+public function mention_obligation(obligation: Obligation, found: inout Mentioned) -> () effects { pure } {
+    if obligation.predicate is some(predicate) { mention(predicate, inout found) }
+    if obligation.error is some(error) { mention(error, inout found) }
+    if obligation.pattern is some(pattern) { mention_pattern(pattern, inout found) }
+    for snapshot in obligation.snapshots { mention(snapshot.operand, inout found) }
+}

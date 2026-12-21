@@ -1,16 +1,17 @@
 module tools
 
-use contract_diff.{DeltaOptions, SourceLines, compare_boundaries, delta, held_names, meaning}
+use behavior.{Choice, behavior_of}
+use contract_diff.{DeltaOptions, Findings, SourceLines, compare_boundaries, delta, held_names, meaning}
 use contract_view.contracts_command
 use declarations.{Index, header_of, index_build, resolve_target, unresolved}
-use evidence.{probes_module, test_calls}
 use host.{CallLimits, PackagePaths, Phase, ProbeModules, Refused}
 use ir.{DefinitionKind, Ir}
-use load.{Build, Given, Naming}
+use load.{Build, Naming}
 use patch.apply
 use merge.{merge_file, merge_packages}
 use probes.{Stop, Verdict, definition_of, not_run, predicate_type, probe_limits, recording_of, verdict_of}
-use report.{check_files, check_program, human}
+use report.{check_program, human}
+use trials.{Version, probes_module, test_calls}
 use typecheck.BoundaryFacts
 use wasm.Probed
 use wasm_build.located
@@ -54,39 +55,38 @@ public function exit(status: Int64) -> Text effects { pure } {
 /// the index of its root package and what its boundaries are to the tools.
 public record Program { build: Build, index: Index, facts: BoundaryFacts }
 
-/// A program that checks, or what `bone` prints when it does not.
-public enum Compiled { failed(report: Text), compiled(program: Program) }
+/// A program that checks, and lowered when that was asked for, or what `bone`
+/// prints when it does not check.
+public enum Compiled { failed(report: Text), compiled(program: Program, ir: Option<Ir>) }
 
 /// Loads and checks the package or file of an operand as `bone check`
 /// does. When it does not check, the report is what the contract tools
 /// print: `bone: the SIDE side 'PATH' does not check` when side is not
 /// empty, then why it cannot be loaded, or its diagnostics.
 public function compile_operand(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    package_paths: borrow capability PackagePaths, operand: Operand, side: Text) -> Compiled
+    package_paths: borrow capability PackagePaths, operand: Operand, side: Text, lowered: Bool) -> Compiled
 effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
 {
     let heading = if side == "" { "" } else { "bone: the " + side + " side '" + operand.shown + "' does not check\n" }
     let some(path) = operand.path else { return Compiled.failed(heading + "bone: " + operand.failure + "\n") }
     return compile_files(source, prelude, package_paths, path, Naming { shown = operand.shown, rooted = true },
-        Option.none, heading)
+        lowered, heading)
 }
 
-/// Loads and checks the package or file at path as compile_operand does;
-/// when files are given they are the files of its root package (see
-/// load_files). heading begins the report when it does not check.
+/// Loads and checks the package or file at path as compile_operand does, and
+/// with lowered lowers it. heading begins the report when it does not check.
 public function compile_files(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    package_paths: borrow capability PackagePaths, path: Text, naming: Naming, files: Option<List<Given>>,
-    heading: Text) -> Compiled
+    package_paths: borrow capability PackagePaths, path: Text, naming: Naming, lowered: Bool, heading: Text) -> Compiled
 effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
 {
-    return match check_files(source, prelude, package_paths, path, naming, files) {
+    return match check_program(source, prelude, package_paths, path, naming, lowered) {
         unloadable(message) => Compiled.failed(heading + "bone: " + message + "\n")
         rejected(diagnostics) => {
             var report = heading
             for line in human(diagnostics) { report += line + "\n" }
             Compiled.failed(report)
         }
-        accepted(build, _, _, facts) => Compiled.compiled(Program { build, index = index_build(build), facts })
+        accepted(build, ir, _, facts) => Compiled.compiled(Program { build, index = index_build(build), facts }, ir)
     }
 }
 
@@ -103,8 +103,10 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
 ///   file of the build but the prelude, so that the host checks each is
 ///   still a regular file: one that does not change as `@@ write 0 0 NAME`,
 ///   with no bytes. Then `@@ commit`; with `--dry-run` neither.
-/// - `--diff LINES OLD RESOLVED NEW RESOLVED`: `bone diff`, LINES `none`,
-///   `where-needed` or `all` for `--no-source`, the default and `--source`.
+/// - `--diff LINES RUNS SEED OLD RESOLVED NEW RESOLVED`: `bone diff`, LINES
+///   `none`, `where-needed` or `all` for `--no-source`, the default and
+///   `--source`, RUNS `none` for `--no-behavior`, `reached`, or `every` for
+///   `--every-function`, which no help names (behavior.Choice).
 /// - `--contracts [--all] [--calls] [--targets] [--stats] [--json]
 ///   [--evidence SEED] PATH RESOLVED [TARGET...]`: `bone contracts` (see
 ///   contract_view.bone).
@@ -185,8 +187,8 @@ effects {
         console.write(merge_file(slice(arguments, 1, 4), texts, arguments[4]))
         return 0
     }
-    if mode == "--diff" && length(arguments) == 6 {
-        console.write(diff(source, prelude, package_paths, arguments[1], operand_at(arguments, 2), operand_at(arguments, 4)))
+    if mode == "--diff" && length(arguments) == 8 {
+        console.write(diff(source, prelude, package_paths, probe_modules, slice(arguments, 1, 4), operand_at(arguments, 4), operand_at(arguments, 6)))
         return 0
     }
     if mode == "--contracts" {
@@ -206,9 +208,9 @@ function show(source: borrow capability ReadDirectory, prelude: borrow capabilit
     package_paths: borrow capability PackagePaths, operand: Operand, target: Text) -> Text
 effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
 {
-    let index = match compile_operand(source, prelude, package_paths, operand, "") {
+    let index = match compile_operand(source, prelude, package_paths, operand, "", false) {
         failed(report) => { return err(report) + exit(1) }
-        compiled(program) => program.index
+        compiled(program, _) => program.index
     }
     let matches = resolve_target(index, target)
     if length(matches) != 1 { return err(unresolved(index, target, matches)) + exit(1) }
@@ -217,32 +219,51 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
 }
 
 /// `bone diff`: the contract delta from the old version to the new one.
-/// Both are checked before either report is printed.
+/// Both are checked before either report is printed. options are LINES, RUNS and
+/// SEED (tool_main).
 function diff(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    package_paths: borrow capability PackagePaths, written_lines: Text, old_operand: Operand, new_operand: Operand) -> Text
-effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
+    package_paths: borrow capability PackagePaths, probe_modules: borrow capability ProbeModules, options: List<Text>, old_operand: Operand,
+    new_operand: Operand) -> Text
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    package_paths.resolve<package_paths>,
+    probe_modules.load<probe_modules>,
+    probe_modules.call<probe_modules>,
+}
 {
-    let old_compiled = compile_operand(source, prelude, package_paths, old_operand, "old")
-    let new_compiled = compile_operand(source, prelude, package_paths, new_operand, "new")
+    let runs = options[1]
+    let old_compiled = compile_operand(source, prelude, package_paths, old_operand, "old", runs != "none")
+    let new_compiled = compile_operand(source, prelude, package_paths, new_operand, "new", runs != "none")
     var reports = ""
     if old_compiled is failed(report) { reports += report }
     if new_compiled is failed(report) { reports += report }
-    let compiled(old) = old_compiled else { return err(reports) + exit(1) }
-    let compiled(new) = new_compiled else { return err(reports) + exit(1) }
-    let lines = if written_lines == "none" { SourceLines.none } else if written_lines == "all" {
+    let compiled(old, old_ir) = old_compiled else { return err(reports) + exit(1) }
+    let compiled(new, new_ir) = new_compiled else { return err(reports) + exit(1) }
+    let lines = if options[0] == "none" { SourceLines.none } else if options[0] == "all" {
         SourceLines.all
     } else {
         SourceLines.where_needed
     }
     let change = compare_boundaries(meaning(old), meaning(new), Option.none)
-    let options = DeltaOptions {
+    var findings: Option<Findings> = Option.none
+    if old_ir is some(before) && new_ir is some(after) {
+        let was = Version { ir = before, build = old.build }
+        let now = Version { ir = after, build = new.build }
+        let choice = if runs == "every" { Choice.every } else { Choice.reached }
+        findings = Option.some(try behavior_of(probe_modules, was, old.index, now, new.index, options[2], choice) recover {
+            Refused { reason } => { return err("bone: the functions of the two versions cannot be run: " + reason + "\n") + exit(1) }
+        })
+    }
+    let shown = DeltaOptions {
         lines,
         old_held = held_names(old),
         new_held = held_names(new),
         manifest_entry = change.entry,
         boundaries_summary = change.summary,
+        findings,
     }
-    return out(delta(old.index, new.index, options)) + exit(0)
+    return out(delta(old.index, new.index, shown)) + exit(0)
 }
 
 /// `bone --probe`: calls all is a list of targets, each followed by an input

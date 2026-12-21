@@ -31,7 +31,20 @@ public record DeltaOptions {
     new_held: List<Held>,
     manifest_entry: Text,
     boundaries_summary: Text,
+    /// What running the two versions showed, unless nothing was run.
+    findings: Option<Findings>,
 }
+
+/// What running showed of a changed or an added function, or of one whose text
+/// is the same and that behaved differently (behavior.bone): its lines; whether
+/// they settle a change to its body, as it behaved as before and broke no contract
+/// that it did not break before; and whether, besides, it broke none at all.
+public record Finding { lines: Text, settled: Bool, clean: Bool }
+
+/// The findings by the function's position in the new index, the lines of the
+/// summary that count them, those that end it, and whether any declaration changed,
+/// those of dependencies included.
+public record Findings { by_position: Map<Int64, Finding>, counts: Text, notes: Text, changed: Bool }
 
 // The facets of a declaration.
 
@@ -382,14 +395,17 @@ function surface_of(index: Index, entry: Indexed) -> Surface effects { pure } {
 /// A declaration of the old version, of the new one, or of both, by
 /// position (-1 when absent), and the one that names the entry: the new one
 /// when present.
-record Pair { old_position: Int64, new_position: Int64, key: Indexed }
+public record Pair { old_position: Int64, new_position: Int64, key: Indexed }
 
 /// What the report has counted, and the names each declaration of either
 /// version holds, by its identity.
 record Report {
     lines: SourceLines,
+    findings: Option<Findings>,
     old_held: Map<Identity, List<Text>>,
     new_held: Map<Identity, List<Text>>,
+    /// The changed functions whose entries are left out.
+    settled: List<Text>,
     public_added: Int64,
     public_removed: Int64,
     public_changed: Int64,
@@ -412,13 +428,15 @@ record Report {
     entries: Int64,
 }
 
-function new_report(lines: SourceLines, old_held: Map<Identity, List<Text>>, new_held: Map<Identity, List<Text>>) -> Report
+function new_report(lines: SourceLines, findings: Option<Findings>, old_held: Map<Identity, List<Text>>, new_held: Map<Identity, List<Text>>) -> Report
 effects { pure }
 {
     return Report {
         lines,
+        findings,
         old_held,
         new_held,
+        settled = [],
         public_added = 0,
         public_removed = 0,
         public_changed = 0,
@@ -886,6 +904,17 @@ function source_added(entry: Indexed) -> Text effects { pure } {
     return out
 }
 
+/// Whether a function has the same signature in both versions.
+public function same_signature(old: Index, old_position: Int64, new: Index, new_position: Int64) -> Bool effects { pure } {
+    return surface_of(old, old.declarations[old_position]).signature == surface_of(new, new.declarations[new_position]).signature
+}
+
+/// What running showed of the declaration at a position of the new index.
+function finding_at(r: Report, position: Int64) -> Option<Finding> effects { pure } {
+    let some(findings) = r.findings else { return Option.none }
+    return get(findings.by_position, position)
+}
+
 /// The entry of a pair, or nothing for a declaration that did not change.
 function pair_lines(r: inout Report, old: Index, new: Index, pair: Pair) -> Text effects { pure } {
     if pair.old_position < 0 || pair.new_position < 0 {
@@ -893,6 +922,7 @@ function pair_lines(r: inout Report, old: Index, new: Index, pair: Pair) -> Text
         let entry = pair.key
         var out = entry_header(if added { "added" } else { "removed" }, entry, "")
             + holds_line(held_by(if added { r.new_held } else { r.old_held }, entry))
+        if added && finding_at(r, pair.new_position) is some(found) { out += found.lines }
         if added && r.lines != SourceLines.none { out += source_added(entry) }
         r.entries += 1
         if entry.kind != DeclarationKind.test_ && entry.exported {
@@ -907,15 +937,35 @@ function pair_lines(r: inout Report, old: Index, new: Index, pair: Pair) -> Text
             // Its text is the same; what it calls, and so what it holds, may
             // not be.
             let (holds, changed) = holds_lines(inout r, old_entry, new_entry, false)
-            if changed == 0 { return "" }
-            r.authority_declarations += 1
+            let behaved = match finding_at(r, pair.new_position) {
+                some(found) => found.lines
+                none => ""
+            }
+            if changed == 0 && behaved == "" { return "" }
+            if changed != 0 { r.authority_declarations += 1 }
             r.entries += 1
-            return entry_header("changed", new_entry, "") + holds
+            return entry_header(if changed == 0 { "affected" } else { "changed" }, new_entry, "") + holds + behaved
         }
-    let (facets, other, wanted) = changed_lines(inout r, old_entry, new_entry, surface_of(old, old_entry),
-        surface_of(new, new_entry))
+    let was = surface_of(old, old_entry)
+    let now = surface_of(new, new_entry)
+    let (facets, other, wanted) = changed_lines(inout r, old_entry, new_entry, was, now)
     var out = entry_header("changed", new_entry, other) + facets
-    if wanted && r.lines != SourceLines.none { out += source_changes(old_entry.text, new_entry.text) }
+    // What a run can settle is a changed body, not what else the source shows.
+    var settled = false
+    if finding_at(r, pair.new_position) is some(found) {
+        settled = found.settled && was.body != now.body
+        if settled && found.clean && facets == "" && was.docs == now.docs && r.lines != SourceLines.all {
+            r.settled += [path_of(new_entry)]
+            return ""
+        }
+        out += found.lines
+    }
+    if r.lines == SourceLines.all || r.lines == SourceLines.where_needed && !settled {
+        if wanted { out += source_changes(old_entry.text, new_entry.text) }
+    } else if r.lines != SourceLines.none && was.docs != now.docs {
+        // Documentation is read, not run.
+        out += source_changes(was.docs, now.docs)
+    }
     r.entries += 1
     return out
 }
@@ -925,11 +975,15 @@ function plural(count: Int64, one: Text, many: Text) -> Text effects { pure } {
 }
 
 /// The summary: a line for each facet callers depend on that changed,
-/// counted by how it changed, then that behavior was not analyzed:
-/// functions are not run. What the entries alone show, such as how many
-/// bodies or tests changed, is not counted again.
+/// counted by how it changed, then what running the functions showed and the
+/// changed ones without an entry, or that nothing was run. What the entries
+/// alone show, such as how many bodies or tests changed, is not counted again.
 function summary(r: Report, boundaries: Text) -> Text effects { pure } {
-    if r.entries == 0 { return "no declaration changes\n" }
+    let changed = match r.findings {
+        some(findings) => findings.changed
+        none => false
+    }
+    if r.entries == 0 && !changed { return "no declaration changes\n" }
     var out = "\nsummary\n"
     if r.public_added + r.public_removed + r.public_changed != 0 {
         out += "  public API: " + to_text(r.public_added) + " added, " + to_text(r.public_removed) + " removed, "
@@ -963,7 +1017,10 @@ function summary(r: Report, boundaries: Text) -> Text effects { pure } {
         out += "  failure: " + to_text(r.failure_compatible) + " compatible, " + to_text(r.failure_breaking)
             + " may break callers, " + to_text(r.failure_unknown) + " unknown\n"
     }
-    return out + "  behavior: unknown (not analyzed)\n"
+    let some(findings) = r.findings else { return out + "  behavior: unknown (not analyzed)\n" }
+    out += findings.counts
+    if length(r.settled) != 0 { out += "  same behavior, contract kept, not listed: " + join(r.settled, ", ") + "\n" }
+    return out + findings.notes
 }
 
 /// Whether pair a comes before pair b: by module, the tests of a module
@@ -984,11 +1041,10 @@ function pair_before(a: Pair, b: Pair) -> Bool effects { pure } {
     return first < second
 }
 
-/// The contract delta from old to new as `bone diff` prints it
-/// (bone_contract_diff_render).
-public function delta(old: Index, new: Index, options: DeltaOptions) -> Text effects { pure } {
-    // Each declaration of old is paired with the first declaration of new
-    // with its identity that is not paired yet.
+/// Each declaration of old with the first declaration of new with its identity
+/// that is not paired yet, and those of either without one, in the order of the
+/// report.
+public function pairs_of(old: Index, new: Index) -> List<Pair> effects { pure } {
     var by_identity: Map<Identity, List<Int64>> = [:]
     for position in 0 .. length(new.declarations) {
         let identity = new.declarations[position].identity
@@ -1024,13 +1080,19 @@ public function delta(old: Index, new: Index, options: DeltaOptions) -> Text eff
     for position in 0 .. length(new.declarations) {
         if !matched[position] { pairs += [Pair { old_position = -1, new_position = position, key = new.declarations[position] }] }
     }
-    var r = new_report(options.lines, held_map(options.old_held), held_map(options.new_held))
+    return sort_by(pairs, pair_before)
+}
+
+/// The contract delta from old to new as `bone diff` prints it
+/// (bone_contract_diff_render).
+public function delta(old: Index, new: Index, options: DeltaOptions) -> Text effects { pure } {
+    var r = new_report(options.lines, options.findings, held_map(options.old_held), held_map(options.new_held))
     var out = ""
     if options.manifest_entry != "" {
         out += options.manifest_entry
         r.entries += 1
     }
-    for pair in sort_by(pairs, pair_before) { out += pair_lines(inout r, old, new, pair) }
+    for pair in pairs_of(old, new) { out += pair_lines(inout r, old, new, pair) }
     return out + summary(r, options.boundaries_summary)
 }
 
@@ -1042,7 +1104,7 @@ public function delta(old: Index, new: Index, options: DeltaOptions) -> Text eff
 public function declaration_delta(old: Index, old_position: Int64, old_held: Map<Identity, List<Text>>, new: Index,
     new_position: Int64, new_held: Map<Identity, List<Text>>) -> Text effects { pure }
 {
-    var r = new_report(SourceLines.none, old_held, new_held)
+    var r = new_report(SourceLines.none, Option.none, old_held, new_held)
     let old_entry = old.declarations[old_position]
     let new_entry = new.declarations[new_position]
     let (facets, other, _) = changed_lines(inout r, old_entry, new_entry, surface_of(old, old_entry),

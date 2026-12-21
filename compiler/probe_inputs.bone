@@ -2,9 +2,9 @@ module probe_inputs
 
 use digest.{sha256}
 use host.{ProbeModule, Refused}
-use ir.{CallKind, ClauseKind, DefinitionKind, ExprKind, Intrinsic, Ir, IrExpr, IrPattern, IrStatement, IrType,
-    LoopObligation, Operand, PatternChild, ProjectionKind}
+use ir.{CallKind, DefinitionKind, Intrinsic, Ir, IrExpr, IrType}
 use lexer.Kind
+use mentions.{Mentioned, mention_callable, nothing_mentioned}
 use probe_values.{Parameters, Shape, Shapes, Value, read_arguments, read_at, shapes_of, write_arguments, write_value}
 use probes.{TestCalls, names_function, not_run, probe_limits, verdict_of}
 use syntax.Mode
@@ -18,126 +18,6 @@ use syntax.Mode
 /// Literals written in a program, each once, in the order they are found.
 public record Literals { integers: List<Int64>, texts: List<Text> }
 
-/// The literals in expressions, and the functions they call.
-record Mentioned { integers: Map<Int64, ()>, texts: Map<Text, ()>, callables: Map<Int64, ()> }
-
-function mention(expression: IrExpr, found: inout Mentioned) -> () effects { pure } {
-    match expression.kind {
-        integer(value) => { found.integers[value] = () }
-        text(value) => { found.texts[value] = () }
-        place(place) => {
-            if place.root is temporary(value) { mention(value, inout found) }
-            for projection in place.projections {
-                if projection.kind is index(value) { mention(value, inout found) }
-            }
-        }
-        unary(operator, operand) => {
-            if operator == Kind.minus && operand.kind is integer(value) {
-                found.integers[0 - value] = ()
-            } else {
-                mention(operand, inout found)
-            }
-        }
-        binary(_, left, right) => {
-            mention(left, inout found)
-            mention(right, inout found)
-        }
-        call(call) => {
-            if call.kind == CallKind.function_ { found.callables[call.callable] = () }
-            if call.kind is callback | capability_ { mention(call.callee, inout found) }
-            if call.receiver is some(receiver) { mention(receiver, inout found) }
-            mention_operands(call.operands, inout found)
-        }
-        operation(receiver, _) => mention(receiver, inout found)
-        record_(_, fields, base, _) => {
-            if base is some(value) { mention(value, inout found) }
-            mention_operands(fields, inout found)
-        }
-        tuple(operands) | collection(_, operands) => mention_operands(operands, inout found)
-        conditional(condition, then_branch, else_branch, _) => {
-            mention(condition, inout found)
-            mention(then_branch, inout found)
-            if else_branch is some(value) { mention(value, inout found) }
-        }
-        match_(tested, arms, _) | try_(tested, arms, _) => {
-            mention(tested, inout found)
-            for arm in arms {
-                mention_pattern(arm.pattern, inout found)
-                if arm.guard is some(guard) { mention(guard, inout found) }
-                mention(arm.body, inout found)
-            }
-        }
-        iteration(iteration) => {
-            mention(iteration.source, inout found)
-            if iteration.range_end is some(value) { mention(value, inout found) }
-            mention(iteration.body, inout found)
-        }
-        block(statements, _) => {
-            for statement in statements { mention_statement(statement, inout found) }
-        }
-        _ => ()
-    }
-}
-
-function mention_operands(operands: List<Operand>, found: inout Mentioned) -> () effects { pure } {
-    for operand in operands { mention(operand.value, inout found) }
-}
-
-function mention_obligations(obligations: List<LoopObligation>, found: inout Mentioned) -> () effects { pure } {
-    for obligation in obligations { mention(obligation.expression, inout found) }
-}
-
-function mention_statement(statement: IrStatement, found: inout Mentioned) -> () effects { pure } {
-    match statement.kind {
-        let_(_, value, pattern, _, else_block) => {
-            mention(value, inout found)
-            if pattern is some(taken) { mention_pattern(taken, inout found) }
-            if else_block is some(block) { mention(block, inout found) }
-        }
-        assignment(target, _, value) => {
-            mention(target, inout found)
-            mention(value, inout found)
-        }
-        return_(value) | expression(value) | panic_(value) | fail_(value) | for_(value) => mention(value, inout found)
-        loop_(body, obligations) => {
-            mention_obligations(obligations, inout found)
-            mention(body, inout found)
-        }
-        while_(condition, body, _, obligations) => {
-            mention(condition, inout found)
-            mention_obligations(obligations, inout found)
-            mention(body, inout found)
-        }
-        require_(condition, else_block) => {
-            mention(condition, inout found)
-            mention(else_block, inout found)
-        }
-        _ => ()
-    }
-}
-
-function mention_pattern(pattern: IrPattern, found: inout Mentioned) -> () effects { pure } {
-    match pattern.kind {
-        integer(value) => { found.integers[value] = () }
-        text(value) => { found.texts[value] = () }
-        variant(_, children) | record_(_, children) | tuple(children) | alternatives(children) | range(children) => {
-            for child in children { mention_pattern(child.pattern, inout found) }
-        }
-        _ => ()
-    }
-}
-
-/// Adds what a callable's contract and body mention.
-function mention_callable(ir: Ir, callable: Int64, found: inout Mentioned) -> () effects { pure } {
-    for clause in ir.callables[callable].contracts {
-        let obligation = ir.obligations[clause]
-        if obligation.predicate is some(predicate) { mention(predicate, inout found) }
-        if obligation.error is some(error) { mention(error, inout found) }
-        if obligation.pattern is some(pattern) { mention_pattern(pattern, inout found) }
-    }
-    if ir.callables[callable].body is some(body) { mention(body, inout found) }
-}
-
 function literals(found: Mentioned, most: Int64) -> Literals effects { pure } {
     let integers = keys(found.integers)
     let texts = keys(found.texts)
@@ -150,7 +30,7 @@ function literals(found: Mentioned, most: Int64) -> Literals effects { pure } {
 /// The first literals of a program, the prelude's left out.
 function program_literals(ir: Ir) -> Literals effects { pure } {
     let most = 96
-    var found = Mentioned { integers = [:], texts = [:], callables = [:] }
+    var found = nothing_mentioned()
     for callable in 0 .. length(ir.callables) {
         if ir.callables[callable].span.start >= ir.prelude_start { continue }
         if length(found.integers) >= most && length(found.texts) >= most { break }
@@ -161,14 +41,24 @@ function program_literals(ir: Ir) -> Literals effects { pure } {
 
 /// The first literals of a function and of the functions it calls, directly or
 /// through others: the values its behavior turns on.
-function function_literals(ir: Ir, callable: Int64) -> Literals effects { pure } {
-    var found = Mentioned { integers = [:], texts = [:], callables = [callable: ()] }
+public function function_literals(ir: Ir, callable: Int64) -> Literals effects { pure } {
+    var found = nothing_mentioned()
+    found.callables[callable] = ()
     for at in 0 .. 12 {
         let reached = keys(found.callables)
         if at == length(reached) { break }
         if ir.callables[reached[at]].span.start < ir.prelude_start { mention_callable(ir, reached[at], inout found) }
     }
     return literals(found, 32)
+}
+
+/// The literals of both, the first's first, each once.
+public function both_literals(first: Literals, second: Literals) -> Literals effects { pure } {
+    var integers: Map<Int64, ()> = [:]
+    var texts: Map<Text, ()> = [:]
+    for value in first.integers + second.integers { integers[value] = () }
+    for value in first.texts + second.texts { texts[value] = () }
+    return Literals { integers = keys(integers), texts = keys(texts) }
 }
 
 /// What a predicate states of a value by comparisons with integer literals:
@@ -378,6 +268,9 @@ public record Material {
     literals: Literals,
 }
 
+/// The material with other literals than those of its program alone.
+public function with_literals(m: Material, literals: Literals) -> Material effects { pure } { return m with { literals = literals } }
+
 function types_of(ir: Ir, callable: Int64) -> List<Int64> effects { pure } {
     var types: List<Int64> = []
     for local in ir.callables[callable].parameters { types += [ir.locals[local].ty] }
@@ -570,15 +463,16 @@ public record Generator {
 /// How many inputs are built from boundary values, before random ones.
 public function boundary_inputs() -> Int64 effects { pure } { return 40 }
 
-/// Starts the inputs of a function: from its identity, so that they do not
-/// change when other functions do, and from the seed.
-public function generator(ir: Ir, callable: Int64, identity: Text, seed: Text) -> Generator effects { pure } {
+/// Starts the inputs of a function, whose code mentions the literals: from its
+/// identity, so that they do not change when other functions do, and from the
+/// seed.
+public function generator(local: Literals, identity: Text, seed: Text) -> Generator effects { pure } {
     var state = 0
     let digest = sha256(to_bytes(identity + " " + seed))
     for at in 0 .. 8 { state = bit_or(shift_left(state, 8), digest[at]) }
     return Generator {
         random = if state == 0 { 1 } else { state },
-        local = function_literals(ir, callable),
+        local,
         seen = [],
         nodes = 0,
         boundary = -1,
