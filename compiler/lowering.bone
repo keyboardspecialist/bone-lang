@@ -6,11 +6,10 @@ use resolved.{DeclarationKind, Resolution}
 use syntax.{Arm, Block, Clause, Declaration, Definition, Expr, FailsLine, Function, LoopClauses, Mode, Span, Statement}
 use types.Ty
 
-// What `bone_ir_lower_scoped` checks once the effects check: the values
-// dropped in statement position (`bone_ir_check_dropped_values`), then
-// ownership (ownership.bone). The C compiler numbers expressions as its
-// parser makes them, each after the expressions inside it, and reports the
-// dropped values and the places of calls in that order.
+// What is checked once the effects check: the values dropped in statement
+// position, then ownership (ownership.bone). Expressions are visited each
+// after the expressions inside it, and the dropped values and the places of
+// calls are recorded in that order.
 
 /// What the walk over every expression finds: the values dropped that may
 /// not be, and the first call that takes by `inout` what is not a local
@@ -273,35 +272,8 @@ function lower_declaration(c: Checker, w: inout Lowering, declaration: Declarati
     }
 }
 
-// The entry.
-
-/// Checks the types and the effects of a build that resolved without
-/// errors and, when they check, what `bone_ir_lower_scoped` checks: the
-/// dropped values, then ownership, whose first error ends it.
-public function check_lowering(build: Build, resolution: Resolution) -> (Typed, Effected, List<Located>) effects { pure } {
-    var c = checked_build(build, resolution)
-    if length(c.diagnostics) != 0 || length(c.boundaries) != 0 { return (typed_of(c), Effected { diagnostics = [], rows = [], listed = [], contracts = [] }, []) }
-    var e = effect_state(inout c)
-    let effected = effected_of(inout c, inout e)
-    if length(e.diagnostics) != 0 || length(effected.contracts) != 0 { return (typed_of(c), effected, []) }
-    let rows = Rows { functions = e.functions, members = e.members }
-    var w = Lowering { dropped = [], invalid = [], rows, source = 0 }
-    for index in 0 .. length(c.entries) {
-        let entry = c.entries[index]
-        if entry.declared.lambda || entry.declared.source == c.prelude { continue }
-        c.source = entry.declared.source
-        w.source = c.source
-        lower_declaration(c, inout w, entry.tree)
-    }
-    var found = w.dropped
-    if length(w.invalid) != 0 { return (typed_of(c), effected, found + w.invalid) }
-    found += analyze_ownership(inout c, rows)
-    if length(found) == 0 { found = check_recursion(inout c, rows) }
-    return (typed_of(c), effected, found)
-}
-
-/// How many locals each declaration owns, as the C compiler counts them:
-/// a capability's also one for each operation with a body.
+/// How many locals each declaration owns: a capability's also one for each
+/// operation with a body.
 function owned_counts(c: Checker) -> List<Int64> effects { pure } {
     var counts: List<Int64> = []
     for _ in 0 .. length(c.entries) { counts += [0] }
@@ -318,8 +290,7 @@ function owned_counts(c: Checker) -> List<Int64> effects { pure } {
 }
 
 /// Analyzes the body of each function, lambda and test, then of each
-/// capability operation, then of each trait and implementation method, as
-/// the C compiler numbers its callables, until one has an error.
+/// capability operation, then of each trait and implementation method.
 function analyze_ownership(c: inout Checker, rows: Rows) -> List<Located> effects { pure } {
     let move_only = move_only_declarations(inout c)
     let counts = owned_counts(c)
@@ -331,8 +302,7 @@ function analyze_ownership(c: inout Checker, rows: Rows) -> List<Located> effect
         loans = [],
         call_loans = 0,
         exits = [],
-        quiet = false,
-        failed = false,
+        reported = [:],
         found = [],
         move_only,
         rows,
@@ -347,7 +317,6 @@ function analyze_ownership(c: inout Checker, rows: Rows) -> List<Located> effect
         } else if function_of(c, index).body is some(body) {
             own_block_value(c, inout o, body)
         }
-        if o.failed { return o.found }
     }
     for capabilities in [true, false] {
         for index in 0 .. length(c.entries) {
@@ -361,7 +330,6 @@ function analyze_ownership(c: inout Checker, rows: Rows) -> List<Located> effect
                 let some(body) = member.body else { continue }
                 begin_body(inout c, inout o, index, counts)
                 own_block_value(c, inout o, body)
-                if o.failed { return o.found }
             }
         }
     }

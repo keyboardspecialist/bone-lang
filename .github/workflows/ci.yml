@@ -69,17 +69,24 @@ jobs:
       - run: ctest --test-dir build -R '^bootstrap_' --output-on-failure
       - run: ctest --test-dir build -E '^bootstrap_' --output-on-failure -j 2
 
+  # Broken programs to the compiler `bone` embeds, with the host under ASan
+  # and UBSan. The inputs are the same on every push; stress.yml makes new
+  # ones every week.
   fuzz-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:abort_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y clang ninja-build
       - run: scripts/fetch-wasm-deps.sh "$RUNNER_TEMP/wasm-deps"
       - run: >
           CC=clang cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
-          -DBUILD_TESTING=OFF -DBONE_ENABLE_WERROR=ON -DBONE_BUILD_FUZZERS=ON
+          -DBUILD_TESTING=OFF -DBONE_ENABLE_WERROR=ON -DBONE_ENABLE_SANITIZERS=ON
           "-DBONE_WASMTIME_ROOT=$RUNNER_TEMP/wasm-deps/wasmtime-49.0.1"
-      - run: cmake --build build --parallel 2 --target bone_parser_fuzzer bone_package_fuzzer
-      - run: timeout 180 build/fuzz/bone_parser_fuzzer fuzz/corpus/parser -dict=fuzz/bone.dict -seed=1 -runs=1000 -max_len=262144 -timeout=5
-      - run: timeout 180 build/fuzz/bone_package_fuzzer fuzz/corpus/package -seed=1 -runs=500 -max_len=262144 -timeout=10
+      - run: cmake --build build --parallel 2 --target bone
+      - run: >
+          timeout 600 python3 tests/fuzz_compiler.py --bone build/bone
+          --module build/bootstrap/b.wasm --seed 1 --runs 2000 --jobs 2

@@ -1,6 +1,6 @@
 # Design: what the specification leaves open before B is the only front end
 
-Status: decided by the owner on 2026-12-20: every recommendation accepted, the variant constructor as a value made an error (section 6) included. Landed on 2026-12-20, after stage 2: the specification states the rules of sections 3.1 to 3.4, 3.6, 4, 5 and 6; both front ends, the recordings and the corpus follow them; B's back end runs generic refined types (7); and the code table (8) lists every code, the runtime codes included. Two follow-ups landed with them: a syntax-error region begins only at a declaration word in column 1 (decided by the owner on 2026-12-20), and `BONE-FMT-002` and the `break` case of `BONE-RESOLVE-012`, which nothing reached, are gone. The items marked for stage 6 (ownership, follow-on type errors) wait for it.
+Status: decided by the owner on 2026-12-20: every recommendation accepted, the variant constructor as a value made an error (section 6) included. Landed on 2026-12-20, after stage 2: the specification states the rules of sections 3.1 to 3.4, 3.6, 4, 5 and 6; both front ends, the recordings and the corpus follow them; B's back end runs generic refined types (7); and the code table (8) lists every code, the runtime codes included. Two follow-ups landed with them: a syntax-error region begins only at a declaration word in column 1 (decided by the owner on 2026-12-20), and `BONE-FMT-002` and the `break` case of `BONE-RESOLVE-012`, which nothing reached, are gone. The items marked for stage 6 (ownership, follow-on type errors) landed with it, in B only; section 11 lists what it turned up and leaves to the owner.
 
 Stage 1 of [retire-c-front-end.md](retire-c-front-end.md) recorded the C
 front end's diagnostics in `tests/verdicts/`, and the compiler in
@@ -981,3 +981,30 @@ counts corpus expected outputs.
 | 6 | Variant as a value | Not a value: `BONE-TYPE-020`, wrap in a lambda | ~15 lines | ~15 lines | None; 1 new case |
 | 7 | Generic refined types | Implement in B's back end | ~40-60 lines | None | None; `interpreter_only` dropped |
 | 8 | Unnamed codes | A table of every code, meaning and phase | None | None | None |
+
+## 11. Found in stage 6, open
+
+Nothing here is decided; the compiler does what is said below until it is.
+
+**A file that is not UTF-8.** The specification says "A source file is UTF-8
+text with the extension `.bone`" and gives codes for a literal
+(`BONE-LEX-007`) and for a byte that begins no token, "outside a literal or
+comment" (`BONE-LEX-001`). It does not say what ill-formed UTF-8 in a comment
+is. No error is reported, and then loading stops the compiler on an
+`unreachable` (`compiler/load.bone`). Proposed: `BONE-LEX-001` at the first
+ill-formed byte of a comment, as for a NUL byte, which is an error anywhere.
+
+**The other arguments of a call with an erroneous one.** The rule of 3.3 says
+that "an operator, call, `return` or condition with such an operand reports
+nothing more". Read literally, `f(missing, "x")` would say nothing of a wrong
+second argument. The compiler still reports it: an argument without a type
+fits its parameter, and each other argument is checked for itself. Only a
+call whose callee has no type reports nothing. Operators follow the text:
+`missing && 5` reports `missing` alone. Proposed: say so in the text.
+
+**Declarations with a wrong written type.** The rule speaks of expressions, so
+these still follow an error in a written type: `BONE-ENTRY-003` for an entry
+point's parameter or result, `BONE-TYPE-021` and `-023` for a method's
+signature against its trait's, and a `match` without arms on a type whose
+declaration is wrong, which is reported as not exhaustive. Proposed: the same
+rule for written types.

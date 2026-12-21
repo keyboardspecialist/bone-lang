@@ -4,8 +4,8 @@ use resolved.{DeclarationKind, Target}
 use syntax.{Argument, Expr, FieldValue, Mode, Parameter, Span, expr_span}
 use types.{Atom, Ty, any_vacant, kind_code, loosely_equal, mentions, nominal_declaration, replace_self, substitute, vacant}
 
-// Calls, constructions, record literals and updates (`bone_type_call` and
-// the functions around it), and what a call can fail with.
+// Calls, constructions, record literals and updates, and what a call can fail
+// with.
 
 /// The `inout` written before an argument.
 function marker_span(c: Checker, value: Expr) -> Span effects { pure } {
@@ -46,9 +46,9 @@ function unmarked_arguments(c: inout Checker, arguments: List<Argument>) -> () e
     }
 }
 
-/// Checks each argument where nothing is expected.
+/// Checks the arguments of a call whose callee is wrong.
 function argument_types(c: inout Checker, arguments: List<Argument>) -> () effects { pure } {
-    for argument in arguments { let _ = plain_type(inout c, argument.value) }
+    for argument in arguments { stray_type(inout c, argument.value) }
 }
 
 /// Named arguments are written in declaration order: the last place
@@ -157,7 +157,11 @@ function call_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Exp
         }
     }
     if callee_type is method(_, _) { return method_call(inout c, key, expression) }
-    if receiver_marked && !(callee_type is error | unknown) {
+    if callee_type == Ty.error {
+        argument_types(inout c, arguments)
+        return callee_type
+    }
+    if receiver_marked {
         report(inout c, receiver_marker(call_span), "BONE-TYPE-039", "only a trait method call has a receiver to write 'inout'")
     }
     let resolution = callee_target(c, callee)
@@ -197,7 +201,7 @@ function call_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Exp
             let actual = if count < length(parameters) {
                 expected_type(inout c, argument.value, parameters[count])
             } else {
-                plain_type(inout c, argument.value)
+                expected_type(inout c, argument.value, Ty.error)
             }
             if argument.name is some(name) {
                 report(inout c, name, "BONE-TYPE-012", "calls through function values require positional arguments")
@@ -223,10 +227,8 @@ function call_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Exp
     }
     if target < 0 && operation is none {
         argument_types(inout c, arguments)
-        if !(callee_type is unknown | error) {
-            report(inout c, c_span(c, callee), "BONE-TYPE-010", "expression is not callable")
-        }
-        return Ty.unknown
+        report(inout c, c_span(c, callee), "BONE-TYPE-010", "expression is not callable")
+        return Ty.error
     }
     // The parameters, as written in the source of what is called.
     let (parameters, owner_source, declared_result) = match operation {
@@ -247,6 +249,8 @@ function call_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Exp
         for _ in 0 .. generic_count { generic_arguments += [Ty.unknown] }
     }
     let parameter_count = length(parameters)
+    var declared_types: List<Ty> = []
+    for parameter in parameters { declared_types += [written_in(inout c, owner_source, parameter.written)] }
     var used: List<Bool> = []
     var actual_types: List<Ty> = []
     var actual_values: List<Expr> = []
@@ -280,12 +284,14 @@ function call_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Exp
             matched = positional
             positional += 1
         }
-        var contextual_type = Ty.unknown
+        var contextual_type = Ty.error
         if matched >= 0 {
-            contextual_type = written_in(inout c, owner_source, parameters[matched].written)
+            contextual_type = declared_types[matched]
             let known = generic_count != 0 && !(any argument_type in generic_arguments { argument_type is unknown | error })
             if generic_count != 0 && (explicit || known) {
                 contextual_type = substitute(contextual_type, target, generic_arguments)
+            } else if generic_count != 0 && any known_type in actual_types { known_type == Ty.error } {
+                contextual_type = Ty.error
             }
         }
         let actual = expected_type(inout c, argument.value, contextual_type)
@@ -301,8 +307,7 @@ function call_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Exp
             actual_values[matched] = argument.value
             if generic_count != 0 && !explicit {
                 var conflict = false
-                let declared = written_in(inout c, owner_source, parameter.written)
-                let _ = infer_argument(inout c, declared, actual, target, inout generic_arguments, inout conflict)
+                let _ = infer_argument(inout c, declared_types[matched], actual, target, inout generic_arguments, inout conflict)
                 if conflict {
                     report(inout c, c_span(c, argument.value), "BONE-TYPE-017",
                         "generic argument inference produced conflicting exact types")
@@ -314,7 +319,8 @@ function call_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Exp
         report(inout c, call_at, "BONE-TYPE-006", "function call has the wrong number of arguments")
     }
     let complete = !(any argument_type in generic_arguments { argument_type is unknown | error | never })
-    if generic_count != 0 && !complete {
+    let erroneous = any argument_type in generic_arguments + actual_types + declared_types { argument_type == Ty.error }
+    if generic_count != 0 && !complete && !erroneous {
         report(inout c, call_at, "BONE-TYPE-018", "generic call has an uninferred type argument")
     }
     if complete {
@@ -326,7 +332,7 @@ function call_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Exp
         }
         for index in 0 .. parameter_count {
             if !used[index] { continue }
-            var expected = written_in(inout c, owner_source, parameters[index].written)
+            var expected = declared_types[index]
             if generic_count != 0 { expected = substitute(expected, target, generic_arguments) }
             if !assignable(inout c, expected, actual_types[index], Option.some(c_span(c, actual_values[index]))) {
                 report(inout c, c_span(c, actual_values[index]), "BONE-TYPE-005",
@@ -339,7 +345,7 @@ function call_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Exp
             c.call_arguments[key] = (target, generic_arguments)
         }
     }
-    return if unknown_authority { Ty.error } else { result }
+    return if unknown_authority || !complete { Ty.error } else { result }
 }
 
 function method_call(c: inout Checker, key: (Int64, Int64, Int64), expression: Expr) -> Ty effects { pure } {
@@ -397,7 +403,7 @@ function method_call(c: inout Checker, key: (Int64, Int64, Int64), expression: E
             matched = positional
             positional += 1
         }
-        var expected = Ty.unknown
+        var expected = Ty.error
         if matched >= 0 { expected = replace_self(written_in(inout c, trait_source, parameters[matched].written), receiver) }
         let actual = expected_type(inout c, argument.value, expected)
         if matched >= 0 {
@@ -477,19 +483,21 @@ function determines(arguments: List<Ty>, definition: Int64, ty: Ty, depth: Int64
     }
 }
 
-function inference_expected(arguments: List<Ty>, definition: Int64, declared: Ty) -> Ty effects { pure } {
-    if !determines(arguments, definition, declared, 0) { return Ty.unknown }
+/// The type a field declared with declared takes: unknown while it is still
+/// to be inferred, or an error when erroneous, once an error keeps it from
+/// being inferred.
+function inference_expected(arguments: List<Ty>, definition: Int64, declared: Ty, erroneous: Bool) -> Ty effects { pure } {
+    if !determines(arguments, definition, declared, 0) { return if erroneous { Ty.error } else { Ty.unknown } }
     return substitute(declared, definition, arguments)
 }
 
-/// The instantiated type, or an error after a report at at.
+/// The instantiated type, or an error after a report at at; when erroneous,
+/// after the one that kept a type argument from being inferred.
 function inference_finish(c: inout Checker, arguments: List<Ty>, definition: Int64, erroneous: Bool, at: Span) -> Ty
 effects { pure }
 {
-    let failed = erroneous || any argument in arguments { argument == Ty.error }
-    let unknown = any argument in arguments { argument == Ty.unknown }
-    if failed || unknown {
-        if !failed {
+    if any argument in arguments { argument is unknown | error } {
+        if !erroneous && !(any argument in arguments { argument == Ty.error }) {
             report(inout c, at, "BONE-TYPE-016",
                 "cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected")
         }
@@ -517,7 +525,7 @@ effects { pure }
         some(list) => list
         none => []
     }
-    var erroneous = false
+    var erroneous = c.expected == Ty.error
     var matched_fields: List<(Expr, Int64)> = []
     var positional = 0
     var seen_named = false
@@ -542,10 +550,10 @@ effects { pure }
             positional += 1
         }
         if matched < 0 {
-            let _ = plain_type(inout c, argument.value)
+            stray_type(inout c, argument.value)
             report(inout c, argument_at(argument), "BONE-TYPE-014", "variant has an unknown payload argument")
         } else if used[matched] {
-            let _ = plain_type(inout c, argument.value)
+            stray_type(inout c, argument.value)
             report(inout c, argument_at(argument), "BONE-TYPE-014",
                 "variant payload field is given more than once")
         } else {
@@ -553,13 +561,13 @@ effects { pure }
             matched_fields += [(argument.value, matched)]
             let declared = written_in(inout c, source, fields[matched].written)
             let expected = if inference is some(_) {
-                inference_expected(inferred, owner, declared)
+                inference_expected(inferred, owner, declared, erroneous)
             } else {
                 member_template(owner_type, declared)
             }
             let actual = expected_type(inout c, argument.value, expected)
             if inference is some(_) {
-                if actual == Ty.error { erroneous = true }
+                if actual == Ty.error || declared == Ty.error { erroneous = true }
                 var conflict = false
                 let _ = infer_argument(inout c, declared, actual, owner, inout inferred, inout conflict)
             } else if !assignable(inout c, expected, actual, Option.some(c_span(c, argument.value))) {
@@ -611,13 +619,17 @@ function record_type(c: inout Checker, expression: Expr) -> Ty effects { pure } 
         }
     }
     if definition >= 0 && is_intrinsic(c, definition) {
-        for field in fields { let _ = plain_type(inout c, field_value(field)) }
+        for field in fields { stray_type(inout c, field_value(field)) }
         report(inout c, record_at, "BONE-TYPE-038",
             "this type has no fields to give: a list is written '[a, b]' and a map '[key: value]'")
         return Ty.error
     }
+    if constructed == Ty.error {
+        for field in fields { stray_type(inout c, field_value(field)) }
+        return constructed
+    }
     if definition < 0 || kind_of(c, definition) != DeclarationKind.record_ {
-        for field in fields { let _ = plain_type(inout c, field_value(field)) }
+        for field in fields { stray_type(inout c, field_value(field)) }
         report(inout c, record_at, "BONE-TYPE-011", "record construction requires a record type")
         return Ty.error
     }
@@ -630,7 +642,7 @@ function record_type(c: inout Checker, expression: Expr) -> Ty effects { pure } 
         some(list) => list
         none => []
     }
-    var erroneous = false
+    var erroneous = c.expected == Ty.error
     var matched_fields: List<(Expr, Int64)> = []
     for field in fields {
         let value = field_value(field)
@@ -644,22 +656,22 @@ function record_type(c: inout Checker, expression: Expr) -> Ty effects { pure } 
         }
         if matched < 0 {
             report(inout c, field.name, "BONE-TYPE-013", "record literal contains an unknown field")
-            let _ = plain_type(inout c, value)
+            stray_type(inout c, value)
         } else if used[matched] {
-            let _ = plain_type(inout c, value)
+            stray_type(inout c, value)
             report(inout c, field.name, "BONE-TYPE-013", "record literal supplies a field more than once")
         } else {
             used[matched] = true
             matched_fields += [(value, matched)]
             let declared = written_in(inout c, source, declared_fields[matched].written)
             let expected = if inference is some(_) {
-                inference_expected(inferred, definition, declared)
+                inference_expected(inferred, definition, declared, erroneous)
             } else {
                 member_template(constructed, declared)
             }
             let actual = expected_type(inout c, value, expected)
             if inference is some(_) {
-                if actual == Ty.error { erroneous = true }
+                if actual == Ty.error || declared == Ty.error { erroneous = true }
                 var conflict = false
                 let _ = infer_argument(inout c, declared, actual, definition, inout inferred, inout conflict)
             } else if !assignable(inout c, expected, actual, Option.some(c_span(c, value))) {
@@ -694,7 +706,7 @@ effects { pure }
     let some(source) = capability_source(c, capability_id) else {
         let interface = is_interface(c, capability_id)
         if !interface && length(fields) == 0 { return Ty.nominal(capability_id) }
-        for field in fields { let _ = plain_type(inout c, field_value(field)) }
+        for field in fields { stray_type(inout c, field_value(field)) }
         report(inout c, record_at, "BONE-TYPE-015", if interface {
             "an interface cannot be constructed; construct a capability that implements it"
         } else {
@@ -715,7 +727,7 @@ effects { pure }
                 report(inout c, c_span(c, value), "BONE-TYPE-015", "derived capability source has the wrong capability type")
                 valid = false
             }
-            if origin_at(c, key_of(c, value), true) is none {
+            if actual != Ty.error && origin_at(c, key_of(c, value), true) is none {
                 report(inout c, c_span(c, value), "BONE-TYPE-015", "derived capability source has no known root authority")
                 valid = false
             }
@@ -732,7 +744,7 @@ function update_type(c: inout Checker, expression: Expr) -> Ty effects { pure } 
     let update(_, base_expression, fields) = expression else { return Ty.error }
     let base = plain_type(inout c, base_expression)
     if base == Ty.error {
-        for field in fields { let _ = plain_type(inout c, field_value(field)) }
+        for field in fields { stray_type(inout c, field_value(field)) }
         return base
     }
     var record_ty = base
@@ -742,13 +754,13 @@ function update_type(c: inout Checker, expression: Expr) -> Ty effects { pure } 
         definition = nominal_declaration(record_ty)
     }
     if definition < 0 || kind_of(c, definition) != DeclarationKind.record_ || is_intrinsic(c, definition) {
-        for field in fields { let _ = plain_type(inout c, field_value(field)) }
+        for field in fields { stray_type(inout c, field_value(field)) }
         report_named(inout c, c_span(c, base_expression), "BONE-TYPE-011",
             "'with' updates a record, or a distinct or refined type over one, but this value has type ", base, "")
         return Ty.error
     }
     if !is_data(c, base) {
-        for field in fields { let _ = plain_type(inout c, field_value(field)) }
+        for field in fields { stray_type(inout c, field_value(field)) }
         report_named(inout c, c_span(c, base_expression), "BONE-TYPE-011", "'with' updates a record of data, but ", base,
             " holds a capability or a function")
         return Ty.error
@@ -768,7 +780,7 @@ function update_type(c: inout Checker, expression: Expr) -> Ty effects { pure } 
         }
         let repeated = found >= 0 && any earlier in named { earlier == found }
         if found < 0 || repeated {
-            let _ = plain_type(inout c, value)
+            stray_type(inout c, value)
             report(inout c, field.name, "BONE-TYPE-013", if found < 0 {
                 "record update names an unknown field"
             } else {
@@ -859,13 +871,13 @@ effects { pure }
         update(_, _, _) => {
             let updated = nominal_declaration(type_at(c, key))
             if tried && updated >= 0 && kind_of(c, updated) == DeclarationKind.type_
-                && c.refinement_errors[updated] != Ty.unknown {
+                && !vacant(c.refinement_errors[updated]) {
                     known = add_error(known, c.refinement_errors[updated])
                 }
         }
         call(_, callee, arguments, _) => {
             if get(c.constructions, key) is some(constructed) {
-                if tried && c.refinement_errors[constructed] != Ty.unknown {
+                if tried && !vacant(c.refinement_errors[constructed]) {
                     known = add_error(known, c.refinement_errors[constructed])
                 }
                 return (known, pending)
@@ -933,11 +945,31 @@ function failure_doubted(c: inout Checker) -> () effects { pure } {
     }
 }
 
-/// Whether the call names a function whose inferred errors are in doubt.
+/// Whether what a call or an update can fail with is in doubt: it names a
+/// function whose inferred errors are, or a type whose error is, or its
+/// callee has the error type, or its errors are those of a callback in
+/// doubt.
 function call_doubted(c: Checker, expression: Expr) -> Bool effects { pure } {
-    let call(_, callee, _, _) = bare(expression) else { return false }
+    if bare(expression) is update(_, _, _) {
+        let updated = nominal_declaration(type_at(c, key_of(c, bare(expression))))
+        return updated >= 0 && c.refinement_errors[updated] == Ty.error
+    }
+    let call(_, callee, arguments, _) = bare(expression) else { return false }
+    if get(c.constructions, key_of(c, bare(expression))) is some(definition) {
+        return c.refinement_errors[definition] == Ty.error
+    }
     return match type_at(c, key_of(c, callee)) {
         function_value(routine) => c.doubts[routine]
+            || (has_effect_parameter(c, routine) && (any argument in arguments {
+                match type_at(c, key_of(c, argument.value)) {
+                    error => true
+                    function_value(passed) => c.doubts[passed]
+                    _ => false
+                }
+            } || any parameter in function_of(c, routine).parameters {
+                get(c.written, written_key(c, routine, parameter.written)) == Option.some(Ty.error)
+        }))
+        error => true
         _ => false
     }
 }
@@ -981,7 +1013,8 @@ function single_declared_error(c: Checker, guard_line: Bool) -> Ty effects { pur
 function fail_statement(c: inout Checker, at: Span, error_expression: Expr) -> () effects { pure } {
     let owner = failure_owner(c)
     let error = expected_type(inout c, error_expression, single_declared_error(c, false))
-    if error is error | unknown | never { return }
+    if error == Ty.error { failure_doubted(inout c) }
+    if error is error | never { return }
     if owner is pure_code {
         report(inout c, at, "BONE-FAIL-008", c.pure_context + " cannot fail")
     } else if !valid_error_type(c, error) {

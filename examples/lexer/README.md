@@ -5,7 +5,7 @@ Counts the tokens of a Bone source with the Bone lexer of the front end in
 `bone.package`. The lexer reads the source as `Bytes`, looks at one byte at a
 time by offset, and takes keywords out with `slice` and a `match` on `Text`
 literals, so it runs in time linear in the size of its input. This example
-groups its tokens as `tests/lexer_counts.c` groups the C lexer's: whitespace,
+counts its tokens in groups: whitespace,
 line breaks, comments, identifiers, keywords, integers, characters, texts,
 punctuation, and bytes that start no token.
 
@@ -23,7 +23,6 @@ bone run examples/lexer -- "$(cat compiler/lexer.bone)" 100
 bone test examples/lexer
 ```
 
-`tests/lexer_example.py` (CTest `lexer_example`) compares its counts with
-the C lexer's on every `.bone` file of the corpus and the examples, and times
-a 1 MB input. It builds the example once and its module does the lexing; in
-a Debug build 1 MB takes well under a second.
+`tests/lexer_example.py` (CTest `lexer_example`) counts a 1 MB input, checks
+that the counts are those of one copy times the number of copies, and prints
+the time it takes, well under a second.

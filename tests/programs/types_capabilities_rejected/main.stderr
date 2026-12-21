@@ -17,6 +17,5 @@ types_capabilities_rejected/main.bone:83:5: error[BONE-AUTHORITY-001]: an assign
 types_capabilities_rejected/main.bone:94:5: error[BONE-AUTHORITY-001]: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
 types_capabilities_rejected/main.bone:100:5: error[BONE-AUTHORITY-001]: a field or tuple element that holds a capability or a bound operation cannot be assigned
 types_capabilities_rejected/main.bone:105:12: error[BONE-TYPE-015]: an interface cannot be constructed; construct a capability that implements it
-types_capabilities_rejected/main.bone:110:5: error[BONE-FAIL-002]: this call cannot fail, so it must not be marked with 'try'
 types_capabilities_rejected/main.bone:110:16: error[BONE-TYPE-015]: capability has no operation with this name
 types_capabilities_rejected/main.bone:115:12: error[BONE-FAIL-001]: this call can fail with FileError: mark it with 'try'

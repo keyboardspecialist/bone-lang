@@ -450,7 +450,7 @@ copies like an `Int64`.
 
 *Settled.*
 
-- The prelude is a Bone source file (`src/prelude.bone`, module `bone.prelude`)
+- The prelude is a Bone source file (`prelude/prelude.bone`, module `bone.prelude`)
   compiled with every package. Its public declarations are visible in every
   module without `use`, after the module's own declarations and its imports,
   so a module that declares its own `Option` uses that one. The module name
@@ -529,8 +529,8 @@ in source order among themselves.
   both versions have are in a different order (shown as
   `fails order: guards reordered`), or a guard was removed from before a guard
   that stays, whose cases it took.
-- `bone inspect` shows the error of a guard as `"error"` on its obligation and
-  the written type of a typed pattern as `"type"`.
+- `bone inspect` shows `fails<E>` in the effect rows it lists, inferred ones
+  included.
 - `bone fmt`, `bone show`, `bone patch` and `bone merge` handle the new syntax
   like any other.
 

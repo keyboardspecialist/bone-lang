@@ -78,13 +78,11 @@ use wasm_encode.{
     unreachable_,
 }
 
-// The lowering of Bone constructs to WebAssembly, one function per
-// construct, ported from src/wasm_emit_body.c, which mirrors the
-// interpreter's evaluation (src/interpreter.c). Every value is one i64,
-// so an expression leaves one i64 on the stack, or none when it cannot
-// complete, and a statement leaves nothing. Code is written in the order
-// it runs; where the C back end reuses a Binaryen expression, this one
-// keeps the value in a local.
+// The lowering of Bone constructs to WebAssembly, one function per construct.
+// Every value is one i64, so an expression leaves one i64 on the stack, or
+// none when it cannot complete, and a statement leaves nothing. Code is
+// written in the order it runs; a value used more than once is kept in a
+// local.
 //
 // References. Every expression leaves a value the code it is lowered for
 // owns: one reference to it is that code's to keep or release. A construct
@@ -99,14 +97,14 @@ use wasm_encode.{
 /// does not clear.
 record Enclosing { stop: Int64, next: Int64, live: Int64 }
 
-/// One function being written (`BoneWasmFunction`): its code; its
-/// parameters and the locals after them, every one an i64 but the span of
-/// a dispatch unit; the blocks, loops and ifs open around the code being
-/// written, innermost last, by label; the Wasm local of each Bone local it
-/// has bound, and of each `old(...)` snapshot, by obligation and position;
-/// the locals whose references the activation owns, and those of them that
-/// hold one now; and what `result`, the refined value `self`, `break` and
-/// `continue` mean where code is being written.
+/// One function being written: its code; its parameters and the locals after
+/// them, every one an i64 but the span of a dispatch unit; the blocks, loops
+/// and ifs open around the code being written, innermost last, by label; the
+/// Wasm local of each Bone local it has bound, and of each `old(...)`
+/// snapshot, by obligation and position; the locals whose references the
+/// activation owns, and those of them that hold one now; and what `result`,
+/// the refined value `self`, `break` and `continue` mean where code is being
+/// written.
 record Body {
     code: Code,
     parameters: Int64,
@@ -406,8 +404,7 @@ function relive_scope(ir: Ir, e: inout Emitter, b: inout Body, cleanup: List<Int
 }
 
 /// Whether a construct of type outer drops the value of a branch of type
-/// inner and has the value () instead (`bone_ir_drops_value`): a construct
-/// in statement position.
+/// inner and has the value () instead: a construct in statement position.
 function drops_value(ir: Ir, outer: Int64, inner: Int64) -> Bool effects { pure } {
     return ir.types[outer] is unit && !(ir.types[inner] is unit | never)
 }
@@ -905,7 +902,7 @@ function lower_owned_arguments(ir: Ir, e: inout Emitter, b: inout Body, called: 
     return Arguments { held, cells }
 }
 
-/// Whether a callable is the prelude's (`bone_ir_callable_in_prelude`).
+/// Whether a callable is the prelude's.
 function callable_in_prelude(ir: Ir, callable: Int64) -> Bool effects { pure } {
     let entry = ir.callables[callable]
     if entry.kind == CallableKind.test_ { return false }
@@ -937,9 +934,9 @@ function end_call(e: inout Emitter, b: inout Body, saved: Int64) -> () effects {
     }
 }
 
-/// Calls a body unit the way the interpreter invokes a callable: the
-/// arguments, already on the stack, then the depth check at the call's
-/// span, then the body; then restores the call span begin_call saved.
+/// Calls a body unit: the arguments, already on the stack, then the depth
+/// check at the call's span, then the body; then restores the call span
+/// begin_call saved.
 function call_body(ir: Ir, e: inout Emitter, b: inout Body, target: Int64, saved: Int64, span: Span) -> () effects { pure } {
     span_operands(inout b, span)
     call(inout b.code, routine(ir, inout e, Routine.enter))
@@ -985,7 +982,7 @@ function resolve_evidence(ir: Ir, b: Body, evidence: Evidence) -> Int64 effects 
 }
 
 /// The method of the implementation a method belongs to that implements
-/// requirement (`bone_ir_self_method`).
+/// requirement.
 function self_method(ir: Ir, callable: Int64, requirement: Int64) -> Int64 effects { pure } {
     if callable < 0 || callable >= length(ir.callables) || ir.callables[callable].kind != CallableKind.method { return -1 }
     for method in ir.definitions[ir.callables[callable].owner].members {
@@ -1558,13 +1555,13 @@ function lower_let_pattern(ir: Ir, e: inout Emitter, b: inout Body, statement: I
     close(inout b)
 }
 
-/// A `while` or `loop` with its clauses, as the interpreter checks them: the
-/// invariants at the head of the loop, on entry and after every iteration
-/// that goes round again; the measure each time the body begins, which, when
-/// the body begins again, must have been non-negative the last time and be
-/// smaller now. `previous` holds the measure when the body last began, and
-/// `begun` is 1 once it has. What the condition's binding tests bound is
-/// released when it is false and after each run of the body.
+/// A `while` or `loop` with its clauses: the invariants at the head of the
+/// loop, on entry and after every iteration that goes round again; the
+/// measure each time the body begins, which, when the body begins again, must
+/// have been non-negative the last time and be smaller now. `previous` holds
+/// the measure when the body last began, and `begun` is 1 once it has. What
+/// the condition's binding tests bound is released when it is false and after
+/// each run of the body.
 function lower_loop(ir: Ir, e: inout Emitter, b: inout Body, statement: IrStatement) -> () effects { pure } {
     let previous = new_local(inout b)
     let begun = new_local(inout b)
@@ -1659,13 +1656,13 @@ function lower_loop_clauses(ir: Ir, e: inout Emitter, b: inout Body, obligations
 /// it, in locals, to restore on every exit; -1 where it keeps nothing.
 record Caller { cycle: Int64, measure: Int64, latest: Int64, latest_measure: Int64, latest_lambda: Int64, latest_base: Int64 }
 
-/// A recursive function (one on a cycle of calls) keeps, as the interpreter
-/// does, the measure of the body that called it, and runs its contracts
-/// with no measure: its own `decreases`, evaluated after requires, must be
-/// non-negative where the caller's was, and smaller, when the caller is a
-/// measured body on the same cycle. Its body then runs with its own
-/// measure, and every exit restores the caller's. On a cycle a lambda is on
-/// the function also keeps the cycle's globals.
+/// A recursive function (one on a cycle of calls) keeps the measure of the
+/// body that called it, and runs its contracts with no measure: its own
+/// `decreases`, evaluated after requires, must be non-negative where the
+/// caller's was, and smaller, when the caller is a measured body on the same
+/// cycle. Its body then runs with its own measure, and every exit restores
+/// the caller's. On a cycle a lambda is on the function also keeps the
+/// cycle's globals.
 function enter_measure(e: inout Emitter, ir: Ir, b: inout Body, cycle: Int64) -> Caller effects { pure } {
     var caller = Caller { cycle = new_local(inout b), measure = new_local(inout b), latest = -1, latest_measure = -1, latest_lambda = -1, latest_base = -1 }
     let measure_cycle = measure_cycle_global(inout e)
@@ -1837,10 +1834,10 @@ function lower_postconditions(ir: Ir, e: inout Emitter, b: inout Body, result: I
     b.result = -1
 }
 
-/// A callable's body with its contracts (`bone_wasm_lower_function`):
-/// requires, then the `old(...)` snapshots, then the measure, then the
-/// body, then ensures, reading the parameters as they were on entry; then
-/// what the activation holds is released.
+/// A callable's body with its contracts: requires, then the `old(...)`
+/// snapshots, then the measure, then the body, then ensures, reading the
+/// parameters as they were on entry; then what the activation holds is
+/// released.
 function lower_function(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
     let callable = ir.callables[b.unit.callable]
     var checks_result = false
@@ -2008,11 +2005,10 @@ function span_parameters(b: inout Body) -> () effects { pure } {
     local_get(inout b.code, b.span_parameter + 1)
 }
 
-/// Dispatch of a capability operation, as the interpreter's
-/// invoke_operation() does it (`bone_wasm_lower_operation`). An interface's
-/// operation runs the operation of the capability the receiver is, or calls
-/// the host's import when the host supplied the receiver; any other
-/// operation's body runs as an ordinary call.
+/// Dispatch of a capability operation. An interface's operation runs the
+/// operation of the capability the receiver is, or calls the host's import
+/// when the host supplied the receiver; any other operation's body runs as an
+/// ordinary call.
 function lower_operation(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
     let operation = b.unit.callable
     let callable = ir.callables[operation]

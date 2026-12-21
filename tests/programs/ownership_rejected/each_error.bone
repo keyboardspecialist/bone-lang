@@ -1,0 +1,53 @@
+module programs.ownership_rejected.each_error
+
+// Every error of every body is reported, but a moved local only at its first
+// use after the move.
+capability Clock {
+    function read() -> Int64 effects { pure }
+}
+
+function take(clock: capability Clock) -> Bool { return true }
+
+function assign(target: inout Int64, other: inout Int64, value: Bool) -> () effects { pure } {
+    target = if value { 1 } else { 0 }
+}
+
+function two_locals(clock: capability Clock, again: capability Clock) -> Int64 effects { pure } {
+    let first = clock
+    let second = again
+    let sum = clock.read() + again.read()
+    return sum + clock.read()
+}
+
+function lent(clock: borrow capability Clock) -> () effects { pure } {
+    let first = clock
+    let second = clock
+}
+
+function guarded(clock: capability Clock, n: Int64) -> Int64 effects { pure } {
+    return match n {
+        1 if take(clock) => clock.read()
+        _ => clock.read()
+    }
+}
+
+/// The first pass finds the use of `clock` after the move; only the second
+/// finds that of `other`.
+function looped(clock: capability Clock, other: capability Clock) -> Int64 effects { pure } {
+    var sum = 0
+    for i in 0 .. 3 {
+        for j in 0 .. 3 {
+            let moved = other
+        }
+        let moved = clock
+        sum += clock.read()
+    }
+    return sum + other.read()
+}
+
+function arguments(clock: capability Clock) -> () effects { pure } {
+    var list = [1]
+    var n = 1
+    assign(inout n, inout n, take(clock))
+    assign(inout list[if take(clock) { 0 } else { 1 }], inout n, true)
+}

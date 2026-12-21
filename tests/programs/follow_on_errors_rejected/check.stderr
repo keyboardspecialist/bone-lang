@@ -1,0 +1,12 @@
+follow_on_errors_rejected/main.bone:12:36: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+follow_on_errors_rejected/main.bone:25:53: error[BONE-TYPE-034]: no function of this name takes a first argument of type Bool
+follow_on_errors_rejected/main.bone:30:12: error[BONE-TYPE-034]: no function of this name takes a first argument of type Bool
+follow_on_errors_rejected/main.bone:34:8: error[BONE-TYPE-010]: expression is not callable
+follow_on_errors_rejected/main.bone:35:11: error[BONE-TYPE-034]: no function of this name takes a first argument of type Bool
+follow_on_errors_rejected/main.bone:40:18: error[BONE-TYPE-034]: no function of this name takes a first argument of type Bool
+follow_on_errors_rejected/main.bone:47:17: error[BONE-TYPE-034]: no function of this name takes a first argument of type Bool
+follow_on_errors_rejected/main.bone:54:39: error[BONE-TYPE-034]: no function of this name takes a first argument of type Bool
+follow_on_errors_rejected/main.bone:61:13: error[BONE-TYPE-034]: no function of this name takes a first argument of type Bool
+follow_on_errors_rejected/main.bone:62:43: error[BONE-TYPE-034]: no function of this name takes a first argument of type Bool
+follow_on_errors_rejected/main.bone:67:26: error[BONE-TYPE-010]: expression is not callable
+follow_on_errors_rejected/main.bone:68:16: error[BONE-TYPE-010]: expression is not callable

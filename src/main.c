@@ -1,10 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
 
-#include "bone/compilation.h"
-#include "bone/diagnostic.h"
-#include "bone/formatter.h"
-#include "bone/package.h"
-#include "bone/source.h"
 #include "host_files.h"
 #include "wasm_cli.h"
 
@@ -450,48 +445,6 @@ static bool bone_format_write_transaction(const BoneRewrite *rewrites, size_t re
     return true;
 }
 
-/* What `bone fmt --stdout` printed while the C formatter formatted files:
-   hidden `bone inspect --format`, for tests/record_verdicts.py, which
-   records the C front end's verdicts while it exists. */
-static int bone_format_path_in_c(const char *path) {
-    BonePackage package;
-    BoneDiagnostics diagnostics;
-    char load_error[512];
-    bone_package_init(&package);
-    bone_diagnostics_init(&diagnostics);
-    int result = 1;
-    if (!bone_package_load(&package, path, &diagnostics, load_error, sizeof(load_error))) {
-        fprintf(stderr, "bone: %s\n", load_error);
-    } else if (package.is_directory) {
-        fputs("bone: inspect --format accepts only a regular .bone file\n", stderr);
-        result = 2;
-    } else if (diagnostics.count != 0) {
-        bone_diagnostics_sort(&diagnostics);
-        bone_package_diagnostics_render_human(stderr, &package, &diagnostics);
-    } else {
-        BoneFormatted formatted;
-        BoneDiagnostics file_diagnostics;
-        bone_formatted_init(&formatted);
-        bone_diagnostics_init(&file_diagnostics);
-        if (!bone_format_source(&package.files[0].source, &formatted, &file_diagnostics)) {
-            if (file_diagnostics.count != 0) {
-                bone_diagnostics_render_human(stderr, &package.files[0].source, &file_diagnostics);
-            } else {
-                fprintf(stderr, "bone: out of memory while formatting '%s'\n", path);
-            }
-        } else if (!bone_write_all(STDOUT_FILENO, formatted.text, formatted.length)) {
-            fprintf(stderr, "bone: cannot write formatted source: %s\n", strerror(errno));
-        } else {
-            result = 0;
-        }
-        bone_diagnostics_free(&file_diagnostics);
-        bone_formatted_free(&formatted);
-    }
-    bone_diagnostics_free(&diagnostics);
-    bone_package_free(&package);
-    return result;
-}
-
 /* `bone fmt`: the embedded compiler formats the files of the root package
    (format_main in compiler/report.bone), and this prints the one file
    asked for, names the files that are not formatted, or writes those that
@@ -605,96 +558,11 @@ static int bone_cli_infrastructure_failure(
     return 1;
 }
 
-/* Explains a compilation that stopped without a source diagnostic to blame:
-   the exhausted compiler resource limit when there is one, else memory. */
-static void bone_render_resource_failure(
-    const BoneCompilationSession *session, const char *path, bool json
-) {
-    char message[160];
-    const char *limit = bone_compilation_resource_limit(session);
-    if (limit == NULL) {
-        snprintf(message, sizeof(message),
-            "compilation stopped because the compiler ran out of memory");
-    } else {
-        snprintf(message, sizeof(message),
-            "compilation stopped at a compiler resource limit: %s", limit);
-    }
-    if (json) bone_render_cli_error(stdout, "infrastructure", message, path);
-    else fprintf(stderr, "bone: %s\n", message);
-}
-
-static void bone_render_failure_diagnostics_human(
-    const BoneCompilationSession *session, const char *path
-) {
-    (void)bone_compilation_diagnostics_render_human(stderr, session);
-    if (bone_compilation_resource_limit(session) != NULL) {
-        bone_render_resource_failure(session, path, false);
-    }
-}
-
-/* The JSON counterpart: the diagnostics array, then the exhausted limit as a
-   CLI error object on its own line. */
-static void bone_render_failure_diagnostics_json(
-    const BoneCompilationSession *session, const char *path
-) {
-    (void)bone_compilation_diagnostics_render_json(stdout, session);
-    if (bone_compilation_resource_limit(session) != NULL) {
-        bone_render_resource_failure(session, path, true);
-    }
-}
-
-/* What `bone check --diagnostic-format=json` printed while the C front end
-   checked programs: hidden `bone inspect --diagnostics`, for
-   tests/record_verdicts.py, which records C's verdicts while C exists. */
-static int bone_check_path_in_c(const char *path, bool json) {
-    BoneCompilationSession *session = bone_compilation_create();
-    if (session == NULL) {
-        if (json) bone_render_cli_error(stdout, "infrastructure",
-            "compilation stopped because the compiler ran out of memory", path);
-        else fputs("bone: compilation stopped because the compiler ran out of memory\n", stderr);
-        return 1;
-    }
-    BoneCompilationOutcome outcome = bone_compilation_compile_path(session, path);
-    BoneCompilationSummary summary;
-    const char *error = bone_compilation_error(session);
-    if (!bone_compilation_summary(session, &summary)) {
-        bone_compilation_free(session);
-        return bone_cli_infrastructure_failure(path, json,
-            "compilation result is unavailable");
-    }
-    if (json && outcome == BONE_COMPILATION_LOAD_FAILED) {
-        bone_render_cli_error(stdout, "load", error, path);
-    } else if (json && outcome == BONE_COMPILATION_RESOURCE_FAILED
-        && summary.diagnostic_count == 0) {
-        bone_render_resource_failure(session, path, true);
-    } else if (json) {
-        bone_render_failure_diagnostics_json(session, path);
-    } else if (outcome == BONE_COMPILATION_LOAD_FAILED) {
-        fprintf(stderr, "bone: %s\n", error);
-    } else if (summary.diagnostic_count != 0) {
-        bone_render_failure_diagnostics_human(session, path);
-    } else if (outcome != BONE_COMPILATION_SUCCEEDED) {
-        bone_render_resource_failure(session, path, false);
-    } else if (summary.is_directory) {
-        printf("checked %s: %zu file%s, %zu declaration%s\n", path,
-            summary.file_count,
-            summary.file_count == 1 ? "" : "s",
-            summary.declaration_count,
-            summary.declaration_count == 1 ? "" : "s");
-    } else {
-        printf("checked %s: %zu declaration%s\n", path,
-            summary.declaration_count,
-            summary.declaration_count == 1 ? "" : "s");
-    }
-    bone_compilation_free(session);
-    return outcome == BONE_COMPILATION_SUCCEEDED ? 0 : 1;
-}
-
-/* `bone check`: the embedded compiler checks the program and says what it
-   found, as compiler/report.bone prints it. */
-static int bone_check_path(const char *path, bool json) {
+/* `bone check` and `bone inspect`, by mode: the embedded compiler checks the
+   program and says what it found, as compiler/report.bone prints it. */
+static int bone_check_path(BoneWasmCliMode mode, const char *path, bool json) {
     BoneWasmCliCompiled compiled;
-    bone_wasm_cli_compile_path(BONE_WASM_CLI_CHECK, path, json, &compiled);
+    bone_wasm_cli_compile_path(mode, path, json, &compiled);
     int status = 1;
     switch (compiled.verdict) {
         case BONE_WASM_CLI_LOAD:
@@ -1423,42 +1291,6 @@ static int bone_test_path(const char *path, bool json, const BoneRunLimits *limi
     int status = bone_test_close(json, compiled.test_count, passed);
     bone_wasm_cli_compiled_free(&compiled);
     return status;
-}
-
-/* `bone inspect` prints the inspection; with ir_text, the IR as text
-   (hidden options --ir and --ir-all, for tests/compiler_ir.py). */
-static int bone_inspect_path(const char *path, int ir_text) {
-    BoneCompilationSession *session = bone_compilation_create();
-    if (session == NULL) {
-        bone_render_cli_error(stdout, "infrastructure",
-            "compilation stopped because the compiler ran out of memory", path);
-        return 1;
-    }
-    BoneCompilationOutcome outcome = bone_compilation_compile_path(session, path);
-    BoneCompilationSummary summary;
-    if (!bone_compilation_summary(session, &summary)) {
-        bone_compilation_free(session);
-        return bone_cli_infrastructure_failure(path, true,
-            "compilation result is unavailable");
-    }
-    if (outcome == BONE_COMPILATION_LOAD_FAILED) {
-        bone_render_cli_error(stdout, "load", bone_compilation_error(session), path);
-    } else if (outcome == BONE_COMPILATION_RESOURCE_FAILED
-        && summary.diagnostic_count == 0) {
-        bone_render_resource_failure(session, path, true);
-    } else if (outcome != BONE_COMPILATION_SUCCEEDED) {
-        bone_render_failure_diagnostics_json(session, path);
-    } else if (ir_text != 0) {
-        if (!bone_compilation_ir_text_render(stdout, session, ir_text == 2)) {
-            outcome = BONE_COMPILATION_RESOURCE_FAILED;
-        }
-    } else if (!bone_compilation_inspection_render(stdout, session)) {
-        if (ferror(stdout) == 0) bone_render_cli_error(stdout, "infrastructure",
-            "cannot construct inspection projection", path);
-        outcome = BONE_COMPILATION_RESOURCE_FAILED;
-    }
-    bone_compilation_free(session);
-    return outcome == BONE_COMPILATION_SUCCEEDED ? 0 : 1;
 }
 
 /* Reads `--seed N` at argv[*index]: 1 when it is there (and *index is moved
@@ -2338,19 +2170,11 @@ static int bone_main(int argc, char **argv) {
     }
 
     if (strcmp(argv[1], "inspect") == 0) {
-        if (argc == 4 && strcmp(argv[2], "--diagnostics") == 0 && argv[3][0] != '-') {
-            return bone_check_path_in_c(argv[3], true);
-        }
-        if (argc == 4 && strcmp(argv[2], "--format") == 0 && argv[3][0] != '-') {
-            return bone_format_path_in_c(argv[3]);
-        }
-        int ir_text = argc == 4 && strcmp(argv[2], "--ir") == 0 ? 1
-            : argc == 4 && strcmp(argv[2], "--ir-all") == 0 ? 2 : 0;
-        if ((argc != 3 && ir_text == 0) || argv[argc - 1][0] == '-') {
+        if (argc != 3 || argv[2][0] == '-') {
             fputs("bone: inspect accepts exactly one source file or package directory\n", stderr);
             return 2;
         }
-        return bone_inspect_path(argv[argc - 1], ir_text);
+        return bone_check_path(BONE_WASM_CLI_INSPECT, argv[2], true);
     }
 
     bool testing = strcmp(argv[1], "test") == 0;
@@ -2389,7 +2213,7 @@ static int bone_main(int argc, char **argv) {
         return 2;
     }
     if (testing) return bone_test_path(path, json, &limits);
-    return bone_check_path(path, json);
+    return bone_check_path(BONE_WASM_CLI_CHECK, path, json);
 }
 
 int main(int argc, char **argv) {

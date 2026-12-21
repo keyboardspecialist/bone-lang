@@ -10,7 +10,7 @@ set(work "${OUTPUT}.out")
 file(REMOVE_RECURSE "${work}")
 file(MAKE_DIRECTORY "${work}")
 execute_process(
-    COMMAND "${BONE}" run "${COMPILER}" --dir=source=. --dir=prelude=src "--dir=out=${work}"
+    COMMAND "${BONE}" run "${COMPILER}" --dir=source=. --dir=prelude=prelude "--dir=out=${work}"
         -- --build compiler
     WORKING_DIRECTORY "${SOURCE_DIR}"
     RESULT_VARIABLE result

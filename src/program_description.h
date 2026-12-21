@@ -1,8 +1,6 @@
 #ifndef BONE_PROGRAM_DESCRIPTION_H
 #define BONE_PROGRAM_DESCRIPTION_H
 
-#include "bone/compilation.h"
-
 #include "host.h"
 
 #include <stdbool.h>
@@ -86,7 +84,8 @@ typedef struct {
     char *entry;
     /* Source offset of the entry's declaration. */
     size_t entry_offset;
-    BoneEntrypointResultKind result;
+    /* Whether the entry returns an Int64, the exit status, rather than (). */
+    bool returns_status;
     /* Upper bound, in bytes, on the engine stack one level of call depth
        uses; 0 when unknown. Recorded by `bone build`. */
     size_t frame_bytes;

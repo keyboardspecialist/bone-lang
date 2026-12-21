@@ -8,9 +8,9 @@ use types.{Atom, Ty, any_vacant, atoms_within, kind_code, loosely_equal, mention
 // stands for, which types fit where others are expected, which hold
 // authority, and the checks of declarations that need them.
 
-/// The type a written type stands for, in the source being checked
-/// (`bone_type_from_id`). Each written type is resolved once: what is wrong
-/// with it is reported where it is first resolved.
+/// The type a written type stands for, in the source being checked. Each
+/// written type is resolved once: what is wrong with it is reported where it
+/// is first resolved.
 function written_type(c: inout Checker, written: Type) -> Ty effects { pure } {
     let span = type_span(written)
     let key = (c.source, span.start, span.end)
@@ -166,8 +166,7 @@ function type_parameter_index(c: Checker, owner: Int64, index: Int64) -> Int64 e
     return count
 }
 
-/// The text of a span without layout, as the C checker compares effect
-/// names.
+/// The text of a span without layout, by which effect names are compared.
 function compact(c: Checker, span: Span) -> Text effects { pure } {
     let text = text_of(c, span)
     var kept: List<Text> = []
@@ -179,7 +178,7 @@ function compact(c: Checker, span: Span) -> Text effects { pure } {
     return join(kept, "")
 }
 
-/// The effects of a function type's row (`bone_type_normalize_effects`).
+/// The effects of a function type's row.
 function normalize_effects(c: inout Checker, owner: Span, row: Row) -> List<Atom> effects { pure } {
     var atoms: List<Atom> = []
     var saw_pure = false
@@ -313,9 +312,8 @@ function variant_named(c: Checker, declaration: Int64, name: Text) -> Int64 effe
     return -1
 }
 
-/// Whether a value of the type is, or holds, a capability
-/// (`bone_type_representation_has_capability`). path holds the declared
-/// types being expanded, so that a recursive type ends the search.
+/// Whether a value of the type is, or holds, a capability. path holds the
+/// declared types being expanded, so that a recursive type ends the search.
 function has_capability(c: Checker, ty: Ty, depth: Int64, path: List<Ty>, unresolved_parameters: Bool,
     function_shapes: Bool) -> Bool
 effects { pure }
@@ -424,7 +422,7 @@ decreases { 256 - depth }
 {
     if depth >= 256 { return true }
     return match ty {
-        int64 | boolean | text | unit | never | parameter(_, _) => true
+        int64 | boolean | text | unit | never | parameter(_, _) | error => true
         tuple(elements) => all element in elements { equality_supported(c, element, active, depth + 1) }
         nominal(declaration) | applied(declaration, _) => {
             if any seen in active { seen == declaration } {
@@ -450,10 +448,10 @@ decreases { 256 - depth }
     }
 }
 
-/// A type as source writes it, for diagnostics (`bone_type_spell`): `Point`,
-/// `Option<Int64>`, `()`, `T`, a function type, and `never` for the type of
-/// expressions that do not complete. What is no written type is named in the
-/// specification's words.
+/// A type as source writes it, for diagnostics: `Point`, `Option<Int64>`,
+/// `()`, `T`, a function type, and `never` for the type of expressions that
+/// do not complete. What is no written type is named in the specification's
+/// words.
 function spell(c: Checker, ty: Ty, depth: Int64) -> Text effects { pure } {
     return match ty {
         int64 => "Int64"
@@ -510,16 +508,11 @@ function spell_function(c: Checker, ty: Ty, depth: Int64) -> Text effects { pure
                 }]
             }
             spelled = sort_by(spelled, function(a: Text, b: Text) -> Bool effects { pure } { a < b })
-            var row_parameter = ""
-            if tail >= 0 {
-                for generic in generics_of(c.entries[tail].tree) {
-                    if generic.row && row_parameter == "" { row_parameter = declared_text(c, tail, generic.name) }
-                }
-            }
-            let written = if row_parameter != "" && length(spelled) == 0 {
-                row_parameter
-            } else if row_parameter != "" {
-                "{ " + join(spelled + [row_parameter], ", ") + " }"
+            let parameter = row_parameter(c, tail)
+            let written = if parameter != "" && length(spelled) == 0 {
+                parameter
+            } else if parameter != "" {
+                "{ " + join(spelled + [parameter], ", ") + " }"
             } else if length(spelled) == 0 {
                 "{ pure }"
             } else {
@@ -529,6 +522,16 @@ function spell_function(c: Checker, ty: Ty, depth: Int64) -> Text effects { pure
         }
         _ => ""
     }
+}
+
+/// The name of the effect parameter that is the tail of a row, tail being
+/// the declaration it belongs to, or -1 and "" for none.
+function row_parameter(c: Checker, tail: Int64) -> Text effects { pure } {
+    if tail < 0 { return "" }
+    for generic in generics_of(c.entries[tail].tree) {
+        if generic.row { return declared_text(c, tail, generic.name) }
+    }
+    return ""
 }
 
 function spell_list(c: Checker, types: List<Ty>, depth: Int64) -> Text effects { pure } {
@@ -551,9 +554,9 @@ function is_interface(c: Checker, capability_id: Int64) -> Bool effects { pure }
     return source is none && interface is none && all operation in operations { operation.body is none }
 }
 
-/// Whether a value of actual may be given where expected is expected
-/// (`bone_type_assignable`); at is where the value is, for the error of a
-/// generic function given for a callback.
+/// Whether a value of actual may be given where expected is expected; at is
+/// where the value is, for the error of a generic function given for a
+/// callback.
 function assignable(c: inout Checker, expected: Ty, actual: Ty, at: Option<Span>) -> Bool effects { pure } {
     if expected is nominal(wanted) && actual is nominal(given) && interface_of(c, given) == wanted {
         if at is some(span) && !(any (source, known, _, _) in c.interface_coercions { source == c.source && known == span }) {
@@ -604,8 +607,7 @@ function assignable(c: inout Checker, expected: Ty, actual: Ty, at: Option<Span>
 }
 
 /// Infers type arguments of owner from a value of actual given where pattern
-/// is declared (`bone_type_infer_argument`); conflict is set when two
-/// values disagree.
+/// is declared; conflict is set when two values disagree.
 function infer_argument(c: inout Checker, pattern: Ty, actual: Ty, owner: Int64, arguments: inout List<Ty>,
     conflict: inout Bool) -> Bool
 effects { pure }
@@ -613,7 +615,13 @@ effects { pure }
     match pattern {
         parameter(declaration, index) => {
             if declaration != owner || index >= length(arguments) { return true }
-            if arguments[index] == Ty.unknown {
+            // An argument of the error type says nothing, but keeps an
+            // error from being reported again.
+            if actual == Ty.error {
+                if arguments[index] == Ty.unknown { arguments[index] = actual }
+                return true
+            }
+            if arguments[index] is unknown | error {
                 if vacant(actual) { return false }
                 arguments[index] = actual
                 return true
@@ -729,8 +737,8 @@ function trait_method_named(c: Checker, declaration: Int64, name: Text) -> Int64
 }
 
 /// The method a call on a value of receiver named name means: the trait, the
-/// implementation (or -1 for a trait's requirement) and the method's place
-/// in the one it is found in (`bone_type_resolve_method`).
+/// implementation (or -1 for a trait's requirement) and the method's place in
+/// the one it is found in.
 function resolve_method(c: inout Checker, receiver: Ty, name: Span) -> (Int64, Int64, Int64) effects { pure } {
     let spelled = text_of(c, name)
     match receiver {
@@ -795,8 +803,8 @@ function closed_signature(c: inout Checker, value: Ty) -> Ty effects { pure } {
 
 // Checks of declarations.
 
-/// The facts of `bone_type_reject_valueless_types`: whether a declared type
-/// has a value under a mask of which type arguments have one.
+/// Whether a declared type has a value under a mask of which type arguments
+/// have one.
 record Facts { list: List<(Int64, Int64, Bool)>, index: Map<(Int64, Int64), Int64> }
 
 function all_bits() -> Int64 effects { pure } {
@@ -921,8 +929,8 @@ function reject_valueless_types(c: inout Checker) -> () effects { pure } {
     }
 }
 
-/// The checks of traits, implementations and capabilities that implement
-/// an interface (`bone_type_validate_traits`).
+/// The checks of traits, implementations and capabilities that implement an
+/// interface.
 function validate_traits(c: inout Checker) -> () effects { pure } {
     for item in 0 .. length(c.entries) {
         if c.entries[item].declared.lambda { continue }
@@ -990,8 +998,7 @@ function validate_traits(c: inout Checker) -> () effects { pure } {
     }
 }
 
-/// The package a declaration belongs to as the C checker counts them: in a
-/// lone file everything is in one.
+/// The package a declaration belongs to: in a lone file everything is in one.
 function package_of_item(c: Checker, declaration: Int64) -> Int64 effects { pure } {
     if !c.build.packaged { return 0 }
     return package_of(c, declaration)
@@ -1004,7 +1011,7 @@ effects { pure }
     let trait_source = c.entries[trait_id].declared.source
     let source = c.entries[item].declared.source
     if length(requirement.parameters) != length(method.parameters) {
-        // The C checker compares the parameters both have before it counts.
+        // The parameters both have are compared before they are counted.
         let shorter = if length(requirement.parameters) < length(method.parameters) {
             length(requirement.parameters)
         } else {
@@ -1117,8 +1124,7 @@ function declared_failures(c: inout Checker) -> () effects { pure } {
         c.errors[index] = declared_errors(inout c, c.entries[index].declared.source, effect_entries(declared))
         if has_effect_clause(declared) { c.error_states[index] = 2 }
     }
-    // The operations of capabilities first, then the methods, as the C
-    // checker numbers them.
+    // The operations of capabilities first, then the methods.
     for capabilities in [true, false] {
         for index in 0 .. length(c.entries) {
             if c.entries[index].declared.lambda || !(kind_of(c, index) is capability_ | trait_ | implementation_)

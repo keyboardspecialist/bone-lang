@@ -1,7 +1,11 @@
 # Design: retiring the C front end and the interpreter
 
 Status: decided by the owner on 2026-12-20, with every recommendation of
-section 8 accepted, the language freeze from stage 1 to stage 6 included. It plans
+section 8 accepted, the language freeze from stage 1 to stage 6 included.
+Stages 0 to 6 have landed: the only C left is the host. Stage 7, the probes,
+is open, and with it 6.4; so are the specification's listings as cases
+(6.6). What follows is the plan as it was decided; [tests/README.md](../../tests/README.md)
+describes the checks of section 6 as they are. It plans
 stage 7 of [bone-wasm-backend.md](bone-wasm-backend.md) (section 9) under
 section 10, items 5 and 6: the C front end and the interpreter are deleted,
 `check`, `fmt` and `inspect` run on the embedded compiler, and what only the

@@ -5,15 +5,14 @@ use resolver.text_value
 use syntax.{Field, Pattern, Span, pattern_span}
 use types.{Ty, nominal_declaration}
 
-// The analysis of patterns (`bone_type_match_useful` and the functions
-// around it): whether a `match` or a `recover` block is exhaustive, which of
-// its arms and alternatives can be reached, and whether the pattern of a
-// `let` or a loop matches every value. It asks whether a candidate row of
-// patterns matches a value that no row of a matrix does: one row for each
-// earlier arm, one column for each part of the value. A cell that is none
-// is a wildcard.
+// The analysis of patterns: whether a `match` or a `recover` block is
+// exhaustive, which of its arms and alternatives can be reached, and whether
+// the pattern of a `let` or a loop matches every value. It asks whether a
+// candidate row of patterns matches a value that no row of a matrix does: one
+// row for each earlier arm, one column for each part of the value. A cell
+// that is none is a wildcard.
 
-/// The constructor a pattern begins with (`BoneMatchConstructor`).
+/// The constructor a pattern begins with.
 enum Head {
     /// `true` or `false`.
     boolean(value: Bool),
@@ -32,8 +31,7 @@ enum Head {
     alternatives,
 }
 
-/// What a pattern matches of the values of its type
-/// (`BonePatternCoverage`).
+/// What a pattern matches of the values of its type.
 enum Coverage { invalid, total, partial }
 
 /// The state of one question to the analysis: how many steps it took,
@@ -78,8 +76,8 @@ function is_alternatives(cell: Option<Pattern>) -> Bool effects { pure } {
 }
 
 /// The Int64 values a literal or range pattern matches, as an inclusive
-/// interval; a half-open range excludes its second bound, so an empty one
-/// has a first bound above its second (`bone_type_pattern_interval`).
+/// interval; a half-open range excludes its second bound, so an empty one has
+/// a first bound above its second.
 function interval(c: Checker, pattern: Pattern) -> Option<(Int64, Int64)> effects { pure } {
     let bytes = source_bytes(c)
     if pattern is integer(span) {
@@ -95,10 +93,9 @@ function interval(c: Checker, pattern: Pattern) -> Option<(Int64, Int64)> effect
     return Option.some((from, to - 1))
 }
 
-/// Whether a row's constructor is the one a matrix is specialized to
-/// (`bone_type_match_constructor_same`). An integer candidate is split into
-/// values before it is compared, and alternatives are expanded, so neither
-/// is compared with its own kind.
+/// Whether a row's constructor is the one a matrix is specialized to. An
+/// integer candidate is split into values before it is compared, and
+/// alternatives are expanded, so neither is compared with its own kind.
 function same(c: Checker, actual: Head, wanted: Head) -> Bool effects { pure } {
     return match (actual, wanted) {
         (integer(pattern), value(number)) => interval(c, pattern) is some((low, high)) && low <= number
@@ -114,9 +111,8 @@ function same(c: Checker, actual: Head, wanted: Head) -> Bool effects { pure } {
     }
 }
 
-/// The types of the parts of a value of the type that a constructor takes,
-/// or none when the constructor is not one of the type's
-/// (`bone_type_match_constructor_fields`).
+/// The types of the parts of a value of the type that a constructor takes, or
+/// none when the constructor is not one of the type's.
 function head_fields(c: Checker, ty: Ty, wanted: Head) -> Option<List<Ty>> effects { pure } {
     if wanted is boolean(_) | integer(_) | text(_) {
         let fits = match wanted {
@@ -146,15 +142,13 @@ function head_fields(c: Checker, ty: Ty, wanted: Head) -> Option<List<Ty>> effec
     return Option.some(parts)
 }
 
-/// Whether every part a constructor takes may have a value
-/// (`bone_type_match_constructor_inhabited`).
+/// Whether every part a constructor takes may have a value.
 function head_inhabited(c: Checker, ty: Ty, wanted: Head) -> Bool effects { pure } {
     let some(parts) = head_fields(c, ty, wanted) else { return true }
     return all part in parts { inhabited(c, part) }
 }
 
-/// The pattern of a constructor pattern's part at ordinal, or none
-/// (`bone_type_pattern_constructor_child`).
+/// The pattern of a constructor pattern's part at ordinal, or none.
 function part_of(c: Checker, cell: Option<Pattern>, ordinal: Int64, ty: Ty) -> Option<Pattern> effects { pure } {
     let some(pattern) = cell else { return Option.none }
     return match pattern {
@@ -179,10 +173,10 @@ function part_of(c: Checker, cell: Option<Pattern>, ordinal: Int64, ty: Ty) -> O
     }
 }
 
-/// The rows of a matrix whose first cell is wanted, or a wildcard, with
-/// that cell replaced by its arity parts; with wanted none, the rows whose
-/// first cell is a wildcard (`bone_type_match_specialize`). None when the
-/// matrix would exceed the limit of the analysis.
+/// The rows of a matrix whose first cell is wanted, or a wildcard, with that
+/// cell replaced by its arity parts; with wanted none, the rows whose first
+/// cell is a wildcard. None when the matrix would exceed the limit of the
+/// analysis.
 function specialize(c: Checker, a: inout Analysis, rows: List<List<Option<Pattern>>>, columns: Int64, ty: Ty,
     wanted: Option<Head>, arity: Int64) -> Option<List<List<Option<Pattern>>>>
 effects { pure }
@@ -207,8 +201,8 @@ effects { pure }
     return Option.some(result)
 }
 
-/// The matrix with each row whose first cell is alternatives replaced by
-/// one row for each alternative, in order (`bone_type_match_expand`).
+/// The matrix with each row whose first cell is alternatives replaced by one
+/// row for each alternative, in order.
 function expand(rows: List<List<Option<Pattern>>>, columns: Int64, a: inout Analysis)
     -> Option<List<List<Option<Pattern>>>>
 effects { pure }
@@ -236,9 +230,9 @@ effects { pure }
     return Option.some(result)
 }
 
-/// Whether the candidate matches a value of the types that no row does
-/// (`bone_type_match_useful`). With a.tracking it tries every alternative
-/// of the candidate and records those that match such a value.
+/// Whether the candidate matches a value of the types that no row does. With
+/// a.tracking it tries every alternative of the candidate and records those
+/// that match such a value.
 function useful(c: Checker, a: inout Analysis, rows: List<List<Option<Pattern>>>, columns: Int64,
     candidate: List<Option<Pattern>>, types: List<Ty>, depth: Int64) -> Bool
 effects { pure }
@@ -328,11 +322,11 @@ decreases { 2 * (64 - depth) + 1 }
     return found
 }
 
-/// useful for a candidate whose first cell is an Int64 literal or range
-/// (`bone_type_match_useful_interval`). Its interval is split at the bounds
-/// of the rows' literals and ranges into pieces that each row contains or
-/// misses; the candidate is useful when, for one piece, the rows that
-/// contain it leave the rest of the candidate useful.
+/// useful for a candidate whose first cell is an Int64 literal or range. Its
+/// interval is split at the bounds of the rows' literals and ranges into
+/// pieces that each row contains or misses; the candidate is useful when, for
+/// one piece, the rows that contain it leave the rest of the candidate
+/// useful.
 function useful_interval(c: Checker, a: inout Analysis, rows: List<List<Option<Pattern>>>, columns: Int64,
     candidate: List<Option<Pattern>>, types: List<Ty>, depth: Int64) -> Bool
 effects { pure }
@@ -386,7 +380,7 @@ function parts(pattern: Pattern) -> List<Pattern> effects { pure } {
     }
 }
 
-/// Whether a pattern has alternatives (`bone_type_alternatives_clear`).
+/// Whether a pattern has alternatives.
 function has_alternatives(pattern: Pattern, depth: Int64) -> Bool effects { pure }
 decreases { 64 - depth }
 {
@@ -395,8 +389,7 @@ decreases { 64 - depth }
 }
 
 /// Reports each alternative in a pattern that the analysis never found
-/// useful, but not those inside one already reported
-/// (`bone_type_alternatives_report`).
+/// useful, but not those inside one already reported.
 function report_alternatives(c: inout Checker, pattern: Pattern, reached: Map<(Int64, Int64), ()>, depth: Int64) -> ()
 effects { pure }
 decreases { 64 - depth }
@@ -413,10 +406,10 @@ decreases { 64 - depth }
     }
 }
 
-/// Whether an arm's pattern (none for one that tests the type alone)
-/// matches a value of the type that the rows do not, and whether the
-/// analysis gave up (`bone_type_arm_useful`). When it is useful, each
-/// alternative in it that adds nothing is reported.
+/// Whether an arm's pattern (none for one that tests the type alone) matches
+/// a value of the type that the rows do not, and whether the analysis gave
+/// up. When it is useful, each alternative in it that adds nothing is
+/// reported.
 function arm_useful(c: inout Checker, rows: List<Option<Pattern>>, pattern: Option<Pattern>, ty: Ty) -> (Bool, Bool)
 effects { pure }
 {
@@ -448,7 +441,7 @@ function report_overflow(c: inout Checker, span: Span) -> () effects { pure } {
     report(inout c, span, "BONE-MATCH-002", "nested match analysis exceeds the deterministic complexity limit")
 }
 
-/// Whether a pattern has a literal (`bone_type_pattern_has_literal`).
+/// Whether a pattern has a literal.
 function has_literal(pattern: Pattern, depth: Int64) -> Bool effects { pure }
 decreases { 64 - depth }
 {
@@ -465,9 +458,8 @@ function not_exhaustive(rows: List<Option<Pattern>>) -> Text effects { pure } {
 }
 
 /// Types a pattern that names the parts of a value of the type and tells
-/// whether it matches every value (`bone_type_pattern_coverage`). An
-/// invalid pattern has been reported, and it and its names have the error
-/// type.
+/// whether it matches every value. An invalid pattern has been reported, and
+/// it and its names have the error type.
 function pattern_coverage(c: inout Checker, pattern: Pattern, ty: Ty) -> Coverage effects { pure } {
     if ty is error | unknown | never {
         poison(inout c, pattern, 0)
@@ -486,7 +478,7 @@ function pattern_coverage(c: inout Checker, pattern: Pattern, ty: Ty) -> Coverag
     return if found { Coverage.partial } else { Coverage.total }
 }
 
-/// Whether a type may have a value (`bone_type_maybe_finitely_inhabited`).
+/// Whether a type may have a value.
 function inhabited(c: Checker, ty: Ty) -> Bool effects { pure } {
     var steps = 0
     let result = inhabitation(c, ty, [], 0, inout steps)

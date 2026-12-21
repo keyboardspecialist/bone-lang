@@ -2,12 +2,11 @@
 
 #include "wasm_cli.h"
 
-#include "bone/prelude.h"
-#include "bone/wasm_host.h"
-
 #include "embedded_compiler.h"
 #include "host_files.h"
+#include "prelude.h"
 #include "program_description.h"
+#include "wasm_host.h"
 
 #include <errno.h>
 #include <limits.h>
@@ -838,7 +837,7 @@ const char *bone_wasm_cli_program_path(const BoneWasmCliProgram *program) {
 }
 
 bool bone_wasm_cli_returns_status(const BoneWasmCliProgram *program) {
-    return program->description.result == BONE_ENTRYPOINT_RESULT_INT64;
+    return program->description.returns_status;
 }
 
 const char *bone_wasm_cli_entry(const BoneWasmCliProgram *program) {
@@ -1246,6 +1245,7 @@ void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool jso
         };
         const char *arguments[4] = {
             mode == BONE_WASM_CLI_CHECK ? "--check"
+                : mode == BONE_WASM_CLI_INSPECT ? "--inspect"
                 : mode == BONE_WASM_CLI_FORMAT ? "--format"
                 : mode == BONE_WASM_CLI_TESTS ? "--build-tests" : "--build",
             shown,

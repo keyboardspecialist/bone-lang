@@ -4,13 +4,12 @@ use resolved.{DeclarationKind, Target}
 use syntax.{Argument, Arm, Block, Clause, Expr, Function, Span, Statement}
 use types.Ty
 
-// The authority of capability values (`bone_type_expression_origin` and
-// its callers): the capability parameters of its function that a
-// capability value, or an operation bound to one, derives from. An origin
-// is a sorted list of roots, a root being a parameter by its source and the
-// start of its name; none when it is not known, and an empty list for a
-// capability built on no source, which holds no authority. A value of a
-// tuple type has the origins of its elements joined.
+// The authority of capability values: the capability parameters of its
+// function that a capability value, or an operation bound to one, derives
+// from. An origin is a sorted list of roots, a root being a parameter by its
+// source and the start of its name; none when it is not known, and an empty
+// list for a capability built on no source, which holds no authority. A value
+// of a tuple type has the origins of its elements joined.
 
 /// The origin of the expression at key: of its capability, or with
 /// capability false of the operation it is.
@@ -301,7 +300,7 @@ function block_origin(c: Checker, block: Block, of_capability: Bool) -> Option<L
 }
 
 /// Whether a value of the type may carry authority that an assignment
-/// replaces (`bone_type_projected_assignment_has_authority`).
+/// replaces.
 function assignment_has_authority(c: Checker, ty: Ty) -> Bool effects { pure } {
     if ty is self_type(_) | operation(_, _) { return true }
     if ty is function_value(_) | signature(_, _, _, _, _) { return false }
@@ -333,7 +332,7 @@ effects { pure }
 /// the root its authority clause names.
 function body_authority(c: inout Checker, body: Block, body_type: Ty, at: Span, message: Text) -> () effects { pure } {
     let some(root) = expected_authority(c) else { return }
-    if body_type == Ty.never { return }
+    if body_type is never | error { return }
     if origin_at(c, (c.source, body.span.start, body.span.end), true) != Option.some([root]) {
         report(inout c, at, "BONE-AUTHORITY-001", message)
     }

@@ -1,0 +1,10 @@
+ownership_rejected/each_error.bone:18:15: error[BONE-OWNERSHIP-001]: 'clock' is used after it was moved
+ownership_rejected/each_error.bone:18:30: error[BONE-OWNERSHIP-001]: 'again' is used after it was moved
+ownership_rejected/each_error.bone:23:17: error[BONE-OWNERSHIP-006]: a capability or bound operation cannot be moved out of a borrow or inout parameter
+ownership_rejected/each_error.bone:24:18: error[BONE-OWNERSHIP-006]: a capability or bound operation cannot be moved out of a borrow or inout parameter
+ownership_rejected/each_error.bone:29:14: error[BONE-OWNERSHIP-005]: a capability or bound operation cannot be moved in a guard
+ownership_rejected/each_error.bone:40:25: error[BONE-OWNERSHIP-001]: 'other' is used after it was moved
+ownership_rejected/each_error.bone:43:16: error[BONE-OWNERSHIP-001]: 'clock' is used after it was moved
+ownership_rejected/each_error.bone:51:27: error[BONE-OWNERSHIP-002]: borrow conflicts with an overlapping loan
+ownership_rejected/each_error.bone:52:18: error[BONE-OWNERSHIP-004]: an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards
+ownership_rejected/each_error.bone:52:31: error[BONE-OWNERSHIP-001]: 'clock' is used after it was moved

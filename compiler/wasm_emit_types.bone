@@ -49,11 +49,10 @@ use wasm_encode.{
     unreachable_,
 }
 
-// The helpers the back end writes for each concrete type that needs one
-// (src/wasm_emit_types.c and the maps of src/wasm_emit_data.c): equality,
-// hashing that agrees with it, the walks over values of recursive types on
-// the walk stack, the six helpers of each map type, and the checks of the
-// refined values inside an entry argument.
+// The helpers the back end writes for each concrete type that needs one:
+// equality, hashing that agrees with it, the walks over values of recursive
+// types on the walk stack, the six helpers of each map type, and the checks
+// of the refined values inside an entry argument.
 //
 // Values carry no type at run time, so `==` is compiled from the operands'
 // static type: Int64, Bool and () compare inline, text and bytes with a
@@ -117,8 +116,8 @@ public function no_type_helpers() -> TypeHelpers effects { pure } {
     }
 }
 
-/// The helpers of a map type (`BoneWasmMapHelper`), each called with i64
-/// operands and returning an i64:
+/// The helpers of a map type, each called with i64 operands and returning an
+/// i64:
 ///   find   (map, key) -> the entry's position, or -1
 ///   slot   (map, key, span start, span end) -> the address of the key's
 ///          value; a key the map has no entry for is a failure at the span
@@ -336,7 +335,7 @@ function give_i32(c: inout Code, value: Int64) -> () effects { pure } {
 // Equality.
 
 /// `left == right` for two values of the concrete type, both on the stack
-/// (i64), as a Wasm condition (i32) (`bone_wasm_equal`).
+/// (i64), as a Wasm condition (i32).
 public function equal_values(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64, span: Span) -> () effects { pure } {
     let held = helper_type(ir, inout e, ty)
     if is_bytes(ir, e, held) {
@@ -561,7 +560,7 @@ function define_items_equality(ir: Ir, e: inout Emitter, ty: Int64, target: Int6
 // Hashes.
 
 /// The hash of the value of the concrete type on the stack (i64), which
-/// agrees with `==` (`bone_wasm_hash`): an i64 in its place.
+/// agrees with `==`: an i64 in its place.
 public function hash_value(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64, span: Span) -> () effects { pure } {
     let held = helper_type(ir, inout e, ty)
     if is_bytes(ir, e, held) {
@@ -1392,11 +1391,10 @@ function define_map_remove(ir: Ir, e: inout Emitter, map: Int64, target: Int64) 
 // The checks of the refined values in an entry argument.
 
 /// The check of the refined values a value of the type holds, requested on
-/// first use: (value) -> 0 when each holds, else the address of the text
-/// that says which type's predicate does not. It checks them depth first in
-/// the order the value holds them, a refined value's representation before
-/// the value itself. -1 when a value of the type holds none
-/// (`bone_wasm_refinements_check`).
+/// first use: (value) -> 0 when each holds, else the address of the text that
+/// says which type's predicate does not. It checks them depth first in the
+/// order the value holds them, a refined value's representation before the
+/// value itself. -1 when a value of the type holds none.
 public function refinements_check(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure } {
     if get(e.helpers.refinements, ty) is some(target) { return target }
     if !holds_refined(ir, inout e, ty) { return -1 }

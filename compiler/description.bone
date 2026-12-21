@@ -1,16 +1,15 @@
 module ir
 
-// The program description (`src/program_description.c`): what `bone build`
-// records in the custom section `bone` of the module it writes, so that a
-// host can read the entry point's arguments and say where a failure is. It
-// is built from the IR and encoded as unsigned LEB128 numbers and texts,
-// each its byte length and its UTF-8 bytes.
+// The program description: what `bone build` records in the custom section
+// `bone` of the module it writes, so that a host can read the entry point's
+// arguments and say where a failure is. It is built from the IR and encoded
+// as unsigned LEB128 numbers and texts, each its byte length and its UTF-8
+// bytes.
 
 /// The version of the description's format, its first number.
 public function description_version() -> Int64 effects { pure } { return 3 }
 
-/// What a described type is, by its number in the encoding
-/// (`BoneDescribedKind`).
+/// What a described type is, by its number in the encoding.
 function described_int64() -> Int64 effects { pure } { return 0 }
 function described_bool() -> Int64 effects { pure } { return 1 }
 function described_text() -> Int64 effects { pure } { return 2 }
@@ -102,9 +101,9 @@ public function description(ir: Ir, frame_bytes: Int64) -> Option<List<Int64>> e
     return Option.some(out)
 }
 
-/// The description of a module of tests, which has no entry point
-/// (`bone_program_description_build` with no entry): an empty entry name at
-/// offset 0, no parameters and no types, then the source as for a program.
+/// The description of a module of tests, which has no entry point: an empty
+/// entry name at offset 0, no parameters and no types, then the source as for
+/// a program.
 public function tests_description(ir: Ir, frame_bytes: Int64) -> List<Int64> effects { pure } {
     var out: List<Int64> = []
     put_number(inout out, description_version())

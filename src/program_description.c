@@ -161,8 +161,7 @@ const char *bone_program_description_decode(const uint8_t *bytes, size_t length,
     out->program = take_text(&reader, false);
     out->entry = take_text(&reader, true);
     out->entry_offset = take_number(&reader);
-    size_t result = take_number(&reader);
-    out->result = result == 0 ? BONE_ENTRYPOINT_RESULT_UNIT : BONE_ENTRYPOINT_RESULT_INT64;
+    out->returns_status = take_number(&reader) != 0;
     out->frame_bytes = take_number(&reader);
     out->parameter_count = take_count(&reader);
     out->parameters = take_array(&reader, out->parameter_count, sizeof(*out->parameters));

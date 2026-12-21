@@ -29,6 +29,12 @@
       "stdout": ""
     },
     {
+      "name": "each_error",
+      "program": "each_error.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
       "name": "holder_moved",
       "program": "holder_moved.bone",
       "status": 1,

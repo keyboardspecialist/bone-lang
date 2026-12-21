@@ -1,6 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 
-#include "bone/wasm_host.h"
+#include "wasm_host.h"
 
 #include <wasm.h>
 #include <wasmtime.h>
@@ -582,14 +582,6 @@ void bone_wasm_host_close(BoneWasmHostInstance *instance) {
     if (instance->engine != NULL) wasm_engine_delete(instance->engine);
     free(instance->bindings);
     free(instance);
-}
-
-bool bone_wasm_host_run(const BoneWasmHostRequest *request, BoneWasmHostOutcome *outcome) {
-    BoneWasmHostInstance *instance = NULL;
-    if (!bone_wasm_host_open(request, &instance, outcome)) return false;
-    bool called = bone_wasm_host_call(instance, request, outcome);
-    bone_wasm_host_close(instance);
-    return called;
 }
 
 void bone_wasm_host_outcome_free(BoneWasmHostOutcome *outcome) {

@@ -4,17 +4,17 @@ use ir.{Call, CallableKind, DefinitionKind, Ir, IrExpr}
 use syntax.Span
 use wasm_encode.{call, call_indirect, empty, global_get, global_set, i32, i32_and, i32_eqz, i32_or, i32_wrap_i64, i64, i64_add, i64_eq, i64_load, i64_ne, i64_store, little_endian}
 
-// Function values, ported from src/wasm_emit_body.c and src/wasm_emit.c
-// (docs/design/bone-wasm-backend.md, section 4). A function value is
-// `[table index][receiver, or 0]`: the index of a function of the module's
-// table, and what that function takes as its first argument, which is a
-// lambda's environment `[captured values...]`, the receiver of a capability
-// operation taken as a value, or nothing. A named function's value, and a
-// lambda's that captures nothing, is one shared static object. Every table
-// entry has the type of an operation's dispatch unit: the receiver, the
-// parameters, then the call's span as two i32; an operation's dispatch unit
-// is its own entry, and a function's or lambda's is a value unit that makes
-// the depth check a direct caller would have made, then calls the body.
+// Function values (docs/design/bone-wasm-backend.md, section 4). A function
+// value is `[table index][receiver, or 0]`: the index of a function of the
+// module's table, and what that function takes as its first argument, which
+// is a lambda's environment `[captured values...]`, the receiver of a
+// capability operation taken as a value, or nothing. A named function's
+// value, and a lambda's that captures nothing, is one shared static object.
+// Every table entry has the type of an operation's dispatch unit: the
+// receiver, the parameters, then the call's span as two i32; an operation's
+// dispatch unit is its own entry, and a function's or lambda's is a value
+// unit that makes the depth check a direct caller would have made, then calls
+// the body.
 
 /// The Wasm parameter a callable's first declared parameter is: 1 when a
 /// receiver or, for a lambda, the environment comes first, else 0.
@@ -23,8 +23,7 @@ function first_parameter(ir: Ir, callable: Int64) -> Int64 effects { pure } {
     return if entry.receiver >= 0 || entry.kind == CallableKind.lambda { 1 } else { 0 }
 }
 
-/// The index of a call target in the function table, added on first use
-/// (`bone_wasm_table_index`).
+/// The index of a call target in the function table, added on first use.
 function table_index(e: inout Emitter, target: Int64) -> Int64 effects { pure } {
     if get(e.table_ids, target) is some(index) { return index }
     let index = length(e.table)
@@ -33,9 +32,8 @@ function table_index(e: inout Emitter, target: Int64) -> Int64 effects { pure } 
     return index
 }
 
-/// The shared static function value `[index][0]` of a table index, in
-/// static data with a header that is never counted
-/// (`bone_wasm_static_function`).
+/// The shared static function value `[index][0]` of a table index, in static
+/// data with a header that is never counted.
 function static_function(e: inout Emitter, index: Int64) -> Int64 effects { pure } {
     if get(e.function_objects, index) is some(address) { return address }
     little_endian(inout e.data, sticky())
@@ -192,21 +190,20 @@ function begin_value_call(ir: Ir, e: inout Emitter, b: inout Body, span: Span) -
 
 // Table entries.
 
-/// A function reached through a value (`bone_wasm_lower_function_value`):
-/// the depth check the direct caller would have made, with the span it
-/// passed, then the body. The caller lends what the body may own, so the
-/// entry passes a reference of its own for such a parameter.
+/// A function reached through a value: the depth check the direct caller
+/// would have made, with the span it passed, then the body. The caller lends
+/// what the body may own, so the entry passes a reference of its own for such
+/// a parameter.
 ///
-/// A lambda on a cycle, as the interpreter's invoke() does: it is the
-/// cycle's most recent activation, which may follow a lambda of the cycle
-/// only when the graph has a path from that lambda to it through lambdas
-/// alone (the list is fixed when the module is built), and which, when it
-/// lies on a cycle of lambdas alone, may not be entered again before a
-/// function of its cycle is. Its calls into the cycle are compared with the
-/// measure of the activation it was entered on, when that one is running
-/// its body with one or passing one on. On exit the caller's measure, the
-/// cycle's lambda and the lambda's mark are restored. A lambda on no cycle
-/// leaves the measure alone, as a function on none does.
+/// A lambda on a cycle is the cycle's most recent activation, which may
+/// follow a lambda of the cycle only when the graph has a path from that
+/// lambda to it through lambdas alone (the list is fixed when the module is
+/// built), and which, when it lies on a cycle of lambdas alone, may not be
+/// entered again before a function of its cycle is. Its calls into the cycle
+/// are compared with the measure of the activation it was entered on, when
+/// that one is running its body with one or passing one on. On exit the
+/// caller's measure, the cycle's lambda and the lambda's mark are restored. A
+/// lambda on no cycle leaves the measure alone, as a function on none does.
 function lower_function_value(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
     let callable = b.unit.callable
     let own = ir.callables[callable]

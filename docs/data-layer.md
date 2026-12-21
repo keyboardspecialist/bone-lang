@@ -31,7 +31,7 @@ the machine does: the back end updates a list, map or text in place when no
 other holder can see the change, so element assignment and appending to a
 `var` cost amortized constant time (see "Implementation notes" below).
 
-*Settled.* The prelude (`src/prelude.bone`, compiled into every program)
+*Settled.* The prelude (`prelude/prelude.bone`, compiled into every program)
 declares the built-in types and functions as ordinary Bone declarations marked
 `@intrinsic("name")`, without a body. `List<T>`, `Map<K, V>`, `length` (text,
 list, map), `to_text`, `to_int`, `get` on a map and `remove` are intrinsics;

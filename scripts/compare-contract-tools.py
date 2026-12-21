@@ -10,9 +10,9 @@ exit status, standard output, standard error or the files they write. The
 inputs are the packages of the corpus (tests/programs, examples, the CLI
 fixtures and compiler/) and altered copies of them, made in a scratch
 directory: declarations renamed, removed, reordered and edited, `@stable`
-tokens added and moved, and the boundary lines of manifests changed. It was
-written for stage 5 of docs/design/retire-c-front-end.md, to hold the
-contract tools ported to Bone to the C ones they replace.
+tokens added and moved, and the boundary lines of manifests changed. OLD
+can be build/bone_seed, `bone` with the compiler of the seed, to see what
+the changes since the seed do to the tools.
 
 With --every N it runs a deterministic sample: the cases are grouped by
 kind (the label without the unit, file and declaration it names), and of
@@ -56,7 +56,7 @@ def units(sample):
     for name in ["valid.bone", "mutable.bone", "invalid.bone", "unresolved.bone"]:
         found.append(os.path.join(REPO, "tests", name))
     found.append(os.path.join(REPO, "compiler"))
-    found.append(os.path.join(REPO, "src", "prelude.bone"))
+    found.append(os.path.join(REPO, "prelude", "prelude.bone"))
     if sample:
         random.Random(0).shuffle(found)
         found = found[:sample] + [os.path.join(REPO, "compiler")]

@@ -6,13 +6,14 @@ use resolved.{DeclarationKind, LocalKind, Target}
 use syntax.{Arm, Block, Expr, FieldValue, Mode, Parameter, Pattern, Span, Statement}
 use types.{Ty, nominal_declaration}
 
-// The checks of `src/ownership.c`, run on a build whose types and effects
-// check. Data is copied; capabilities, the values that hold one in a field,
-// and operations bound to a capability are move-only, so a local holding
-// one cannot be used once it was moved. And the places one call takes,
-// its `inout` arguments and its `borrow` arguments that are places other
-// than elements of lists and maps, must not overlap. The C checker stops at
-// its first error, and so does this one.
+// The checks of ownership, run on a build whose types and effects check. Data
+// is copied; capabilities, the values that hold one in a field, and
+// operations bound to a capability are move-only, so a local holding one
+// cannot be used once it was moved. And the places one call takes, its
+// `inout` arguments and its `borrow` arguments that are places other than
+// elements of lists and maps, must not overlap. Every error is reported,
+// except that a moved local is reported once, at its first use after the
+// move; what an error left in place is still there after it.
 
 /// A step from a place to a part of it: a field of a record, an element
 /// of a tuple, an element of a list or a map (`base[index]`), or the
@@ -48,9 +49,8 @@ record Own {
     loans: List<Loan>,
     call_loans: Int64,
     exits: List<Exits>,
-    /// Whether errors are kept: not while a loop settles.
-    quiet: Bool,
-    failed: Bool,
+    /// The moved locals whose use was reported.
+    reported: Map<Int64, ()>,
     found: List<Located>,
     /// The declarations whose values are move-only, by declaration.
     move_only: List<Bool>,
@@ -59,9 +59,7 @@ record Own {
 }
 
 function own_error(o: inout Own, span: Span, code: Text, message: Text) -> () effects { pure } {
-    if o.failed { return }
-    o.failed = true
-    if !o.quiet { o.found += [Located { source = o.source, diagnostic = Diagnostic { code, start = span.start, end = span.end, message } }] }
+    o.found += [Located { source = o.source, diagnostic = Diagnostic { code, start = span.start, end = span.end, message } }]
 }
 
 function union(left: Map<Int64, ()>, right: Map<Int64, ()>) -> Map<Int64, ()> effects { pure } {
@@ -255,6 +253,8 @@ function set_moved(c: Checker, o: inout Own, local: Int64, moved: Bool) -> () ef
 }
 
 function used_after_move(c: Checker, o: inout Own, local: Int64, at: Span) -> () effects { pure } {
+    if get(o.reported, local) is some(_) { return }
+    o.reported[local] = ()
     own_error(inout o, at, "BONE-OWNERSHIP-001", "'" + c.resolution.locals[local].name + "' is used after it was moved")
 }
 
@@ -282,10 +282,10 @@ function inout_not_writable(c: Checker, o: inout Own, local: Int64, at: Span) ->
 
 /// The place a call takes by `inout` or `borrow` (`begin_loan`).
 function begin_loan(c: Checker, o: inout Own, expression: Expr, mode: Mode) -> () effects { pure } {
-    if o.failed { return }
     let at = c_span(c, expression)
     let some((local, steps)) = place_of(c, expression) else {
         own_error(inout o, at, "BONE-OWNERSHIP-004", "a temporary value cannot be passed as inout: store it in a var first")
+        own_expression(c, inout o, expression)
         return
     }
     if is_moved(c, o, local) {
@@ -296,6 +296,7 @@ function begin_loan(c: Checker, o: inout Own, expression: Expr, mode: Mode) -> (
     if any step in steps { step is element } {
         own_error(inout o, at, "BONE-OWNERSHIP-004",
             "an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards")
+        own_indexes(c, inout o, expression)
         return
     }
     let root = c.resolution.locals[local]
@@ -335,13 +336,12 @@ function begin_loan(c: Checker, o: inout Own, expression: Expr, mode: Mode) -> (
 
 // Calls.
 
-/// What the C compiler makes of a call (`bone_ir_lower_call`): its kind
-/// (0 a function, 1 a function value, 2 a capability operation, 3 a
-/// method, 4 an enum variant, 5 a distinct type), how it takes its
-/// receiver, how it takes each argument it passes, in the order of the
-/// arguments, the order it evaluates them in, whether its callee is an
-/// operation bound to its receiver, and whether its callee has effects or
-/// an effect parameter.
+/// How a call is evaluated: its kind (0 a function, 1 a function value, 2 a
+/// capability operation, 3 a method, 4 an enum variant, 5 a distinct type),
+/// how it takes its receiver, how it takes each argument it passes, in the
+/// order of the arguments, the order it evaluates them in, whether its callee
+/// is an operation bound to its receiver, and whether its callee has effects
+/// or an effect parameter.
 record Shape {
     kind: Int64,
     receiver_mode: Mode,
@@ -559,7 +559,7 @@ function own_call(c: Checker, o: inout Own, expression: Expr) -> () effects { pu
     if !direct && (shape.kind == 1 || shape.kind == 2) { own_expression(c, inout o, callee) }
     if shape.kind == 3 && !loaned_receiver { own_receiver(c, inout o, callee) }
     for position in shape.order {
-        if !o.reachable || o.failed { break }
+        if !o.reachable { break }
         let value = arguments[position].value
         if !loaned_argument(c, shape.modes[position], value) { own_expression(c, inout o, value) }
     }
@@ -572,9 +572,9 @@ function own_call(c: Checker, o: inout Own, expression: Expr) -> () effects { pu
 /// Analyzes an expression whose value is used (`analyze_expression`): an
 /// expression of type Never ends the path it is on.
 function own_expression(c: Checker, o: inout Own, expression: Expr) -> () effects { pure } {
-    if o.failed || !o.reachable { return }
+    if !o.reachable { return }
     own_inner(c, inout o, expression)
-    if !o.failed && o.reachable && type_at(c, key_of(c, expression)) == Ty.never { o.reachable = false }
+    if o.reachable && type_at(c, key_of(c, expression)) == Ty.never { o.reachable = false }
 }
 
 function own_inner(c: Checker, o: inout Own, expression: Expr) -> () effects { pure } {
@@ -598,12 +598,11 @@ function own_inner(c: Checker, o: inout Own, expression: Expr) -> () effects { p
                 return
             }
             own_expression(c, inout o, left)
-            if o.failed || !o.reachable { return }
+            if !o.reachable { return }
             if operator == Kind.pipe_pipe {
                 // The right operand may not run.
                 let skipped = o.moved
                 own_expression(c, inout o, right)
-                if o.failed { return }
                 o.moved = if o.reachable { union(skipped, o.moved) } else { skipped }
                 o.reachable = true
             } else {
@@ -614,22 +613,22 @@ function own_inner(c: Checker, o: inout Own, expression: Expr) -> () effects { p
         call(_, _, _, _) => own_call(c, inout o, expression)
         tuple(_, elements) | list(_, elements) => {
             for element in elements {
-                if o.failed || !o.reachable { break }
+                if !o.reachable { break }
                 own_expression(c, inout o, element)
             }
         }
         map(_, entries) => {
             for (entry_key, entry_value) in entries {
-                if o.failed || !o.reachable { break }
+                if !o.reachable { break }
                 own_expression(c, inout o, entry_key)
-                if o.failed || !o.reachable { break }
+                if !o.reachable { break }
                 own_expression(c, inout o, entry_value)
             }
         }
         record_literal(_, _, fields) => {
             let declaration = nominal_declaration(type_at(c, key_of(c, expression)))
             for position in field_order(c, declaration, fields) {
-                if o.failed || !o.reachable { break }
+                if !o.reachable { break }
                 let field = fields[position]
                 match field.value {
                     some(value) => own_expression(c, inout o, value)
@@ -644,7 +643,7 @@ function own_inner(c: Checker, o: inout Own, expression: Expr) -> () effects { p
                 declaration = nominal_declaration(c.representations[declaration])
             }
             for position in field_order(c, declaration, fields) {
-                if o.failed || !o.reachable { break }
+                if !o.reachable { break }
                 let field = fields[position]
                 match field.value {
                     some(value) => own_expression(c, inout o, value)
@@ -655,16 +654,14 @@ function own_inner(c: Checker, o: inout Own, expression: Expr) -> () effects { p
         block(inner) => own_block(c, inout o, inner)
         conditional(_, condition, then_block, else_branch) => {
             own_expression(c, inout o, condition)
-            if o.failed || !o.reachable { return }
+            if !o.reachable { return }
             let before = o.moved
             own_block_value(c, inout o, then_block)
-            if o.failed { return }
             let left = o.moved
             let left_reachable = o.reachable
             o.moved = before
             o.reachable = true
             if else_branch is some(other) { own_expression(c, inout o, other) }
-            if o.failed { return }
             if left_reachable && o.reachable {
                 o.moved = union(left, o.moved)
             } else if !o.reachable {
@@ -674,21 +671,21 @@ function own_inner(c: Checker, o: inout Own, expression: Expr) -> () effects { p
         }
         match_expr(_, value, arms) => {
             own_expression(c, inout o, value)
-            if o.failed || !o.reachable { return }
+            if !o.reachable { return }
             own_arms(c, inout o, arms, false)
         }
         quantified(_, _, loop_header) => {
             own_expression(c, inout o, loop_header.source)
-            if o.failed || !o.reachable { return }
+            if !o.reachable { return }
             if loop_header.range_end is some(end) {
                 own_expression(c, inout o, end)
-                if o.failed || !o.reachable { return }
+                if !o.reachable { return }
             }
             own_loop(c, inout o, 0, loop_header.body)
         }
         try_expr(_, operation, recovery) => {
             own_expression(c, inout o, operation)
-            if o.failed || !o.reachable { return }
+            if !o.reachable { return }
             // Without arms the call completing is the only way through.
             if recovery is some(arms) { own_arms(c, inout o, arms, true) }
         }
@@ -720,7 +717,7 @@ function field_order(c: Checker, declaration: Int64, fields: List<FieldValue>) -
 
 /// A field written as its name alone, which reads the local of that name.
 function own_name(c: Checker, o: inout Own, span: Span) -> () effects { pure } {
-    if o.failed || !o.reachable { return }
+    if !o.reachable { return }
     let local(local) = target_at(c, span) else { return }
     let key = (o.source, span.start, span.end)
     let moves = type_move_only(o.move_only, type_at(c, key)) || match origin_at(c, key, false) {
@@ -733,7 +730,7 @@ function own_name(c: Checker, o: inout Own, span: Span) -> () effects { pure } {
 /// A place whose value is read.
 function own_place(c: Checker, o: inout Own, expression: Expr) -> () effects { pure } {
     own_chain(c, inout o, expression)
-    if o.failed || !o.reachable { return }
+    if !o.reachable { return }
     let some((local, steps)) = place_of(c, expression) else { return }
     if c.resolution.locals[local].owner != o.owner { return }
     read_place(c, inout o, local, steps, root_span(c, expression), moves_value(c, o, expression))
@@ -746,7 +743,7 @@ function own_chain(c: Checker, o: inout Own, expression: Expr) -> () effects { p
         parenthesized(_, inner) => own_chain(c, inout o, inner)
         index(_, base, position) => {
             own_root(c, inout o, base)
-            if o.failed || !o.reachable { return }
+            if !o.reachable { return }
             own_expression(c, inout o, position)
         }
         field(_, base, _) => own_root(c, inout o, base)
@@ -792,11 +789,11 @@ effects { pure }
     set_moved(c, inout o, local, true)
 }
 
-// `&&` and `is`. The C parser makes `value is pattern` a `match` with the
-// arms `pattern => true` and `_ => false`, and when the test binds names,
-// the conjuncts after it go into the value of its first arm: so a test that
-// binds stays open until the conjunction ends, and so does each `&&` whose
-// right operand opened one.
+// `&&` and `is`. `value is pattern` is a `match` with the arms `pattern =>
+// true` and `_ => false`, and when the test binds names, the conjuncts after
+// it belong to the value of its first arm: so a test that binds stays open
+// until the conjunction ends, and so does each `&&` whose right operand
+// opened one.
 
 /// A test or a `&&` left open: the locals moved before the test's arms,
 /// or before the `&&`'s right operand.
@@ -809,7 +806,6 @@ function own_conjunction(c: Checker, o: inout Own, expression: Expr) -> () effec
         is_test(_, value, pattern) => test_step(c, inout o, value, pattern, inout open)
         _ => ()
     }
-    if o.failed { return }
     var at = length(open)
     while at > 0 decreases { at } {
         at -= 1
@@ -830,12 +826,11 @@ function own_conjunction(c: Checker, o: inout Own, expression: Expr) -> () effec
 function and_step(c: Checker, o: inout Own, expression: Expr, open: inout List<Opened>) -> () effects { pure } {
     let binary(_, _, left, right) = expression else { return }
     conjunct(c, inout o, left, inout open)
-    if o.failed || !o.reachable { return }
+    if !o.reachable { return }
     // The right operand may not run.
     let skipped = o.moved
     let depth = length(open)
     conjunct(c, inout o, right, inout open)
-    if o.failed { return }
     if length(open) > depth {
         open = slice(open, 0, depth) + [Opened.conjoined(skipped)] + slice(open, depth, length(open))
         return
@@ -849,7 +844,7 @@ function test_step(c: Checker, o: inout Own, value: Expr, pattern: Pattern, open
 effects { pure }
 {
     own_expression(c, inout o, value)
-    if o.failed || !o.reachable { return }
+    if !o.reachable { return }
     if binds_names(pattern) {
         open += [Opened.tested(o.moved)]
         for local in bindings_of(c, pattern) { set_moved(c, inout o, local, false) }
@@ -927,17 +922,16 @@ function own_arms(c: Checker, o: inout Own, arms: List<Arm>, falls_through: Bool
         o.reachable = true
         if arm.guard is some(guard) {
             // The guard may be false, so it must leave everything in place.
+            let unmoved = o.moved
             own_expression(c, inout o, guard)
-            if o.failed { return }
             if any (local, _) in o.moved { get(baseline, local) is none } {
                 own_error(inout o, c_span(c, guard), "BONE-OWNERSHIP-005",
                     "a capability or bound operation cannot be moved in a guard")
-                return
+                o.moved = unmoved
             }
             o.reachable = true
         }
         own_expression(c, inout o, arm.value)
-        if o.failed { return }
         if o.reachable {
             joined = if has_join { union(joined, o.moved) } else { o.moved }
             has_join = true
@@ -951,16 +945,16 @@ function own_arms(c: Checker, o: inout Own, arms: List<Arm>, falls_through: Bool
 
 /// A block whose value is used.
 function own_block_value(c: Checker, o: inout Own, block: Block) -> () effects { pure } {
-    if o.failed || !o.reachable { return }
+    if !o.reachable { return }
     own_block(c, inout o, block)
-    if !o.failed && o.reachable && type_at(c, (o.source, block.span.start, block.span.end)) == Ty.never {
+    if o.reachable && type_at(c, (o.source, block.span.start, block.span.end)) == Ty.never {
         o.reachable = false
     }
 }
 
 function own_block(c: Checker, o: inout Own, block: Block) -> () effects { pure } {
     for statement in block.statements {
-        if o.failed || !o.reachable { break }
+        if !o.reachable { break }
         own_statement(c, inout o, statement)
     }
 }
@@ -969,12 +963,10 @@ function own_statement(c: Checker, o: inout Own, statement: Statement) -> () eff
     match statement {
         let_binding(_, pattern, _, value, else_block) => {
             own_expression(c, inout o, value)
-            if o.failed { return }
             if o.reachable && else_block is some(_) {
                 // The else block leaves, as a require fallback does.
                 let saved = o.moved
                 if else_block is some(otherwise) { own_block_value(c, inout o, otherwise) }
-                if o.failed { return }
                 o.moved = saved
                 o.reachable = true
             }
@@ -984,23 +976,23 @@ function own_statement(c: Checker, o: inout Own, statement: Statement) -> () eff
         }
         var_binding(_, name, _, value, _) => {
             own_expression(c, inout o, value)
-            if o.failed || !o.reachable { return }
+            if !o.reachable { return }
             for local in local_named(c, name) { set_moved(c, inout o, local, false) }
         }
         assignment(_, _, _, _) => own_assignment(c, inout o, statement)
         return_statement(_, value) | fail_statement(_, value) | panic_statement(_, value) => {
             own_expression(c, inout o, value)
-            if !o.failed { o.reachable = false }
+            o.reachable = false
         }
         expression(value) => own_expression(c, inout o, value)
         while_loop(_, _, _, _) => own_while(c, inout o, statement)
         loop_forever(_, _, body) => own_loop(c, inout o, 2, body)
         for_loop(_, loop_header) => {
             own_expression(c, inout o, loop_header.source)
-            if o.failed || !o.reachable { return }
+            if !o.reachable { return }
             if loop_header.range_end is some(end) {
                 own_expression(c, inout o, end)
-                if o.failed || !o.reachable { return }
+                if !o.reachable { return }
             }
             own_loop(c, inout o, 0, loop_header.body)
         }
@@ -1026,12 +1018,11 @@ function own_statement(c: Checker, o: inout Own, statement: Statement) -> () eff
         }
         require_statement(_, condition, fallback) => {
             own_expression(c, inout o, condition)
-            if o.failed || !o.reachable { return }
+            if !o.reachable { return }
             // The fallback leaves the function or the loop, so what it
             // moves does not reach the statements after the `require`.
             let saved = o.moved
             own_block_value(c, inout o, fallback)
-            if o.failed { return }
             o.moved = saved
             o.reachable = true
         }
@@ -1046,9 +1037,9 @@ function own_assignment(c: Checker, o: inout Own, statement: Statement) -> () ef
     // `inout` parameter of this body (`BONE-TYPE-025`).
     // The indexes of the target are evaluated before the right-hand side.
     own_indexes(c, inout o, target)
-    if o.failed || !o.reachable { return }
+    if !o.reachable { return }
     own_expression(c, inout o, value)
-    if o.failed || !o.reachable { return }
+    if !o.reachable { return }
     // The type checker lets no assignment replace a capability or function
     // value, so a moved local never gets a value again.
     if is_moved(c, o, local) {
@@ -1065,7 +1056,7 @@ function own_indexes(c: Checker, o: inout Own, target: Expr) -> () effects { pur
         parenthesized(_, inner) => own_indexes(c, inout o, inner)
         index(_, base, position) => {
             own_indexes(c, inout o, base)
-            if o.failed || !o.reachable { return }
+            if !o.reachable { return }
             own_expression(c, inout o, position)
         }
         field(_, base, _) => own_indexes(c, inout o, base)
@@ -1099,7 +1090,7 @@ function while_pass(c: Checker, o: inout Own, statement: Statement) -> Exits eff
     o.exits += [no_exits()]
     let while_loop(_, condition, _, body) = statement else { return end_pass(inout o) }
     own_expression(c, inout o, condition)
-    if !o.failed && o.reachable {
+    if o.reachable {
         o.exits[length(o.exits) - 1] = o.exits[length(o.exits) - 1] with { leaving = o.moved, has_exit = true }
         own_block_value(c, inout o, body)
     }
@@ -1110,57 +1101,42 @@ function end_pass(o: inout Own) -> Exits effects { pure } {
     let last = length(o.exits) - 1
     let frame = o.exits[last]
     o.exits = slice(o.exits, 0, last)
-    if !o.failed && o.reachable {
+    if o.reachable {
         return frame with { back = if frame.has_back { union(frame.back, o.moved) } else { o.moved }, has_back = true }
     }
     return frame
 }
 
-/// A loop: first what may have been moved when a pass starts, which only
-/// grows from pass to pass, with no errors kept; then a pass from there.
+/// A loop: a pass over it for each time what may have been moved when a
+/// pass starts grew, so the errors of the first pass are found before those
+/// a later one adds, and an error may be found again.
 function own_loop(c: Checker, o: inout Own, kind: Int64, body: Block) -> () effects { pure } {
     let entry = o.moved
     var header = o.moved
-    let quiet = o.quiet
-    o.quiet = true
+    var frame = no_exits()
     var settled = false
     var pass = 0
     while !settled && pass <= o.local_count decreases { o.local_count + 1 - pass } {
         pass += 1
         o.moved = header
-        let frame = loop_pass(c, inout o, kind, body)
-        if o.failed {
-            o.failed = false
-            break
-        }
+        frame = loop_pass(c, inout o, kind, body)
         settled = settle(entry, inout header, frame)
     }
-    o.quiet = quiet
-    o.moved = header
-    let frame = loop_pass(c, inout o, kind, body)
     leave_loop(inout o, frame)
 }
 
 function own_while(c: Checker, o: inout Own, statement: Statement) -> () effects { pure } {
     let entry = o.moved
     var header = o.moved
-    let quiet = o.quiet
-    o.quiet = true
+    var frame = no_exits()
     var settled = false
     var pass = 0
     while !settled && pass <= o.local_count decreases { o.local_count + 1 - pass } {
         pass += 1
         o.moved = header
-        let frame = while_pass(c, inout o, statement)
-        if o.failed {
-            o.failed = false
-            break
-        }
+        frame = while_pass(c, inout o, statement)
         settled = settle(entry, inout header, frame)
     }
-    o.quiet = quiet
-    o.moved = header
-    let frame = while_pass(c, inout o, statement)
     leave_loop(inout o, frame)
 }
 
@@ -1174,7 +1150,6 @@ function settle(entry: Map<Int64, ()>, header: inout Map<Int64, ()>, frame: Exit
 }
 
 function leave_loop(o: inout Own, frame: Exits) -> () effects { pure } {
-    if o.failed { return }
     var leaving = frame.leaving
     var has_exit = frame.has_exit
     if frame.has_break {

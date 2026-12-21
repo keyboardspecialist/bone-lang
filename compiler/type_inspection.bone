@@ -1,0 +1,76 @@
+module typecheck
+
+use load.{Build, Located}
+use resolved.{DeclarationKind, Resolution}
+
+/// An effect row as `bone inspect` shows it: whether it was inferred rather
+/// than written, its effects as a row writes them, in the order of the row,
+/// and the name of the effect parameter that ends it, or "".
+public record InspectedRow { inferred: Bool, atoms: List<Text>, parameter: Text }
+
+/// What checking a build that has no errors found out, for `bone inspect`,
+/// with every type as source writes it (spell).
+public record Inspection {
+    /// The source, start and end of each expression, and its type.
+    expressions: List<(Int64, Int64, Int64, Text)>,
+    /// The type of each local of the resolution.
+    locals: List<Text>,
+    /// The row of each declaration of the resolution that has one: each
+    /// function, lambda and test.
+    rows: Map<Int64, InspectedRow>,
+    /// The name and the row of each capability operation, trait method and
+    /// implementation method, in order, by declaration.
+    members: Map<Int64, List<(Text, InspectedRow)>>,
+}
+
+/// Checks a build that resolved without errors as lower_build does; its
+/// errors, or what the checks found out about its files, the prelude left
+/// out.
+public function inspect_build(build: Build, resolution: Resolution) -> Inspected effects { pure } {
+    var c = checked_build(build, resolution)
+    if length(c.diagnostics) != 0 || length(c.boundaries) != 0 { return Inspected.rejected(c.diagnostics, c.boundaries) }
+    let e = match check_phases(inout c) {
+        failed(diagnostics) => { return Inspected.rejected(diagnostics, []) }
+        passed(found, _) => found
+    }
+    var expressions: List<(Int64, Int64, Int64, Text)> = []
+    for ((source, start, end), (_, ty)) in c.expressions {
+        if source != c.prelude { expressions += [(source, start, end, spell(c, ty, 0))] }
+    }
+    var locals: List<Text> = []
+    for ty in c.locals { locals += [spell(c, ty, 0)] }
+    var rows: Map<Int64, InspectedRow> = [:]
+    var members: Map<Int64, List<(Text, InspectedRow)>> = [:]
+    for index in 0 .. length(c.entries) {
+        if in_prelude(c, index) { continue }
+        if has_row(c, index) { rows[index] = inspected_row(c, e.functions[index]) }
+        if kind_of(c, index) is capability_ | trait_ | implementation_ {
+            var listed: List<(Text, InspectedRow)> = []
+            var at = 0
+            for member in members_of(c, index) {
+                if get(e.members, (index, at)) is some(row) {
+                    listed += [(declared_text(c, index, member.name), inspected_row(c, row))]
+                }
+                at += 1
+            }
+            members[index] = listed
+        }
+    }
+    return Inspected.accepted(Inspection { expressions, locals, rows, members })
+}
+
+/// What inspect_build gives: the errors of the first check that reports
+/// any, as Lowered has them, or what the checks found out.
+public enum Inspected { rejected(diagnostics: List<Located>, boundaries: List<Bounded>), accepted(inspection: Inspection) }
+
+function inspected_row(c: Checker, row: EffectRow) -> InspectedRow effects { pure } {
+    var atoms: List<Text> = []
+    for atom in row.atoms {
+        atoms += [if atom.kind == 4 { "fails<" + spell(c, atom.failure, 0) + ">" } else { spelled_atom(atom) }]
+    }
+    return InspectedRow {
+        inferred = row.inferred,
+        atoms,
+        parameter = row_parameter(c, row.tail),
+    }
+}

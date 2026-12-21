@@ -6,32 +6,30 @@ use resolved.{DeclarationKind, LocalKind, Target}
 use syntax.{Argument, Arm, Block, Clause, Expr, FailsLine, Function, LoopClauses, Mode, Parameter, Pattern, Span, Statement}
 use types.{Ty, nominal_declaration}
 
-// The recursion check of `src/ir_recursion.c`, run once the dropped values
-// and ownership check. The call graph has a node for each callable, each
-// lambda included, as the C compiler numbers them, and an edge from a
-// callable to each callable its body, its contracts or its loop clauses may
-// call: a direct call, a method whose implementation is known, every
-// implementation of a method called through a type parameter, a capability
-// operation with a body and every operation that implements an interface's,
-// a function named as a value, a capability operation taken as a value (and
-// every operation with a body that implements it), the lambda a name known
-// to hold one holds, the lambda passed as an open callback, the lambda whose
-// row is the effect-row parameter where it is created, and, from a call
-// through a function value that is neither a name known to hold a lambda
-// nor an open callback, every function named as a value, operation taken
-// as a value and lambda anywhere whose type matches the type of the value
-// called; and from a construction or a record update of a refined type,
-// and from an entry point for each refined type, not generic, that its
-// data parameters can hold, an edge to the node of that type's predicate,
-// one after the callables for each refined type, whose own edges are those
-// of its predicate and its error. A cycle through a predicate is an error
-// at its type, and nothing else on it is reported. A cycle of lambdas
-// alone is an error at the function that contains them unless it declares
-// `diverge`. Every other callable on a
-// cycle needs `decreases` or the `diverge` effect, unless the cycle
-// recurses only on parts of one parameter of each callable, which a cycle
-// through a lambda never does, or a contract calls into the cycle: then a
-// measure does not do.
+// The recursion check, run once the dropped values and ownership check. The
+// call graph has a node for each callable, each lambda included, and an edge
+// from a callable to each callable its body, its contracts or its loop
+// clauses may call: a direct call, a method whose implementation is known,
+// every implementation of a method called through a type parameter, a
+// capability operation with a body and every operation that implements an
+// interface's, a function named as a value, a capability operation taken as a
+// value (and every operation with a body that implements it), the lambda a
+// name known to hold one holds, the lambda passed as an open callback, the
+// lambda whose row is the effect-row parameter where it is created, and, from
+// a call through a function value that is neither a name known to hold a
+// lambda nor an open callback, every function named as a value, operation
+// taken as a value and lambda anywhere whose type matches the type of the
+// value called; and from a construction or a record update of a refined type,
+// and from an entry point for each refined type, not generic, that its data
+// parameters can hold, an edge to the node of that type's predicate, one
+// after the callables for each refined type, whose own edges are those of its
+// predicate and its error. A cycle through a predicate is an error at its
+// type, and nothing else on it is reported. A cycle of lambdas alone is an
+// error at the function that contains them unless it declares `diverge`.
+// Every other callable on a cycle needs `decreases` or the `diverge` effect,
+// unless the cycle recurses only on parts of one parameter of each callable,
+// which a cycle through a lambda never does, or a contract calls into the
+// cycle: then a measure does not do.
 
 /// What a value is to the chosen input of a callable: not a part, a part,
 /// or a strict part. The least of the branches is what a choice is.
@@ -43,10 +41,9 @@ function strict_part() -> Int64 effects { pure } { return 2 }
 /// body, which no name refers to.
 function self_receiver() -> Int64 effects { pure } { return -2 }
 
-/// A callable of the C compiler (`BoneIrCallable`): a function or a test
-/// (kind 0, 1), a lambda (2), a capability operation (3), a trait method (4)
-/// or an implementation method (5). Its inputs are the locals of its
-/// parameters, then its receiver's.
+/// A callable: a function or a test (kind 0, 1), a lambda (2), a capability
+/// operation (3), a trait method (4) or an implementation method (5). Its
+/// inputs are the locals of its parameters, then its receiver's.
 record Callable {
     kind: Int64,
     declaration: Int64,
@@ -299,7 +296,7 @@ function reach_guard(c: Checker, rows: Rows, r: inout Reach, line: FailsLine) ->
     }
 }
 
-// Writes (`src/ir_writes.c`).
+// Writes.
 
 /// Whether the expression is a place in the local.
 function rooted_in(c: Checker, expression: Expr, local: Int64) -> Bool effects { pure } {
@@ -478,9 +475,9 @@ function callable_body(declared: Function) -> Option<Expr> effects { pure } {
     }
 }
 
-/// The callables in the order the C compiler makes them: functions, tests
-/// and lambdas, each lambda after the declaration that contains it, then
-/// capability operations, then trait and implementation methods.
+/// The callables in order: functions, tests and lambdas, each lambda after
+/// the declaration that contains it, then capability operations, then trait
+/// and implementation methods.
 function callables_of(c: Checker, rows: Rows) -> (List<Callable>, Map<Int64, Int64>, Map<(Int64, Int64), Int64>)
 effects { pure }
 {
@@ -585,9 +582,9 @@ effects { pure }
     return (callables, items, members)
 }
 
-/// The implementation methods that calls select: those of method calls on
-/// a type that implements the trait, and those a generic call's type
-/// argument selects for its bound (`bone_ir_append_bound_evidence`).
+/// The implementation methods that calls select: those of method calls on a
+/// type that implements the trait, and those a generic call's type argument
+/// selects for its bound.
 function evidence_of(c: Checker, members: Map<(Int64, Int64), Int64>) -> Map<Int64, List<Int64>> effects { pure } {
     var evidence: Map<Int64, List<Int64>> = [:]
     for (key, (target, method)) in c.method_targets {
@@ -874,8 +871,8 @@ function called_function(c: Checker, g: Graph, callee: Expr) -> Int64 effects { 
     }
 }
 
-/// The method of the implementation a method method call is checked
-/// against when its receiver is `Self` (`bone_ir_self_method`).
+/// The method of the implementation a method that a method call is checked against
+/// when its receiver is `Self`.
 function self_method(g: Graph, requirement: Int64) -> Int64 effects { pure } {
     if g.from >= length(g.callables) { return -1 }
     let from = g.callables[g.from]
@@ -1656,12 +1653,6 @@ record Recursion {
     cycles: List<Int64>,
     predecessors: List<List<Int64>>,
     reenters: List<Bool>,
-}
-
-/// The recursion errors (`bone_ir_check_recursion`), by cycle in the order
-/// the components are numbered, and by callable in order inside one.
-function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects { pure } {
-    return recursion_of(inout c, rows).0
 }
 
 /// For each lambda on a cycle, the lambdas of its cycle from which a path of

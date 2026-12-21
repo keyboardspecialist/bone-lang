@@ -26,11 +26,9 @@ use syntax.{
 }
 use types.{Atom, Ty, any_vacant, kind_code, loosely_equal, mentions, nominal_declaration, replace_self, substitute, vacant}
 
-// The type checker of `src/typecheck.c`, stages 1 to 3: the types of
-// declarations and expressions, the analysis of patterns, failure sites
-// and the authority of capabilities (see README.md). It runs the passes of
-// `bone_type_check` in the same order and reports their diagnostics in the
-// order the C checker does.
+// The type checker: the types of declarations and expressions, the analysis
+// of patterns, failure sites and the authority of capabilities (see
+// README.md).
 
 /// A declaration as the checker sees it: what the resolver found, its tree
 /// (for a lambda, that of the declaration it is written in), and for a
@@ -55,12 +53,12 @@ record Survey {
     named_calls: List<(Int64, Int64, Bool)>,
     /// Every call, by its key.
     calls: Map<(Int64, Int64, Int64), Expr>,
-    /// The names, type applications, fields, calls and record literals, in
-    /// the order the C parser makes them.
+    /// The names, type applications, fields, calls and record literals, each
+    /// after those inside it.
     nodes: List<Node>,
 }
 
-/// The state of the checker, as the fields of `BoneTypeChecker`.
+/// The state of the checker.
 record Checker {
     build: Build,
     resolution: Resolution,
@@ -223,9 +221,8 @@ function key_of(c: Checker, expression: Expr) -> (Int64, Int64, Int64) effects {
 }
 
 /// The span of an expression of the source being checked, as the
-/// specification gives it (Diagnostics, Spans): an expression in
-/// parentheses spans them, the outermost pair when there are several. The
-/// C compiler gives an expression the same span.
+/// specification gives it (Diagnostics, Spans): an expression in parentheses
+/// spans them, the outermost pair when there are several.
 function c_span(c: Checker, expression: Expr) -> Span effects { pure } {
     return enclosing_span(c.parentheses, c.source, expression)
 }
@@ -291,8 +288,8 @@ function kind_of(c: Checker, declaration: Int64) -> DeclarationKind effects { pu
     return c.entries[declaration].declared.kind
 }
 
-/// The span the C compiler reports a declaration at: from its first
-/// annotation; a lambda's is the lambda.
+/// The span a declaration is reported at: from its first annotation; a
+/// lambda's is the lambda.
 function item_span(c: Checker, declaration: Int64) -> Span effects { pure } {
     return c.entries[declaration].declared.whole
 }
@@ -432,34 +429,6 @@ function in_prelude(c: Checker, declaration: Int64) -> Bool effects { pure } {
 
 // The entry.
 
-/// Checks the types of a build that resolved without errors, as `bone
-/// check` does after resolution; the diagnostics in the C checker's order,
-/// and the checker's tables.
-public function check_types(build: Build, resolution: Resolution) -> Typed effects { pure } {
-    return typed_of(checked_build(build, resolution))
-}
-
-/// Checks the types of a build that resolved without errors and, when they
-/// check, its effects (`bone_effect_check`), as `bone check` does.
-public function check_effects(build: Build, resolution: Resolution) -> (Typed, Effected) effects { pure } {
-    var c = checked_build(build, resolution)
-    if length(c.diagnostics) != 0 || length(c.boundaries) != 0 {
-        return (typed_of(c), Effected { diagnostics = [], rows = [], listed = [], contracts = [] })
-    }
-    let effected = check_effects_of(inout c)
-    return (typed_of(c), effected)
-}
-
-function typed_of(c: Checker) -> Typed effects { pure } {
-    return Typed {
-        diagnostics = c.diagnostics,
-        boundaries = boundaries_in_source_order(c.boundaries),
-        expressions = c.expressions,
-        locals = c.locals,
-        definitions = c.definitions,
-    }
-}
-
 /// The checker once it has checked the types of a build.
 function checked_build(build: Build, resolution: Resolution) -> Checker effects { pure } {
     var c = new_checker(build, resolution)
@@ -479,23 +448,15 @@ function checked_build(build: Build, resolution: Resolution) -> Checker effects 
     reject_recursive_generics(inout c)
     after_bodies(inout c)
     entrypoints(inout c)
-    if length(c.diagnostics) == 0 { check_boundaries(inout c) }
+    if length(c.diagnostics) == 0 {
+        check_boundaries(inout c)
+        c.boundaries = boundaries_in_source_order(c.boundaries)
+    }
     return c
 }
 
-/// What checking a build found: its errors, those of its boundaries, and
-/// the types of its expressions, by (source, start, end), of its locals and
-/// of its declarations.
-public record Typed {
-    diagnostics: List<Located>,
-    boundaries: List<Bounded>,
-    expressions: Map<(Int64, Int64, Int64), (Int64, Ty)>,
-    locals: List<Ty>,
-    definitions: List<Ty>,
-}
-
-/// Sorts the diagnostics from index start on by where they are, as the C
-/// checker sorts those of the call sites (a stable insertion sort).
+/// Sorts the diagnostics from index start on by where they are; those at one
+/// place keep their order.
 function sort_from(c: inout Checker, start: Int64) -> () effects { pure } {
     if start >= length(c.diagnostics) { return }
     let tail = sort_by(slice(c.diagnostics, start, length(c.diagnostics)), function(a: Located, b: Located) -> Bool
@@ -694,8 +655,8 @@ function new_checker(build: Build, resolution: Resolution) -> Checker effects { 
     return c
 }
 
-/// The type a written type stands for; resolved once, where the C checker
-/// first resolves it, which reports what is wrong with it there.
+/// The type a written type stands for; resolved once, where it is first
+/// needed, which reports what is wrong with it.
 function written_in(c: inout Checker, source: Int64, written: Type) -> Ty effects { pure } {
     let saved = c.source
     c.source = source
@@ -706,8 +667,8 @@ function written_in(c: inout Checker, source: Int64, written: Type) -> Ty effect
 
 // The passes before the bodies.
 
-/// The first pass of `bone_type_check`: every declaration's type, and the
-/// types its fields, variants, operations and target are written with.
+/// The first pass: every declaration's type, and the types its fields,
+/// variants, operations and target are written with.
 function declarations(c: inout Checker) -> () effects { pure } {
     for index in ordered_items(c) {
         c.current = index
@@ -800,8 +761,8 @@ function declarations(c: inout Checker) -> () effects { pure } {
     }
 }
 
-/// The declarations in the C compiler's order: each with the lambdas written
-/// in it right after it, innermost first.
+/// The declarations in order: each with the lambdas written in it right after
+/// it, innermost first.
 function ordered_items(c: Checker) -> List<Int64> effects { pure } {
     var lambdas: Map<Int64, List<Int64>> = [:]
     for id in 0 .. length(c.entries) {

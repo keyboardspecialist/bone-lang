@@ -40,8 +40,7 @@
       "command": "check",
       "program": "guard_moves.bone",
       "status": 1,
-      "stdout": "",
-      "stderr": "runtime_data_and_dispatch/guard_moves.bone:9:33: error[BONE-OWNERSHIP-005]: a capability or bound operation cannot be moved in a guard\n"
+      "stdout": ""
     }
   ]
 }

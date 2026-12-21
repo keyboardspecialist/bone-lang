@@ -3,14 +3,14 @@ module ir
 use lexer.Kind
 use syntax.{Mode, Span}
 
-// The typed IR the back end compiles (`include/bone/ir.h`), built by the
-// builder in lower*.bone once a build checks. Expressions, statements,
-// places and patterns are trees, each node with its type and span, so that
-// a walk recurses on parts of its argument; types are interned; the
-// definitions, callables, locals, fields, variants and generic parameters
-// are flat tables that refer to one another by index, -1 for none. Spans
-// are offsets into the build's aggregate source: the files one after the
-// other, each followed by a newline, then the prelude.
+// The typed IR the back end compiles, built by the builder in lower*.bone
+// once a build checks. Expressions, statements, places and patterns are
+// trees, each node with its type and span, so that a walk recurses on parts
+// of its argument; types are interned; the definitions, callables, locals,
+// fields, variants and generic parameters are flat tables that refer to one
+// another by index, -1 for none. Spans are offsets into the build's aggregate
+// source: the files one after the other, each followed by a newline, then the
+// prelude.
 
 /// A type of the IR. Types are interned (Ir.types, Ir.type_ids), so a type
 /// is known by its index, and two equal types have the same index.
@@ -166,7 +166,7 @@ public record IrGeneric { owner: Int64, name: Text, span: Span, ordinal: Int64, 
 
 public record IrEffectParameter { owner: Int64, name: Text, span: Span, ordinal: Int64 }
 
-/// What a trait method call dispatches on (`BoneIrDispatchEvidence`).
+/// What a trait method call dispatches on.
 public record Evidence {
     trait_id: Int64,
     requirement: Int64,
@@ -370,7 +370,7 @@ public function intern(ir: inout Ir, ty: IrType) -> Int64 effects { pure } {
     return id
 }
 
-// The writes analysis (`src/ir_writes.c`).
+// The writes analysis.
 
 /// Whether evaluating the expression can change what the local holds: it
 /// can run an assignment to a place in the local, or pass one as `inout`.

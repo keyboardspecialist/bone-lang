@@ -1,9 +1,8 @@
 module main
 
-use check.check_paths
 use format.format_source
 use lexer.{Diagnostic, in_source_order}
-use report.{check_main, format_main}
+use report.{check_main, format_main, inspect_main}
 use tools.tool_main
 use wasm_build.build_paths
 
@@ -27,7 +26,7 @@ public function line_and_column(source: Bytes, offset: Int64) -> (Int64, Int64) 
     return (line, offset - line_start + 1)
 }
 
-/// A diagnostic as the C compiler prints it, without the path.
+/// A diagnostic as `bone check` prints it, without the path.
 public function describe(source: Bytes, diagnostic: Diagnostic) -> Text effects { pure } {
     let (line, column) = line_and_column(source, diagnostic.start)
     return to_text(line) + ":" + to_text(column) + ": error[" + diagnostic.code + "]: "
@@ -37,14 +36,15 @@ public function describe(source: Bytes, diagnostic: Diagnostic) -> Text effects 
 /// Formats each file at paths below source as `bone fmt` would. For each
 /// file it prints `@@ path ok N` and the N bytes of the formatted source, or
 /// `@@ path error N` and the N errors in the file, one on each line. Exits
-/// with 3 when a file cannot be read. With `--resolve` or `--references`
-/// first, it resolves each package or file instead (see check.bone); prelude
-/// is the directory of the standard prelude, `prelude.bone`. With `--build`
+/// with 3 when a file cannot be read. prelude is the directory of the
+/// standard prelude, `prelude.bone`. With `--build`
 /// first, it compiles each package or file to a WebAssembly module in out
 /// instead (see wasm_build.bone), and with `--build-tests` its module of
 /// tests. With `--check` first, it checks each package or file as `bone
-/// check` does (see report.bone), and with `--format` first it formats each
-/// as `bone fmt` does (see format_main). With `--show`, `--contracts`,
+/// check` does (see report.bone), with `--inspect` it prints it as `bone
+/// inspect` does (see inspect.bone), with `--ir` or `--ir-all` its IR as text
+/// (see ir_text.bone), and with `--format` it formats each as `bone fmt`
+/// does (see format_main). With `--show`, `--contracts`,
 /// `--diff`, `--patch`, `--merge` or `--merge-file` first, it runs that
 /// contract tool (see tools.bone). resolution is the host's resolution of
 /// package paths, when it grants `/` as source (see load.bone).
@@ -61,11 +61,10 @@ effects {
     error_console.write<errors>,
 }
 {
-    if length(paths) > 0 && paths[0] is "--resolve" | "--references" | "--types" | "--typed" | "--effects" | "--ownership" | "--ir"
-        | "--ir-all" | "--description" {
-            return check_paths(source, prelude, resolution, console, errors, paths)
-        }
-    if length(paths) > 0 && paths[0] == "--check" { return check_main(source, prelude, resolution, console, errors, paths) }
+    if length(paths) > 0 && paths[0] is "--check" | "--ir" | "--ir-all" {
+        return check_main(source, prelude, resolution, console, errors, paths)
+    }
+    if length(paths) > 0 && paths[0] == "--inspect" { return inspect_main(source, prelude, resolution, console, errors, paths) }
     if length(paths) > 0 && paths[0] is "--show" | "--contracts" | "--diff" | "--patch" | "--merge" | "--merge-file" {
         return tool_main(source, prelude, resolution, console, errors, paths)
     }

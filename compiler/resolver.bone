@@ -37,8 +37,7 @@ record Enclosing { lambda: Int64, boundary: Int64 }
 /// A capture: the local inner of a lambda copies the local outer.
 record Capture { lambda: Int64, outer: Int64, inner: Int64 }
 
-/// The state of the resolver, as the fields of the C resolver's
-/// (`src/hir.c`).
+/// The state of the resolver.
 record Resolver {
     sources: List<Source>,
     packages: List<Package>,
@@ -59,8 +58,7 @@ record Resolver {
     locals: List<Local>,
     references: List<Reference>,
     /// The errors of the passes before the bodies, those of the effect rows
-    /// of function types, and those of the bodies, which the C resolver
-    /// reports in that order.
+    /// of function types, and those of the bodies, reported in that order.
     diagnostics: List<Located>,
     tails: List<Located>,
     body_diagnostics: List<Located>,
@@ -124,10 +122,9 @@ effects { pure }
     r.diagnostics += [Located { source, diagnostic = Diagnostic { code, start = span.start, end = span.end, message } }]
 }
 
-/// Resolves the names of a build as `bone check` does before it checks
-/// types: the declarations and their identities, the imports, the types, and
-/// the names in every body. The diagnostics are the C resolver's, in its
-/// order.
+/// Resolves the names of a build as `bone check` does before it checks types:
+/// the declarations and their identities, the imports, the types, and the
+/// names in every body.
 public function resolve(build: Build) -> Resolution effects { pure } {
     var modules: List<Text> = []
     var scopes: List<Text> = []
@@ -248,8 +245,8 @@ effects { pure }
         capability_item(name, _, _, _) => (DeclarationKind.capability_, name)
         trait_item(name, _) => (DeclarationKind.trait_, name)
         implementation_item(trait_name, target, _) => {
-            // From the keyword to the end of the type, as the C parser
-            // names an implementation.
+            // From the keyword to the end of the type, which names an
+            // implementation.
             var start = trait_name.start
             while start > 0 && source.bytes[start - 1] is ' ' | '\t' | '\r' | '\n'
             decreases { start } {
@@ -276,8 +273,8 @@ function kind_name(kind: DeclarationKind) -> Text effects { pure } {
     }
 }
 
-/// The bytes of span without layout and comments, as the C compiler compares
-/// paths and names.
+/// The bytes of span without layout and comments, by which paths and names
+/// are compared.
 function normalized(source: Source, span: Span) -> Text effects { pure } {
     let bytes = source.bytes
     var kept: Bytes = []
@@ -312,7 +309,7 @@ function normalized(source: Source, span: Span) -> Text effects { pure } {
 }
 
 /// The value of a text literal: its bytes, with escapes and the layout of a
-/// raw text read as the C lexer reads them.
+/// raw text resolved.
 public function text_value(source: Source, span: Span) -> Text effects { pure } {
     let bytes = source.bytes
     var value: Bytes = []
@@ -606,7 +603,7 @@ function resolve_imports(r: inout Resolver) -> () effects { pure } {
 }
 
 /// Resolves the import of the name at name_span from the module at
-/// module_path, as the C resolver does.
+/// module_path.
 function resolve_import(r: inout Resolver, file: Int64, module_path: List<Span>, name_span: Span,
     grouped: Bool, first_in_group: Bool) -> ()
 effects { pure }

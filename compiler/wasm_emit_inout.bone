@@ -4,14 +4,14 @@ use ir.{Call, Ir, IrExpr}
 use syntax.{Mode, Span}
 use wasm_encode.{append, call, code, i64_add, i64_load, i64_store}
 
-// `inout`, ported from src/wasm_emit_body.c. An `inout` argument is passed
-// as the address of a cell: one slot of a block of linear memory each
-// activation that passes any allocates once at its start, one cell for each
-// `inout` argument in its code, and releases at every exit. The cell holds
-// one reference to the argument place's value; the callee takes it over in
-// a local of its own, and on its way out leaves the value to write back in
-// the cell. After the call returns, each cell's value is assigned back to
-// its argument place, in parameter order, the receiver first.
+// `inout`. An `inout` argument is passed as the address of a cell: one slot
+// of a block of linear memory each activation that passes any allocates once
+// at its start, one cell for each `inout` argument in its code, and releases
+// at every exit. The cell holds one reference to the argument place's value;
+// the callee takes it over in a local of its own, and on its way out leaves
+// the value to write back in the cell. After the call returns, each cell's
+// value is assigned back to its argument place, in parameter order, the
+// receiver first.
 
 /// What lowering a call's operands leaves for after the call: the
 /// temporaries held for operands borrowed for the call (-1 for none), and

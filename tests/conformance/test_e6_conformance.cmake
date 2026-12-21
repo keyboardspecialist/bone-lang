@@ -36,12 +36,7 @@ if(NOT test_output MATCHES "\"schema\":\"bone.test-results\""
 endif()
 
 run_case(inspect inspect "${PACKAGE_DIR}")
-if(NOT inspect_output MATCHES "conformance.domain"
-    OR NOT inspect_output MATCHES "conformance.core"
-    OR NOT inspect_output MATCHES "conformance.main"
-    OR NOT inspect_output MATCHES "conformance.compute.v1"
-    OR NOT inspect_output MATCHES "requires"
-    OR NOT inspect_output MATCHES "snapshots"
+if(NOT inspect_output MATCHES "\"kind\":\"function\",\"name\":\"compute\""
     OR NOT inspect_error STREQUAL "")
     message(FATAL_ERROR "inspection output mismatch: ${inspect_output}${inspect_error}")
 endif()

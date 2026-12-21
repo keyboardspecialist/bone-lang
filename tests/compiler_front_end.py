@@ -1,170 +1,123 @@
 #!/usr/bin/env python3
-"""Checks the Bone front end in compiler/ against the C compiler's recorded
-verdicts.
+"""Checks the parser and the formatter of the compiler in compiler/ against
+the recorded verdicts.
 
-    compiler_front_end.py --bone build/bone --module build/compiler.wasm [--jobs N]
+    compiler_front_end.py --bone build/bone --module build/bootstrap/b.wasm [--jobs N]
 
-The Bone parser reads every Bone file of the program corpus, the examples,
-the prelude and compiler/ itself, and prints each file back as canonical
-source. What `bone fmt` made of each file is recorded in
-tests/verdicts/format-corpus.txt (record_verdicts.py, recorded.py). For a
-file it accepted, what the Bone front end prints must be what it printed
-(the digests must be equal); for a file it rejected, the Bone front end's
-errors must be the C compiler's, all of them and in order, in code, line,
-column and message: those of the lexer, or else those of the parser. Two
-altered copies of each file, one without its middle line and one cut short,
-go through the same comparison (format-altered.txt), which reaches far
-more of the parser's errors than the corpus does. A file without a recorded
-verdict, or a recorded file that is gone, fails. The compiler runs from
---module, a module `bone build` made of compiler/; with many files to each run and the runs in
-parallel. The time the runs take is printed.
+The compiler formats every Bone file of the corpus, the examples and the
+prelude, and two altered copies of each, one without its middle line and one
+cut short (corpus.py), as `bone fmt --stdout` does. What it makes of each
+must be what tests/verdicts/format-corpus.txt and format-altered.txt record
+(recorded.py): the same formatted source (its digest), or the same errors of
+the lexer or the parser in the same order, in code, line, column and message.
+A file without a recorded verdict, or a recorded file that is gone, fails.
+The files of compiler/ have none; formatter_canonical_compiler formats them
+as they are, and seed_diagnostics.py compares what the seed makes of them.
+
+The compiler runs from --module, compiler/ built as a module (B, the
+compiler `bone` embeds), with many files to each run and the runs in
+parallel.
 """
 
 import argparse
-import glob
 import os
-import re
-import subprocess
 import sys
 import tempfile
 import time
 
 import bone_runs
+import corpus
 import recorded
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DIAGNOSTIC = re.compile(r"^.*?:(\d+:\d+: error\[[A-Z0-9-]+\]: .*)$")
 
-
-def corpus():
-    paths = (glob.glob(os.path.join(ROOT, "tests", "programs", "*", "*.bone"))
-             + glob.glob(os.path.join(ROOT, "tests", "programs", "*", "*", "*.bone"))
-             + glob.glob(os.path.join(ROOT, "examples", "*", "*.bone"))
-             + glob.glob(os.path.join(ROOT, "compiler", "*.bone"))
-             + [os.path.join(ROOT, "src", "prelude.bone")])
-    return sorted(os.path.relpath(path, ROOT) for path in paths)
-
-
-def in_c(bone, directory, path):
-    """What the C formatter makes of path, through the hidden `bone inspect
-    --format`: ("ok", digest) or ("error", errors). Only record_verdicts.py
-    runs it."""
-    done = subprocess.run([bone, "inspect", "--format", os.path.join(directory, path)],
-                          capture_output=True)
-    if done.returncode == 0:
-        return ("ok", recorded.digest(done.stdout))
-    errors = []
-    for line in done.stderr.decode(errors="replace").splitlines():
-        match = DIAGNOSTIC.match(line)
-        if match:
-            errors.append(match.group(1))
-    if not errors:
-        raise RuntimeError(f"bone fmt {path}: {done.stderr.decode(errors='replace')}")
-    return ("error", errors)
-
-
-def in_bone(program, directory, paths):
-    """What the Bone front end makes of each path below directory, and the
-    time it takes."""
+def formats(program, directory, paths):
+    """What the compiler makes of each path below directory."""
     results = {}
-    start = time.monotonic()
     # The compiler takes a directory to write modules to, which formatting
     # leaves empty.
     with tempfile.TemporaryDirectory(prefix="bone-compiler-out-") as out:
-        output = program.run(["--dir=source=" + directory, "--dir=prelude=" + os.path.join(ROOT, "src"),
+        output = program.run(["--dir=source=" + directory,
+                              "--dir=prelude=" + os.path.dirname(os.path.join(corpus.ROOT, corpus.PRELUDE)),
                               "--dir=out=" + out], paths)
-    elapsed = time.monotonic() - start
     at = 0
     while at < len(output):
         end = output.index(b"\n", at)
         header = output[at:end].decode()
         at = end + 1
-        _, path, verdict, rest = header.split(" ", 3)
-        if verdict == "ok":
+        _, path, said, rest = header.split(" ", 3)
+        if said == "ok":
             size = int(rest)
-            results[path] = ("ok", recorded.digest(output[at:at + size]))
+            results[path] = recorded.Formatted(("ok", recorded.digest(output[at:at + size])))
             at += size
         else:
-            count = int(rest)
             errors = []
-            for _ in range(count):
+            for _ in range(int(rest)):
                 end = output.index(b"\n", at)
                 errors.append(output[at:end].decode())
                 at = end + 1
-            results[path] = ("error", errors)
-    return results, elapsed
-
-
-def variants(directory, paths):
-    """Writes two altered copies of each file to directory, which mostly do
-    not parse: one without its middle line, one cut off after two thirds of
-    its lines. Returns their names."""
-    names = []
-    for path in paths:
-        with open(os.path.join(ROOT, path), "rb") as handle:
-            lines = handle.read().split(b"\n")
-        if len(lines) < 4:
-            continue
-        stem = path.replace(os.sep, "__")[:-len(".bone")]
-        middle = len(lines) // 2
-        for suffix, text in [("dropped", lines[:middle] + lines[middle + 1:]),
-                             ("cut", lines[:2 * len(lines) // 3])]:
-            name = f"{stem}.{suffix}.bone"
-            with open(os.path.join(directory, name), "wb") as handle:
-                handle.write(b"\n".join(text))
-            names.append(name)
-    return names
+            results[path] = recorded.Formatted(("error", errors))
+    return results
 
 
 def submit(pool, program, directory, paths):
-    """Starts the Bone front end's runs on paths below directory."""
-    return paths, [pool.submit(in_bone, program, directory, batch) for batch in bone_runs.batches(directory, paths)]
+    """Starts the runs that format paths below directory."""
+    return [pool.submit(formats, program, directory, batch) for batch in bone_runs.batches(directory, paths)]
 
 
-def compare(tree, paths, runs):
-    got = {}
-    elapsed = 0.0
+def gathered(runs):
+    found = {}
     for run in runs:
-        results, seconds = run.result()
-        got.update(results)
-        elapsed += seconds
-    verdicts = recorded.read_formats(tree)
-    failures = recorded.missing(paths, verdicts, tree)
-    formatted = 0
-    errors = 0
+        found.update(run.result())
+    return found
+
+
+def recorded_files():
+    return [path for path in corpus.files() if not corpus.of_the_compiler(path)]
+
+
+def lines(verdict):
+    """A verdict as lines to compare."""
+    if verdict is None:
+        return ["nothing"]
+    said, detail = verdict.data
+    return ["ok " + detail] if said == "ok" else detail
+
+
+def compare(tree, paths, found):
+    expected = recorded.read_formats(tree)
+    failures = recorded.missing(paths, expected, tree) + recorded.unexplained(tree, expected)
+    alike = 0
     for path in paths:
-        if path not in verdicts:
+        if path not in expected:
             continue
-        expected = verdicts[path]
-        formatted += expected[0] == "ok"
-        if expected[0] == "error":
-            errors += len(expected[1])
-        if got.get(path) != expected:
-            failures.append(f"{path}:\n  C: {expected!r:.1000}\n  Bone: {got.get(path)!r:.1000}")
-    print(f"{len(paths) - len(failures)}/{len(paths)} alike "
-          f"({formatted} formatted, {len(paths) - formatted} rejected with {errors} errors) "
-          f"in {elapsed:.2f} s of runs")
+        if path in found and found[path].data == expected[path].data:
+            alike += 1
+        else:
+            failures.append(f"{tree} {path}:\n" + recorded.difference(lines(expected[path]), lines(found.get(path))))
+    print(f"{tree}: {alike}/{len(paths)} files as recorded, {recorded.summary(expected.values())}")
     return failures
 
 
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--bone", required=True)
-    parser.add_argument("--module", required=True, help="compiler/ built with `bone build`")
+    parser.add_argument("--module", required=True, help="compiler/ built as a module")
     bone_runs.add_jobs(parser)
     options = parser.parse_args()
-    bone = os.path.abspath(options.bone)
-    program = bone_runs.Program(bone, os.path.abspath(options.module))
-    paths = corpus()
+    program = bone_runs.Program(os.path.abspath(options.bone), os.path.abspath(options.module))
+    started = time.monotonic()
+    paths = recorded_files()
     with tempfile.TemporaryDirectory() as directory, bone_runs.pool(options.jobs) as pool:
-        corpus_work = submit(pool, program, ROOT, paths)
-        altered_work = submit(pool, program, directory, variants(directory, paths))
-        print("corpus: ", end="")
-        failures = compare("format-corpus", *corpus_work)
-        print("altered: ", end="")
-        failures += compare("format-altered", *altered_work)
+        altered = list(corpus.cut_copies(directory, paths))
+        runs = submit(pool, program, corpus.ROOT, paths)
+        altered_runs = submit(pool, program, directory, altered)
+        failures = compare("format-corpus", paths, gathered(runs))
+        failures += compare("format-altered", altered, gathered(altered_runs))
+    print(f"{time.monotonic() - started:.2f} s in all")
     for failure in failures:
         print(failure, file=sys.stderr)
+    if failures:
+        print(recorded.ADVICE, file=sys.stderr)
     return 1 if failures else 0
 
 

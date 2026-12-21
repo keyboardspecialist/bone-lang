@@ -263,13 +263,12 @@ on the measurements below.
 
 ## Interaction with existing features
 
-- **Run-time checks stay.** Every check still runs in both back ends. A proof
+- **Run-time checks stay.** Every check still runs. A proof
   could let a back end drop a check, but the checker is new, unverified code,
   and a bug in it would then be silent. Recommendation: keep all checks; revisit
   only with a measured need.
 - **Wasm parity.** The checker runs in the front end on the validated IR, after
-  type and effect checking; neither back end sees it, so there is nothing to
-  keep in parity. Its confirmation runs need functions to run, and the
+  type and effect checking; the back end does not see it. Its confirmation runs need functions to run, and the
 interpreter they were to use is deleted: they wait for probes, functions run
 as WebAssembly under fuel ([retire-c-front-end.md](design/retire-c-front-end.md),
 section 4.4 and stage 7).
@@ -319,11 +318,10 @@ form; facts from types, `requires`, `fails` guards, branches, arms, `for`
 ranges and callee contracts; uninterpreted pure-call atoms; widening; the
 confirmation run; construction facts and the caller check; `bone check
 --static` (warnings only, both outcome columns) and the `static:` lines in
-`bone diff`. About 3,000 lines of C (analysis 1,800, package facts 500,
-confirmation 300 on the probes, reporting 400) and about 1,000
-lines of tests. A new `src/static_check.c` reading `include/bone/ir.h`; the
-predicate-to-interval reading generalizes `refinement_bounds` in
-`src/behavior.c`.
+`bone diff`. A module of `compiler/` over the IR of `compiler/ir.bone`;
+estimated, when the compiler was written in C, at about 3,000 lines
+(analysis 1,800, package facts 500, confirmation 300 on the probes,
+reporting 400) and 1,000 lines of tests.
 
 **Slice 2**, after the measurements: defaults as in the table (`--static`
 becomes default, the error turns on), list indexing, `ensures` of the
@@ -331,7 +329,7 @@ function itself, `decreases`, bounded accumulators.
 
 **Tests.**
 
-- C unit tests for the domain and transfer functions: interval arithmetic at
+- Tests in `compiler/tests.bone` for the domain and transfer functions: interval arithmetic at
   the `Int64` limits, widening, guard refinement, the relational form, atoms.
 - Programs in `tests/programs/` with their expected diagnostics: a refuted
   construction, a refuted overflow, one excluded by a caller, one excluded by
@@ -406,5 +404,5 @@ and the C5 re-run.
    behind `--strict` and in `bone diff`.
 3. Whether construction facts may treat the compiled program as closed (the
    root and its dependencies), as proposed.
-4. Run-time checks stay in both back ends.
+4. Run-time checks stay.
 5. Slice 1, the C5 re-run, then C6, in that order.

@@ -1,9 +1,8 @@
 # Package paths through symbolic links (the Packages section of the
 # specification): a package is the directory its path resolves to, after
 # symbolic links, with each `..` taken as the operating system takes it, and
-# is loaded once however it is reached. Each case is checked by `bone check`
-# (the embedded compiler, in both output formats) and by `bone inspect
-# --diagnostics` (the C front end), which must agree. Paths are relative to
+# is loaded once however it is reached. Each case is checked by `bone check`,
+# in both output formats. Paths are relative to
 # WORK_DIR, so that the names the diagnostics give can be checked as typed.
 
 file(REMOVE_RECURSE "${WORK_DIR}")
@@ -29,7 +28,7 @@ function(run_bone)
     set(output "${output}${error}" PARENT_SCOPE)
 endfunction()
 
-# The package at path checks, in both front ends.
+# The package at path checks.
 function(expect_accepted path)
     run_bone(check "${path}")
     if(NOT result EQUAL 0 OR NOT output MATCHES "^checked ${path}: ")
@@ -38,10 +37,6 @@ function(expect_accepted path)
     run_bone(check --diagnostic-format=json "${path}")
     if(NOT result EQUAL 0)
         message(FATAL_ERROR "bone check --diagnostic-format=json ${path}: got ${result}: ${output}")
-    endif()
-    run_bone(inspect --diagnostics "${path}")
-    if(NOT result EQUAL 0 OR NOT output STREQUAL "[]\n")
-        message(FATAL_ERROR "bone inspect --diagnostics ${path}: expected [], got ${result}: ${output}")
     endif()
 endfunction()
 
@@ -56,10 +51,6 @@ function(expect_diagnostic path code file)
     if(NOT result EQUAL 1 OR NOT output MATCHES "${located}")
         message(FATAL_ERROR "bone check --diagnostic-format=json ${path}: expected ${code} in ${file}, "
             "got ${result}: ${output}")
-    endif()
-    run_bone(inspect --diagnostics "${path}")
-    if(NOT result EQUAL 1 OR NOT output MATCHES "${located}")
-        message(FATAL_ERROR "bone inspect --diagnostics ${path}: expected ${code} in ${file}, got ${result}: ${output}")
     endif()
 endfunction()
 

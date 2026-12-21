@@ -5,8 +5,8 @@
 *Bare bones. Hard guarantees.* Explicit intent, safe implementation, reliable
 change.
 
-Bone is an experimental programming language and a C17 compiler for it. The
-language makes assumptions that usually live in conventions explicit in the
+Bone is an experimental programming language and a compiler for it, written
+in Bone. The language makes assumptions that usually live in conventions explicit in the
 source: what a value means, who may mutate it, which effects a function can
 have, and which authority it was given to perform them.
 
@@ -120,8 +120,8 @@ takes one program argument, given after `--`, as a value of its type
 
 ## Build
 
-Requires a C17 compiler, CMake, Ninja and Wasmtime 49.0.1's C API on a
-POSIX system; tests need Python 3. (CMake 3.17.1 is known not to work with
+Requires a C17 compiler for the host, CMake, Ninja and Wasmtime 49.0.1's C
+API on a POSIX system; tests need Python 3. (CMake 3.17.1 is known not to work with
 recent Apple Clang; use a current CMake.) `scripts/fetch-wasm-deps.sh`
 downloads Wasmtime into `.deps/wasm`:
 
@@ -236,8 +236,9 @@ ran, not for all executions; static proof is not planned.
 | [docs/data-layer.md](docs/data-layer.md) | Text operations, `List`, `Map`, `for`, quantifiers, `.value`, refined `fails` and copyable function values, as implemented, with the settled rules |
 | [docs/merging.md](docs/merging.md) | Declaration-level merging with `bone merge` and `bone merge-file` |
 | [docs/wasm-backend.md](docs/wasm-backend.md) | Design of the Wasm backend and the stable interface of built modules |
-| [docs/wasm-toolchain.md](docs/wasm-toolchain.md) | Binaryen and Wasmtime setup |
+| [docs/wasm-toolchain.md](docs/wasm-toolchain.md) | Wasmtime setup |
 | [docs/feature-status.md](docs/feature-status.md) | How programs run, what is not implemented, and the execution limits |
+| [compiler/README.md](compiler/README.md) | How the compiler is built up, and its bootstrap |
 | [tests/README.md](tests/README.md) | Running and writing tests |
 | [AGENTS.md](AGENTS.md) | How to work on this repository |
 

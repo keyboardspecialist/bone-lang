@@ -1,0 +1,143 @@
+module inspect
+
+use load.Build
+use report.json_string
+use resolved.{Declared, LocalKind, Resolution, Role, Target}
+use syntax.Mode
+use typecheck.{InspectedRow, Inspection}
+
+/// What `bone inspect` prints, one JSON object: the files, the declarations
+/// with their effect rows, the locals with their types, the references with
+/// what each refers to, and the type of every expression. The prelude's own
+/// are left out. A place is a file, named as diagnostics name it, and byte
+/// offsets into it.
+public function inspection_json(build: Build, resolution: Resolution, inspection: Inspection, shown: Text) -> Text effects { pure } {
+    let prelude = length(build.sources) - 1
+    var files: List<Text> = []
+    for index in 0 .. prelude {
+        let file = build.sources[index]
+        files += ["{\"path\":" + json_string(file.shown) + ",\"bytes\":" + to_text(length(file.bytes)) + ",\"dependency\":"
+            + truth(file.package != 0) + "}"]
+    }
+    var declarations: List<Text> = []
+    var index = 0
+    for declared in resolution.declarations {
+        if declared.source != prelude {
+            var item = "{" + place(build, declared.source, declared.whole.start, declared.whole.end) + ",\"kind\":\""
+                + declaration_kind(declared) + "\""
+            if !declared.lambda { item += ",\"name\":" + json_string(declared.name) + ",\"public\":" + truth(declared.exported) }
+            if get(inspection.rows, index) is some(row) { item += ",\"effects\":" + row_json(row) }
+            if get(inspection.members, index) is some(members) {
+                var parts: List<Text> = []
+                for (name, row) in members { parts += ["{\"name\":" + json_string(name) + ",\"effects\":" + row_json(row) + "}"] }
+                item += ",\"members\":[" + join(parts, ",") + "]"
+            }
+            declarations += [item + "}"]
+        }
+        index += 1
+    }
+    var locals: List<Text> = []
+    index = 0
+    for local in resolution.locals {
+        if local.source != prelude {
+            locals += ["{" + place(build, local.source, local.span.start, local.span.end) + ",\"kind\":\""
+                + local_kind(local.kind) + "\",\"name\":" + json_string(local.name) + ",\"mode\":\"" + mode_name(local.mode)
+                + "\",\"mutable\":" + truth(local.mutable) + ",\"type\":" + json_string(inspection.locals[index]) + "}"]
+        }
+        index += 1
+    }
+    var references: List<Text> = []
+    for reference in resolution.references {
+        if reference.source == prelude { continue }
+        references += ["{" + place(build, reference.source, reference.span.start, reference.span.end) + ",\"role\":\""
+            + role_name(reference.role) + "\",\"to\":" + target_json(build, resolution, reference.target) + "}"]
+    }
+    var expressions: List<Text> = []
+    for (source, start, end, ty) in inspection.expressions {
+        expressions += ["{" + place(build, source, start, end) + ",\"type\":" + json_string(ty) + "}"]
+    }
+    return "{\"program\":" + json_string(shown) + ",\"files\":[" + join(files, ",") + "],\"declarations\":["
+        + join(declarations, ",") + "],\"locals\":[" + join(locals, ",") + "],\"references\":[" + join(references, ",")
+        + "],\"expressions\":[" + join(expressions, ",") + "]}"
+}
+
+function truth(value: Bool) -> Text effects { pure } {
+    return if value { "true" } else { "false" }
+}
+
+/// The members of a JSON object that say where something is.
+function place(build: Build, source: Int64, start: Int64, end: Int64) -> Text effects { pure } {
+    return "\"file\":" + json_string(build.sources[source].shown) + ",\"start\":" + to_text(start) + ",\"end\":" + to_text(end)
+}
+
+function row_json(row: InspectedRow) -> Text effects { pure } {
+    var parts: List<Text> = []
+    for item in row.atoms { parts += [json_string(item)] }
+    return "{\"inferred\":" + truth(row.inferred) + ",\"row\":[" + join(parts, ",") + "]"
+        + (if row.parameter == "" { "" } else { ",\"parameter\":" + json_string(row.parameter) }) + "}"
+}
+
+/// What a reference refers to: `{"declaration":NAME,…}` or
+/// `{"local":NAME,…}` with its place, or the name of what has none.
+function target_json(build: Build, resolution: Resolution, target: Target) -> Text effects { pure } {
+    return match target {
+        declaration(id) => {
+            let declared = resolution.declarations[id]
+            "{\"declaration\":" + json_string(declared.name) + "," + place(build, declared.source, declared.whole.start,
+                declared.whole.end) + "}"
+        }
+        local(id) => {
+            let found = resolution.locals[id]
+            "{\"local\":" + json_string(found.name) + "," + place(build, found.source, found.span.start, found.span.end) + "}"
+        }
+        builtin(name) => "{\"builtin\":" + json_string(name) + "}"
+        type_parameter(id, index) => "{\"type_parameter\":" + to_text(index) + ",\"of\":"
+            + json_string(resolution.declarations[id].name) + "}"
+        effect_parameter(id) => "{\"effect_parameter_of\":" + json_string(resolution.declarations[id].name) + "}"
+        refinement_self(id) | self_type(id) => "{\"self\":" + json_string(resolution.declarations[id].name) + "}"
+        unresolved => "null"
+    }
+}
+
+function declaration_kind(declared: Declared) -> Text effects { pure } {
+    if declared.lambda { return "lambda" }
+    return match declared.kind {
+        record_ => "record"
+        enum_ => "enum"
+        type_ => "type"
+        capability_ => "capability"
+        trait_ => "trait"
+        implementation_ => "implementation"
+        function_ => "function"
+        test_ => "test"
+    }
+}
+
+function local_kind(kind: LocalKind) -> Text effects { pure } {
+    return match kind {
+        parameter => "parameter"
+        binding => "binding"
+        pattern => "pattern"
+        capture => "capture"
+    }
+}
+
+function mode_name(mode: Mode) -> Text effects { pure } {
+    return match mode {
+        owned => "owned"
+        shared => "borrow"
+        exclusive => "inout"
+    }
+}
+
+function role_name(role: Role) -> Text effects { pure } {
+    return match role {
+        name => "expression"
+        type_name => "type"
+        trait_name => "trait"
+        bound => "bound"
+        imported => "import"
+        effect => "effect"
+        alternative => "alternative"
+    }
+}

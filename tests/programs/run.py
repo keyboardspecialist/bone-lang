@@ -8,6 +8,9 @@ manifest; a subdirectory with a manifest is not part of the case's package.
 
     run.py --bone build/bone            check every run against the expectations
     run.py --bone build/bone --update   rewrite the expectations from what runs
+    run.py --bone build/bone_seed --seed
+                                        check the seed: the cases that
+                                        tests/seed-differs.txt lists may differ
 
 case.json:
 
@@ -66,6 +69,8 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import seed_differs
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 TIMEOUT_SECONDS = 120
@@ -273,14 +278,18 @@ def main():
     parser.add_argument("--bone", required=True, help="path to the bone executable")
     parser.add_argument("--update", action="store_true",
                         help="rewrite expectations from what the runs print")
+    parser.add_argument("--seed", action="store_true",
+                        help="bone is bone_seed: allow the differences tests/seed-differs.txt lists")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     parser.add_argument("cases", nargs="*", help="case names (default: all)")
     options = parser.parse_args()
+    if options.seed and (options.update or options.cases):
+        parser.error("--seed checks every case and updates none")
 
     bone = os.path.abspath(options.bone)
     cases = load_cases(options.cases)
 
-    failed = 0
+    failed = {}
     built = tempfile.TemporaryDirectory(prefix="bone-programs-")
     with built, concurrent.futures.ThreadPoolExecutor(max_workers=max(1, options.jobs)) as pool:
         futures = [pool.submit(check_case, bone, case, options.update, built.name)
@@ -288,12 +297,20 @@ def main():
         for case, future in zip(cases, futures):
             failures = future.result()
             if failures:
-                failed += 1
-                print(f"FAIL {case['name']}")
-                print("\n".join(failures))
+                failed[case["name"]] = failures
+    if options.seed:
+        seed_differs.judge("programs", sorted(failed))
+        on_purpose = seed_differs.read("programs") & set(failed)
+        print(f"{len(on_purpose)} cases differ on purpose")
+        failed = {name: failures for name, failures in failed.items() if name not in on_purpose}
+    for name, failures in failed.items():
+        print(f"FAIL {name}")
+        print("\n".join(failures))
 
     runs = sum(len(case["runs"]) for case in cases)
-    print(f"{len(cases) - failed}/{len(cases)} cases passed ({runs} runs)")
+    print(f"{len(cases) - len(failed)}/{len(cases)} cases passed ({runs} runs)")
+    if options.seed and failed:
+        print("the seed and the compiler differ; when that is meant, say why in tests/seed-differs.txt")
     return 1 if failed or not cases else 0
 
 
