@@ -24,7 +24,7 @@ use load.{Build, Located}
 use resolved.{DeclarationKind, LocalKind, Resolution}
 use resolver.text_value
 use syntax.{Field, Function, Mode, Span}
-use types.{Atom, Ty, replace_self}
+use types.{Atom, Ty}
 
 // The builder of the IR: once a build checks, it makes the IR of
 // compiler/ir.bone from the syntax tree and what the checkers found. It
@@ -694,12 +694,11 @@ function callable_table(c: inout Checker, l: inout IrBuilder, recursion: Recursi
                 mutable = false,
             }]
         }
-        var result = if callable.member >= 0 {
+        let result = if callable.member >= 0 {
             ir_type(c, inout l, written_at(c, source, routine.result))
         } else {
             ir_type(c, inout l, c.definitions[declaration])
         }
-        if callable.kind == 5 { result = ir_type(c, inout l, replace_self(written_at(c, source, routine.result), c.targets[declaration])) }
         let row = callable.row
         let performed = row_effects(c, inout l, row)
         let name = if callable.kind == 2 {

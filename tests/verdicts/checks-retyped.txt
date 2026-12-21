@@ -8323,7 +8323,7 @@ ordered.bone:56:5: BONE-TYPE-023: implementation method signature does not match
 41:12: BONE-TYPE-002: invalid operand types for binary operator
 49:9: BONE-TYPE-008: match arms must produce the same type
 56:5: BONE-TYPE-023: implementation method signature does not match its requirement
-@corpus tests/programs/trait_self_generic_rejected errors
+@self-type tests/programs/trait_self_generic_rejected errors
 bounds.bone:12:16: BONE-TYPE-022: type argument does not satisfy its trait bound
 bounds.bone:12:69: BONE-TYPE-005: function argument type does not match parameter type
 bounds.bone:12:69: BONE-TYPE-017: generic argument inference produced conflicting exact types
@@ -8354,6 +8354,7 @@ not_data_written.bone:18:45: BONE-TYPE-032: a type argument must be data, but Ho
 not_data_written.bone:19:22: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 not_data_written.bone:22:42: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 not_data_written.bone:23:25: BONE-TYPE-032: a type argument must be data, but (Holder, Int64) is or holds a capability or a function
+not_data_written.bone:23:42: BONE-TYPE-032: a type argument must be data, but (Holder, Int64) is or holds a capability or a function
 not_data_written.bone:24:16: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 @corpus tests/programs/trait_self_generic_rejected/bounds.bone errors
 12:16: BONE-TYPE-022: type argument does not satisfy its trait bound
@@ -8386,11 +8387,12 @@ not_data_written.bone:24:16: BONE-TYPE-032: a type argument must be data, but Ho
 93:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
 97:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
 102:5: BONE-TYPE-023: implementation method signature does not match its requirement
-@corpus tests/programs/trait_self_generic_rejected/not_data_written.bone errors
+@self-type tests/programs/trait_self_generic_rejected/not_data_written.bone errors
 18:45: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 19:22: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 22:42: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 23:25: BONE-TYPE-032: a type argument must be data, but (Holder, Int64) is or holds a capability or a function
+23:42: BONE-TYPE-032: a type argument must be data, but (Holder, Int64) is or holds a capability or a function
 24:16: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 @follow-on tests/programs/trait_self_result errors
 main.bone:16:33: BONE-TYPE-002: invalid operand types for binary operator
@@ -8406,6 +8408,101 @@ main.bone:50:30: BONE-TYPE-013: record field value has the wrong type
 23:34: BONE-TYPE-002: invalid operand types for binary operator
 25:59: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 50:30: BONE-TYPE-013: record field value has the wrong type
+@corpus tests/programs/trait_self_type errors
+main.bone:28:70: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:48:41: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:83:39: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:93:12: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:161:69: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:183:29: BONE-TYPE-013: record field value has the wrong type
+main.bone:184:35: BONE-TYPE-013: record field value has the wrong type
+main.bone:184:69: BONE-TYPE-013: record field value has the wrong type
+@corpus tests/programs/trait_self_type/main.bone errors
+83:27: BONE-RESOLVE-002: unresolved name
+100:28: BONE-RESOLVE-002: unresolved name
+109:28: BONE-RESOLVE-002: unresolved name
+183:17: BONE-RESOLVE-002: unresolved name
+184:23: BONE-RESOLVE-002: unresolved name
+184:57: BONE-RESOLVE-002: unresolved name
+190:16: BONE-RESOLVE-002: unresolved name
+191:40: BONE-RESOLVE-002: unresolved name
+191:85: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/trait_self_type/shapes ok
+@corpus tests/programs/trait_self_type/shapes/shape.bone ok
+@corpus tests/programs/trait_self_type_rejected errors
+failure.bone:14:5: BONE-TYPE-023: implementation method signature does not match its requirement
+failure.bone:18:5: BONE-TYPE-023: implementation method signature does not match its requirement
+failure_in_trait.bone:5:56: BONE-FAIL-009: an error type must be a concrete data type that can be copied: it cannot hold a function, a capability or a type parameter
+holder.bone:16:5: BONE-TYPE-023: implementation method signature does not match its requirement
+holder.bone:17:28: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+holder.bone:17:36: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+holder.bone:18:31: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+holder.bone:19:29: BONE-TYPE-042: a lambda cannot take a capability or a value that holds one, but this parameter has type Holder
+holder.bone:20:22: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+holder.bone:26:24: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+holder.bone:26:34: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+holder.bone:27:27: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+holder.bone:28:25: BONE-TYPE-042: a lambda cannot take a capability or a value that holds one, but this parameter has type Holder
+holder.bone:29:18: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+not_named.bone:12:1: BONE-TYPE-023: implementation target must be one concrete type: Int64, Bool, Text, (), a tuple of concrete types, or a record, enum, distinct or refined type whose type arguments are concrete
+not_named.bone:13:5: BONE-TYPE-023: implementation method signature does not match its requirement
+not_named.bone:16:1: BONE-TYPE-023: implementation target must be one concrete type: Int64, Bool, Text, (), a tuple of concrete types, or a record, enum, distinct or refined type whose type arguments are concrete
+not_named.bone:17:5: BONE-TYPE-023: implementation method signature does not match its requirement
+not_named.bone:26:5: BONE-TYPE-023: implementation method signature does not match its requirement
+not_named.bone:27:20: BONE-TYPE-009: type arguments do not match the type parameters of the type
+not_named.bone:28:20: BONE-TYPE-009: capability qualifies only a direct capability declaration
+not_named.bone:34:25: BONE-TYPE-009: unresolved declared type
+other_types.bone:17:34: BONE-TYPE-005: function argument type does not match parameter type
+other_types.bone:19:9: BONE-TYPE-002: initializer does not have the binding's declared type
+other_types.bone:20:9: BONE-TYPE-002: initializer does not have the binding's declared type
+other_types.bone:21:34: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Int64
+other_types.bone:22:9: BONE-TYPE-002: initializer does not have the binding's declared type
+other_types.bone:23:69: BONE-TYPE-004: lambda body type mismatch: expected Int64, found Text
+other_types.bone:24:9: BONE-TYPE-004: return type mismatch: expected Int64, found Point
+other_types.bone:24:28: BONE-TYPE-013: record field value has the wrong type
+other_types.bone:30:5: BONE-TYPE-023: implementation method signature does not match its requirement
+other_types.bone:34:5: BONE-TYPE-023: implementation method signature does not match its requirement
+other_types.bone:39:9: BONE-TYPE-002: initializer does not have the binding's declared type
+other_types.bone:46:5: BONE-TYPE-021: trait methods require first parameter 'self: Self'
+@corpus tests/programs/trait_self_type_rejected/failure.bone errors
+14:5: BONE-TYPE-023: implementation method signature does not match its requirement
+18:5: BONE-TYPE-023: implementation method signature does not match its requirement
+@corpus tests/programs/trait_self_type_rejected/failure_in_trait.bone errors
+5:56: BONE-FAIL-009: an error type must be a concrete data type that can be copied: it cannot hold a function, a capability or a type parameter
+@corpus tests/programs/trait_self_type_rejected/holder.bone errors
+16:5: BONE-TYPE-023: implementation method signature does not match its requirement
+17:28: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+17:36: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+18:31: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+19:29: BONE-TYPE-042: a lambda cannot take a capability or a value that holds one, but this parameter has type Holder
+20:22: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+26:24: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+26:34: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+27:27: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+28:25: BONE-TYPE-042: a lambda cannot take a capability or a value that holds one, but this parameter has type Holder
+29:18: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+@corpus tests/programs/trait_self_type_rejected/not_named.bone errors
+12:1: BONE-TYPE-023: implementation target must be one concrete type: Int64, Bool, Text, (), a tuple of concrete types, or a record, enum, distinct or refined type whose type arguments are concrete
+13:5: BONE-TYPE-023: implementation method signature does not match its requirement
+16:1: BONE-TYPE-023: implementation target must be one concrete type: Int64, Bool, Text, (), a tuple of concrete types, or a record, enum, distinct or refined type whose type arguments are concrete
+17:5: BONE-TYPE-023: implementation method signature does not match its requirement
+26:5: BONE-TYPE-023: implementation method signature does not match its requirement
+27:20: BONE-TYPE-009: type arguments do not match the type parameters of the type
+28:20: BONE-TYPE-009: capability qualifies only a direct capability declaration
+34:25: BONE-TYPE-009: unresolved declared type
+@corpus tests/programs/trait_self_type_rejected/other_types.bone errors
+17:34: BONE-TYPE-005: function argument type does not match parameter type
+19:9: BONE-TYPE-002: initializer does not have the binding's declared type
+20:9: BONE-TYPE-002: initializer does not have the binding's declared type
+21:34: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Int64
+22:9: BONE-TYPE-002: initializer does not have the binding's declared type
+23:69: BONE-TYPE-004: lambda body type mismatch: expected Int64, found Text
+24:9: BONE-TYPE-004: return type mismatch: expected Int64, found Point
+24:28: BONE-TYPE-013: record field value has the wrong type
+30:5: BONE-TYPE-023: implementation method signature does not match its requirement
+34:5: BONE-TYPE-023: implementation method signature does not match its requirement
+39:9: BONE-TYPE-002: initializer does not have the binding's declared type
+46:5: BONE-TYPE-021: trait methods require first parameter 'self: Self'
 @ tests/programs/trait_static_dispatch errors
 main.bone:20:16: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:24:16: BONE-TYPE-002: invalid operand types for binary operator

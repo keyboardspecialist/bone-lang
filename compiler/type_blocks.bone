@@ -706,8 +706,10 @@ function poison(c: inout Checker, pattern: Pattern, depth: Int64) -> () effects 
 
 // Error patterns, of `recover` arms and `fails` lines.
 
+/// Whether a bare name written as a pattern names the type.
 function names_builtin(c: Checker, ty: Ty, name: Span) -> Bool effects { pure } {
     let spelled = text_of(c, name)
+    if spelled == "Self" && kind_of(c, c.current) == DeclarationKind.implementation_ { return ty == c.targets[c.current] }
     return match ty {
         int64 => spelled == "Int64"
         boolean => spelled == "Bool"

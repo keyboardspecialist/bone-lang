@@ -1130,6 +1130,18 @@ ordered.bone:47:12: BONE-MATCH-001: match expression is not exhaustive
 main.bone:42:12: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/trait_self_result/main.bone errors
 42:12: BONE-MATCH-001: match expression is not exhaustive
+@corpus tests/programs/trait_self_type errors
+main.bone:55:21: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@corpus tests/programs/trait_self_type/main.bone errors
+82:27: BONE-RESOLVE-002: unresolved name
+99:28: BONE-RESOLVE-002: unresolved name
+108:28: BONE-RESOLVE-002: unresolved name
+182:17: BONE-RESOLVE-002: unresolved name
+183:23: BONE-RESOLVE-002: unresolved name
+183:57: BONE-RESOLVE-002: unresolved name
+189:16: BONE-RESOLVE-002: unresolved name
+190:40: BONE-RESOLVE-002: unresolved name
+190:85: BONE-RESOLVE-002: unresolved name
 @ tests/programs/type_recursive_values errors
 main.bone:19:12: BONE-MATCH-001: match expression is not exhaustive
 rejected.bone:3:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative

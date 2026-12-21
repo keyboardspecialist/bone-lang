@@ -1462,7 +1462,7 @@ main.bone:30:8: BONE-TYPE-003: if condition must have type Bool
 main.bone:40:25: BONE-PARSE-001: expected a newline between statements; found true
 @corpus tests/programs/trait_self_generic/main.bone errors
 40:25: BONE-PARSE-001: expected a newline between statements; found true
-@corpus tests/programs/trait_self_generic_rejected errors
+@self-type tests/programs/trait_self_generic_rejected errors
 bounds.bone:12:16: BONE-TYPE-022: type argument does not satisfy its trait bound
 bounds.bone:12:69: BONE-TYPE-005: function argument type does not match parameter type
 bounds.bone:12:69: BONE-TYPE-017: generic argument inference produced conflicting exact types
@@ -1487,6 +1487,7 @@ not_data_written.bone:19:22: BONE-TYPE-032: a type argument must be data, but Ho
 not_data_written.bone:20:7: BONE-TYPE-004: return type mismatch: expected Bool, found Text
 not_data_written.bone:22:42: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 not_data_written.bone:23:25: BONE-TYPE-032: a type argument must be data, but (Holder, Int64) is or holds a capability or a function
+not_data_written.bone:23:42: BONE-TYPE-032: a type argument must be data, but (Holder, Int64) is or holds a capability or a function
 not_data_written.bone:24:16: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 @corpus tests/programs/trait_self_generic_rejected/bounds.bone errors
 12:16: BONE-TYPE-022: type argument does not satisfy its trait bound
@@ -1507,12 +1508,13 @@ not_data_written.bone:24:16: BONE-TYPE-032: a type argument must be data, but Ho
 89:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
 93:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
 97:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
-@corpus tests/programs/trait_self_generic_rejected/not_data_written.bone errors
+@self-type tests/programs/trait_self_generic_rejected/not_data_written.bone errors
 18:45: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 19:22: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 20:7: BONE-TYPE-004: return type mismatch: expected Bool, found Text
 22:42: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 23:25: BONE-TYPE-032: a type argument must be data, but (Holder, Int64) is or holds a capability or a function
+23:42: BONE-TYPE-032: a type argument must be data, but (Holder, Int64) is or holds a capability or a function
 24:16: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 @follow-on tests/programs/trait_tuple_targets errors
 main.bone:69:26: BONE-TYPE-021: tuple fields require a canonical numeric index

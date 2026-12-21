@@ -1,0 +1,6 @@
+module programs.trait_self_type_rejected.failure_in_trait
+
+// In a trait `Self` is no concrete type, so it is no error type.
+trait Raises {
+    function raise(self: Self) -> Int64 effects { fails<Self> }
+}

@@ -31,7 +31,7 @@ public enum IrType {
         effect_parameter: Int64),
     /// A type parameter, by its index in Ir.generics.
     parameter(generic: Int64),
-    /// `Self` in a trait or an implementation, by its definition.
+    /// `Self` in a trait, by its definition.
     self_type(definition: Int64),
 }
 

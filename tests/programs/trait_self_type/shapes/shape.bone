@@ -1,0 +1,11 @@
+module shape
+
+public record Point {
+    x: Int64,
+    y: Int64,
+}
+
+public record Pair<T> {
+    first: T,
+    second: T,
+}
