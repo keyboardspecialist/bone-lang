@@ -790,8 +790,9 @@ static bool bone_run_parse_limit(const char *text, uint64_t maximum, uint64_t *v
 static int bone_run_parse_limit_option(const char *current, BoneRunLimits *limits) {
     uint64_t value = 0;
     if (strncmp(current, "--max-steps=", 12) == 0) {
-        if (bone_run_parse_limit(current + 12, UINT64_MAX, &limits->max_steps)) return 1;
-        fputs("bone: --max-steps requires a positive decimal step count\n", stderr);
+        if (bone_run_parse_limit(current + 12, INT64_MAX, &limits->max_steps)) return 1;
+        fprintf(stderr, "bone: --max-steps requires a decimal step count from 1 through %" PRId64 "\n",
+            INT64_MAX);
         return -1;
     }
     if (strncmp(current, "--max-depth=", 12) == 0) {

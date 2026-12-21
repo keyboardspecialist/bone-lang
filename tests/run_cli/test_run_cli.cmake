@@ -166,7 +166,8 @@ if(NOT deep_recursion_limited_error STREQUAL "bone: runtime error [BONE-RUNTIME-
 endif()
 run_case(deep_recursion_raised 0 --max-depth=20000 "${FIXTURE_DIR}/deep_recursion.bone")
 foreach(invalid IN ITEMS "--max-steps=" "--max-steps=0" "--max-steps=-1" "--max-steps=1x"
-        "--max-steps=1_000" "--max-steps=99999999999999999999999" "--max-depth="
+        "--max-steps=1_000" "--max-steps=99999999999999999999999"
+        "--max-steps=9223372036854775808" "--max-steps=18446744073709551615" "--max-depth="
         "--max-depth=0" "--max-depth=1000001" "--max-depth=ten" "--max-memory="
         "--max-memory=0" "--max-memory=4097" "--max-memory=256MiB" "--max-memory=-1")
     run_case(invalid_limit 2 "${invalid}" "${FIXTURE_DIR}/long_loop.bone")
@@ -174,6 +175,13 @@ foreach(invalid IN ITEMS "--max-steps=" "--max-steps=0" "--max-steps=-1" "--max-
         message(FATAL_ERROR "invalid limit accepted or wrong streams: '${invalid}' ${invalid_limit_output}${invalid_limit_error}")
     endif()
 endforeach()
+# The step limit is from 1 through 2^63 - 1.
+run_case(largest_step_limit 0 --max-steps=9223372036854775807 "${FIXTURE_DIR}/long_loop.bone")
+run_case(step_limit_too_large 2 --max-steps=9223372036854775808 "${FIXTURE_DIR}/long_loop.bone")
+if(NOT step_limit_too_large_error STREQUAL
+        "bone: --max-steps requires a decimal step count from 1 through 9223372036854775807\n")
+    message(FATAL_ERROR "step limit too large: ${step_limit_too_large_error}")
+endif()
 run_case(limit_as_argument 3 "${FIXTURE_DIR}/arguments_count.bone" -- --max-steps=1 --max-depth=1 last)
 function(test_case name expected)
     execute_process(COMMAND "${BONE_EXECUTABLE}" test ${ARGN}
