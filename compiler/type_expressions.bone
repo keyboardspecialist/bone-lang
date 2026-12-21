@@ -1170,10 +1170,15 @@ effects { pure }
     }
 }
 
-/// Reports the first type argument that is not data.
+/// Reports the first type argument that is not data. One of a trait's clause
+/// that mentions `Self` is data only where the trait is implemented for data.
 function arguments_are_data(c: inout Checker, arguments: List<Ty>, at: Span) -> Bool effects { pure } {
     for argument in arguments {
-        if is_data(c, argument) { continue }
+        if is_data(c, argument) {
+            let owner = self_of(argument)
+            if owner >= 0 { c.self_arguments[owner] = () }
+            continue
+        }
         report_named(inout c, at, "BONE-TYPE-032", "a type argument must be data, but ", argument,
             " is or holds a capability or a function")
         return false

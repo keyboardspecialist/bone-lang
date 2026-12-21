@@ -1,0 +1,113 @@
+module programs.trait_self_generic_rejected.not_data_collections
+
+// In a clause of each of these traits `Self` is, or is inside, the type
+// argument of a list, a map, an enum or a record, so none of them can be
+// implemented for a type that holds a capability. All can for data.
+trait Listed {
+    function listed(self: Self) -> Bool effects { pure }
+    ensures { any value in [self] { true } }
+}
+
+trait Mapped {
+    function mapped(self: Self) -> Bool effects { pure }
+    requires { ([1: self], 1).1 == 1 }
+}
+
+trait Optional {
+    function optional(self: Self) -> Bool effects { pure }
+    ensures { Option.some(self) is some(_) }
+}
+
+trait Boxed {
+    function boxed(self: Self) -> Bool effects { pure }
+    ensures { Box { content = self, count = 1 }.count == 1 }
+}
+
+trait Paired {
+    function paired(self: Self) -> Bool effects { pure }
+    ensures { all pair in [(self, result)] { pair.1 == result } }
+}
+
+trait Guarded {
+    function guarded(self: Self) -> Bool effects { fails<Text> }
+    fails { "empty" when all value in [self] { false } }
+}
+
+trait Written {
+    function written(self: Self) -> Bool effects { pure }
+    ensures { Option<Self>.none is none }
+}
+
+trait Within {
+    function within(self: Self) -> Bool effects { pure }
+    ensures {
+        holds(function() -> Bool effects { pure } {
+            let none_yet: List<Self> = []
+            return (none_yet, true).1
+        })
+    }
+}
+
+// Here `Self` is in a tuple, which has no type argument, and in a list only
+// by a method's result.
+trait Tupled {
+    function tupled(self: Self) -> Int64 effects { pure }
+    ensures { (self, 1).1 == 1 && length([self.tag()]) == 1 }
+
+    function tag(self: Self) -> Int64 effects { pure }
+}
+
+record Box<T> { content: T, count: Int64 }
+
+function holds(check: function() -> Bool effects { pure }) -> Bool effects { pure } { return check() }
+
+record Holder {
+    console: capability Console,
+    count: Int64,
+}
+
+implementation Listed for Holder {
+    function listed(self: Self) -> Bool effects { pure } { return true }
+}
+
+implementation Mapped for Holder {
+    function mapped(self: Self) -> Bool effects { pure } { return true }
+}
+
+implementation Optional for Holder {
+    function optional(self: Self) -> Bool effects { pure } { return true }
+}
+
+implementation Boxed for Holder {
+    function boxed(self: Self) -> Bool effects { pure } { return true }
+}
+
+implementation Paired for Holder {
+    function paired(self: Self) -> Bool effects { pure } { return true }
+}
+
+implementation Guarded for Holder {
+    function guarded(self: Self) -> Bool effects { fails<Text> } { return true }
+}
+
+implementation Written for Holder {
+    function written(self: Self) -> Bool effects { pure } { return true }
+}
+
+implementation Within for Holder {
+    function within(self: Self) -> Bool effects { pure } { return true }
+}
+
+implementation Tupled for Holder {
+    function tupled(self: Self) -> Int64 effects { pure } { return self.count }
+
+    function tag(self: Self) -> Int64 effects { pure } { return self.count }
+}
+
+implementation Listed for Int64 {
+    function listed(self: Self) -> Bool effects { pure } { return true }
+}
+
+implementation Written for Int64 {
+    function written(self: Self) -> Bool effects { pure } { return true }
+}

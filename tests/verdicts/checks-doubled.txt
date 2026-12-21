@@ -6021,6 +6021,8 @@ bounds.bone:38:1: BONE-RESOLVE-001: duplicate declaration in module
 called_back.bone:45:17: BONE-RESOLVE-001: duplicate declaration in module
 impure.bone:26:1: BONE-RESOLVE-001: duplicate declaration in module
 not_data.bone:39:1: BONE-RESOLVE-001: duplicate declaration in module
+not_data_collections.bone:115:1: BONE-RESOLVE-001: duplicate declaration in module
+not_data_written.bone:34:1: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/trait_self_generic_rejected/bounds.bone errors
 38:1: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/trait_self_generic_rejected/called_back.bone errors
@@ -6029,6 +6031,10 @@ not_data.bone:39:1: BONE-RESOLVE-001: duplicate declaration in module
 26:1: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/trait_self_generic_rejected/not_data.bone errors
 39:1: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_generic_rejected/not_data_collections.bone errors
+115:1: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_generic_rejected/not_data_written.bone errors
+34:1: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/trait_self_result errors
 main.bone:63:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/trait_self_result/main.bone errors

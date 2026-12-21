@@ -1,0 +1,8 @@
+trait_self_generic_rejected/not_data_collections.bone:69:1: error[BONE-TYPE-032]: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+trait_self_generic_rejected/not_data_collections.bone:73:1: error[BONE-TYPE-032]: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+trait_self_generic_rejected/not_data_collections.bone:77:1: error[BONE-TYPE-032]: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+trait_self_generic_rejected/not_data_collections.bone:81:1: error[BONE-TYPE-032]: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+trait_self_generic_rejected/not_data_collections.bone:85:1: error[BONE-TYPE-032]: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+trait_self_generic_rejected/not_data_collections.bone:89:1: error[BONE-TYPE-032]: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+trait_self_generic_rejected/not_data_collections.bone:93:1: error[BONE-TYPE-032]: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+trait_self_generic_rejected/not_data_collections.bone:97:1: error[BONE-TYPE-032]: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function

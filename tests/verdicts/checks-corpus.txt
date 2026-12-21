@@ -4592,7 +4592,20 @@ bounds.bone:13:15: BONE-TYPE-022: type argument does not satisfy its trait bound
 bounds.bone:13:30: BONE-TYPE-022: type argument does not satisfy its trait bound
 impure.bone:8:16: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Text
 impure.bone:16:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
-not_data.bone:25:1: BONE-TYPE-032: a clause of the trait passes 'Self' to a generic function, so 'Self' must be data, but Holder is or holds a capability or a function
+not_data.bone:25:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:69:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:73:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:77:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:81:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:85:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:89:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:93:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:97:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_written.bone:18:45: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+not_data_written.bone:19:22: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+not_data_written.bone:22:42: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+not_data_written.bone:23:25: BONE-TYPE-032: a type argument must be data, but (Holder, Int64) is or holds a capability or a function
+not_data_written.bone:24:16: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 @corpus tests/programs/trait_self_generic_rejected/bounds.bone errors
 12:16: BONE-TYPE-022: type argument does not satisfy its trait bound
 12:69: BONE-TYPE-005: function argument type does not match parameter type
@@ -4609,7 +4622,22 @@ not_data.bone:25:1: BONE-TYPE-032: a clause of the trait passes 'Self' to a gene
 8:16: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Text
 16:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
 @corpus tests/programs/trait_self_generic_rejected/not_data.bone errors
-25:1: BONE-TYPE-032: a clause of the trait passes 'Self' to a generic function, so 'Self' must be data, but Holder is or holds a capability or a function
+25:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+@corpus tests/programs/trait_self_generic_rejected/not_data_collections.bone errors
+69:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+73:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+77:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+81:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+85:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+89:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+93:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+97:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+@corpus tests/programs/trait_self_generic_rejected/not_data_written.bone errors
+18:45: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+19:22: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+22:42: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+23:25: BONE-TYPE-032: a type argument must be data, but (Holder, Int64) is or holds a capability or a function
+24:16: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 @ tests/programs/trait_self_result ok
 @ tests/programs/trait_self_result/main.bone ok
 @ tests/programs/trait_static_dispatch ok

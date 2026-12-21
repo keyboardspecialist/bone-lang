@@ -1,0 +1,32 @@
+module programs.trait_self_generic_rejected.not_data_written
+
+// In an implementation `Self` is its type, so there it is no type argument
+// either when that type holds a capability. The trait's own signature is not
+// a clause.
+trait Compared {
+    function among(self: Self, others: List<Self>) -> Bool effects { pure }
+
+    function first(self: Self) -> Option<Self> effects { pure }
+}
+
+record Holder {
+    console: capability Console,
+    count: Int64,
+}
+
+implementation Compared for Holder {
+    function among(self: Self, others: List<Self>) -> Bool effects { pure }
+    ensures { Option<Self>.none is none }
+    { return true }
+
+    function first(self: Self) -> Option<Self> effects { pure } {
+        let found: List<(Self, Int64)> = []
+        return Option.none
+    }
+}
+
+implementation Compared for Int64 {
+    function among(self: Self, others: List<Self>) -> Bool effects { pure } { return length(others) > 0 }
+
+    function first(self: Self) -> Option<Self> effects { pure } { return Option.some(self) }
+}

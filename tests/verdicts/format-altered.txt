@@ -4112,6 +4112,13 @@
 25:34: error[BONE-PARSE-001]: expected '}' after methods; found end of file
 @corpus tests__programs__trait_self_generic_rejected__not_data.dropped.bone error
 20:5: error[BONE-PARSE-003]: expected a declaration; found identifier
+@corpus tests__programs__trait_self_generic_rejected__not_data_collections.cut.bone ok a1a8e011d0b45c01
+@corpus tests__programs__trait_self_generic_rejected__not_data_collections.dropped.bone error
+59:1: error[BONE-PARSE-001]: expected 'function'; found record
+@corpus tests__programs__trait_self_generic_rejected__not_data_written.cut.bone error
+22:66: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__trait_self_generic_rejected__not_data_written.dropped.bone error
+25:1: error[BONE-PARSE-003]: expected a declaration; found }
 @ tests__programs__trait_self_result__main.cut.bone ok 9dd1361b3ed99480
 @ tests__programs__trait_self_result__main.dropped.bone error
 31:9: error[BONE-PARSE-001]: expected 'function'; found return
