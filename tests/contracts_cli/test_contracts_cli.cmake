@@ -152,14 +152,40 @@ if(NOT both_result EQUAL 0 OR NOT both_output MATCHES "public function withdraw"
     message(FATAL_ERROR "two targets mismatch: ${both_result}\n${both_output}${both_error}")
 endif()
 
-# --stats describes the selected view.
-run_bone(selected_stats contracts --stats "${selection}" selection.main::withdraw)
-string(LENGTH "${selected_stats_output}" selected_bytes)
-if(NOT selected_stats_result EQUAL 0
-    OR NOT selected_stats_error MATCHES "view ${selected_bytes} bytes")
-    message(FATAL_ERROR "selected stats mismatch: ${selected_stats_result}\n"
-        "${selected_stats_output}${selected_stats_error}")
-endif()
+# --stats describes the declarations shown, those --calls adds too, and
+# measures them against the whole package's source.
+set(selection_source 0)
+foreach(file main types)
+    file(SIZE "${selection}/${file}.bone" file_bytes)
+    math(EXPR selection_source "${selection_source} + ${file_bytes}")
+endforeach()
+function(expect_selected_stats name expected)
+    run_bone(selected contracts --stats ${ARGN})
+    run_bone(plain contracts ${ARGN})
+    string(LENGTH "${selected_output}" selected_bytes)
+    string(REGEX REPLACE "^contracts: source ${selection_source} bytes, view ${selected_bytes} bytes \\([0-9]+\\.[0-9]%\\)\n" ""
+        counts "${selected_error}")
+    if(NOT selected_result EQUAL 0 OR NOT selected_output STREQUAL plain_output OR NOT counts STREQUAL expected)
+        message(FATAL_ERROR "${name}: stats mismatch: ${selected_result}\n${selected_output}${selected_error}")
+    endif()
+endfunction()
+expect_selected_stats(stats_withdraw
+    "contracts: 1 public function, 1 with requires, 1 with ensures, 0 with fails\n"
+    "${selection}" selection.main::withdraw)
+expect_selected_stats(stats_double
+    "contracts: 1 public function, 0 with requires, 0 with ensures, 0 with fails\ncontracts: no postcondition: selection.main::double\n"
+    "${selection}" selection.main::double)
+expect_selected_stats(stats_type
+    "contracts: 0 public functions, 0 with requires, 0 with ensures, 0 with fails\n"
+    "${selection}" selection.types::Account)
+set(clamp_says_nothing
+    "contracts: says nothing: selection.main::clamp ensures result.value >= 0: the type Cents states it\n")
+expect_selected_stats(stats_calls
+    "contracts: 2 public functions, 1 with requires, 2 with ensures, 0 with fails\n${clamp_says_nothing}"
+    --calls "${selection}" selection.main::withdraw)
+expect_selected_stats(stats_all
+    "contracts: 4 public functions, 1 with requires, 2 with ensures, 0 with fails\ncontracts: no postcondition: selection.main::double, selection.main::count\n${clamp_says_nothing}"
+    --all "${selection}")
 
 # The default view follows the same rule from the public declarations, so it
 # shows a private helper that a public contract calls, and no private body.
