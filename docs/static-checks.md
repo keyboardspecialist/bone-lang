@@ -50,8 +50,8 @@ construction `Cents(…)` is an obligation: its argument must satisfy the
 predicate. From the facts above the argument lies in `0 .. 10_000_000 ×
 10_000 = 100_000_000_000` before the change (proven, exactly at the bound) and
 in `0 .. 1_000_000_000_000` after it. The checker builds the corner input,
-runs `extended_price` on it in the interpreter, sees the refinement stop, and
-reports, roughly:
+runs `extended_price` on it (a confirmation run, which waits for probes:
+see "Wasm parity" below), sees the refinement stop, and reports, roughly:
 
 ```text
 error[BONE-STATIC-001]: Cents(…) may be given more than 100_000_000_000
@@ -71,8 +71,8 @@ The reference fix computes the gross in `Int64` in `build_invoice` and lets
 the existing `too_large` check refuse it. On the fixed version
 `extended_price` is still refuted for its signature, but it has no caller left
 in the package, so by the defaults below it is not an error. `build_invoice`'s
-later `Cents(grosses[i])` gives an interval candidate (`0 .. 10^12`) that the
-interpreter cannot confirm (the corner input fails with `too_large` first),
+later `Cents(grosses[i])` gives an interval candidate (`0 .. 10^12`) that a
+confirmation run cannot confirm (the corner input fails with `too_large` first),
 so it is *unknown* and silent. Without confirmation it would be a false alarm
 on the correct fix.
 
@@ -169,8 +169,7 @@ and guards, integer literals, `for i in a .. b` (`a <= i < b`), `for x in xs`
 refined result type, with arguments substituted. A recovered error gets the
 variants the callee's `fails` lines allow.
 
-**Flow.** Per function, intraprocedural, forward, over the validated IR the
-interpreter runs. Callees are summarized by their contracts alone, never their
+**Flow.** Per function, intraprocedural, forward, over the typed IR. Callees are summarized by their contracts alone, never their
 bodies, so the analysis is modular like Truss's per-package proofs: a change
 to a body never changes what callers know, and a function's result is the
 same whoever calls it. A constant written as `function invoice_limit() ->
@@ -219,7 +218,7 @@ Each obligation ends in one of:
 - **Proven** for every input the signature admits.
 - **Refuted**: the intervals admit a failing value, *and* the checker built a
   concrete input from the corner values, using the generator `bone diff`
-  already has, and the interpreter stopped there. A refuted obligation always
+  already has, and running the function on it stopped there. A refuted obligation always
   has a concrete counterexample; interval imprecision alone never refutes.
 - **Unknown**: neither.
 
@@ -270,7 +269,10 @@ on the measurements below.
   only with a measured need.
 - **Wasm parity.** The checker runs in the front end on the validated IR, after
   type and effect checking; neither back end sees it, so there is nothing to
-  keep in parity. Its confirmation runs use the interpreter.
+  keep in parity. Its confirmation runs need functions to run, and the
+interpreter they were to use is deleted: they wait for probes, functions run
+as WebAssembly under fuel ([retire-c-front-end.md](design/retire-c-front-end.md),
+section 4.4 and stage 7).
 - **Refined `fails`.** `try T(e)` is not an obligation. A later warning could
   say that a `recover` arm for it is never taken; not proposed now.
 - **Generics.** Values of a type parameter carry no facts. Contracts of a
@@ -318,7 +320,7 @@ ranges and callee contracts; uninterpreted pure-call atoms; widening; the
 confirmation run; construction facts and the caller check; `bone check
 --static` (warnings only, both outcome columns) and the `static:` lines in
 `bone diff`. About 3,000 lines of C (analysis 1,800, package facts 500,
-confirmation 300 reusing `src/behavior.c`, reporting 400) and about 1,000
+confirmation 300 on the probes, reporting 400) and about 1,000
 lines of tests. A new `src/static_check.c` reading `include/bone/ir.h`; the
 predicate-to-interval reading generalizes `refinement_bounds` in
 `src/behavior.c`.
