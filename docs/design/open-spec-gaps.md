@@ -999,13 +999,14 @@ whose bytes are not UTF-8 loads, or is malformed, as any other; naming its
 bytes in JSON stopped the compiler as well, and they are now written `\u00XX`,
 as the host writes them.
 
-**The other arguments of a call with an erroneous one.** The rule of 3.3 says
-that "an operator, call, `return` or condition with such an operand reports
-nothing more". Read literally, `f(missing, "x")` would say nothing of a wrong
-second argument. The compiler still reports it: an argument without a type
-fits its parameter, and each other argument is checked for itself. Only a
-call whose callee has no type reports nothing. Operators follow the text:
-`missing && 5` reports `missing` alone. Proposed: say so in the text.
+**The other arguments of a call with an erroneous one.** Landed on 2026-12-21.
+The rule of 3.3 said that "an operator, call, `return` or condition with such
+an operand reports nothing more". Read literally, `f(e, "x")` would say nothing
+of a wrong second argument. The compiler always reported it, and the text now
+says so: an argument without a type fits its parameter, and the rest of the
+call is checked. Only a call whose callee has no type reports nothing of its
+own. Operators follow the text as it was: with such an `e`, `e && 5` reports
+nothing more.
 
 **Declarations with a wrong written type.** The rule speaks of expressions, so
 these still follow an error in a written type: `BONE-ENTRY-003` for an entry

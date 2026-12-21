@@ -1,0 +1,52 @@
+module programs.follow_on_errors_rejected.calls
+
+// `to_text` of a Bool has no type. As an argument it fits its parameter, and
+// the rest of the call is checked as if it were right.
+capability Clock {
+    function at(hour: Int64, minute: Int64) -> Int64 effects { pure }
+}
+
+record Pair { left: Int64, right: Int64 }
+
+enum Shape { rectangle(width: Int64, height: Int64) }
+
+trait Scaled {
+    function scaled(self: Self, by: Int64, plus: Int64) -> Int64 effects { pure }
+}
+
+implementation Scaled for Int64 {
+    function scaled(self: Self, by: Int64, plus: Int64) -> Int64 effects { pure } { return self * by + plus }
+}
+
+function sum(left: Int64, right: Int64) -> Int64 { return left + right }
+
+function function_call(flag: Bool) -> Int64 {
+    return sum(to_text(flag), "x")
+}
+
+function too_many(flag: Bool) -> Int64 {
+    return sum(to_text(flag), 2, 3)
+}
+
+function operation_call(clock: capability Clock, flag: Bool) -> Int64 {
+    return clock.at(to_text(flag), "x")
+}
+
+function method_call(flag: Bool) -> Int64 {
+    return 5.scaled(to_text(flag), "x")
+}
+
+function constructions(flag: Bool) -> (Shape, Pair) {
+    return (Shape.rectangle(to_text(flag), "x"), Pair { left = to_text(flag), right = "x" })
+}
+
+/// Nothing is known of what the callee takes: only an error inside an
+/// argument is reported.
+function no_callee(flag: Bool) -> Int64 {
+    return to_text(flag)("x", 1 + "x")
+}
+
+/// An operator reports nothing more, right or left.
+function operators(flag: Bool) -> Bool {
+    return to_text(flag) && 5 || 5 && to_text(flag)
+}

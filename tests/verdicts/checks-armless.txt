@@ -255,6 +255,22 @@ main.bone:10:17: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/files_text_not_validated/main.bone errors
 10:17: BONE-MATCH-001: match expression is not exhaustive
 @corpus tests/programs/follow_on_errors_rejected errors
+calls.bone:24:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:24:31: BONE-TYPE-005: function argument type does not match parameter type
+calls.bone:28:12: BONE-TYPE-006: function call has the wrong number of arguments
+calls.bone:28:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:32:21: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:32:36: BONE-TYPE-005: function argument type does not match parameter type
+calls.bone:36:21: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:36:36: BONE-TYPE-005: method argument type does not match parameter type
+calls.bone:40:29: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:40:44: BONE-TYPE-014: variant payload has the wrong type
+calls.bone:40:64: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:40:87: BONE-TYPE-013: record field value has the wrong type
+calls.bone:46:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:46:31: BONE-TYPE-002: invalid operand types for binary operator
+calls.bone:51:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:51:39: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 main.bone:12:36: BONE-TYPE-009: type arguments do not match the type parameters of the type
 main.bone:24:53: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 main.bone:29:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool

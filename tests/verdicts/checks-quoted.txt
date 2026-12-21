@@ -277,6 +277,22 @@ main.bone:21:22: BONE-TYPE-003: if condition must have type Bool
 18:35: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 21:22: BONE-TYPE-003: if condition must have type Bool
 @corpus tests/programs/follow_on_errors_rejected errors
+calls.bone:24:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:24:31: BONE-TYPE-005: function argument type does not match parameter type
+calls.bone:28:12: BONE-TYPE-006: function call has the wrong number of arguments
+calls.bone:28:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:32:21: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:32:36: BONE-TYPE-005: function argument type does not match parameter type
+calls.bone:36:21: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:36:36: BONE-TYPE-005: method argument type does not match parameter type
+calls.bone:40:29: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:40:44: BONE-TYPE-014: variant payload has the wrong type
+calls.bone:40:64: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:40:87: BONE-TYPE-013: record field value has the wrong type
+calls.bone:46:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:46:31: BONE-TYPE-002: invalid operand types for binary operator
+calls.bone:51:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:51:39: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 main.bone:12:36: BONE-TYPE-009: type arguments do not match the type parameters of the type
 main.bone:25:53: BONE-TYPE-034: no function of this name takes a first argument of type Text
 main.bone:30:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
