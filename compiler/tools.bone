@@ -90,10 +90,10 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
 /// - `--show PATH RESOLVED TARGET`: `bone show`.
 /// - `--patch PATH RESOLVED NAME DRY`: `bone patch`, of the patch the host
 ///   gives as the file `patch` beside the prelude, named NAME in messages;
-///   DRY is `--dry-run` or `-`. It prints `@@ write` records for every file
-///   of the build but the prelude, its new bytes or its bytes unchanged, so
-///   that the host checks each is still a regular file, then `@@ commit`;
-///   with `--dry-run` neither.
+///   DRY is `--dry-run` or `-`. It prints a `@@ write` record for every
+///   file of the build but the prelude, so that the host checks each is
+///   still a regular file: one that does not change as `@@ write 0 0 NAME`,
+///   with no bytes. Then `@@ commit`; with `--dry-run` neither.
 public function tool_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     resolution: borrow capability Configuration, console: borrow capability Console,
     errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
