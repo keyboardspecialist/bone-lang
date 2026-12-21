@@ -34,6 +34,7 @@ use wasm_encode.{
     i64_gt_u,
     i64_le_u,
     i64_load,
+    i64_load32_u,
     i64_load8_u,
     i64_lt_s,
     i64_lt_u,
@@ -42,6 +43,7 @@ use wasm_encode.{
     i64_shl,
     i64_shr_u,
     i64_store,
+    i64_store32,
     i64_store8,
     i64_sub,
     if_,
@@ -54,7 +56,7 @@ use wasm_encode.{
     unreachable_,
 }
 
-// The routines that free objects (release, children, free_block) and the ones
+// The routines that free objects (release, free_object, children, free_block) and the ones
 // that work on text (text_equal, text_compare, text_length, int_to_text,
 // text_reserve, text_append, is_boundary, matches_at, slice).
 //
@@ -67,6 +69,7 @@ public function define_data_routine(ir: Ir, e: inout Emitter, c: inout Code, wan
     var locals = 0
     match wanted {
         release => { locals = define_release(ir, inout e, inout c) }
+        free_object => { locals = define_free_object(ir, inout e, inout c) }
         children => { locals = define_children(ir, inout e, inout c) }
         free_block => { locals = define_free_block(inout c) }
         text_equal => { locals = define_text_equal(inout c) }
@@ -196,42 +199,65 @@ function collection_header() -> Int64 effects { pure } { return 3 }
 /// The slot of a list's length or a map's count.
 function collection_count() -> Int64 effects { pure } { return 1 }
 
-/// (object): one reference fewer. At none the object is dead: it goes on the
-/// `bone.dead` stack, linked through its count. Unless a release further out
-/// is already freeing, the stack is then emptied: each dead object releases
-/// what it refers to, which may add to the stack, and its block goes on its
-/// free list. So freeing a value of any depth takes no Wasm stack.
+/// (object): one reference fewer, which frees an object that has no other
+/// (free_object). Only this much runs for most releases, so it calls
+/// nothing else.
 function define_release(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
     let object = 0
-    let count = 1
-    let dead = 2
-    let dead_stack = dead_global(inout e)
-    let freeing = freeing_global(inout e)
     local_get(inout c, object)
     i64_eqz(inout c)
     if_(inout c, empty())
     return_(inout c)
     end(inout c)
+    drop_reference(ir, inout e, inout c, object, 1)
+    return 1
+}
+
+/// One reference fewer to the object in local `object`, which is not 0,
+/// using local `count`.
+function drop_reference(ir: Ir, e: inout Emitter, c: inout Code, object: Int64, count: Int64) -> () effects { pure } {
     header_of(inout c, object)
-    i32_load(inout c, 0)
-    i64_extend_i32_u(inout c)
+    i64_load32_u(inout c, 0)
     local_set(inout c, count)
     local_get(inout c, count)
-    i64_const(inout c, sticky())
+    i64_const(inout c, 1)
     i64_eq(inout c)
     if_(inout c, empty())
-    return_(inout c)
-    end(inout c)
+    local_get(inout c, object)
+    call(inout c, routine(ir, inout e, Routine.free_object))
+    else_(inout c)
     local_get(inout c, count)
-    i64_const(inout c, 1)
+    i64_const(inout c, sticky())
     i64_ne(inout c)
     if_(inout c, empty())
     header_of(inout c, object)
     local_get(inout c, count)
     i64_const(inout c, 1)
     i64_sub(inout c)
-    i32_wrap_i64(inout c)
-    i32_store(inout c, 0)
+    i64_store32(inout c, 0)
+    end(inout c)
+    end(inout c)
+}
+
+/// (object): frees an object whose last reference is gone. A leaf's block
+/// goes on its free list at once. Any other object goes on the `bone.dead`
+/// stack, linked through its count. Unless a release further out is already
+/// freeing, the stack is then emptied: each dead object releases what it
+/// refers to, which may add to the stack, and its block goes on its free
+/// list. So freeing a value of any depth takes no Wasm stack.
+function define_free_object(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let object = 0
+    let dead = 1
+    let dead_stack = dead_global(inout e)
+    let freeing = freeing_global(inout e)
+    header_of(inout c, object)
+    i64_load(inout c, 0)
+    i64_const(inout c, 40)
+    i64_shr_u(inout c)
+    i64_eqz(inout c)
+    if_(inout c, empty())
+    local_get(inout c, object)
+    call(inout c, routine(ir, inout e, Routine.free_block))
     return_(inout c)
     end(inout c)
     header_of(inout c, object)
@@ -268,7 +294,7 @@ function define_release(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effect
     next_iteration(inout c)
     i64_const(inout c, 0)
     global_set(inout c, freeing)
-    return 2
+    return 1
 }
 
 // The locals of children.
@@ -283,6 +309,8 @@ function children_index() -> Int64 effects { pure } { return 7 }
 function children_mask() -> Int64 effects { pure } { return 8 }
 function children_base() -> Int64 effects { pure } { return 9 }
 function children_slot() -> Int64 effects { pure } { return 10 }
+function children_visited() -> Int64 effects { pure } { return 11 }
+function children_count() -> Int64 effects { pure } { return 12 }
 
 /// Pushes the value children visits: with `element`, the word at byte
 /// `offset` of element or entry INDEX of a list or map, of 2^SLOT bytes
@@ -301,17 +329,26 @@ function push_visited(c: inout Code, element: Bool, offset: Int64) -> () effects
     i64_load(inout c, offset)
 }
 
-/// Retains (RETAIN nonzero) or releases the value push_visited pushes.
+/// Retains (RETAIN nonzero) or releases the value push_visited pushes. A
+/// release drops the reference here: freeing visits every child of every
+/// object it frees.
 function visit_child(ir: Ir, e: inout Emitter, c: inout Code, element: Bool, offset: Int64) -> () effects { pure } {
+    let visited = children_visited()
+    push_visited(inout c, element, offset)
+    local_set(inout c, visited)
     local_get(inout c, children_retain())
     i32_wrap_i64(inout c)
     if_(inout c, empty())
-    push_visited(inout c, element, offset)
+    local_get(inout c, visited)
     call(inout c, routine(ir, inout e, Routine.retain))
     drop(inout c)
     else_(inout c)
-    push_visited(inout c, element, offset)
-    call(inout c, routine(ir, inout e, Routine.release))
+    local_get(inout c, visited)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    drop_reference(ir, inout e, inout c, visited, children_count())
+    end(inout c)
     end(inout c)
 }
 
@@ -485,7 +522,7 @@ function define_children(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effec
     increment(inout c, index)
     next_iteration(inout c)
     end(inout c)
-    return 8
+    return 10
 }
 
 /// (object): the object's block on the free list of its class.

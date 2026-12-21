@@ -53,8 +53,8 @@ use wasm_encode.{
 // of building a failure's message at run time (render_byte, render_text,
 // render_quoted, render_digits, render_int), and of text, bytes and lists
 // (text_to_int, find, utf8_valid, index_failure, list_slot,
-// bytes_index_failure, bytes_at, byte_check, list_append, list_concat,
-// text_hash).
+// bytes_index_failure, bytes_at, byte_check, list_append, list_reserve,
+// list_concat, text_hash).
 
 /// Writes the code of one of the routines this file defines; the number of
 /// Int64 locals it uses after its parameters.
@@ -80,6 +80,7 @@ public function define_collection_routine(ir: Ir, e: inout Emitter, c: inout Cod
         bytes_at => { locals = define_bytes_at(ir, inout e, inout c) }
         byte_check => { locals = define_byte_check(ir, inout e, inout c) }
         list_append => { locals = define_list_append(ir, inout e, inout c) }
+        list_reserve => { locals = define_list_reserve(ir, inout e, inout c) }
         list_concat => { locals = define_list_concat(ir, inout e, inout c) }
         text_hash => { locals = define_text_hash(inout c) }
         _ => unreachable_(inout c)
@@ -1061,22 +1062,7 @@ function define_list_append(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 ef
     local_get(inout c, list)
     return_(inout c)
     end(inout c)
-    i64_const(inout c, 4)
-    local_get(inout c, total)
-    i64_const(inout c, 1)
-    i64_shl(inout c)
-    local_get(inout c, total)
-    i64_const(inout c, 2)
-    i64_lt_u(inout c)
-    select(inout c)
-    local_set(inout c, room)
-    local_plus(inout c, room, collection_header())
-    i64_const(inout c, 3)
-    i64_shl(inout c)
-    local_get(inout c, shape)
-    call(inout c, routine(ir, inout e, Routine.alloc))
-    local_set(inout c, result)
-    write_list_header(inout c, result, total, room)
+    grown_list(ir, inout e, inout c, total, shape, room, result)
     copy_elements(inout c, result, -1, list, length)
     copy_elements(inout c, result, length, more, added)
     // The new list's own elements move from the old one when nothing else
@@ -1093,6 +1079,75 @@ function define_list_append(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 ef
     end(inout c)
     local_get(inout c, result)
     return 5
+}
+
+/// (list, added, shape) -> the list with room for `added` more elements
+/// after its own, counted in its length and not yet written, for `list +=
+/// [a, b]`; takes over the reference to `list`. It is extended in place or
+/// moved as list_append does.
+function define_list_reserve(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let list = 0
+    let added = 1
+    let shape = 2
+    let length = 3
+    let total = 4
+    let room = 5
+    let result = 6
+    load_slot(inout c, list, collection_count())
+    local_set(inout c, length)
+    local_get(inout c, length)
+    local_get(inout c, added)
+    i64_add(inout c)
+    local_set(inout c, total)
+    is_unique(inout c, list)
+    local_get(inout c, total)
+    load_slot(inout c, list, collection_capacity())
+    i64_le_u(inout c)
+    i32_and(inout c)
+    if_(inout c, empty())
+    address_of(inout c, list)
+    local_get(inout c, total)
+    i64_store(inout c, 8 * collection_count())
+    local_get(inout c, list)
+    return_(inout c)
+    end(inout c)
+    grown_list(ir, inout e, inout c, total, shape, room, result)
+    copy_elements(inout c, result, -1, list, length)
+    is_unique(inout c, list)
+    if_(inout c, empty())
+    local_get(inout c, list)
+    call(inout c, routine(ir, inout e, Routine.free_block))
+    else_(inout c)
+    // The old list counts its own elements only, the new one's rest being
+    // unwritten.
+    retain_children(ir, inout e, inout c, list, -1)
+    local_get(inout c, list)
+    call(inout c, routine(ir, inout e, Routine.release))
+    end(inout c)
+    local_get(inout c, result)
+    return 4
+}
+
+/// Sets local `result` to a new list of the shape, whose length is local
+/// `total`, with room (set in local `room`) for twice as many elements, and
+/// at least 4. Its elements are not written.
+function grown_list(ir: Ir, e: inout Emitter, c: inout Code, total: Int64, shape: Int64, room: Int64, result: Int64) -> () effects { pure } {
+    i64_const(inout c, 4)
+    local_get(inout c, total)
+    i64_const(inout c, 1)
+    i64_shl(inout c)
+    local_get(inout c, total)
+    i64_const(inout c, 2)
+    i64_lt_u(inout c)
+    select(inout c)
+    local_set(inout c, room)
+    local_plus(inout c, room, collection_header())
+    i64_const(inout c, 3)
+    i64_shl(inout c)
+    local_get(inout c, shape)
+    call(inout c, routine(ir, inout e, Routine.alloc))
+    local_set(inout c, result)
+    write_list_header(inout c, result, total, room)
 }
 
 /// (left, right, shape) -> a new list of the shape holding the elements of

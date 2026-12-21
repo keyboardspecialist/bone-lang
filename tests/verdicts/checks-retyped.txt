@@ -4937,6 +4937,36 @@ main.bone:38:12: BONE-TYPE-002: invalid operand types for binary operator
 @ tests/programs/memory_binding_tests/main.bone errors
 17:28: BONE-TYPE-002: invalid operand types for binary operator
 38:12: BONE-TYPE-002: invalid operand types for binary operator
+@corpus tests/programs/memory_borrowed_names errors
+main.bone:12:36: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:12:73: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:12:124: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:29:31: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:49:29: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:61:30: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:64:34: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:75:27: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:81:30: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:101:35: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:107:33: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:118:29: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:118:47: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:145:71: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/memory_borrowed_names/main.bone errors
+12:36: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+12:73: BONE-TYPE-002: invalid operand types for binary operator
+12:124: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+29:31: BONE-TYPE-005: function argument type does not match parameter type
+49:29: BONE-TYPE-005: function argument type does not match parameter type
+61:30: BONE-TYPE-005: function argument type does not match parameter type
+64:34: BONE-TYPE-005: function argument type does not match parameter type
+75:27: BONE-TYPE-005: function argument type does not match parameter type
+81:30: BONE-TYPE-005: function argument type does not match parameter type
+101:35: BONE-TYPE-005: function argument type does not match parameter type
+107:33: BONE-TYPE-005: function argument type does not match parameter type
+118:29: BONE-TYPE-005: function argument type does not match parameter type
+118:47: BONE-TYPE-005: function argument type does not match parameter type
+145:71: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/memory_deep_release errors
 main.bone:23:40: BONE-TYPE-014: variant payload has the wrong type
 main.bone:27:13: BONE-TYPE-008: match arms must produce the same type

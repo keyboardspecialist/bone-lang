@@ -3394,6 +3394,10 @@ main.bone:29:17: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:45:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/memory_binding_tests/main.bone errors
 45:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/memory_borrowed_names errors
+main.bone:158:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/memory_borrowed_names/main.bone errors
+158:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/memory_deep_release errors
 main.bone:40:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/memory_deep_release/main.bone errors

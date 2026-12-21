@@ -108,12 +108,8 @@ effects { pure }
     }
     let actual = plain_type(inout c, arguments[0].value)
     if actual is error | unknown { return -1 }
-    let name = name_of(c, named)
-    for other in 0 .. length(c.entries) {
-        if !in_prelude(c, other) || c.entries[other].declared.lambda || kind_of(c, other) != DeclarationKind.function_
-            || name_of(c, other) != name {
-                continue
-            }
+    let some(named_so) = get(c.prelude_functions, name_of(c, named)) else { unreachable }
+    for other in named_so {
         let parameters = function_of(c, other).parameters
         if length(parameters) == 0 { continue }
         let declared = written_in(inout c, c.entries[other].declared.source, parameters[0].written)

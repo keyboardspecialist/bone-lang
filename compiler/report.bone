@@ -112,28 +112,36 @@ public function reported_boundaries(boundaries: List<Bounded>) -> List<Reported>
 }
 
 /// What checking the program at path gives: why it cannot be loaded, its
-/// diagnostics, or its build, its IR and the number of declarations in the
-/// files of its root package, lambdas included, as the summary of `bone
-/// check` counts them, and what the contract tools need of its boundaries.
+/// diagnostics, or its build, its IR when it was asked for and the number of
+/// declarations in the files of its root package, lambdas included, as the
+/// summary of `bone check` counts them, and what the contract tools need of
+/// its boundaries.
 public enum Checked {
     unloadable(message: Text),
     rejected(diagnostics: List<Reported>),
-    accepted(build: Build, ir: Ir, declarations: Int64, facts: BoundaryFacts),
+    accepted(build: Build, ir: Option<Ir>, declarations: Int64, facts: BoundaryFacts),
 }
 
-/// Loads, resolves, checks and lowers the program at path below source as
-/// `bone check` does, its files named by naming.
+/// Loads, resolves and checks the program at path below source as `bone
+/// check` does, its files named by naming, and with lowered lowers it.
 public function check_program(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    resolution: borrow capability Configuration, path: Text, naming: Naming) -> Checked
+    resolution: borrow capability Configuration, path: Text, naming: Naming, lowered: Bool) -> Checked
 effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
 {
-    return check_files(source, prelude, resolution, path, naming, Option.none)
+    return check_loaded(source, prelude, resolution, path, naming, Option.none, lowered)
 }
 
-/// Checks as check_program does; when files are given, they are the files
-/// of the root package (see load_files).
+/// Checks as check_program does, without lowering; when files are given,
+/// they are the files of the root package (see load_files).
 public function check_files(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     resolution: borrow capability Configuration, path: Text, naming: Naming, files: Option<List<Given>>) -> Checked
+effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+{
+    return check_loaded(source, prelude, resolution, path, naming, files, false)
+}
+
+function check_loaded(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    resolution: borrow capability Configuration, path: Text, naming: Naming, files: Option<List<Given>>, lowered: Bool) -> Checked
 effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
 {
     let build = match load_files(source, prelude, resolution, path, naming, files) {
@@ -143,7 +151,7 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
     }
     let resolution = resolve(build)
     if length(resolution.diagnostics) != 0 { return Checked.rejected(reported_sources(build, resolution.diagnostics)) }
-    return match lower_build(build, resolution, path) {
+    return match lower_build(build, resolution, path, lowered) {
         rejected(diagnostics, boundaries) => Checked.rejected(reported_sources(build, diagnostics)
             + reported_boundaries(boundaries))
         lowered(ir, facts) => {
@@ -264,7 +272,7 @@ effects {
             errors.write("compiler: " + path + ": not a path below the directory\n")
             return 3
         }
-        let lines = match check_program(source, prelude, resolution, path, naming) {
+        let lines = match check_program(source, prelude, resolution, path, naming, arguments[0] != "--check") {
             unloadable(message) => {
                 console.write("@@ " + path + " load 1\n" + message + "\n")
                 continue
@@ -275,8 +283,8 @@ effects {
                 continue
             }
             accepted(build, ir, declarations, _) => {
-                if arguments[0] != "--check" {
-                    let text = ir_text(ir, path, arguments[0] == "--ir-all")
+                if ir is some(built) {
+                    let text = ir_text(built, path, arguments[0] == "--ir-all")
                     console.write("@@ " + path + " ir " + to_text(length(split(text, "\n")) - 1) + "\n" + text)
                     continue
                 }

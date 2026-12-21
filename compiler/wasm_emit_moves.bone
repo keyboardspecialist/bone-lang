@@ -449,6 +449,16 @@ public function is_move(ir: Ir, e: inout Emitter, callable: Int64, local: Int64,
     return get(moves.reads, (local, span.start, span.end)) is some(_)
 }
 
+/// Whether some read of local other than the one at span takes the local's
+/// reference.
+public function moved_elsewhere(ir: Ir, e: inout Emitter, callable: Int64, local: Int64, span: Span) -> Bool effects { pure } {
+    let moves = moves_of(ir, inout e, callable)
+    for (key, _) in moves.reads {
+        if key.0 == local && (key.1 != span.start || key.2 != span.end) { return true }
+    }
+    return false
+}
+
 /// Whether the callable owns its parameter at position: its caller passes a
 /// reference of its own, which the callable releases.
 public function parameter_owned_by(ir: Ir, e: inout Emitter, callable: Int64, position: Int64) -> Bool effects { pure } {

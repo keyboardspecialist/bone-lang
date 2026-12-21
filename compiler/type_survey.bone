@@ -302,32 +302,38 @@ function after_bodies(c: inout Checker) -> () effects { pure } {
         if node.kind == 2 && get(c.value_reads, node.key) is some(_) { continue }
         heads[head] = ()
     }
-    let keys = sort_by(keys_of(c.expressions), function(a: (Int64, Int64, Int64), b: (Int64, Int64, Int64)) -> Bool
-        effects { pure }
-        {
-            let (a_source, a_start, a_end) = a
-            let (b_source, b_start, b_end) = b
-            a_source < b_source || (a_source == b_source && (a_end < b_end || (a_end == b_end && a_start > b_start)))
-        })
-    for key in keys {
-        let (source, start, end) = key
-        if get(callees, key) is some(_) { continue }
-        let ty = type_at(c, key)
-        c.source = source
-        if ty is method(_, _) {
-            report(inout c, Span { start, end }, "BONE-TYPE-021", "trait methods can only be used as immediate dot calls")
+    let before = function(a: (Int64, Int64, Int64), b: (Int64, Int64, Int64)) -> Bool effects { pure } {
+        let (a_source, a_start, a_end) = a
+        let (b_source, b_start, b_end) = b
+        a_source < b_source || (a_source == b_source && (a_end < b_end || (a_end == b_end && a_start > b_start)))
+    }
+    // Few of the expressions are of a type looked at here, so those are
+    // picked before they are put in order.
+    var members: List<(Int64, Int64, Int64)> = []
+    var unapplied: List<(Int64, Int64, Int64)> = []
+    for (key, (_, ty)) in c.expressions {
+        match ty {
+            method(_, _) | operation(_, _) => {
+                if get(callees, key) is none { members += [key] }
+            }
+            nominal(definition) => {
+                if get(applied, key) is none && kind_of(c, definition) is record_ | enum_ | type_ && parameter_count(c, definition) != 0 {
+                    unapplied += [key]
+                }
+            }
+            _ => ()
         }
-        if ty is operation(_, _) && origin_at(c, key, false) is none {
+    }
+    for key in sort_by(members, before) {
+        let (source, start, end) = key
+        c.source = source
+        if type_at(c, key) is method(_, _) {
+            report(inout c, Span { start, end }, "BONE-TYPE-021", "trait methods can only be used as immediate dot calls")
+        } else if origin_at(c, key, false) is none {
             report(inout c, Span { start, end }, "BONE-TYPE-015", "capability operation has no known receiver authority")
         }
     }
-    for key in keys {
-        let (source, start, end) = key
-        let nominal(definition) = type_at(c, key) else { continue }
-        if get(applied, key) is some(_) || !(kind_of(c, definition) is record_ | enum_ | type_)
-            || parameter_count(c, definition) == 0 {
-                continue
-            }
+    for (source, start, end) in sort_by(unapplied, before) {
         c.source = source
         report(inout c, Span { start, end }, "BONE-TYPE-016", "a generic type is constructed with its type arguments written")
     }
@@ -342,10 +348,4 @@ function after_bodies(c: inout Checker) -> () effects { pure } {
         report(inout c, Span { start, end }, "BONE-TYPE-033",
             "a type name is not a value: write a value of the type, such as one of its variants or a record with its fields")
     }
-}
-
-function keys_of(expressions: Map<(Int64, Int64, Int64), (Int64, Ty)>) -> List<(Int64, Int64, Int64)> effects { pure } {
-    var found: List<(Int64, Int64, Int64)> = []
-    for (key, _) in expressions { found += [key] }
-    return found
 }

@@ -527,21 +527,8 @@ function lower_data_intrinsic(ir: Ir, e: inout Emitter, b: inout Body, intrinsic
             read_local(inout b, first)
             call(inout b.code, routine(ir, inout e, Routine.text_to_int))
         }
-        bytes_length => {
-            read_local(inout b, first)
-            read_slot(inout b, 0)
-        }
-        list_length | map_length => {
-            read_local(inout b, first)
-            read_slot(inout b, 1)
-        }
         text_find_from => found_option(ir, inout e, inout b, first, true)
         bytes_find_from => found_option(ir, inout e, inout b, first, false)
-        // The same bytes, one more reference to them.
-        text_to_bytes => {
-            read_local(inout b, first)
-            retain_value(ir, inout e, inout b)
-        }
         bytes_slice => {
             for index in 0 .. 3 { read_local(inout b, first + index) }
             call(inout b.code, routine(ir, inout e, Routine.slice))

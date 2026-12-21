@@ -61,7 +61,7 @@ effects {
             errors.write("compiler: " + path + ": not a path below the directory\n")
             return 3
         }
-        let (build, lowered) = match check_program(source, prelude, resolution, path, naming) {
+        let (build, lowered) = match check_program(source, prelude, resolution, path, naming, true) {
             unloadable(message) => {
                 console.write(section(path, "load", [message]))
                 continue
@@ -70,7 +70,10 @@ effects {
                 console.write(section(path, "errors", if options.json { [json(diagnostics)] } else { human(diagnostics) }))
                 continue
             }
-            accepted(build, ir, _, _) => (build, ir)
+            accepted(build, ir, _, _) => {
+                let some(built) = ir else { unreachable }
+                (build, built)
+            }
         }
         let (named, sources) = renamed(lowered, build.sources, options)
         let built = if tests { build_tests(named, sources) } else { build_module(named) }

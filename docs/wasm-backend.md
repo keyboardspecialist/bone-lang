@@ -216,6 +216,8 @@ elements go into a new list with twice the room it needs (at least 4
 elements), and the old list is freed (count one, its elements moved) or
 released (shared, its elements retained). Appending one element at a time
 copies each element a bounded number of times (amortized constant time).
+`xs += [a, b]` builds no literal: `bone:list_reserve` makes room for the
+elements under the same rule, and they are stored after the old ones.
 
 `p += more` on a text or bytes calls `bone:text_append`: in place when the
 count is one and the block of the text's size class has room for the new
@@ -268,7 +270,7 @@ The data layer adds these routines to the module, each only when the program
 uses it (a routine may pull in the ones it calls): `bone:text_concat`, `bone:text_compare`, `bone:text_length`,
 `bone:text_append`, `bone:text_reserve`, `bone:int_to_text`,
 `bone:text_to_int`, `bone:index_failure`, `bone:list_slot`,
-`bone:list_append`, `bone:list_concat` and `bone:text_hash`, plus the six
+`bone:list_append`, `bone:list_reserve`, `bone:list_concat` and `bone:text_hash`, plus the six
 helpers and the equality helper of each map type used, the equality helper
 of each list type compared, and the hash helper of each key type that needs
 one. The counting routines (Memory) are part of every module that
@@ -338,7 +340,9 @@ at the start of each exported entry call.
 ### Retain and release
 
 `bone:retain(object)` adds one to the count of a counted object.
-`bone:release(object)` takes one away; at zero the object is dead and goes on
+`bone:release(object)` takes one away; at zero the object is dead and goes to
+`bone:free_object`. An object whose shape refers to nothing counted is freed
+at once. Any other goes on
 the `bone.dead` stack, linked through its count word. Unless a release further
 out is already freeing (`bone.freeing`), the stack is then emptied: each dead
 object releases what its shape says it refers to, which may push more dead
@@ -362,7 +366,8 @@ takes a reference for the duration and releases it after.
   caller keeps its reference while the call runs, and a callee that stores,
   returns or changes a parameter retains or copies it as for any other
   variable.
-- *Locals.* A `let` or `var` binding owns its value; assigning releases the
+- *Locals.* A `let` or `var` binding owns its value, unless it borrows it
+  (Borrowed names below); assigning releases the
   old value after storing the new one; the end of a block, a loop iteration,
   a `match` arm, `break`, `continue`, `return` and every failure exit release
   what the left scopes still own. The names a binding test in the condition
@@ -416,6 +421,24 @@ function step(state: State, value: Int64) -> State effects { pure } {
 `state = step(state, index)` hands `step` the only reference to the state,
 `var next = state` hands it on to `next`, and the append is in place: the
 loop is linear instead of quadratic.
+
+### Borrowed names
+
+A name that is never assigned holds a value without a reference of its own
+when something else holds that value for as long as the name is in scope
+(`stays` and `stays_in_arms` in `compiler/wasm_emit_body.bone`):
+
+- the names a `for` or a quantifier binds, as the loop holds, or borrows for
+  its whole run, the list or map gone through;
+- the names a `match` arm binds, when the value matched is a place in a
+  variable and nothing in the `match` assigns to the variable;
+- the names a `let` or a binding test binds to a place in a variable, or to
+  parts of it, when the variable is itself never assigned and no other read
+  of it takes its reference (Last uses).
+
+Such a name is not released, and its last use retains. What it names always
+has a holder besides it, so a write through a copy still copies: borrowing
+changes no value.
 
 ### What memory a program needs
 
@@ -637,7 +660,9 @@ A call-depth counter in a global gives a deterministic `CALL_DEPTH_LIMIT`
 failure before the engine's own stack overflows. The
 check belongs to the call: the caller evaluates the arguments, then enters
 (checking the counter against the limit and reporting the call's span), and the
-callee leaves in its epilogue. The limit is the exported mutable `i64` global
+callee leaves in its epilogue. An intrinsic of a few instructions (a length, a
+bitwise operation, a shift by a literal) is written in place of its call: it
+checks the counter without adding to it, since it calls nothing. The limit is the exported mutable `i64` global
 `bone_call_depth_limit`; `bone build` initializes it to the `bone run` default and
 `bone run` sets it from `--max-depth`. The emitter reports an upper bound
 on the stack one call level needs, and the host runs the module on a thread

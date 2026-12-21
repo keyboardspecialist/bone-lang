@@ -1,0 +1,155 @@
+module programs.memory_borrowed_names
+
+// A name for a part of a value can hold it without a reference of its own
+// only while the value stays where it is. Here the value goes away while the
+// name is still read: it is given to a function that writes it, or its
+// variable is assigned, in an arm, a condition's block, a loop or a block.
+// Every text is made at run time, and `churn` reuses the memory freed.
+
+record State { items: List<Text>, title: Option<Text> }
+
+function made(name: Text, round: Int64) -> State effects { pure } {
+    return State { items = [name + to_text(round), name + "-" + to_text(round + 1)], title = Option.some("title " + name + to_text(round)) }
+}
+
+function churn(round: Int64) -> Int64 effects { pure } {
+    var kept: List<Text> = []
+    for at in 0 .. 8 { kept += ["overwritten " + to_text(round * at)] }
+    return length(kept)
+}
+
+function step(state: State, round: Int64) -> State effects { pure } {
+    var next = state
+    next.items = ["stepped " + to_text(round)]
+    next.title = Option.none
+    return next
+}
+
+function given_away(round: Int64) -> Text effects { pure } {
+    let state = made("given", round)
+    let first = state.items[0]
+    let title = state.title
+    let next = step(state, round)
+    let _ = churn(round)
+    return first + "/" + next.items[0] + "/" + match title {
+        some(text) => text
+        none => "none"
+    }
+}
+
+function parameter_given_away(state: State, round: Int64) -> Text effects { pure } {
+    let items = state.items
+    let some(title) = state.title else { return "none" }
+    let next = step(state, round)
+    let _ = churn(round)
+    return items[1] + "/" + title + "/" + next.items[0]
+}
+
+function assigned_in_arm(round: Int64) -> Text effects { pure } {
+    var state = made("arm", round)
+    return match state.title {
+        some(title) => {
+            state = step(state, round)
+            let _ = churn(round)
+            title + "/" + state.items[0]
+        }
+        none => "none"
+    }
+}
+
+function assigned_after_test(round: Int64) -> Text effects { pure } {
+    var state = made("test", round)
+    var out = ""
+    if state.title is some(title) && length(state.items) == 2 {
+        state = made("replaced", round)
+        let _ = churn(round)
+        out += title
+    }
+    while state.title is some(title) decreases { length(state.items) } {
+        state = step(state, round)
+        let _ = churn(round)
+        out += "/" + title
+    }
+    let some(item) = get(state.items, 0) else { return out }
+    let State { items, title = _ } = state
+    state = made("again", round)
+    let _ = churn(round)
+    return out + "/" + item + "/" + items[0]
+}
+
+function assigned_in_loop(round: Int64) -> Text effects { pure } {
+    var state = made("loop", round)
+    var ages: Map<Text, List<Text>> = ["a" + to_text(round): ["one " + to_text(round)], "b": ["two " + to_text(round)]]
+    var out = ""
+    for item in state.items {
+        state = step(state, round)
+        let _ = churn(round)
+        out += item + "/"
+    }
+    for (name, values) in ages {
+        ages[name] = ["written " + to_text(round)]
+        let again = values
+        ages = [:]
+        let _ = churn(round)
+        out += name + "=" + again[0] + "/"
+    }
+    return out
+}
+
+function out_of_scope(round: Int64) -> Text effects { pure } {
+    let kept = {
+        let state = made("block", round)
+        let items = state.items
+        let last = items[1]
+        last
+    }
+    var changed = {
+        let state = made("var", round)
+        let items = state.items
+        items
+    }
+    let before = changed
+    changed[0] = "changed " + to_text(round)
+    let _ = churn(round)
+    return kept + "/" + before[0] + "/" + changed[0]
+}
+
+function nested(round: Int64) -> Text effects { pure } {
+    var states = [made("x", round), made("y", round)]
+    var out = ""
+    for state in states {
+        let items = state.items
+        for item in items {
+            match state.title {
+                some(title) => {
+                    let both = (item, title)
+                    let (left, right) = both
+                    states = []
+                    let _ = churn(round)
+                    let join = function(end: Text) -> Text { left + right + end }
+                    out += join(";")
+                }
+                none => { out += "none" }
+            }
+        }
+    }
+    return out
+}
+
+@entry
+public function main(console: capability Console, rounds: Int64) -> Int64
+effects { console.write<console> } {
+    var total = 0
+    for round in 0 .. rounds {
+        let lines = [
+            given_away(round), parameter_given_away(made("parameter", round), round), assigned_in_arm(round),
+            assigned_after_test(round), assigned_in_loop(round), out_of_scope(round), nested(round),
+        ]
+        for line in lines {
+            total += byte_length(line)
+            if round == 0 { console.write(line + "\n") }
+        }
+    }
+    console.write(to_text(total) + "\n")
+    return 0
+}

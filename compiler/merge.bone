@@ -1142,7 +1142,7 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
             for line in human(diagnostics) { failure += line + "\n" }
             return err(semantic_report(m, written, manifest, failure, diagnostics)) + exit(1)
         }
-        accepted(build, ir, _, facts) => Program { build, ir, index = merged_index(build, written), facts }
+        accepted(build, _, _, facts) => Program { build, index = merged_index(build, written), facts }
     }
     var report = success_lines(m)
     for side in [ours(), theirs()] {

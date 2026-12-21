@@ -1,7 +1,7 @@
 module patch
 
 use contract_diff.{DeltaOptions, SourceLines, delta, held_names}
-use declarations.{Index, Indexed, ViewFile, candidates, index_build, index_files, kind_and_name, kind_word, name_of, path_of, resolve_target, stable_span, view_file}
+use declarations.{Index, Indexed, ViewFile, candidates, fingerprint_of, index_build, index_files, kind_and_name, kind_word, name_of, path_of, resolve_target, stable_span, view_file}
 use format.format_source
 use load.{Build, Given, Naming, load}
 use parser.parse
@@ -363,9 +363,9 @@ function resolve_replace_or_remove(resolver: inout Resolver, operation: inout Op
     let entry = resolver.index.declarations[operation.declaration]
     operation.file = entry.file
     let some(base) = operation.base else { unreachable }
-    if entry.fingerprint != base {
+    if fingerprint_of(entry) != base {
         resolver.errors += at_line(resolver, operation.line) + "stale target '" + operation.target
-            + "': the patch expects base fp:" + base + ", the package has fp:" + entry.fingerprint + "\n"
+            + "': the patch expects base fp:" + base + ", the package has fp:" + fingerprint_of(entry) + "\n"
     }
     if operation.verb != Verb.replace_ { return }
     inspect_text(inout operation, entry.module_name)
@@ -610,16 +610,16 @@ function report_operations(package: Package, operations: List<Operation>, old: I
                     none => kind_word(item.kind) + " " + operation.target + "::" + item.name
                 }
                 report += "  in " + path
-                if added is some(entry) { report += "  new fp:" + entry.fingerprint }
+                if added is some(entry) { report += "  new fp:" + fingerprint_of(entry) }
                 report += "\n"
             }
             continue
         }
         let entry = old.declarations[operation.declaration]
         report += if operation.verb == Verb.replace_ { "replaced " } else { "removed  " }
-        report += kind_word(entry.kind) + " " + path_of(entry) + "  base fp:" + entry.fingerprint
+        report += kind_word(entry.kind) + " " + path_of(entry) + "  base fp:" + fingerprint_of(entry)
         if operation.verb == Verb.replace_ {
-            if find_identity(new, entry) is some(replaced) { report += "  new fp:" + replaced.fingerprint }
+            if find_identity(new, entry) is some(replaced) { report += "  new fp:" + fingerprint_of(replaced) }
         }
         report += "\n"
     }
@@ -672,7 +672,7 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
             return [err(failure("bone: '" + operand.shown + "' does not check; the patch was not applied\n",
                 human(diagnostics))), exit(1)]
         }
-        accepted(build, ir, _, facts) => Program { build, ir, index = index_build(build), facts }
+        accepted(build, _, _, facts) => Program { build, index = index_build(build), facts }
     }
     let old_build = old_program.build
     let old = old_program.index
@@ -709,7 +709,7 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
     let new_program = match check_files(source, prelude, resolution, path, naming, Option.some(given)) {
         unloadable(message) => { return [err(heading + "bone: " + message + "\n"), exit(1)] }
         rejected(diagnostics) => { return [err(failure(heading, human(diagnostics))), exit(1)] }
-        accepted(build, ir, _, facts) => Program { build, ir, index = reindexed(old, changed, build), facts }
+        accepted(build, _, _, facts) => Program { build, index = reindexed(old, changed, build), facts }
     }
     let new = new_program.index
     var report = report_operations(package, operations, old, new)

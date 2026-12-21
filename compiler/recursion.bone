@@ -1397,6 +1397,8 @@ effects { pure }
 {
     var summary: List<List<Bool>> = []
     for _ in g.callables { summary += [[]] }
+    // The marking alone holds the summaries, so each is written in place.
+    var m = Marking { component, summary, own = 0, assume = true, marks = [:] }
     var grouped: List<List<Int64>> = []
     for _ in 0 .. count + 1 { grouped += [[]] }
     for index in 0 .. length(g.callables) { grouped[component[index]] += [index] }
@@ -1411,14 +1413,15 @@ effects { pure }
             for input in 0 .. length(callable.inputs) {
                 bits += [choosable(c, g.rows, callable, input)]
             }
-            summary[index] = bits
+            m.summary[index] = bits
             any_helper = any_helper || any bit in bits { bit }
         }
         if !any_helper { continue }
-        var m = Marking { component, summary, own = number, assume = true, marks = [:] }
+        m.own = number
+        m.marks = [:]
         // Each pass that changes anything drops an input.
         var inputs = 0
-        for index in members { inputs += length(summary[index]) }
+        for index in members { inputs += length(m.summary[index]) }
         var changed = true
         for _ in 0 .. inputs + 2 {
             if !changed { break }
@@ -1426,19 +1429,18 @@ effects { pure }
             for index in members {
                 let callable = g.callables[index]
                 c.source = callable.source
-                for input in 0 .. length(summary[index]) {
-                    if !summary[index][input] { continue }
-                    m.summary = summary
+                for input in 0 .. length(m.summary[index]) {
+                    if !m.summary[index][input] { continue }
                     find_parts(c, g, inout m, callable, input, reached[index])
                     if !returns_part(c, g, m, callable, reached[index]) {
-                        summary[index][input] = false
+                        m.summary[index][input] = false
                         changed = true
                     }
                 }
             }
         }
     }
-    return summary
+    return m.summary
 }
 
 /// The search for a choice of an input of each member of a cycle.

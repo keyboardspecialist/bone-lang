@@ -304,7 +304,7 @@ function block_origin(c: Checker, block: Block, of_capability: Bool) -> Option<L
 function assignment_has_authority(c: Checker, ty: Ty) -> Bool effects { pure } {
     if ty is self_type(_) | operation(_, _) { return true }
     if ty is function_value(_) | signature(_, _, _, _, _) { return false }
-    return has_capability(c, ty, 0, [], false, true)
+    return has_capability(c, ty, false, true)
 }
 
 /// An assignment that fits may not replace authority it cannot track.

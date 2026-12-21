@@ -63,9 +63,9 @@ record IrBuilder {
 
 /// What checking and lowering a build gives: the errors of the first check
 /// that reports any, in the source files (diagnostics) or, for the boundary
-/// check, in the files and manifests (boundaries); or the IR and what the
-/// contract tools need of the boundaries.
-public enum Lowered { rejected(diagnostics: List<Located>, boundaries: List<Bounded>), lowered(ir: Ir, facts: BoundaryFacts) }
+/// check, in the files and manifests (boundaries); or the IR, when it was
+/// asked for, and what the contract tools need of the boundaries.
+public enum Lowered { rejected(diagnostics: List<Located>, boundaries: List<Bounded>), lowered(ir: Option<Ir>, facts: BoundaryFacts) }
 
 /// What the checks of a build that resolved without errors give
 /// (check_phases): the errors of the first that reports any, or the state of
@@ -101,17 +101,18 @@ function check_phases(c: inout Checker) -> Phases effects { pure } {
 }
 
 /// Checks a build that resolved without errors as `bone check` does (its
-/// types and its boundaries, then check_phases), and lowers it. path is what the build was
-/// named by.
-public function lower_build(build: Build, resolution: Resolution, path: Text) -> Lowered effects { pure } {
+/// types and its boundaries, then check_phases), and with wanted lowers it,
+/// which reports nothing. path is what the build was named by.
+public function lower_build(build: Build, resolution: Resolution, path: Text, wanted: Bool) -> Lowered effects { pure } {
     var c = checked_build(build, resolution)
     if length(c.diagnostics) != 0 || length(c.boundaries) != 0 { return Lowered.rejected(c.diagnostics, c.boundaries) }
     let facts = boundary_facts(c)
     return match check_phases(inout c) {
         failed(diagnostics) => Lowered.rejected(diagnostics, [])
         passed(e, recursion) => {
+            if !wanted { return Lowered.lowered(Option.none, facts) }
             let rows = Rows { functions = e.functions, members = e.members }
-            Lowered.lowered(lowered_ir(inout c, rows, e.instantiations, recursion, path), facts)
+            Lowered.lowered(Option.some(lowered_ir(inout c, rows, e.instantiations, recursion, path)), facts)
         }
     }
 }

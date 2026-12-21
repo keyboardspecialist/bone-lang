@@ -2238,6 +2238,9 @@
 28:19: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__memory_binding_tests__main.dropped.bone error
 37:30: error[BONE-PARSE-001]: 'break' is only valid inside a loop; found break
+@corpus tests__programs__memory_borrowed_names__main.cut.bone error
+104:13: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__memory_borrowed_names__main.dropped.bone ok 34883bbc0c1a9b00
 @ tests__programs__memory_deep_release__main.cut.bone error
 25:31: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__memory_deep_release__main.dropped.bone error
