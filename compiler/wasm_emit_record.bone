@@ -1,0 +1,260 @@
+module wasm
+
+use ir.Ir
+use wasm_encode.{
+    Code,
+    call,
+    code,
+    drop,
+    empty,
+    end,
+    global_get,
+    global_set,
+    i32_const,
+    i32_wrap_i64,
+    i64,
+    i64_add,
+    i64_const,
+    i64_ge_u,
+    i64_gt_u,
+    i64_lt_u,
+    i64_ne,
+    i64_shl,
+    i64_store,
+    if_,
+    local_get,
+    local_set,
+    memory_copy,
+    memory_fill,
+    return_,
+}
+
+// Recording the calls tests make, in a module of probes
+// (docs/wasm-backend.md, Modules of probes). The body of each function to be
+// recorded begins with a test of `bone.recording`, which only `test:N` sets:
+// the address of a table with an entry for each such function, `[calls]
+// [kept][texts...]`. When it is set, the function's recorder renders the
+// arguments, and record_keep adds the text to the entry and to the log, the
+// outcome of the export, unless it is there. The log is whole at every moment,
+// since the test may be stopped at any.
+
+/// The calls of a function that are kept, those that are looked at, and the
+/// bytes the arguments of one may take, all of them in one test.
+public function calls_kept() -> Int64 effects { pure } { return 40 }
+function calls_looked_at() -> Int64 effects { pure } { return 400 }
+function call_bytes() -> Int64 effects { pure } { return 65536 }
+
+/// The slots of an entry of the table: calls, kept, and the texts from
+/// entry_texts on.
+function entry_calls() -> Int64 effects { pure } { return 0 }
+function entry_kept() -> Int64 effects { pure } { return 1 }
+function entry_texts() -> Int64 effects { pure } { return 2 }
+function entry_bytes() -> Int64 effects { pure } { return 8 * (entry_texts() + calls_kept()) }
+
+public function recording_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.recording", i64()) }
+
+/// At the start of a body, once its parameters hold their values: records the
+/// call when a test is running, if the callable is one to be recorded.
+public function record_call(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
+    let callable = b.unit.callable
+    let some(place) = get(e.probes.recorded, callable) else { return }
+    let parameters = ir.callables[callable].parameters
+    if length(parameters) > b.operands { b.operands = length(parameters) }
+    global_get(inout b.code, recording_global(inout e))
+    constant(inout b, 0)
+    i64_ne(inout b.code)
+    let _ = open(inout b, 0x04, empty())
+    var types: List<Int64> = []
+    for local in parameters {
+        let slot = local_slot(ir, inout e, inout b, local)
+        read_local(inout b, slot)
+        types += [concrete_type(ir, inout e, b, ir.locals[local].ty, ir.callables[callable].span)]
+    }
+    call(inout b.code, define_recorder(ir, inout e, callable, place, types))
+    close(inout b)
+}
+
+/// Writes the recorder of the callable, (arguments...) -> (): its call target.
+/// It adds `N name = value, name = value` and a line feed, N the callable, to
+/// the log.
+function define_recorder(ir: Ir, e: inout Emitter, callable: Int64, place: Int64, types: List<Int64>) -> Int64 effects { pure } {
+    let count = length(types)
+    let entry = count
+    var c = code()
+    global_get(inout c, recording_global(inout e))
+    i64_const(inout c, entry_bytes() * place)
+    i64_add(inout c)
+    local_set(inout c, entry)
+    for (slot, most) in [(entry_kept(), calls_kept()), (entry_calls(), calls_looked_at())] {
+        load_slot(inout c, entry, slot)
+        i64_const(inout c, most)
+        i64_ge_u(inout c)
+        return_if(inout c)
+    }
+    address_of(inout c, entry)
+    load_slot(inout c, entry, entry_calls())
+    i64_const(inout c, 1)
+    i64_add(inout c)
+    i64_store(inout c, 8 * entry_calls())
+    // A text or bytes that alone take more than a call may, as every byte
+    // of them is rendered as one or more, need not be rendered to know it.
+    for at in 0 .. count {
+        let held = underlying(ir, inout e, types[at])
+        if !(e.types[held] is text) && !is_bytes(ir, e, held) { continue }
+        first_word(inout c, at)
+        i64_const(inout c, call_bytes())
+        i64_gt_u(inout c)
+        return_if(inout c)
+    }
+    let prefix = to_text(callable) + " "
+    render_begin(ir, inout e, inout c)
+    render_static(ir, inout e, inout c, prefix)
+    for at in 0 .. count {
+        render_static(ir, inout e, inout c, (if at == 0 { "" } else { ", " }) + ir.locals[ir.callables[callable].parameters[at]].name + " = ")
+        local_get(inout c, at)
+        render_value(ir, inout e, inout c, types[at])
+    }
+    render_static(ir, inout e, inout c, "\n")
+    local_get(inout c, entry)
+    i64_const(inout c, byte_length(prefix) + call_bytes() + 1)
+    call(inout c, routine(ir, inout e, Routine.record_keep))
+    var parameters: List<Int64> = []
+    for _ in 0 .. count { parameters += [i64()] }
+    let type_index = function_type(inout e, parameters, [])
+    let target = reserve_function(inout e, type_index)
+    define_function(inout e, target, 1, c)
+    return target
+}
+
+/// Returns from a function without a result when the i32 on the stack is 1.
+function return_if(c: inout Code) -> () effects { pure } {
+    if_(inout c, empty())
+    return_(inout c)
+    end(inout c)
+}
+
+/// (entry, most): adds the text in `bone.render` to the entry and the log,
+/// unless it takes more than most bytes or the entry has it; then it is freed.
+/// The log's length covers the new bytes only once they are there, and a larger
+/// block takes the log's place only once it holds the same.
+public function define_record_keep(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let entry = 0
+    let most = 1
+    let text = 2
+    let at = 3
+    let place = 4
+    let log = 5
+    let total = 6
+    let grown = 7
+    let free_block = routine(ir, inout e, Routine.free_block)
+    global_get(inout c, render_global(inout e))
+    local_set(inout c, text)
+    first_word(inout c, text)
+    local_get(inout c, most)
+    i64_gt_u(inout c)
+    if_(inout c, empty())
+    local_get(inout c, text)
+    call(inout c, free_block)
+    return_(inout c)
+    end(inout c)
+    local_get(inout c, entry)
+    local_set(inout c, place)
+    loop_while(inout c)
+    local_get(inout c, at)
+    load_slot(inout c, entry, entry_kept())
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    load_slot(inout c, place, entry_texts())
+    local_get(inout c, text)
+    call(inout c, routine(ir, inout e, Routine.text_equal))
+    if_(inout c, empty())
+    local_get(inout c, text)
+    call(inout c, free_block)
+    return_(inout c)
+    end(inout c)
+    increment(inout c, at)
+    local_plus(inout c, place, 8)
+    local_set(inout c, place)
+    next_iteration(inout c)
+    store_slot(inout c, place, entry_texts(), local_code(text))
+    store_slot(inout c, entry, entry_kept(), next_code(at))
+
+    global_get(inout c, probe_text_global(inout e))
+    local_set(inout c, log)
+    first_word(inout c, log)
+    first_word(inout c, text)
+    i64_add(inout c)
+    local_set(inout c, total)
+    local_plus(inout c, total, 8)
+    block_room(ir, inout e, inout c, log)
+    i64_gt_u(inout c)
+    if_(inout c, empty())
+    local_get(inout c, total)
+    i64_const(inout c, 1)
+    i64_shl(inout c)
+    local_set(inout c, grown)
+    alloc_text(ir, inout e, inout c, grown)
+    local_set(inout c, grown)
+    // The log's length, then as many bytes.
+    store_slot(inout c, grown, 0, slot_of(log, 0))
+    first_word(inout c, log)
+    local_set(inout c, at)
+    copy_text_bytes(inout c, grown, log, at)
+    local_get(inout c, grown)
+    global_set(inout c, probe_text_global(inout e))
+    local_get(inout c, log)
+    call(inout c, free_block)
+    local_get(inout c, grown)
+    local_set(inout c, log)
+    end(inout c)
+    local_plus(inout c, log, 8)
+    first_word(inout c, log)
+    i64_add(inout c)
+    i32_wrap_i64(inout c)
+    local_plus(inout c, text, 8)
+    i32_wrap_i64(inout c)
+    first_word(inout c, text)
+    i32_wrap_i64(inout c)
+    memory_copy(inout c)
+    store_slot(inout c, log, 0, local_code(total))
+    return 6
+}
+
+/// Writes `test:N`: its call target. It has the running phase alone, takes no
+/// input, and its outcome is the log of the calls recorded.
+function define_recorded_test(ir: Ir, e: inout Emitter, begin: Int64, test_: Int64) -> Int64 effects { pure } {
+    let callable = ir.callables[test_]
+    let table = 0
+    let bytes = entry_bytes() * length(e.probes.recorded)
+    var c = code()
+    call(inout c, begin)
+    begin_phase(inout e, inout c, phase_running())
+    i64_const(inout c, bytes)
+    call(inout c, routine(ir, inout e, Routine.bump))
+    local_set(inout c, table)
+    address_of(inout c, table)
+    i32_const(inout c, 0)
+    i32_const(inout c, bytes)
+    memory_fill(inout c)
+    // An empty text with room.
+    i64_const(inout c, 1024)
+    call(inout c, routine(ir, inout e, Routine.host_alloc))
+    global_set(inout c, probe_text_global(inout e))
+    global_get(inout c, probe_text_global(inout e))
+    i32_wrap_i64(inout c)
+    i64_const(inout c, 0)
+    i64_store(inout c, 0)
+    local_get(inout c, table)
+    global_set(inout c, recording_global(inout e))
+    i32_const(inout c, offset(callable.span.start))
+    i32_const(inout c, offset(callable.span.end))
+    call(inout c, routine(ir, inout e, Routine.enter))
+    // Whether it passes is for `bone test` to say.
+    call(inout c, body_function(ir, inout e, test_))
+    drop(inout c)
+    i64_const(inout c, 0)
+    let entry_type = values_type(inout e, 0)
+    let target = reserve_function(inout e, entry_type)
+    define_function(inout e, target, 1, c)
+    return target
+}

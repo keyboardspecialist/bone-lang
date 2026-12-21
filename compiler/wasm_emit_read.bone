@@ -61,11 +61,13 @@ use wasm_encode.{
 // a failure that says where.
 
 /// What the module knows of probes: whether it is a module of probes, and
-/// the reader of each concrete type requested so far and which are written.
-public record Probes { active: Bool, readers: Map<Int64, Int64>, readers_defined: Map<Int64, ()> }
+/// the reader of each concrete type requested so far and which are written;
+/// and the place, from 0 on, of each callable whose calls by tests are
+/// recorded (wasm_emit_record.bone).
+public record Probes { active: Bool, readers: Map<Int64, Int64>, readers_defined: Map<Int64, ()>, recorded: Map<Int64, Int64> }
 
 public function no_probes() -> Probes effects { pure } {
-    return Probes { active = false, readers = [:], readers_defined = [:] }
+    return Probes { active = false, readers = [:], readers_defined = [:], recorded = [:] }
 }
 
 /// The code of an input that cannot be read.

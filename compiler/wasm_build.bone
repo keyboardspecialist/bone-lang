@@ -4,9 +4,9 @@ use host.PackagePaths
 use ir.{DefinitionKind, Ir, IrFile}
 use load.{Build, Source, normalized, prelude_path}
 use main.line_and_column
-use probes.{not_run, predicate_type}
+use probes.{not_run, predicate_type, recording_of}
 use report.{Options, check_program, escaped_field, human, json, naming_of, options_of, section}
-use wasm.{build_module, build_probes, build_tests}
+use wasm.{Probed, build_module, build_probes, build_tests}
 
 /// The file of the module built from path: path with each `/` made `_`,
 /// then `.wasm`.
@@ -20,7 +20,7 @@ public function module_file(path: Text) -> Text effects { pure } {
 /// Builds each package directory or file named after `--build`, the first
 /// of arguments, as `bone build` does, or its module of tests after
 /// `--build-tests`, as `bone test` does, or a module of probes of every
-/// function and refined type of it after `--build-probes`, and writes the module to out (see
+/// function, refined type and test of it after `--build-probes`, and writes the module to out (see
 /// module_file). `--build-embedded` builds as `--build` does, but lets the
 /// entry point take any capability; only the build of `bone` uses it, for the
 /// module `bone` embeds. The options options_of reads come right after the
@@ -36,7 +36,7 @@ public function module_file(path: Text) -> Text effects { pure } {
 /// name its file by and its label, separated by tabs, each with `\`, a
 /// tab and a line feed written `\\`, `\t` and `\n`. For a module of probes it
 /// prints `@@ path probes N` and a line for each export, its name and the name
-/// of its function or type, separated by a tab. When there is no
+/// of its function or type, separated by a tab, but for tests. When there is no
 /// module it prints `@@ path load 1` and why the program cannot be loaded;
 /// `@@ path errors N` and the N lines of its diagnostics, as `--check`
 /// prints them; `@@ path application 2`, the code of the application error
@@ -85,8 +85,8 @@ effects {
         }
         let (named, sources) = renamed(lowered, build.sources, options)
         let probed = arguments[0] == "--build-probes"
-        let (functions, predicated) = if probed { probed_of(lowered) } else { ([], []) }
-        let built = if tests { build_tests(named, sources) } else if probed { build_probes(named, functions, predicated) } else { build_module(named, arguments[0] == "--build-embedded") }
+        let tried = if probed { probed_of(lowered) } else { Probed { functions = [], predicated = [], tests = [], recorded = [] } }
+        let built = if tests { build_tests(named, sources) } else if probed { build_probes(named, tried) } else { build_module(named, arguments[0] == "--build-embedded") }
         match built {
             module_(bytes) => {
                 try out.write_bytes(module_file(path), bytes) recover {
@@ -97,7 +97,7 @@ effects {
                 }
                 var report = "@@ " + path + " built " + to_text(length(bytes)) + "\n"
                 if tests { report += section(path, "tests", test_lines(lowered, build)) }
-                if probed { report += section(path, "probes", probe_lines(lowered, functions, predicated)) }
+                if probed { report += section(path, "probes", probe_lines(lowered, tried)) }
                 console.write(report)
             }
             rejected(code, reason) => console.write(if code == "" {
@@ -136,8 +136,9 @@ public function located(ir: Ir, build: Build, offset: Int64) -> Text effects { p
 }
 
 /// The callables of the functions of the package of ir that can be tried on
-/// inputs, and its refined types without type parameters, as IR types.
-function probed_of(ir: Ir) -> (List<Int64>, List<Int64>) effects { pure } {
+/// inputs, its refined types without type parameters, as IR types, and its
+/// tests, with the functions they are to record the calls of.
+function probed_of(ir: Ir) -> Probed effects { pure } {
     var functions: List<Int64> = []
     var predicated: List<Int64> = []
     for index in 0 .. length(ir.definitions) {
@@ -146,15 +147,16 @@ function probed_of(ir: Ir) -> (List<Int64>, List<Int64>) effects { pure } {
         if definition.kind == DefinitionKind.function_ && not_run(ir, definition.callable) is none { functions += [definition.callable] }
         if predicate_type(ir, index) is some(ty) { predicated += [ty] }
     }
-    return (functions, predicated)
+    let (tests, recorded) = recording_of(ir)
+    return Probed { functions, predicated, tests, recorded }
 }
 
-/// The exports of the module of probes of these functions and types, in
+/// The exports of the module of probes for these functions and types, in
 /// order (see build_paths).
-function probe_lines(ir: Ir, functions: List<Int64>, predicated: List<Int64>) -> List<Text> effects { pure } {
+function probe_lines(ir: Ir, probed: Probed) -> List<Text> effects { pure } {
     var lines: List<Text> = []
-    for callable in functions { lines += ["probe:" + to_text(callable) + "\t" + ir.callables[callable].name] }
-    for ty in predicated {
+    for callable in probed.functions { lines += ["probe:" + to_text(callable) + "\t" + ir.callables[callable].name] }
+    for ty in probed.predicated {
         if ir.types[ty] is nominal(definition, _) { lines += ["holds:" + to_text(ty) + "\t" + ir.definitions[definition].name] }
     }
     return lines

@@ -1,0 +1,211 @@
+module recordings
+
+// Functions, and tests that call them in each way a call is recorded or not
+// (docs/design/probes.md, 4.5). Each function is called by one test, or by
+// the few its documentation names.
+
+record Unlucky { value: Int64 }
+
+record Document { source: Text }
+
+record Point { x: Int64, y: Int64 }
+
+type Even = refined Int64 where is_even(self)
+
+trait Measured { function measure(self: Self) -> Int64 effects { pure } }
+
+implementation Measured for Point {
+    function measure(self: Self) -> Int64 effects { pure } { return measured(self.x) }
+}
+
+capability Counter {
+    function count() -> Int64 effects { pure } { return counted(3) }
+}
+
+function direct(value: Int64, name: Text) -> Int64 effects { pure } { return indirect(Point { x = value, y = byte_length(name) }) }
+
+function indirect(point: Point) -> Int64 effects { pure } { return point.x + point.y }
+
+test "direct and indirect calls, one of them twice" {
+    direct(1, "a\nb") + direct(2, "") + direct(1, "a\nb") == 10
+}
+
+/// Called by two tests.
+function many(value: Int64) -> Int64 effects { pure } { return value }
+
+test "more calls than are kept" {
+    var sum = 0
+    for value in 0 .. 38 { sum += many(value) }
+    sum > 0
+}
+
+test "more calls than are kept, some known from the test before" {
+    var sum = 0
+    for value in 30 .. 100 { sum += many(value) }
+    sum > 0
+}
+
+/// Called with one value 400 times, then with another.
+function often(value: Int64) -> Int64 effects { pure } { return value }
+
+function almost_too_often(value: Int64) -> Int64 effects { pure } { return value }
+
+test "more calls than are looked at" {
+    for _ in 0 .. 400 { let _ = often(1) }
+    for _ in 0 .. 399 { let _ = almost_too_often(1) }
+    often(2) == almost_too_often(2)
+}
+
+function before_false(value: Int64) -> Int64 effects { pure } { return value }
+
+test "a test that is false" { before_false(1) == before_false(2) }
+
+function before_stop(value: Int64) -> Int64 effects { pure } { return 10 / value }
+
+test "a test that stops after two calls" { before_stop(2) + before_stop(0) + before_stop(1) == 0 }
+
+function before_failure(value: Int64) -> Int64 effects { fails<Unlucky> } {
+    if value == 13 { fail Unlucky { value } }
+    return value
+}
+
+test "a test that fails with an error" { try before_failure(1) + try before_failure(13) + try before_failure(2) == 0 }
+
+function recovered(value: Int64) -> Int64 effects { fails<Unlucky> } {
+    fail Unlucky { value }
+}
+
+test "a call that fails, recovered from" {
+    let first = try recovered(1) recover { Unlucky { value } => value }
+    let second = try recovered(2) recover { Unlucky { value } => value }
+    first + second == 3
+}
+
+function before_steps(value: Int64) -> Int64 effects { pure } { return value }
+
+test "a test that runs out of steps" {
+    var at = before_steps(1) + before_steps(2)
+    while at < 9223372036854775807 decreases { 9223372036854775807 - at } { at += 1 }
+    before_steps(at) == 0
+}
+
+function before_memory(value: Text) -> Int64 effects { pure } { return byte_length(value) }
+
+test "a test that runs out of memory" {
+    var held = "abcdefgh"
+    let _ = before_memory(held)
+    for _ in 0 .. 60 { held += held }
+    before_memory("") == byte_length(held)
+}
+
+function descending(value: Int64) -> Int64 effects { pure } decreases { value } {
+    return if value <= 0 { 0 } else { 1 + descending(value - 1) }
+}
+
+test "a recursive function" { descending(3) == 3 }
+
+/// Reaches the call depth limit; its first calls are kept.
+function endless(value: Int64) -> Int64 effects { pure }
+decreases { 9223372036854775807 - value }
+{
+    return 1 + endless(value + 1)
+}
+
+test "a test that runs out of call depth" { endless(0) == 0 }
+
+function refusing(value: Int64) -> Int64 effects { pure }
+requires { value > in_requires(0) }
+ensures { result == in_ensures(value) }
+{
+    return value
+}
+
+function in_requires(value: Int64) -> Int64 effects { pure } { return value }
+
+function in_ensures(value: Int64) -> Int64 effects { pure } { return value }
+
+test "a call that requires refuses" { refusing(5) + refusing(-5) + refusing(6) == 0 }
+
+/// Called by the predicate of Even.
+function is_even(value: Int64) -> Bool effects { pure } { return value % 2 == 0 }
+
+test "a call a predicate makes" { Even(4) == Even(4) }
+
+function push(row: inout List<Int64>, by: Int64, total: inout Int64) -> () effects { pure } {
+    row += [by]
+    total += by
+}
+
+test "inout arguments, as they are at the call" {
+    var row = [7]
+    var total = 0
+    push(inout row, 1, inout total)
+    push(inout row, 2, inout total)
+    row == [7, 1, 2] && total == 3
+}
+
+function generic_callee<T>(value: T, count: Int64) -> T effects { pure } {
+    let _ = through_generic(count)
+    return value
+}
+
+function through_generic(value: Int64) -> Int64 effects { pure } { return value }
+
+test "a generic function, and the call it makes" { generic_callee("a", 1) == "a" }
+
+function applying(call: function(Int64) -> Int64 effects { pure }, value: Int64) -> Int64 effects { pure } { return call(value) }
+
+function as_value(value: Int64) -> Int64 effects { pure } { return value }
+
+function in_lambda(value: Int64) -> Int64 effects { pure } { return value }
+
+test "a function that takes a function, and the calls of functions as values" {
+    applying(as_value, 1) + applying(function(value: Int64) -> Int64 effects { pure } { in_lambda(value * 2) }, 4) == 9
+}
+
+function metering(counter: borrow capability Counter) -> Int64 effects { pure } { return counter.count() }
+
+function counted(value: Int64) -> Int64 effects { pure } { return value }
+
+test "a function that takes a capability, and the call its operation makes" { metering(Counter {}) == 3 }
+
+function measured(value: Int64) -> Int64 effects { pure } { return value }
+
+test "the call a method makes" { Point { x = 8, y = 9 }.measure() == 8 }
+
+function nothing() -> Int64 effects { pure } { return 4 }
+
+test "a function without parameters" { nothing() + nothing() == 8 }
+
+function never_called(value: Int64) -> Int64 effects { pure } { return value }
+
+function filled(byte: Int64, count: Int64) -> Bytes effects { pure } {
+    var bytes: Bytes = []
+    for _ in 0 .. count { bytes += [byte] }
+    return bytes
+}
+
+function letters(count: Int64) -> Text effects { pure } {
+    let some(text) = to_text(filled('a', count)) else { unreachable }
+    return text
+}
+
+/// `value = "..."` takes ten bytes more than its value.
+function long_text(value: Text) -> Int64 effects { pure } { return byte_length(value) }
+
+/// `value = Document { source = "..." }` takes 32 bytes more.
+function long_field(value: Document) -> Int64 effects { pure } { return byte_length(value.source) }
+
+/// `value = [0x00, 0x00]` takes eight bytes and six for each byte.
+function long_bytes(value: Bytes) -> Int64 effects { pure } { return length(value) }
+
+test "arguments of 64 KiB, and of one byte more" {
+    // Far too long: known to be without rendering it.
+    var held = "abcdefgh"
+    for _ in 0 .. 20 { held += held }
+    let texts = long_text(letters(65526)) + long_text(letters(65527)) + long_text(held) + long_text("after")
+    let fields = long_field(Document { source = letters(65504) }) + long_field(Document { source = letters(65505) })
+        + long_field(Document { source = "after" })
+    let bytes = long_bytes(filled(0, 10921)) + long_bytes(filled(0, 10922)) + long_bytes([1])
+    texts > fields && bytes > 0
+}

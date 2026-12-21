@@ -1968,6 +1968,7 @@ function lower_function(ir: Ir, e: inout Emitter, b: inout Body) -> () effects {
     if recursive { caller = enter_measure(inout e, ir, inout b, callable.cycle) }
     bind_frame(ir, inout e, inout b)
     bind_inouts(ir, inout e, inout b)
+    record_call(ir, inout e, inout b)
     // A parameter the caller passed a reference of its own is released on
     // exit, unless the body moved it on.
     let first = first_parameter(ir, b.unit.callable)

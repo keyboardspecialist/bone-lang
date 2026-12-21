@@ -4,6 +4,7 @@ use declarations.{Index, Indexed}
 use host.{Called, Ending, Phase}
 use ir.{DefinitionKind, Ir, IrType}
 use load.Build
+use wasm.calls_kept
 
 // Trying functions on inputs (docs/design/probes.md): which functions can be
 // tried, and what a call of a module of probes (wasm.build_probes) came to.
@@ -45,6 +46,41 @@ public function not_run(ir: Ir, callable: Int64) -> Option<Text> effects { pure 
         if ir.generics[generic].bound >= 0 { return Option.some("takes a type parameter with a trait bound") }
     }
     return Option.none
+}
+
+/// The tests of the root package, in the order they are run, and the callables
+/// whose calls by tests are recorded: its functions that take only data and
+/// are not generic.
+public function recording_of(ir: Ir) -> (List<Int64>, List<Int64>) effects { pure } {
+    var tests: List<Int64> = []
+    var recorded: List<Int64> = []
+    for definition in ir.definitions {
+        if definition.in_dependency || definition.span.start >= ir.prelude_start { continue }
+        if definition.kind == DefinitionKind.test_ { tests += [definition.callable] }
+        if definition.kind == DefinitionKind.function_ && length(ir.callables[definition.callable].generics) == 0
+            && not_run(ir, definition.callable) is none {
+                recorded += [definition.callable]
+            }
+    }
+    return (tests, recorded)
+}
+
+/// The calls the tests of a package make (`@diff-inputs`): for each callable
+/// called, the arguments of its first distinct calls, at most
+/// wasm.calls_kept(), in the order the tests are run and make them, each the
+/// input of `probe:N` and a key of the map; and how many tests did not finish, which may have made
+/// more.
+public record TestCalls { calls: Map<Int64, Map<Text, ()>>, unfinished: Int64 }
+
+/// Adds the calls of a test, the outcome of its `test:N`.
+public function add_calls(found: inout TestCalls, log: Text) -> () effects { pure } {
+    for line in split(log, "\n") {
+        let some(space) = find(line, " ") else { continue }
+        let some(callable) = to_int(slice(line, 0, space)) else { unreachable }
+        let input = slice(line, space + 1, byte_length(line))
+        if get(found.calls, callable) is none { found.calls[callable] = [:] }
+        if length(found.calls[callable]) < calls_kept() { found.calls[callable][input] = () }
+    }
 }
 
 /// The definition in the IR of a declaration of the root package's index.
