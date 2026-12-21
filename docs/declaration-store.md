@@ -50,7 +50,7 @@ canonical text byte for byte:
   derived from the `@stable` token when there is one, else from kind, module
   and name.
 - *Text* is the declaration's canonical text with its attached `///` comments,
-  as the declaration index already extracts it (`src/declaration_index.c`);
+  as the declaration index already extracts it (`compiler/declarations.bone`);
   the *fingerprint* is the existing `fp:` of that text.
 - The *contract fingerprint* is new: the SHA-256 of the declaration as `bone
   contracts` prints it, bodies removed. Two versions with the same contract

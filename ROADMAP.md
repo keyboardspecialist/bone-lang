@@ -20,8 +20,6 @@ layer (attestations, evidence envelopes, `bone verify`; Appendix B).
 
 ## v0.1 is done when (owner, 2026-12-20)
 
-- No C is left but the host: stages 5 and 6 of
-  [docs/design/retire-c-front-end.md](docs/design/retire-c-front-end.md).
 - Probes bring back `--evidence` and the behavior checks of `diff` and `patch`.
 - Each known gap below is fixed or moved after v0.1.
 
@@ -34,19 +32,13 @@ built with programs in `tests/programs`.
 1. **Language features the compiler needs**, as it finds them. Later:
    Swift's rule for `try`, so one `try` covers every failing call in its
    operand.
-2. **The front end in Bone** (`compiler/`), compared with the C compiler on
-   every corpus file (`tests/compiler_front_end.py`). Every check the C
-   front end reports is ported, and the IR is built in Bone; both agree with
-   C on the whole corpus (stages in `compiler/README.md`).
-3. **One compiler, in Bone:** bootstrapped from `seed/compiler.wasm` and
-   embedded in `bone`. Now the C front end goes, in the stages of
-   [docs/design/retire-c-front-end.md](docs/design/retire-c-front-end.md)
-   (decided 2026-12-20; `run` and `test` are WebAssembly only since stage 4);
-   the language is frozen until stage 6 is done. Then probes (stage 7) bring
-   back `--evidence` and the runs of `bone diff` and `bone patch`.
-   Right after stage 6, a speed pass on the compiler: `bone merge` takes 18 s
-   on `compiler/`. Cheaper reference counting, `has_capability` remembered
-   per type, fingerprints without reformatting (owner, 2026-12-20).
+2. **A speed pass on the compiler:** `bone merge` takes 18 s on `compiler/`.
+   Cheaper reference counting, `has_capability` remembered per type,
+   fingerprints without reformatting (owner, 2026-12-20).
+3. **Probes** (stage 7 of
+   [docs/design/retire-c-front-end.md](docs/design/retire-c-front-end.md)):
+   functions run as WebAssembly, which bring back `--evidence` and the runs
+   of `bone diff` and `bone patch`.
 
 ## Proposals waiting on the owner
 
@@ -58,7 +50,7 @@ built with programs in `tests/programs`.
   call-site `requires` and ranges hold at compile time, no SMT; then an
   authoring experiment on semantic patches (C6).
 - **Stronger contract enforcement** (noted 2026-12-15, not designed): the
-  Bone compiler in `compiler/` is a C transliteration that states almost no
+  compiler in `compiler/` was transliterated from C and states almost no
   contracts (2 of 36 public functions) and threads one `inout` context
   everywhere. Candidates: an `inout` record's write set inferred, shown and
   declared on public functions; public functions state `ensures` or say
@@ -127,13 +119,8 @@ address that). Open:
   reset per entry call.
 - An entry point's non-capability parameters are the program's arguments, in
   order; a bad argument exits 2 before the program starts.
-- The C compiler is deleted rather than kept as a benchmark, since a copy
-  not kept up goes stale: the back end with the first seed, the front end and
-  interpreter right after (owner, 2026-12-19). The Bone compiler is the
-  product.
-- Everything is rewritten in Bone eventually: `check`, `fmt`, `inspect` and
-  the command line; the C left is the host that embeds the
-  compiler (owner, 2026-12-16). No Wasm GC; an optimizer waits until the
-  language is feature complete (design doc, section 10).
+- The compiler is written in Bone, and the only C is the host that embeds it;
+  the command line is rewritten in Bone eventually (owner, 2026-12-16). No
+  Wasm GC; an optimizer waits until the language is feature complete.
 - The specification's version is the language's (v0.1). Work happens on
   `v0.1-dev`; `master` moves with the owner's agreement.

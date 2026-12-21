@@ -1,16 +1,18 @@
 # Working on Bone
 
-Bone is an experimental language and a C17 compiler. The goal of current work is
-in [ROADMAP.md](ROADMAP.md): ordinary Bone programs compile to WebAssembly and
-run there.
+Bone is an experimental language whose compiler is written in Bone
+(`compiler/`). The C in `src/` is only the host: the command line and the
+Wasmtime embedding that runs the compiler and the modules it builds. The goal
+of current work is in [ROADMAP.md](ROADMAP.md).
 
 ## Priorities
 
 1. Working programs over process. A change is done when the behavior works,
    has a test, and the fast suite passes. No receipts, evidence indexes,
    cursors, or sign-off documents.
-2. The specification and the expected outputs of the program corpus in
-   `tests/programs/` are the reference.
+2. The specification is the only rulebook. The expected outputs of
+   `tests/programs/` and the verdicts in `tests/verdicts/` follow it, and
+   change only on purpose (`tests/README.md`, "Recorded verdicts").
 3. Prefer deleting code to guarding it. Do not add validators that re-derive
    what a builder just built, test hooks in production code, or tests that pin
    internal counters, allocation counts, or output hashes.
@@ -35,8 +37,8 @@ committing.
 
 - Language behavior belongs in `tests/programs/`: a small Bone program plus its
   expected output, built and run as a WebAssembly module.
-- Compiler-internal behavior (diagnostics, a specific pass) belongs in the C
-  unit tests under `tests/`.
+- A diagnostic belongs there too, as a `check` run of a program that is
+  rejected; what no program shows belongs in the tests of `compiler/`.
 - A test that runs a Bone program many times builds it once and reuses the
   module, and independent runs go in parallel (`tests/bone_runs.py`).
 - Assert behavior a user could observe. Avoid assertions that break when the
@@ -54,9 +56,11 @@ committing.
 
 | Path | Contents |
 | --- | --- |
-| `src/`, `include/bone/` | Compiler: lexer, parser, checks, typed IR, CLI, and the host that runs modules with Wasmtime |
+| `compiler/` | The compiler, a Bone package: lexer, parser, checks, typed IR, back end, formatter, contract tools |
+| `prelude/` | The standard prelude, in Bone |
+| `src/` | The host, in C: the command line, and what runs modules with Wasmtime |
+| `seed/` | The compiler module every build starts from |
 | `host/` | JavaScript host for built modules (`bone.mjs`) |
-| `tests/` | C unit tests, CLI tests, program corpus |
+| `tests/` | Program corpus, recorded verdicts, CLI tests, fuzzer |
 | `examples/` | Complete Bone programs |
 | `docs/` | Language specification source and backend documentation |
-| `fuzz/` | libFuzzer targets |

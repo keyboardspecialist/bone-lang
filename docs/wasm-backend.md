@@ -1,28 +1,23 @@
 # Wasm backend
 
 This is the design of the Bone → WebAssembly backend behind `bone build`,
-`bone run` and `bone test`. It was first written in C (`src/wasm_emit*.c`, with
-Binaryen); since the bootstrap (docs/design/bone-wasm-backend.md, stage 6)
-it is the compiler in Bone, `compiler/wasm_emit*.bone`, which ports it
-function by function and writes the binary itself, and the C back end is
-deleted. File names below that point into `src/wasm_emit*.c` name the C
-original of the Bone file of the same name.
+`bone run` and `bone test`: `compiler/wasm_emit*.bone`.
 
 ## Principle
 
-The backend compiles the typed IR (`BoneIr`, `include/bone/ir.h`) construct
+The backend compiles the typed IR (`compiler/ir.bone`) construct
 by construct, and `bone run` and `bone test` run every program as the module
 it builds. The specification defines the semantics; the program corpus in
 `tests/programs/` checks the stdout, stderr and exit status of every case
 against its expected outputs (`tests/programs/run.py` describes the case
 format).
 
-There is no intermediate IR between `BoneIr` and the module. Bone's control flow is
+There is no intermediate IR between the typed IR and the module. Bone's control flow is
 structured (`if`, `match`, `while`, `loop`, `break`, `continue`, `return`,
 `fail`, `try`), so it maps directly onto Wasm blocks and loops.
 
 ```text
-source → check → BoneIr ──► compiler/wasm_emit*.bone → module bytes
+source → check → typed IR ──► compiler/wasm_emit*.bone → module bytes
                                    (bone build, bone run, bone test)
 ```
 
@@ -112,10 +107,10 @@ helpers that call each other directly, as deep as the types are nested.
 ## Text, lists and maps
 
 The data layer ([data-layer.md](data-layer.md)) is compiled from the IR
-constructs; the code is in `src/wasm_emit_data.c` (runtime
-routines and intrinsics), `src/wasm_emit_body.c` (literals, indexing, places,
-`for` and quantifiers) and `src/wasm_emit_types.c` (equality and the hash
-of keys).
+constructs; the code is in `compiler/wasm_emit_data.bone` and
+`wasm_emit_collections.bone` (runtime routines), `wasm_emit_values.bone`
+(literals, indexing, places and intrinsics), `wasm_emit_body.bone` (`for` and
+quantifiers) and `wasm_emit_types.bone` (equality and the hash of keys).
 
 - **Text** keeps its representation. Every routine works on bytes, so text
   from the host that is not valid UTF-8 has defined behavior: `bone:text_compare` orders bytewise, `bone:text_length`
@@ -388,7 +383,7 @@ takes a reference for the duration and releases it after.
 
 A read of a variable that nothing reads after it takes the variable's
 reference instead of adding one, and leaves 0 in the variable, which the
-releases at the end of its scope ignore (`src/wasm_emit_moves.c`). The rule is
+releases at the end of its scope ignore (`compiler/wasm_emit_moves.bone`). The rule is
 syntactic and errs toward no move. In a block, a read is the last use of a
 variable when it is the only mention of the variable in its statement, no
 later statement of the block mentions it, the variable's life ends with the
@@ -534,7 +529,7 @@ a lambda on a cycle makes the depth check, saves the measure globals and
 `lambda`, and stops with `BONE-RUNTIME-DECREASES-VIOLATION` at the lambda
 unless `lambda` is 0 or one of the lambdas of the cycle from which the call
 graph has a path to this one through lambdas alone. The recursion check
-stores that list in the IR (`BoneIrCallable.lambda_predecessors`), and the
+stores that list in the IR (`Callable.lambda_predecessors`), and the
 module compares `lambda` with each of its entries as constants, so nothing is
 searched at run time. A cycle with a lambda on a cycle of lambdas alone,
 which only a function that declares `diverge` may contain, also has
@@ -883,7 +878,8 @@ exhaustive matching makes unreachable.
 ### Description
 
 The module carries, in a custom section named `bone`, the description of its
-program (`src/program_description.c`): what a host needs besides the code,
+program (`compiler/description.bone` writes it, `src/program_description.c` reads
+it): what a host needs besides the code,
 and nothing of the program's source. Numbers are unsigned LEB128, as in the
 WebAssembly binary format; a text is a number, its length in bytes, followed by
 that many bytes of UTF-8.
@@ -1026,46 +1022,6 @@ is the smaller limit; `instance.exports.bone_call_depth_limit` can be lowered.
 The `programs_js_host` test runs corpus programs through it under Node and
 compares them with `bone run`'s expected output.
 
-## Optimization
-
-There is none since the bootstrap: the compiler in Bone refuses `-O` until
-there is an optimizer (docs/design/bone-wasm-backend.md, section 10, item
-1). What follows describes the C back end's `-O`, as a record.
-
-The emitted code is deliberately naive: every checked operation calls a small
-runtime routine, every value is an `i64`, locals are never reused. With `-O`
-the validated module goes through Binaryen's standard pipeline, is validated
-again, and is then serialized; without it the module is written as emitted.
-
-- The level is `-O3` with shrink level 0. `-O3` is the level at which Binaryen
-  inlines small call-free functions, which is what removes the runtime calls;
-  any shrink level turns that inlining off. The size limit for that inlining is
-  raised from Binaryen's 20 expressions to 40, since a checked arithmetic
-  routine with its failure path inlined is about 30.
-- `trapsNeverHappen` stays off. A failure's stores to the exported failure
-  globals are therefore kept and stay ordered before its `unreachable`, as do
-  the call-depth accounting and the heap reset at entry. The corpus checked
-  this: `programs_wasm` compared every case built with `-O` with the
-  reference interpreter of the time.
-- Inlining merges frames, so the stack bound the emitter reports grows by the
-  largest optimized function's locals.
-- The output is deterministic: the same request always produces the same
-  bytes.
-
-When step 6 turned the optimizer on, modules got smaller when inlining had
-little to do (`tests/conformance/e6`: 3,060 → 2,651 bytes) and somewhat larger
-when checked arithmetic dominated (`examples/game_of_life`, then written
-without lists: 2,187 → 2,468 bytes). A loop of 300 million checked additions
-takes 0.31 s instead of 1.08 s, a recursive Fibonacci of 35 takes 0.25 s
-instead of 0.45 s, both including about 0.13 s of startup. With the data layer, module bytes
-without and with `-O` are 5,133 → 4,821 for `examples/game_of_life` (now over
-lists) and 13,393 → 12,587 for `examples/ledger`.
-
-`-O` keeps the in-place update and reference counting described above
-unchanged: counts live in the objects' headers and are changed only by the
-runtime routines, which the optimizer may inline but not remove. The corpus ran
-under both modes.
-
 ## Commands
 
 - `bone build <file.bone|package-directory> -o <out.wasm>` checks the
@@ -1087,7 +1043,8 @@ under both modes.
   operands of a false comparison (compiler/wasm_emit_tests.bone), which the
   host prints.
 
-`-O` is refused: there is no optimizer (see Optimization).
+`-O` is refused: there is no optimizer yet
+([design/bone-wasm-backend.md](design/bone-wasm-backend.md), section 10).
 
 Every build has the backend (the compiler in Bone builds the module,
 Wasmtime executes it; see [wasm-toolchain.md](wasm-toolchain.md)).
