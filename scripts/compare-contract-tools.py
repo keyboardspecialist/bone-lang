@@ -911,6 +911,179 @@ def diff_cases(old, unit_list, limit):
     ]:
         cases.append(Case("diff error %s" % " ".join(os.path.relpath(item, REPO) if item.startswith("/") else item
             for item in arguments), ["diff"] + arguments))
+# ---- bone contracts ----------------------------------------------------------
+
+CONTRACTS_OPTIONS = [
+    [], ["--all"], ["--targets"], ["--stats"], ["--all", "--targets", "--stats"],
+    ["--targets", "--stats", "--diagnostic-format=json"], ["--seed", "7", "--diagnostic-format=human"],
+]
+
+# Appended to a file of an altered copy: conditions that say nothing, a
+# refined type that states them, and a public function with no
+# postcondition.
+CONTRACTS_PROBE = """
+/// A refined type the probes restate.
+public type ProbeCount = refined Int64 where self > 0 && self <= 1000
+
+public function probe_constant(value: Int64) -> Int64
+effects { pure }
+requires { 1 + 1 == 2 }
+ensures {
+    true
+    result == value
+}
+{
+    return value
+}
+
+public function probe_restated(count: ProbeCount, other: ProbeCount) -> ProbeCount
+effects { pure }
+requires {
+    count.value > 0 && (other.value <= 1000)
+    count.value >= -5 && other.value != 0
+    (-3 < count.value)
+    5000 > (count).value
+}
+ensures { result.value != 0 && result.value < 5000 }
+{
+    return count
+}
+
+public function probe_unchecked(value: inout Int64) -> () effects { pure } {
+    // A comment alone on its line.
+    value = value + 1 // and one after code
+}
+
+public record ProbePair { low: Int64, high: Int64 }
+
+public type ProbeRange = refined ProbePair where self.low <= self.high && true
+
+public function probe_range(range: ProbeRange, flag: Bool, count: ProbeCount) -> ProbeRange
+effects { pure }
+requires {
+    range.value.low <= range.value.high
+    true && range.value.low <= range.value.high
+    flag
+    range.value.low <= range.value.high && count.value > 0
+    count.value == 3 || count.value != 2000
+}
+ensures { result.value.low <= result.value.high && range.value.low <= range.value.high }
+{
+    return range
+}
+"""
+
+
+def contracts_files(root):
+    """The .bone files of a package or lone file, sorted."""
+    if os.path.isfile(root):
+        return [root]
+    found = []
+    for directory, _, files in os.walk(root):
+        for name in files:
+            if name.endswith(".bone"):
+                found.append(os.path.join(directory, name))
+    return sorted(found)
+
+
+def contracts_alter(path, edit):
+    with open(path, "rb") as handle:
+        text = handle.read().decode("utf-8", "replace")
+    changed = edit(text)
+    with open(path, "wb") as handle:
+        handle.write(changed.encode("utf-8"))
+
+
+def contracts_variants(unit, work, found):
+    """Altered copies of a unit, each a path in work."""
+    made = []
+    name = os.path.basename(unit.rstrip("/"))
+
+    def copy(label):
+        target = os.path.join(work, label, name)
+        os.makedirs(os.path.dirname(target))
+        if os.path.isdir(unit):
+            shutil.copytree(unit, target, symlinks=True)
+        else:
+            shutil.copy2(unit, target)
+        return target
+
+    edits = {
+        "public": lambda text: re.sub(r"(?m)^(function|record|enum|type|capability|trait) ", r"public \1 ", text),
+        "private": lambda text: re.sub(r"(?m)^public (function|record|enum|type|capability|trait) ", r"\1 ", text),
+        "first private": lambda text: re.sub(r"(?ms)^public (function .*\Z)", r"\1", text),
+        "commented": lambda text: re.sub(r"(?m)\{\n", "{\n// a comment alone on its line\n", text)
+            .replace("\npublic function ", "\n/// A doc line.\n/* lead */ public function "),
+    }
+    for label, edit in edits.items():
+        target = copy(label)
+        for path in contracts_files(target):
+            contracts_alter(path, edit)
+        made.append((label, target))
+    modules = [path.partition("::")[0] for _, path, _, _ in found]
+    for label, probe in (("probe", CONTRACTS_PROBE),):
+        target = copy(label)
+        files = contracts_files(target)
+        for path in files:
+            with open(path, "rb") as handle:
+                declared = re.match(rb"\s*module\s+([\w.]+)", handle.read())
+            if modules and declared and declared.group(1).decode() == modules[0]:
+                files = [path]
+                break
+        if files:
+            contracts_alter(files[0], lambda text: text.rstrip("\n") + "\n" + probe)
+        made.append((label, target))
+    manifest = os.path.join(unit, "bone.package")
+    if os.path.isfile(manifest):
+        target = copy("boundaries")
+        first = modules[0] if modules else "nothing"
+        last = modules[-1] if modules else "nothing"
+        with open(os.path.join(target, "bone.package"), "a") as handle:
+            handle.write("confine Console to %s,   %s.*\ndeny  Console,Directory in %s\n" % (first, last, last))
+        made.append(("boundaries", target))
+    return made
+
+
+def contracts_cases(old, unit_list, limit):
+    cases = []
+    work = tempfile.mkdtemp(prefix="bone-contracts-")
+    import atexit
+    atexit.register(shutil.rmtree, work, True)
+    for arguments in ([], ["--all"], ["--calls"], ["--evidence", REPO], ["--seed", "-1", REPO], ["--bogus", REPO],
+            ["--all", REPO, "x::y"], ["--calls", REPO], [os.path.join(REPO, "nothing-here")],
+            ["--diagnostic-format=json", os.path.join(REPO, "nothing-here")],
+            ["--stats", "--diagnostic-format=json", os.path.join(REPO, "tests", "invalid_type.bone")]):
+        cases.append(Case("contracts %s" % " ".join(arguments), ["contracts"] + arguments))
+    chooser = random.Random(1)
+    for position, unit in enumerate(unit_list):
+        name = os.path.relpath(unit, REPO)
+        large = os.path.basename(unit) == "compiler"
+        found = targets_of(old, unit)
+        options = [["--stats"], ["--all", "--targets", "--stats"]] if large else CONTRACTS_OPTIONS
+        for option in options:
+            cases.append(Case("contracts %s %s" % (" ".join(option), name), ["contracts"] + option + [unit]))
+        if found:
+            paths = [path for _, path, _, _ in found]
+            picked = chooser.sample(found, min(len(found), 2 if large else 3))
+            selections = [[kind + " " + path] for kind, path, _, _ in picked]
+            selections.append([identity for _, _, identity, _ in picked])
+            if not large:
+                module = paths[0].partition("::")[0]
+                selections.append([paths[0], module + "::nothing"])
+                selections.append(["nothing"])
+                ambiguous = sorted(set(path for path in paths if paths.count(path) > 1))
+                if ambiguous:
+                    selections.append([ambiguous[0]])
+            for selection in selections:
+                for calls in ([], ["--calls", "--stats"]) if not large else (["--calls", "--targets"],):
+                    cases.append(Case("contracts %s %s %s" % (" ".join(calls), name, selection),
+                        ["contracts"] + calls + [unit] + selection))
+        if large:
+            continue
+        for label, target in contracts_variants(unit, os.path.join(work, str(position)), found):
+            for option in (["--all", "--targets", "--stats"], ["--stats", "--diagnostic-format=json"]):
+                cases.append(Case("contracts %s %s (%s)" % (" ".join(option), name, label),
+                    ["contracts"] + option + [target]))
     return cases
 
 
@@ -918,6 +1091,7 @@ TOOLS = {
     "show": show_cases,
     "patch": patch_cases,
     "diff": diff_cases,
+    "contracts": contracts_cases,
 }
 
 

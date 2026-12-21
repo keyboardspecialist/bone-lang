@@ -1,6 +1,7 @@
 module tools
 
 use contract_diff.{DeltaOptions, SourceLines, compare_boundaries, delta, held_names, meaning}
+use contract_view.contracts_command
 use declarations.{Index, header_of, index_build, resolve_target, unresolved}
 use ir.Ir
 use load.{Build, Given, Naming}
@@ -98,6 +99,8 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
 ///   with no bytes. Then `@@ commit`; with `--dry-run` neither.
 /// - `--diff LINES OLD RESOLVED NEW RESOLVED`: `bone diff`, LINES `none`,
 ///   `where-needed` or `all` for `--no-source`, the default and `--source`.
+/// - `--contracts [--all] [--calls] [--targets] [--stats] [--json] PATH
+///   RESOLVED [TARGET...]`: `bone contracts` (see contract_view.bone).
 public function tool_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     resolution: borrow capability Configuration, console: borrow capability Console,
     errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
@@ -129,6 +132,10 @@ effects {
     }
     if mode == "--diff" && length(arguments) == 6 {
         console.write(diff(source, prelude, resolution, arguments[1], operand_at(arguments, 2), operand_at(arguments, 4)))
+        return 0
+    }
+    if mode == "--contracts" {
+        console.write(contracts_command(source, prelude, resolution, arguments))
         return 0
     }
     errors.write("compiler: " + mode + ": not a tool, or the wrong arguments\n")
