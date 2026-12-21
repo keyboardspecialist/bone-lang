@@ -1407,6 +1407,30 @@ main.bone:30:8: BONE-TYPE-003: if condition must have type Bool
 28:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 28:16: BONE-TYPE-002: invalid operand types for binary operator
 30:8: BONE-TYPE-003: if condition must have type Bool
+@corpus tests/programs/trait_self_generic errors
+main.bone:40:25: BONE-PARSE-001: expected a newline between statements; found true
+@corpus tests/programs/trait_self_generic/main.bone errors
+40:25: BONE-PARSE-001: expected a newline between statements; found true
+@corpus tests/programs/trait_self_generic_rejected errors
+bounds.bone:12:16: BONE-TYPE-022: type argument does not satisfy its trait bound
+bounds.bone:12:69: BONE-TYPE-005: function argument type does not match parameter type
+bounds.bone:12:69: BONE-TYPE-017: generic argument inference produced conflicting exact types
+bounds.bone:13:15: BONE-TYPE-022: type argument does not satisfy its trait bound
+bounds.bone:13:30: BONE-TYPE-022: type argument does not satisfy its trait bound
+bounds.bone:18:66: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+called_back.bone:16:15: BONE-TYPE-002: invalid operand types for binary operator
+impure.bone:8:16: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Text
+impure.bone:16:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+not_data.bone:25:1: BONE-TYPE-032: a clause of the trait passes 'Self' to a generic function, so 'Self' must be data, but Holder is or holds a capability or a function
+@corpus tests/programs/trait_self_generic_rejected/bounds.bone errors
+12:16: BONE-TYPE-022: type argument does not satisfy its trait bound
+12:69: BONE-TYPE-005: function argument type does not match parameter type
+12:69: BONE-TYPE-017: generic argument inference produced conflicting exact types
+13:15: BONE-TYPE-022: type argument does not satisfy its trait bound
+13:30: BONE-TYPE-022: type argument does not satisfy its trait bound
+18:66: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@corpus tests/programs/trait_self_generic_rejected/called_back.bone errors
+16:15: BONE-TYPE-002: invalid operand types for binary operator
 @follow-on tests/programs/trait_tuple_targets errors
 main.bone:69:26: BONE-TYPE-021: tuple fields require a canonical numeric index
 main.bone:70:61: BONE-TYPE-022: type argument does not satisfy its trait bound

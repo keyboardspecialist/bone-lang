@@ -4437,6 +4437,40 @@ to_text_used_as_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one 
 12:50: BONE-TYPE-021: no trait method candidate for receiver type
 @ tests/programs/trait_method_recursion ok
 @ tests/programs/trait_method_recursion/main.bone ok
+@corpus tests/programs/trait_self_generic ok
+@corpus tests/programs/trait_self_generic/main.bone errors
+13:16: BONE-RESOLVE-007: unresolved trait in implementation
+29:16: BONE-RESOLVE-007: unresolved trait in implementation
+43:27: BONE-RESOLVE-007: unresolved trait bound
+48:16: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/trait_self_generic/ordering ok
+@corpus tests/programs/trait_self_generic/ordering/ordered.bone ok
+@corpus tests/programs/trait_self_generic_rejected errors
+bounds.bone:12:16: BONE-TYPE-022: type argument does not satisfy its trait bound
+bounds.bone:12:69: BONE-TYPE-005: function argument type does not match parameter type
+bounds.bone:12:69: BONE-TYPE-017: generic argument inference produced conflicting exact types
+bounds.bone:13:15: BONE-TYPE-022: type argument does not satisfy its trait bound
+bounds.bone:13:30: BONE-TYPE-022: type argument does not satisfy its trait bound
+impure.bone:8:16: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Text
+impure.bone:16:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+not_data.bone:25:1: BONE-TYPE-032: a clause of the trait passes 'Self' to a generic function, so 'Self' must be data, but Holder is or holds a capability or a function
+@corpus tests/programs/trait_self_generic_rejected/bounds.bone errors
+12:16: BONE-TYPE-022: type argument does not satisfy its trait bound
+12:69: BONE-TYPE-005: function argument type does not match parameter type
+12:69: BONE-TYPE-017: generic argument inference produced conflicting exact types
+13:15: BONE-TYPE-022: type argument does not satisfy its trait bound
+13:30: BONE-TYPE-022: type argument does not satisfy its trait bound
+@corpus tests/programs/trait_self_generic_rejected/called_back.bone errors
+10:1: BONE-CONTRACT-006: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts
+21:1: BONE-CONTRACT-006: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts
+28:5: BONE-CONTRACT-006: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts
+34:5: BONE-CONTRACT-006: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts
+36:5: BONE-CONTRACT-006: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts
+@corpus tests/programs/trait_self_generic_rejected/impure.bone errors
+8:16: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Text
+16:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+@corpus tests/programs/trait_self_generic_rejected/not_data.bone errors
+25:1: BONE-TYPE-032: a clause of the trait passes 'Self' to a generic function, so 'Self' must be data, but Holder is or holds a capability or a function
 @ tests/programs/trait_self_result ok
 @ tests/programs/trait_self_result/main.bone ok
 @ tests/programs/trait_static_dispatch ok

@@ -781,6 +781,8 @@ function resolve_method(c: inout Checker, receiver: Ty, name: Span) -> (Int64, I
 /// Whether the trait is implemented for target, or bounds it.
 function has_implementation(c: Checker, trait_id: Int64, target: Ty) -> Bool effects { pure } {
     if target is parameter(declaration, index) { return bound_of(c, declaration, index) == trait_id }
+    // `Self` in a trait's clauses.
+    if target is self_type(declaration) { return declaration == trait_id }
     for item in 0 .. length(c.entries) {
         if c.entries[item].declared.lambda || kind_of(c, item) != DeclarationKind.implementation_ { continue }
         if trait_of(c, item) == trait_id && c.targets[item] == target { return true }

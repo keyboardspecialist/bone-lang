@@ -1,0 +1,2 @@
+trait_self_generic_rejected/impure.bone:8:16: error[BONE-FAIL-008]: a contract predicate cannot fail, but this call can fail with Text
+trait_self_generic_rejected/impure.bone:16:10: error[BONE-TYPE-019]: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name

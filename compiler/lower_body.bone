@@ -866,6 +866,10 @@ function bound_evidence(l: IrBuilder, call: Call) -> List<Evidence> effects { pu
             if l.ir.types[ty] is parameter(generic) {
                 evidence.forwarded = true
                 evidence.parameter = generic
+            } else if l.ir.types[ty] is self_type(_) {
+                // `Self` in a trait's clauses: the implementation they are
+                // checked for has the method.
+                evidence.forwarded = true
             } else {
                 for definition in 0 .. length(l.ir.definitions) {
                     let candidate = l.ir.definitions[definition]

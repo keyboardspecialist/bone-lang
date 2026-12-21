@@ -445,6 +445,7 @@ function checked_build(build: Build, resolution: Resolution) -> Checker effects 
     bodies(inout c)
     let settled = length(c.diagnostics)
     written_arguments_are_data(inout c)
+    self_arguments_are_data(inout c)
     settle_failures(inout c)
     sort_from(inout c, settled)
     reject_recursive_generics(inout c)
@@ -1116,6 +1117,43 @@ function written_arguments_are_data(c: inout Checker) -> () effects { pure } {
             report_named(inout c, Span { start, end }, "BONE-TYPE-032", "a type argument must be data, but ", ty,
                 " is or holds a capability or a function")
         }
+    }
+}
+
+/// The trait whose `Self` the type is or mentions, or -1.
+function self_of(c: Checker, ty: Ty) -> Int64 effects { pure } {
+    match ty {
+        self_type(declaration) => { return if kind_of(c, declaration) == DeclarationKind.trait_ { declaration } else { -1 } }
+        applied(_, parts) | tuple(parts) => {
+            for part in parts {
+                let found = self_of(c, part)
+                if found >= 0 { return found }
+            }
+        }
+        _ => ()
+    }
+    return -1
+}
+
+/// A trait whose clauses pass a `Self` value to a generic function is
+/// implemented only for data: there the implementation's type is a type
+/// argument (BONE-TYPE-032).
+function self_arguments_are_data(c: inout Checker) -> () effects { pure } {
+    var passed: Map<Int64, ()> = [:]
+    for (_, (_, arguments)) in c.call_arguments {
+        for argument in arguments {
+            let trait_id = self_of(c, argument)
+            if trait_id >= 0 { passed[trait_id] = () }
+        }
+    }
+    if length(passed) == 0 { return }
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda || kind_of(c, index) != DeclarationKind.implementation_ { continue }
+        if get(passed, trait_of(c, index)) is none || is_data(c, c.targets[index]) { continue }
+        c.source = c.entries[index].declared.source
+        report_named(inout c, item_span(c, index), "BONE-TYPE-032",
+            "a clause of the trait passes 'Self' to a generic function, so 'Self' must be data, but ", c.targets[index],
+            " is or holds a capability or a function")
     }
 }
 

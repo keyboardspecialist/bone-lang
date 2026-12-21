@@ -1,0 +1,5 @@
+trait_self_generic_rejected/called_back.bone:10:1: error[BONE-CONTRACT-006]: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts
+trait_self_generic_rejected/called_back.bone:21:1: error[BONE-CONTRACT-006]: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts
+trait_self_generic_rejected/called_back.bone:28:5: error[BONE-CONTRACT-006]: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts
+trait_self_generic_rejected/called_back.bone:34:5: error[BONE-CONTRACT-006]: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts
+trait_self_generic_rejected/called_back.bone:36:5: error[BONE-CONTRACT-006]: a function that a contract calls back into must recurse only on parts of a parameter: a measure does not bound calls from contracts

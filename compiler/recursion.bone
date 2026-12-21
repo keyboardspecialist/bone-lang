@@ -601,26 +601,27 @@ function evidence_of(c: Checker, members: Map<(Int64, Int64), Int64>) -> Map<Int
         for ordinal in 0 .. length(arguments) {
             let bound = bound_of(c, function_id, ordinal)
             if bound < 0 || arguments[ordinal] is parameter(_, _) { continue }
+            // `Self` in a trait's clauses is the type of every implementation.
+            let any_target = arguments[ordinal] is self_type(_)
             var requirement = 0
             for required in members_of(c, bound) {
                 let name = declared_text(c, bound, required.name)
-                var selected = -1
+                var selected: List<Int64> = []
                 for index in 0 .. length(c.entries) {
                     if c.entries[index].declared.lambda || kind_of(c, index) != DeclarationKind.implementation_
-                        || trait_of(c, index) != bound || c.targets[index] != arguments[ordinal] {
+                        || trait_of(c, index) != bound || !(any_target || c.targets[index] == arguments[ordinal]) {
                             continue
                         }
                     let method = member_named(c, index, name)
-                    if method >= 0 {
-                        if get(members, (index, method)) is some(found) { selected = found }
-                        break
-                    }
+                    if method < 0 { continue }
+                    if get(members, (index, method)) is some(found) { selected += [found] }
+                    if !any_target { break }
                 }
-                if selected >= 0 {
+                if length(selected) != 0 {
                     if get(members, (bound, requirement)) is some(node) {
                         evidence[node] = match get(evidence, node) {
-                            some(list) => list + [selected]
-                            none => [selected]
+                            some(list) => list + selected
+                            none => selected
                         }
                     }
                 }

@@ -5974,6 +5974,32 @@ main.bone:16:17: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:37:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/trait_method_recursion/main.bone errors
 37:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_generic errors
+main.bone:87:17: BONE-RESOLVE-001: duplicate declaration in module
+ordering/ordered.bone:67:1: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_generic/main.bone errors
+13:16: BONE-RESOLVE-007: unresolved trait in implementation
+29:16: BONE-RESOLVE-007: unresolved trait in implementation
+43:27: BONE-RESOLVE-007: unresolved trait bound
+48:16: BONE-RESOLVE-002: unresolved name
+87:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_generic/ordering errors
+ordered.bone:67:1: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_generic/ordering/ordered.bone errors
+67:1: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_generic_rejected errors
+bounds.bone:38:1: BONE-RESOLVE-001: duplicate declaration in module
+called_back.bone:45:17: BONE-RESOLVE-001: duplicate declaration in module
+impure.bone:26:1: BONE-RESOLVE-001: duplicate declaration in module
+not_data.bone:39:1: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_generic_rejected/bounds.bone errors
+38:1: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_generic_rejected/called_back.bone errors
+45:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_generic_rejected/impure.bone errors
+26:1: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_generic_rejected/not_data.bone errors
+39:1: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/trait_self_result errors
 main.bone:63:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/trait_self_result/main.bone errors

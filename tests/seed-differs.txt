@@ -3,3 +3,5 @@
 programs record_field_order: the seed evaluates a record's fields in the order the record declares them, not as written
 programs record_written_order: the seed evaluates a record's fields in the order the record declares them, not as written
 programs memory_record_order: the seed evaluates a record's fields in the order the record declares them, not as written
+programs trait_self_generic: the seed rejects a trait's clause that passes Self to a generic function whose bound is the trait
+programs trait_self_generic_rejected: the seed rejects a trait's clause that passes Self to a generic function whose bound is the trait, and not an implementation for a type that is not data

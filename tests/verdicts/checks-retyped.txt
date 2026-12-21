@@ -8127,6 +8127,73 @@ main.bone:33:12: BONE-TYPE-002: invalid operand types for binary operator
 9:5: BONE-TYPE-023: implementation method signature does not match its requirement
 14:13: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 33:12: BONE-TYPE-002: invalid operand types for binary operator
+@corpus tests/programs/trait_self_generic errors
+main.bone:14:78: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:16:5: BONE-TYPE-023: implementation method signature does not match its requirement
+main.bone:16:59: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+main.bone:19:36: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:22:63: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+main.bone:32:5: BONE-TYPE-023: implementation method signature does not match its requirement
+main.bone:47:60: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:47:84: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:53:35: BONE-TYPE-013: record field value has the wrong type
+main.bone:54:55: BONE-TYPE-013: record field value has the wrong type
+main.bone:68:33: BONE-TYPE-013: record field value has the wrong type
+ordering/ordered.bone:41:12: BONE-TYPE-002: invalid operand types for binary operator
+ordering/ordered.bone:49:9: BONE-TYPE-008: match arms must produce the same type
+ordering/ordered.bone:56:5: BONE-TYPE-023: implementation method signature does not match its requirement
+@corpus tests/programs/trait_self_generic/main.bone errors
+13:16: BONE-RESOLVE-007: unresolved trait in implementation
+29:16: BONE-RESOLVE-007: unresolved trait in implementation
+43:27: BONE-RESOLVE-007: unresolved trait bound
+48:16: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/trait_self_generic/ordering errors
+ordered.bone:41:12: BONE-TYPE-002: invalid operand types for binary operator
+ordered.bone:49:9: BONE-TYPE-008: match arms must produce the same type
+ordered.bone:56:5: BONE-TYPE-023: implementation method signature does not match its requirement
+@corpus tests/programs/trait_self_generic/ordering/ordered.bone errors
+41:12: BONE-TYPE-002: invalid operand types for binary operator
+49:9: BONE-TYPE-008: match arms must produce the same type
+56:5: BONE-TYPE-023: implementation method signature does not match its requirement
+@corpus tests/programs/trait_self_generic_rejected errors
+bounds.bone:12:16: BONE-TYPE-022: type argument does not satisfy its trait bound
+bounds.bone:12:69: BONE-TYPE-005: function argument type does not match parameter type
+bounds.bone:12:69: BONE-TYPE-017: generic argument inference produced conflicting exact types
+bounds.bone:13:15: BONE-TYPE-022: type argument does not satisfy its trait bound
+bounds.bone:13:30: BONE-TYPE-022: type argument does not satisfy its trait bound
+bounds.bone:27:65: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+bounds.bone:31:78: BONE-TYPE-002: invalid operand types for binary operator
+called_back.bone:21:65: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+called_back.bone:36:5: BONE-TYPE-023: implementation method signature does not match its requirement
+impure.bone:8:16: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Text
+impure.bone:12:8: BONE-TYPE-002: invalid operand types for binary operator
+impure.bone:16:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+impure.bone:19:12: BONE-TYPE-008: if branches must produce the same type
+impure.bone:23:5: BONE-TYPE-023: implementation method signature does not match its requirement
+not_data.bone:13:15: BONE-TYPE-002: invalid operand types for binary operator
+not_data.bone:25:1: BONE-TYPE-032: a clause of the trait passes 'Self' to a generic function, so 'Self' must be data, but Holder is or holds a capability or a function
+not_data.bone:34:5: BONE-TYPE-023: implementation method signature does not match its requirement
+@corpus tests/programs/trait_self_generic_rejected/bounds.bone errors
+12:16: BONE-TYPE-022: type argument does not satisfy its trait bound
+12:69: BONE-TYPE-005: function argument type does not match parameter type
+12:69: BONE-TYPE-017: generic argument inference produced conflicting exact types
+13:15: BONE-TYPE-022: type argument does not satisfy its trait bound
+13:30: BONE-TYPE-022: type argument does not satisfy its trait bound
+27:65: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+31:78: BONE-TYPE-002: invalid operand types for binary operator
+@corpus tests/programs/trait_self_generic_rejected/called_back.bone errors
+21:65: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+36:5: BONE-TYPE-023: implementation method signature does not match its requirement
+@corpus tests/programs/trait_self_generic_rejected/impure.bone errors
+8:16: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Text
+12:8: BONE-TYPE-002: invalid operand types for binary operator
+16:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+19:12: BONE-TYPE-008: if branches must produce the same type
+23:5: BONE-TYPE-023: implementation method signature does not match its requirement
+@corpus tests/programs/trait_self_generic_rejected/not_data.bone errors
+13:15: BONE-TYPE-002: invalid operand types for binary operator
+25:1: BONE-TYPE-032: a clause of the trait passes 'Self' to a generic function, so 'Self' must be data, but Holder is or holds a capability or a function
+34:5: BONE-TYPE-023: implementation method signature does not match its requirement
 @follow-on tests/programs/trait_self_result errors
 main.bone:16:33: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:19:12: BONE-TYPE-002: invalid operand types for binary operator

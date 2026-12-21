@@ -658,6 +658,16 @@ entry.bone:8:27: BONE-RESOLVE-002: unresolved name
 5:66: BONE-TYPE-021: no trait method candidate for receiver type
 11:37: BONE-TYPE-021: no trait method candidate for receiver type
 11:50: BONE-TYPE-021: no trait method candidate for receiver type
+@corpus tests/programs/trait_self_generic errors
+main.bone:12:16: BONE-RESOLVE-007: unresolved trait in implementation
+main.bone:28:16: BONE-RESOLVE-007: unresolved trait in implementation
+main.bone:42:27: BONE-RESOLVE-007: unresolved trait bound
+main.bone:47:16: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/trait_self_generic/main.bone errors
+12:16: BONE-RESOLVE-007: unresolved trait in implementation
+28:16: BONE-RESOLVE-007: unresolved trait in implementation
+42:27: BONE-RESOLVE-007: unresolved trait bound
+47:16: BONE-RESOLVE-002: unresolved name
 @ tests/programs/trait_tuple_targets_rejected errors
 main.bone:10:16: BONE-RESOLVE-007: unresolved trait in implementation
 main.bone:14:16: BONE-RESOLVE-007: unresolved trait in implementation

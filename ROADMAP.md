@@ -69,7 +69,6 @@ address that). Open:
 
 ## Known gaps
 
-- A trait clause cannot pass a `Self` value to a generic function.
 - The embedded compiler gets resolved package paths through an extra
   `Configuration` parameter (2026-12-20); replace it with a real host
   operation when the host design for tools lands.

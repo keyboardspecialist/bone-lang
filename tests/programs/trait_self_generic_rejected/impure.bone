@@ -1,0 +1,24 @@
+module programs.trait_self_generic_rejected.impure
+
+// A clause may call a generic function on `Self` only as it may call any
+// other: the function has no effects and no failure, and it does not call
+// itself by name.
+trait Counted {
+    function count(self: Self) -> Int64 effects { pure }
+    requires { checked(self) > 0 && repeated(self, 2) == 0 }
+}
+
+function checked<T: Counted>(value: T) -> Int64 effects { fails<Text> } {
+    if value.count() == 0 { fail "none" }
+    return 1
+}
+
+function repeated<T: Counted>(value: T, times: Int64) -> Int64 effects { pure }
+decreases { times }
+{
+    return if times == 0 { value.count() } else { repeated(value, times - 1) }
+}
+
+implementation Counted for Int64 {
+    function count(self: Self) -> Int64 effects { pure } { return self }
+}
