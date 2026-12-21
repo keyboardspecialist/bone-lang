@@ -3,7 +3,6 @@ types_collections_rejected/main.bone:8:13: error[BONE-TYPE-034]: this function o
 types_collections_rejected/main.bone:13:14: error[BONE-TYPE-035]: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
 types_collections_rejected/main.bone:18:13: error[BONE-TYPE-035]: the types of this map's keys and values are unknown: say them where the map is used, as in 'let name: Map<Text, Int64> = [:]'
 types_collections_rejected/main.bone:23:12: error[BONE-TYPE-035]: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
-types_collections_rejected/main.bone:23:18: error[BONE-TYPE-035]: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
 types_collections_rejected/main.bone:27:18: error[BONE-TYPE-035]: the elements of a list have one type, but this one does not have type Int64
 types_collections_rejected/main.bone:32:27: error[BONE-TYPE-035]: the keys of a map have one type and its values have one type, but this one does not have type Int64
 types_collections_rejected/main.bone:37:27: error[BONE-TYPE-035]: '[:]' is the empty map, but a list is expected here: write '[]'

@@ -1,3 +1,2 @@
 lowering_rejected/ambiguous.bone:5:22: error[BONE-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-lowering_rejected/ambiguous.bone:5:50: error[BONE-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 lowering_rejected/ambiguous.bone:7:45: error[BONE-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected

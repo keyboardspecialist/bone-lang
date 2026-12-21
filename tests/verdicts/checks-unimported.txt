@@ -143,25 +143,11 @@ tests.bone:122:12: BONE-RESOLVE-002: unresolved name
 135:55: BONE-RESOLVE-002: unresolved name
 135:69: BONE-RESOLVE-002: unresolved name
 135:84: BONE-RESOLVE-002: unresolved name
-@ examples/json/write.bone errors
+@follow-on examples/json/write.bone errors
 8:31: BONE-TYPE-009: unresolved declared type
 20:29: BONE-TYPE-009: unresolved declared type
-21:5: BONE-MATCH-001: match expression is not exhaustive
-22:9: BONE-MATCH-001: variant pattern requires an exact enum value
-23:9: BONE-MATCH-001: variant pattern requires an exact enum value
-24:9: BONE-MATCH-001: variant pattern requires an exact enum value
-25:9: BONE-MATCH-001: variant pattern requires an exact enum value
-26:9: BONE-MATCH-001: variant pattern requires an exact enum value
-27:9: BONE-MATCH-001: variant pattern requires an exact enum value
-43:9: BONE-MATCH-001: variant pattern requires an exact enum value
-@ examples/ledger errors
+@follow-on examples/ledger errors
 main.bone:8:25: BONE-TYPE-009: unresolved declared type
-main.bone:11:12: BONE-MATCH-001: match expression is not exhaustive
-main.bone:12:9: BONE-MATCH-001: variant pattern requires an exact enum value
-main.bone:13:9: BONE-MATCH-001: variant pattern requires an exact enum value
-main.bone:14:9: BONE-MATCH-001: variant pattern requires an exact enum value
-main.bone:15:9: BONE-MATCH-001: variant pattern requires an exact enum value
-main.bone:16:9: BONE-MATCH-001: variant pattern requires an exact enum value
 main.bone:34:16: BONE-TYPE-009: unresolved declared type
 main.bone:40:16: BONE-TYPE-009: unresolved declared type
 tests.bone:13:17: BONE-TYPE-013: record literal is missing a required field

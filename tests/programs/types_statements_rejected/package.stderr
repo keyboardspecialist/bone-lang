@@ -1,4 +1,3 @@
-types_statements_rejected/main.bone:4:5: error[BONE-TYPE-004]: return type mismatch: expected Text, found Int64
 types_statements_rejected/main.bone:4:12: error[BONE-TYPE-002]: invalid operand types for binary operator
 types_statements_rejected/main.bone:8:12: error[BONE-TYPE-002]: invalid operand types for binary operator
 types_statements_rejected/main.bone:12:12: error[BONE-TYPE-002]: invalid operand types for binary operator

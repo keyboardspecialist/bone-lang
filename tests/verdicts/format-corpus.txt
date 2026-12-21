@@ -376,6 +376,7 @@
 @ tests/programs/files_valid_path_table/main.bone ok 61d197cd61e5b27e
 @ tests/programs/files_wrapper_propagates/main.bone ok 1364241fcb5df00d
 @ tests/programs/files_write_read_back/main.bone ok 085cd99675712b11
+@corpus tests/programs/follow_on_errors_rejected/main.bone ok aefc377f212b44a3
 @ tests/programs/for_break_continue/main.bone ok 7d64d02e76ea8d74
 @ tests/programs/for_bytes/main.bone ok 70a636b5993336b1
 @ tests/programs/for_diverge_and_step_limit/main.bone ok a70905f867008392

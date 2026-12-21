@@ -424,7 +424,7 @@ decreases { 256 - depth }
 {
     if depth >= 256 { return true }
     return match ty {
-        int64 | boolean | text | unit | never | parameter(_, _) => true
+        int64 | boolean | text | unit | never | parameter(_, _) | error => true
         tuple(elements) => all element in elements { equality_supported(c, element, active, depth + 1) }
         nominal(declaration) | applied(declaration, _) => {
             if any seen in active { seen == declaration } {
@@ -618,7 +618,13 @@ effects { pure }
     match pattern {
         parameter(declaration, index) => {
             if declaration != owner || index >= length(arguments) { return true }
-            if arguments[index] == Ty.unknown {
+            // An argument of the error type says nothing, but keeps an
+            // error from being reported again.
+            if actual == Ty.error {
+                if arguments[index] == Ty.unknown { arguments[index] = actual }
+                return true
+            }
+            if arguments[index] is unknown | error {
                 if vacant(actual) { return false }
                 arguments[index] = actual
                 return true

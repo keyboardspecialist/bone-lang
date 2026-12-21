@@ -207,17 +207,9 @@ write.bone:89:27: BONE-TYPE-005: function argument type does not match parameter
 136:69: BONE-RESOLVE-002: unresolved name
 136:84: BONE-RESOLVE-002: unresolved name
 @ examples/json/value.bone ok
-@ examples/json/write.bone errors
+@follow-on examples/json/write.bone errors
 9:31: BONE-TYPE-009: unresolved declared type
 21:29: BONE-TYPE-009: unresolved declared type
-22:5: BONE-MATCH-001: match expression is not exhaustive
-23:9: BONE-MATCH-001: variant pattern requires an exact enum value
-24:9: BONE-MATCH-001: variant pattern requires an exact enum value
-25:9: BONE-MATCH-001: variant pattern requires an exact enum value
-26:9: BONE-MATCH-001: variant pattern requires an exact enum value
-27:9: BONE-MATCH-001: variant pattern requires an exact enum value
-28:9: BONE-MATCH-001: variant pattern requires an exact enum value
-44:9: BONE-MATCH-001: variant pattern requires an exact enum value
 68:9: BONE-MATCH-001: an integer pattern requires an exact Int64 value
 69:9: BONE-MATCH-001: an integer pattern requires an exact Int64 value
 70:9: BONE-MATCH-001: an integer pattern requires an exact Int64 value
@@ -279,14 +271,11 @@ main.bone:6:12: BONE-TYPE-002: invalid operand types for binary operator
 @ examples/wasm_account/main.bone errors
 5:11: BONE-TYPE-002: invalid operand types for binary operator
 6:12: BONE-TYPE-002: invalid operand types for binary operator
-@ examples/word_count errors
+@follow-on examples/word_count errors
 count.bone:30:44: BONE-TYPE-002: invalid operand types for binary operator
 count.bone:44:29: BONE-TYPE-013: record field value has the wrong type
 count.bone:49:17: BONE-TYPE-002: invalid operand types for binary operator
-count.bone:49:17: BONE-TYPE-013: record field value has the wrong type
 count.bone:56:32: BONE-TYPE-013: record field value has the wrong type
-main.bone:10:5: BONE-TYPE-004: return type mismatch: expected Text, found Int64
-main.bone:10:12: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:10:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 main.bone:17:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
 main.bone:32:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
@@ -297,11 +286,10 @@ tests.bone:88:36: BONE-TYPE-013: record field value has the wrong type
 tests.bone:89:40: BONE-TYPE-013: record field value has the wrong type
 tests.bone:90:36: BONE-TYPE-013: record field value has the wrong type
 tests.bone:93:46: BONE-TYPE-013: record field value has the wrong type
-@ examples/word_count/count.bone errors
+@follow-on examples/word_count/count.bone errors
 30:44: BONE-TYPE-002: invalid operand types for binary operator
 44:29: BONE-TYPE-013: record field value has the wrong type
 49:17: BONE-TYPE-002: invalid operand types for binary operator
-49:17: BONE-TYPE-013: record field value has the wrong type
 56:32: BONE-TYPE-013: record field value has the wrong type
 @ examples/word_count/main.bone errors
 23:18: BONE-RESOLVE-002: unresolved name
@@ -524,9 +512,7 @@ main.bone:38:60: BONE-TYPE-014: variant payload has the wrong type
 @ tests/programs/binding_named_as_another_enums_variant/main.bone errors
 27:9: BONE-TYPE-008: match arms must produce the same type
 38:60: BONE-TYPE-014: variant payload has the wrong type
-@ tests/programs/bit_operations errors
-main.bone:10:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-main.bone:10:16: BONE-TYPE-002: invalid operand types for binary operator
+@follow-on tests/programs/bit_operations errors
 main.bone:10:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 main.bone:96:25: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 main.bone:96:42: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
@@ -555,9 +541,7 @@ main.bone:100:82: BONE-TYPE-035: the elements of a list have one type, but this 
 main.bone:100:114: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 main.bone:100:145: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 main.bone:128:24: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/bit_operations/main.bone errors
-10:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-10:16: BONE-TYPE-002: invalid operand types for binary operator
+@follow-on tests/programs/bit_operations/main.bone errors
 10:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 96:25: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 96:42: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
@@ -652,16 +636,12 @@ main.bone:55:5: BONE-TYPE-002: assignment value is not assignable to the mutable
 32:12: BONE-TYPE-002: invalid operand types for binary operator
 48:31: BONE-TYPE-013: record field value has the wrong type
 55:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-@ tests/programs/borrow_value_argument errors
+@follow-on tests/programs/borrow_value_argument errors
 main.bone:15:5: BONE-TYPE-023: implementation method signature does not match its requirement
 main.bone:52:9: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Int64
-main.bone:56:29: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-main.bone:56:37: BONE-TYPE-002: invalid operand types for binary operator
-@ tests/programs/borrow_value_argument/main.bone errors
+@follow-on tests/programs/borrow_value_argument/main.bone errors
 15:5: BONE-TYPE-023: implementation method signature does not match its requirement
 52:9: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Int64
-56:29: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-56:37: BONE-TYPE-002: invalid operand types for binary operator
 @ tests/programs/bound_operation_value errors
 main.bone:4:67: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:14:17: BONE-TYPE-005: function argument type does not match parameter type
@@ -678,13 +658,12 @@ main.bone:39:18: BONE-TYPE-005: function argument type does not match parameter 
 9:12: BONE-TYPE-002: invalid operand types for binary operator
 10:22: BONE-TYPE-002: invalid operand types for binary operator
 39:18: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/boundary_allowed errors
+@follow-on tests/programs/boundary_allowed errors
 src/app.bone:15:19: BONE-TYPE-005: function argument type does not match parameter type
 src/app.bone:15:24: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 src/app.bone:15:27: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 src/app.bone:15:30: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 src/app.bone:17:19: BONE-TYPE-002: invalid operand types for binary operator
-src/app.bone:17:19: BONE-TYPE-005: function argument type does not match parameter type
 src/tools/quiet/sum.bone:5:28: BONE-TYPE-005: function argument type does not match parameter type
 src/tools/quiet/sum.bone:5:28: BONE-TYPE-017: generic argument inference produced conflicting exact types
 src/ui.bone:15:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
@@ -1155,24 +1134,16 @@ main.bone:75:41: BONE-TYPE-034: no function of this name takes a first argument 
 15:5: BONE-TYPE-002: invalid operand types for binary operator
 26:18: BONE-TYPE-013: record field value has the wrong type
 75:41: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-@ tests/programs/collections_group_words_by_length errors
+@follow-on tests/programs/collections_group_words_by_length errors
 main.bone:7:52: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:8:38: BONE-TYPE-036: this map is indexed by its keys, which have type Bool
 main.bone:19:5: BONE-TYPE-004: return type mismatch: expected Map<Bool, List<Text>>, found Map<Int64, List<Text>>
 main.bone:50:18: BONE-TYPE-008: if branches must produce the same type
-main.bone:52:20: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:53:26: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-main.bone:54:23: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:54:23: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/collections_group_words_by_length/main.bone errors
+@follow-on tests/programs/collections_group_words_by_length/main.bone errors
 7:52: BONE-TYPE-002: invalid operand types for binary operator
 8:38: BONE-TYPE-036: this map is indexed by its keys, which have type Bool
 19:5: BONE-TYPE-004: return type mismatch: expected Map<Bool, List<Text>>, found Map<Int64, List<Text>>
 50:18: BONE-TYPE-008: if branches must produce the same type
-52:20: BONE-TYPE-002: invalid operand types for binary operator
-53:26: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-54:23: BONE-TYPE-002: invalid operand types for binary operator
-54:23: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/collections_inventory_restock errors
 main.bone:26:31: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:33:15: BONE-TYPE-002: invalid operand types for binary operator
@@ -1195,17 +1166,13 @@ main.bone:28:17: BONE-TYPE-005: function argument type does not match parameter 
 9:24: BONE-TYPE-005: function argument type does not match parameter type
 27:17: BONE-TYPE-005: function argument type does not match parameter type
 28:17: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/collections_parse_and_summarize_arguments errors
+@follow-on tests/programs/collections_parse_and_summarize_arguments errors
 main.bone:9:5: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:22:17: BONE-TYPE-013: record field value has the wrong type
-main.bone:47:19: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:47:19: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:47:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-@ tests/programs/collections_parse_and_summarize_arguments/main.bone errors
+@follow-on tests/programs/collections_parse_and_summarize_arguments/main.bone errors
 9:5: BONE-TYPE-002: invalid operand types for binary operator
 22:17: BONE-TYPE-013: record field value has the wrong type
-47:19: BONE-TYPE-002: invalid operand types for binary operator
-47:19: BONE-TYPE-005: function argument type does not match parameter type
 47:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 @ tests/programs/conformance_e6 errors
 core.bone:12:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
@@ -1455,18 +1422,14 @@ main.bone:12:11: BONE-TYPE-005: function argument type does not match parameter 
 @ tests/programs/contract_unit_function/main.bone errors
 4:12: BONE-TYPE-002: invalid operand types for binary operator
 12:11: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/contract_with_aggregates errors
-main.bone:12:5: BONE-TYPE-002: invalid operand types for binary operator
+@follow-on tests/programs/contract_with_aggregates errors
 main.bone:12:23: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:16:55: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:16:55: BONE-TYPE-013: record field value has the wrong type
 main.bone:27:79: BONE-TYPE-013: record field value has the wrong type
 main.bone:30:35: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-@ tests/programs/contract_with_aggregates/main.bone errors
-12:5: BONE-TYPE-002: invalid operand types for binary operator
+@follow-on tests/programs/contract_with_aggregates/main.bone errors
 12:23: BONE-TYPE-002: invalid operand types for binary operator
 16:55: BONE-TYPE-002: invalid operand types for binary operator
-16:55: BONE-TYPE-013: record field value has the wrong type
 27:79: BONE-TYPE-013: record field value has the wrong type
 30:35: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 @ tests/programs/contracts_checked errors
@@ -1707,16 +1670,14 @@ main.bone:17:34: BONE-TYPE-005: function argument type does not match parameter 
 @ tests/programs/control_shadowing/main.bone errors
 5:13: BONE-TYPE-002: invalid operand types for binary operator
 17:34: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/control_var_reassignment errors
+@follow-on tests/programs/control_var_reassignment errors
 main.bone:9:20: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:10:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-main.bone:11:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 main.bone:14:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 main.bone:20:34: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/control_var_reassignment/main.bone errors
+@follow-on tests/programs/control_var_reassignment/main.bone errors
 9:20: BONE-TYPE-002: invalid operand types for binary operator
 10:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-11:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 14:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 20:34: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/control_while_condition_failure errors
@@ -1897,16 +1858,14 @@ inout_data.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry fu
 6:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
 8:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 9:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-@ tests/programs/entry_refined_arguments errors
+@follow-on tests/programs/entry_refined_arguments errors
 main.bone:9:33: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:16:36: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:32:17: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:33:25: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-@ tests/programs/entry_refined_arguments/main.bone errors
+@follow-on tests/programs/entry_refined_arguments/main.bone errors
 9:33: BONE-TYPE-002: invalid operand types for binary operator
 16:36: BONE-TYPE-002: invalid operand types for binary operator
 32:17: BONE-TYPE-002: invalid operand types for binary operator
-33:25: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 @ tests/programs/entry_status_from_computation errors
 main.bone:3:70: BONE-CONTRACT-001: decreases expression must have type Int64
 main.bone:4:8: BONE-TYPE-002: invalid operand types for binary operator
@@ -1945,16 +1904,14 @@ main.bone:37:12: BONE-TYPE-002: invalid operand types for binary operator
 20:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 36:46: BONE-TYPE-002: invalid operand types for binary operator
 37:12: BONE-TYPE-002: invalid operand types for binary operator
-@ tests/programs/enum_nested_data errors
-main.bone:16:9: BONE-TYPE-008: match arms must produce the same type
+@follow-on tests/programs/enum_nested_data errors
 main.bone:16:30: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:17:57: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:23:43: BONE-TYPE-013: record field value has the wrong type
 main.bone:24:44: BONE-TYPE-013: record field value has the wrong type
 main.bone:24:65: BONE-TYPE-013: record field value has the wrong type
 main.bone:25:54: BONE-TYPE-013: record field value has the wrong type
-@ tests/programs/enum_nested_data/main.bone errors
-16:9: BONE-TYPE-008: match arms must produce the same type
+@follow-on tests/programs/enum_nested_data/main.bone errors
 16:30: BONE-TYPE-002: invalid operand types for binary operator
 17:57: BONE-TYPE-002: invalid operand types for binary operator
 23:43: BONE-TYPE-013: record field value has the wrong type
@@ -2670,26 +2627,16 @@ main.bone:56:32: BONE-TYPE-024: type constructor argument does not match its rep
 @ tests/programs/failure_unhandled_scalar/main.bone errors
 50:57: BONE-TYPE-024: type constructor argument does not match its representation
 56:32: BONE-TYPE-024: type constructor argument does not match its representation
-@ tests/programs/files_read_only_root errors
+@follow-on tests/programs/files_read_only_root errors
 lines.bone:17:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-main.bone:8:19: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:8:19: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:8:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-main.bone:10:19: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:10:19: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:10:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 @ tests/programs/files_read_only_root/lines.bone errors
 17:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/files_read_only_view errors
+@follow-on tests/programs/files_read_only_view errors
 lines.bone:17:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-main.bone:10:19: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:10:19: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:10:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-main.bone:12:19: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:12:19: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:12:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-main.bone:17:19: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:17:19: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:17:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 @ tests/programs/files_read_only_view/lines.bone errors
 17:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
@@ -2709,6 +2656,32 @@ main.bone:30:32: BONE-TYPE-005: function argument type does not match parameter 
 24:80: BONE-TYPE-005: function argument type does not match parameter type
 28:25: BONE-TYPE-005: function argument type does not match parameter type
 30:32: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/follow_on_errors_rejected errors
+main.bone:12:36: BONE-TYPE-009: type arguments do not match the type parameters of the type
+main.bone:25:53: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:30:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:34:8: BONE-TYPE-010: expression is not callable
+main.bone:35:11: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:40:18: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:47:17: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:54:39: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:61:13: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:62:43: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:67:26: BONE-TYPE-010: expression is not callable
+main.bone:68:16: BONE-TYPE-010: expression is not callable
+@corpus tests/programs/follow_on_errors_rejected/main.bone errors
+12:36: BONE-TYPE-009: type arguments do not match the type parameters of the type
+25:53: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+30:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+34:8: BONE-TYPE-010: expression is not callable
+35:11: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+40:18: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+47:17: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+54:39: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+61:13: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+62:43: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+67:26: BONE-TYPE-010: expression is not callable
+68:16: BONE-TYPE-010: expression is not callable
 @ tests/programs/for_bytes ok
 @ tests/programs/for_bytes/main.bone ok
 @ tests/programs/for_diverge_and_step_limit ok
@@ -2739,17 +2712,15 @@ main.bone:20:9: BONE-TYPE-002: assignment value is not assignable to the mutable
 20:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 @ tests/programs/for_map_entries ok
 @ tests/programs/for_map_entries/main.bone ok
-@ tests/programs/for_pure_without_decreases errors
+@follow-on tests/programs/for_pure_without_decreases errors
 main.bone:7:8: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:8:14: BONE-TYPE-037: the two bounds of a range 'a .. b' have type Int64
 main.bone:9:12: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:10:12: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:20:21: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/for_pure_without_decreases/main.bone errors
+@follow-on tests/programs/for_pure_without_decreases/main.bone errors
 7:8: BONE-TYPE-002: invalid operand types for binary operator
 8:14: BONE-TYPE-037: the two bounds of a range 'a .. b' have type Int64
 9:12: BONE-TYPE-002: invalid operand types for binary operator
-10:12: BONE-TYPE-002: invalid operand types for binary operator
 20:21: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/for_range_basic errors
 main.bone:11:14: BONE-TYPE-037: the two bounds of a range 'a .. b' have type Int64
@@ -2896,22 +2867,16 @@ main.bone:61:48: BONE-TYPE-034: no function of this name takes a first argument 
 @ tests/programs/for_return_fail_try/main.bone errors
 21:48: BONE-TYPE-014: variant payload has the wrong type
 61:48: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-@ tests/programs/for_source_changed_in_body errors
+@follow-on tests/programs/for_source_changed_in_body errors
 main.bone:49:34: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 main.bone:49:37: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 main.bone:51:25: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:51:25: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
-main.bone:53:23: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:53:23: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:53:23: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 main.bone:55:35: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/for_source_changed_in_body/main.bone errors
+@follow-on tests/programs/for_source_changed_in_body/main.bone errors
 49:34: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 49:37: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 51:25: BONE-TYPE-002: invalid operand types for binary operator
-51:25: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
-53:23: BONE-TYPE-002: invalid operand types for binary operator
-53:23: BONE-TYPE-005: function argument type does not match parameter type
 53:23: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 55:35: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/for_tuple_patterns errors
@@ -3234,27 +3199,23 @@ main.bone:32:18: BONE-TYPE-002: invalid operand types for binary operator
 @ tests/programs/generic_functions/main.bone errors
 30:38: BONE-TYPE-013: record field value has the wrong type
 32:18: BONE-TYPE-002: invalid operand types for binary operator
-@ tests/programs/generic_inference_rejected errors
+@follow-on tests/programs/generic_inference_rejected errors
 main.bone:19:19: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 main.bone:20:16: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 main.bone:21:30: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 main.bone:22:41: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-main.bone:23:19: BONE-TYPE-018: generic call has an uninferred type argument
 main.bone:23:28: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 main.bone:24:48: BONE-TYPE-014: variant payload has the wrong type
 main.bone:25:8: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-main.bone:25:23: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 main.bone:26:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-@ tests/programs/generic_inference_rejected/main.bone errors
+@follow-on tests/programs/generic_inference_rejected/main.bone errors
 19:19: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 20:16: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 21:30: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 22:41: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-23:19: BONE-TYPE-018: generic call has an uninferred type argument
 23:28: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 24:48: BONE-TYPE-014: variant payload has the wrong type
 25:8: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-25:23: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 26:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 @ tests/programs/generic_option_result errors
 main.bone:25:8: BONE-TYPE-002: invalid operand types for binary operator
@@ -3311,12 +3272,11 @@ mutual.bone:18:10: BONE-RESOLVE-001: duplicate declaration in module
 3:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
 8:31: BONE-TYPE-005: function argument type does not match parameter type
 14:19: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/generic_recursion_rejected/generic.bone errors
+@follow-on tests/programs/generic_recursion_rejected/generic.bone errors
 3:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
 5:13: BONE-TYPE-002: invalid operand types for binary operator
 7:8: BONE-TYPE-002: invalid operand types for binary operator
 8:30: BONE-TYPE-002: invalid operand types for binary operator
-8:30: BONE-TYPE-005: function argument type does not match parameter type
 12:29: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/generic_recursion_rejected/mutual.bone errors
 3:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
@@ -3461,8 +3421,7 @@ two_indexes.bone:6:16: BONE-PARSE-001: expected ']' after the index; found ,
 @ tests/programs/index_rejected/assign_into_let_record.bone errors
 7:36: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 8:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
-@ tests/programs/index_rejected/assign_into_literal.bone errors
-5:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+@follow-on tests/programs/index_rejected/assign_into_literal.bone errors
 5:9: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 6:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 @ tests/programs/index_rejected/assign_through_let.bone errors
@@ -3813,24 +3772,20 @@ main.bone:26:27: BONE-TYPE-002: invalid operand types for binary operator
 @ tests/programs/let_destructure_capability/main.bone errors
 22:66: BONE-TYPE-013: record field value has the wrong type
 26:27: BONE-TYPE-002: invalid operand types for binary operator
-@ tests/programs/let_destructure_record errors
+@follow-on tests/programs/let_destructure_record errors
 main.bone:23:24: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:23:24: BONE-TYPE-013: record field value has the wrong type
 main.bone:30:52: BONE-TYPE-013: record field value has the wrong type
 main.bone:30:77: BONE-TYPE-013: record field value has the wrong type
-main.bone:31:19: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:31:19: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:31:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 main.bone:34:55: BONE-TYPE-013: record field value has the wrong type
 main.bone:36:56: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 main.bone:39:82: BONE-TYPE-013: record field value has the wrong type
-@ tests/programs/let_destructure_record/main.bone errors
+@follow-on tests/programs/let_destructure_record/main.bone errors
 23:24: BONE-TYPE-002: invalid operand types for binary operator
 23:24: BONE-TYPE-013: record field value has the wrong type
 30:52: BONE-TYPE-013: record field value has the wrong type
 30:77: BONE-TYPE-013: record field value has the wrong type
-31:19: BONE-TYPE-002: invalid operand types for binary operator
-31:19: BONE-TYPE-005: function argument type does not match parameter type
 31:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 34:55: BONE-TYPE-013: record field value has the wrong type
 36:56: BONE-TYPE-034: no function of this name takes a first argument of type Bool
@@ -4062,22 +4017,18 @@ main.bone:39:213: BONE-TYPE-005: function argument type does not match parameter
 10:29: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 29:49: BONE-TYPE-005: function argument type does not match parameter type
 39:213: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/list_element_kinds errors
+@follow-on tests/programs/list_element_kinds errors
 main.bone:29:37: BONE-TYPE-024: type constructor argument does not match its representation
 main.bone:29:76: BONE-TYPE-024: type constructor argument does not match its representation
 main.bone:30:34: BONE-TYPE-024: type constructor argument does not match its representation
-main.bone:33:25: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-main.bone:33:34: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:33:34: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 main.bone:57:23: BONE-TYPE-024: type constructor argument does not match its representation
 main.bone:57:34: BONE-TYPE-024: type constructor argument does not match its representation
 main.bone:58:21: BONE-TYPE-024: type constructor argument does not match its representation
-@ tests/programs/list_element_kinds/main.bone errors
+@follow-on tests/programs/list_element_kinds/main.bone errors
 29:37: BONE-TYPE-024: type constructor argument does not match its representation
 29:76: BONE-TYPE-024: type constructor argument does not match its representation
 30:34: BONE-TYPE-024: type constructor argument does not match its representation
-33:25: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-33:34: BONE-TYPE-002: invalid operand types for binary operator
 33:34: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 57:23: BONE-TYPE-024: type constructor argument does not match its representation
 57:34: BONE-TYPE-024: type constructor argument does not match its representation
@@ -4148,25 +4099,19 @@ main.bone:56:44: BONE-TYPE-005: function argument type does not match parameter 
 50:20: BONE-TYPE-005: function argument type does not match parameter type
 56:20: BONE-TYPE-005: function argument type does not match parameter type
 56:44: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/list_recursion errors
+@follow-on tests/programs/list_recursion errors
 main.bone:7:12: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:8:13: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:10:8: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:11:5: BONE-TYPE-004: return type mismatch: expected List<Int64>, found Int64
-main.bone:11:12: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:11:13: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Int64
 main.bone:11:31: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:11:31: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:68:25: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/list_recursion/main.bone errors
+@follow-on tests/programs/list_recursion/main.bone errors
 7:12: BONE-TYPE-002: invalid operand types for binary operator
 8:13: BONE-TYPE-002: invalid operand types for binary operator
 10:8: BONE-TYPE-002: invalid operand types for binary operator
-11:5: BONE-TYPE-004: return type mismatch: expected List<Int64>, found Int64
-11:12: BONE-TYPE-002: invalid operand types for binary operator
 11:13: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Int64
 11:31: BONE-TYPE-002: invalid operand types for binary operator
-11:31: BONE-TYPE-005: function argument type does not match parameter type
 68:25: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/list_refined_elements errors
 main.bone:11:93: BONE-TYPE-014: variant payload has the wrong type
@@ -4279,8 +4224,7 @@ own_list_type.bone:17:1: BONE-ENTRY-002: a package may declare at most one @entr
 @ tests/programs/list_shadowed_names/own_list_type.bone errors
 11:26: BONE-TYPE-013: record field value has the wrong type
 14:12: BONE-TYPE-002: invalid operand types for binary operator
-@ tests/programs/list_slice errors
-main.bone:8:23: BONE-TYPE-005: function argument type does not match parameter type
+@follow-on tests/programs/list_slice errors
 main.bone:8:23: BONE-TYPE-018: generic call has an uninferred type argument
 main.bone:8:31: BONE-TYPE-017: generic argument inference produced conflicting exact types
 main.bone:22:36: BONE-TYPE-005: function argument type does not match parameter type
@@ -4294,8 +4238,7 @@ main.bone:36:37: BONE-TYPE-005: function argument type does not match parameter 
 main.bone:42:36: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:42:64: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:57:23: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/list_slice/main.bone errors
-8:23: BONE-TYPE-005: function argument type does not match parameter type
+@follow-on tests/programs/list_slice/main.bone errors
 8:23: BONE-TYPE-018: generic call has an uninferred type argument
 8:31: BONE-TYPE-017: generic argument inference produced conflicting exact types
 22:36: BONE-TYPE-005: function argument type does not match parameter type
@@ -4325,15 +4268,11 @@ main.bone:30:19: BONE-TYPE-005: function argument type does not match parameter 
 7:39: BONE-TYPE-002: invalid operand types for binary operator
 12:12: BONE-TYPE-005: function argument type does not match parameter type
 30:19: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/list_stack_calculator errors
+@follow-on tests/programs/list_stack_calculator errors
 main.bone:49:52: BONE-TYPE-014: variant payload has the wrong type
-main.bone:74:27: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:74:27: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:74:27: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-@ tests/programs/list_stack_calculator/main.bone errors
+@follow-on tests/programs/list_stack_calculator/main.bone errors
 49:52: BONE-TYPE-014: variant payload has the wrong type
-74:27: BONE-TYPE-002: invalid operand types for binary operator
-74:27: BONE-TYPE-005: function argument type does not match parameter type
 74:27: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 @ tests/programs/list_value_semantics_calls errors
 main.bone:10:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
@@ -4543,9 +4482,8 @@ main.bone:447:23: BONE-TYPE-005: function argument type does not match parameter
 440:23: BONE-TYPE-005: function argument type does not match parameter type
 446:81: BONE-TYPE-005: function argument type does not match parameter type
 447:23: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/lowering_rejected errors
+@follow-on tests/programs/lowering_rejected errors
 ambiguous.bone:5:22: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-ambiguous.bone:5:50: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 ambiguous.bone:7:30: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 ambiguous.bone:7:44: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 moved_not_reassigned.bone:9:1: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
@@ -4553,9 +4491,8 @@ same_element.bone:6:1: BONE-TYPE-002: assignment value is not assignable to the 
 same_element.bone:7:1: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 same_element.bone:9:12: BONE-TYPE-005: function argument type does not match parameter type
 tuple_partial.bone:7:1: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-@ tests/programs/lowering_rejected/ambiguous.bone errors
+@follow-on tests/programs/lowering_rejected/ambiguous.bone errors
 5:22: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-5:50: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 7:30: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 7:44: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 @ tests/programs/lowering_rejected/moved_not_reassigned.bone errors
@@ -4668,23 +4605,15 @@ main.bone:55:24: BONE-TYPE-005: function argument type does not match parameter 
 19:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 51:24: BONE-TYPE-005: function argument type does not match parameter type
 55:24: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/map_index_assign errors
-main.bone:24:15: BONE-TYPE-002: invalid operand types for binary operator
+@follow-on tests/programs/map_index_assign errors
 main.bone:24:15: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-main.bone:25:28: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-main.bone:26:5: BONE-TYPE-004: return type mismatch: expected Text, found Int64
-main.bone:26:12: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:40:38: BONE-TYPE-013: record field value has the wrong type
 main.bone:41:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 main.bone:44:33: BONE-TYPE-013: record field value has the wrong type
 main.bone:45:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 main.bone:57:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-@ tests/programs/map_index_assign/main.bone errors
-24:15: BONE-TYPE-002: invalid operand types for binary operator
+@follow-on tests/programs/map_index_assign/main.bone errors
 24:15: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-25:28: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-26:5: BONE-TYPE-004: return type mismatch: expected Text, found Int64
-26:12: BONE-TYPE-002: invalid operand types for binary operator
 40:38: BONE-TYPE-013: record field value has the wrong type
 41:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 44:33: BONE-TYPE-013: record field value has the wrong type
@@ -4832,9 +4761,8 @@ list_element_then_entry.bone:5:18: BONE-PARSE-029: a list element cannot be foll
 @ tests/programs/map_rejected/map_written_as_record.bone errors
 5:13: BONE-TYPE-038: this type has no fields to give: a list is written '[a, b]' and a map '[key: value]'
 6:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-@ tests/programs/map_rejected/maps_added.bone errors
+@follow-on tests/programs/map_rejected/maps_added.bone errors
 5:13: BONE-TYPE-002: invalid operand types for binary operator
-6:12: BONE-TYPE-034: no function of this name takes a first argument of type Int64
 @ tests/programs/map_rejected/maps_appended.bone errors
 6:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 @ tests/programs/map_rejected/maps_ordered.bone errors
@@ -4939,14 +4867,12 @@ main.bone:90:90: BONE-TYPE-005: function argument type does not match parameter 
 90:46: BONE-TYPE-005: function argument type does not match parameter type
 90:68: BONE-TYPE-005: function argument type does not match parameter type
 90:90: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/map_value_semantics_wrappers_and_function_values errors
+@follow-on tests/programs/map_value_semantics_wrappers_and_function_values errors
 main.bone:3:65: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:45:23: BONE-TYPE-024: type constructor argument does not match its representation
-main.bone:51:13: BONE-TYPE-018: generic call has an uninferred type argument
-@ tests/programs/map_value_semantics_wrappers_and_function_values/main.bone errors
+@follow-on tests/programs/map_value_semantics_wrappers_and_function_values/main.bone errors
 3:65: BONE-TYPE-002: invalid operand types for binary operator
 45:23: BONE-TYPE-024: type constructor argument does not match its representation
-51:13: BONE-TYPE-018: generic call has an uninferred type argument
 @ tests/programs/map_word_count errors
 main.bone:19:26: BONE-TYPE-037: the body of 'sum' is the Int64 value to add for each element
 main.bone:20:31: BONE-TYPE-002: invalid operand types for binary operator
@@ -5147,9 +5073,7 @@ main.bone:2:5: BONE-RESOLVE-010: imported declaration is private
 @ tests/programs/module_unimported_names/hidden/main.bone errors
 4:25: BONE-TYPE-009: unresolved declared type
 @ tests/programs/module_unimported_names/hidden/shapes.bone ok
-@ tests/programs/names_imports/accepted errors
-main.bone:17:19: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:17:19: BONE-TYPE-005: function argument type does not match parameter type
+@follow-on tests/programs/names_imports/accepted errors
 main.bone:17:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 main.bone:17:46: BONE-TYPE-024: type constructor argument does not match its representation
 @ tests/programs/names_imports/accepted/main.bone errors
@@ -5393,9 +5317,8 @@ pattern_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @en
 20:12: BONE-TYPE-005: function argument type does not match parameter type
 24:16: BONE-TYPE-005: function argument type does not match parameter type
 29:23: BONE-TYPE-005: function argument type does not match parameter type
-@corpus tests/programs/ownership_rejected/each_error.bone errors
+@follow-on tests/programs/ownership_rejected/each_error.bone errors
 18:15: BONE-TYPE-002: invalid operand types for binary operator
-19:12: BONE-TYPE-002: invalid operand types for binary operator
 28:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 43:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 45:12: BONE-TYPE-002: invalid operand types for binary operator
@@ -5428,11 +5351,9 @@ pattern_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @en
 9:9: BONE-MATCH-001: an integer pattern requires an exact Int64 value
 @ tests/programs/ownership_rejected/moved_in_one_branch.bone errors
 8:8: BONE-TYPE-002: invalid operand types for binary operator
-@ tests/programs/ownership_rejected/moved_in_recover.bone errors
+@follow-on tests/programs/ownership_rejected/moved_in_recover.bone errors
 7:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 14:9: BONE-FAIL-006: a recover arm must produce a value of the call's result type or leave the function
-19:19: BONE-TYPE-002: invalid operand types for binary operator
-19:19: BONE-TYPE-005: function argument type does not match parameter type
 19:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 @ tests/programs/ownership_rejected/moved_in_while.bone errors
 9:11: BONE-TYPE-002: invalid operand types for binary operator
@@ -5452,25 +5373,19 @@ pattern_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @en
 @ tests/programs/ownership_rejected/pattern_as_inout.bone errors
 3:60: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 10:21: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/package_dependencies errors
+@follow-on tests/programs/package_dependencies errors
 main.bone:22:32: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:22:72: BONE-TYPE-013: record field value has the wrong type
 ledger/book.bone:10:31: BONE-TYPE-013: record field value has the wrong type
 ledger/book.bone:23:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
 ledger/book.bone:25:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 money/coin.bone:9:28: BONE-TYPE-002: invalid operand types for binary operator
-money/coin.bone:9:28: BONE-TYPE-013: record field value has the wrong type
-money/coin.bone:18:9: BONE-TYPE-004: return type mismatch: expected Text, found Int64
-money/coin.bone:18:16: BONE-TYPE-002: invalid operand types for binary operator
 money/coin.bone:18:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-@ tests/programs/package_dependencies/ledger errors
+@follow-on tests/programs/package_dependencies/ledger errors
 book.bone:10:31: BONE-TYPE-013: record field value has the wrong type
 book.bone:23:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
 book.bone:25:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 ../money/coin.bone:9:28: BONE-TYPE-002: invalid operand types for binary operator
-../money/coin.bone:9:28: BONE-TYPE-013: record field value has the wrong type
-../money/coin.bone:18:9: BONE-TYPE-004: return type mismatch: expected Text, found Int64
-../money/coin.bone:18:16: BONE-TYPE-002: invalid operand types for binary operator
 ../money/coin.bone:18:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 @ tests/programs/package_dependencies/ledger/book.bone errors
 10:15: BONE-RESOLVE-002: unresolved name
@@ -5485,17 +5400,11 @@ book.bone:25:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 31:15: BONE-RESOLVE-002: unresolved name
 31:21: BONE-RESOLVE-002: unresolved name
 32:19: BONE-RESOLVE-002: unresolved name
-@ tests/programs/package_dependencies/money errors
+@follow-on tests/programs/package_dependencies/money errors
 coin.bone:9:28: BONE-TYPE-002: invalid operand types for binary operator
-coin.bone:9:28: BONE-TYPE-013: record field value has the wrong type
-coin.bone:18:9: BONE-TYPE-004: return type mismatch: expected Text, found Int64
-coin.bone:18:16: BONE-TYPE-002: invalid operand types for binary operator
 coin.bone:18:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-@ tests/programs/package_dependencies/money/coin.bone errors
+@follow-on tests/programs/package_dependencies/money/coin.bone errors
 9:28: BONE-TYPE-002: invalid operand types for binary operator
-9:28: BONE-TYPE-013: record field value has the wrong type
-18:9: BONE-TYPE-004: return type mismatch: expected Text, found Int64
-18:16: BONE-TYPE-002: invalid operand types for binary operator
 18:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 @ tests/programs/packages_directory errors
 main.bone:13:24: BONE-TYPE-005: function argument type does not match parameter type
@@ -5572,13 +5481,11 @@ unresolved.bone:14:1: BONE-ENTRY-002: a package may declare at most one @entry f
 9:25: BONE-RESOLVE-002: unresolved name
 10:25: BONE-RESOLVE-002: unresolved name
 11:12: BONE-RESOLVE-002: unresolved name
-@ tests/programs/parenthesized_spans errors
-main.bone:33:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+@follow-on tests/programs/parenthesized_spans errors
 main.bone:33:17: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:52:29: BONE-TYPE-013: record field value has the wrong type
 main.bone:55:12: BONE-TYPE-002: invalid operand types for binary operator
-@ tests/programs/parenthesized_spans/main.bone errors
-33:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+@follow-on tests/programs/parenthesized_spans/main.bone errors
 33:17: BONE-TYPE-002: invalid operand types for binary operator
 52:29: BONE-TYPE-013: record field value has the wrong type
 55:12: BONE-TYPE-002: invalid operand types for binary operator
@@ -5676,8 +5583,7 @@ remove_value_bound.bone:3:1: BONE-ENTRY-002: a package may declare at most one @
 6:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 @ tests/programs/prelude_functions_rejected_arguments/get_value_passed.bone errors
 9:18: BONE-TYPE-034: this function of the standard prelude is not a value: it can only be called
-@ tests/programs/prelude_functions_rejected_arguments/keys_of_list.bone errors
-5:13: BONE-TYPE-018: generic call has an uninferred type argument
+@follow-on tests/programs/prelude_functions_rejected_arguments/keys_of_list.bone errors
 5:22: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 6:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 @ tests/programs/prelude_functions_rejected_arguments/length_as_typed_value.bone errors
@@ -5700,8 +5606,7 @@ remove_value_bound.bone:3:1: BONE-ENTRY-002: a package may declare at most one @
 6:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 @ tests/programs/prelude_functions_rejected_arguments/length_with_two_arguments.bone errors
 5:12: BONE-TYPE-006: function call has the wrong number of arguments
-@ tests/programs/prelude_functions_rejected_arguments/remove_from_list.bone errors
-5:14: BONE-TYPE-018: generic call has an uninferred type argument
+@follow-on tests/programs/prelude_functions_rejected_arguments/remove_from_list.bone errors
 5:25: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 6:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 @ tests/programs/prelude_functions_rejected_arguments/remove_value_bound.bone errors
@@ -5709,9 +5614,7 @@ remove_value_bound.bone:3:1: BONE-ENTRY-002: a package may declare at most one @
 6:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 @ tests/programs/prelude_int_helpers errors
 shadow.bone:9:1: BONE-ENTRY-002: a package may declare at most one @entry function
-@ tests/programs/prelude_int_helpers/main.bone errors
-9:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-9:16: BONE-TYPE-002: invalid operand types for binary operator
+@follow-on tests/programs/prelude_int_helpers/main.bone errors
 9:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 18:25: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 18:36: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
@@ -5771,11 +5674,8 @@ variable_named_length_then_called.bone:3:1: BONE-ENTRY-002: a package may declar
 4:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 9:18: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 9:21: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
-@ tests/programs/prelude_local_names_shadow/parameter_named_get_then_called.bone errors
-4:12: BONE-MATCH-001: match expression is not exhaustive
+@follow-on tests/programs/prelude_local_names_shadow/parameter_named_get_then_called.bone errors
 4:18: BONE-TYPE-010: expression is not callable
-5:9: BONE-MATCH-001: variant pattern requires an exact enum value
-6:9: BONE-MATCH-001: variant pattern requires an exact enum value
 12:18: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 12:21: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 @ tests/programs/prelude_local_names_shadow/shadow_ends_with_its_block.bone errors
@@ -5884,13 +5784,11 @@ main.bone:16:50: BONE-TYPE-002: invalid operand types for binary operator
 15:55: BONE-TYPE-002: invalid operand types for binary operator
 15:102: BONE-TYPE-002: invalid operand types for binary operator
 16:50: BONE-TYPE-002: invalid operand types for binary operator
-@ tests/programs/quantifier_ensures_with_old errors
-main.bone:8:36: BONE-TYPE-002: invalid operand types for binary operator
+@follow-on tests/programs/quantifier_ensures_with_old errors
 main.bone:8:49: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:11:36: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 main.bone:55:23: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/quantifier_ensures_with_old/main.bone errors
-8:36: BONE-TYPE-002: invalid operand types for binary operator
+@follow-on tests/programs/quantifier_ensures_with_old/main.bone errors
 8:49: BONE-TYPE-002: invalid operand types for binary operator
 11:36: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 55:23: BONE-TYPE-005: function argument type does not match parameter type
@@ -5995,10 +5893,9 @@ while_inside.bone:7:9: BONE-PARSE-022: this statement is not allowed in the body
 @ tests/programs/quantifier_rejected/compound_assignment.bone errors
 6:18: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 6:21: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
-@ tests/programs/quantifier_rejected/count_body_not_bool.bone errors
+@follow-on tests/programs/quantifier_rejected/count_body_not_bool.bone errors
 5:18: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 5:21: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
-6:26: BONE-TYPE-037: the body of 'all', 'any' and 'count' is a condition of type Bool
 @ tests/programs/quantifier_rejected/effectful_call.bone errors
 5:12: BONE-TYPE-002: invalid operand types for binary operator
 13:37: BONE-TYPE-005: function argument type does not match parameter type
@@ -6042,8 +5939,7 @@ while_inside.bone:7:9: BONE-PARSE-022: this statement is not allowed in the body
 4:34: BONE-TYPE-002: invalid operand types for binary operator
 6:23: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 12:16: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/quantifier_rejected/old_of_bound_name.bone errors
-4:38: BONE-TYPE-002: invalid operand types for binary operator
+@follow-on tests/programs/quantifier_rejected/old_of_bound_name.bone errors
 4:47: BONE-TYPE-002: invalid operand types for binary operator
 6:32: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 12:16: BONE-TYPE-005: function argument type does not match parameter type
@@ -6119,15 +6015,11 @@ main.bone:30:34: BONE-TYPE-005: function argument type does not match parameter 
 13:8: BONE-TYPE-002: invalid operand types for binary operator
 19:8: BONE-TYPE-002: invalid operand types for binary operator
 30:34: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/quantifier_words_are_ordinary_names errors
+@follow-on tests/programs/quantifier_words_are_ordinary_names errors
 main.bone:61:33: BONE-TYPE-013: record field value has the wrong type
-main.bone:62:19: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:62:19: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:62:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-@ tests/programs/quantifier_words_are_ordinary_names/main.bone errors
+@follow-on tests/programs/quantifier_words_are_ordinary_names/main.bone errors
 61:33: BONE-TYPE-013: record field value has the wrong type
-62:19: BONE-TYPE-002: invalid operand types for binary operator
-62:19: BONE-TYPE-005: function argument type does not match parameter type
 62:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 @ tests/programs/range_patterns ok
 @ tests/programs/range_patterns/main.bone ok
@@ -6173,10 +6065,9 @@ low_bound_not_a_literal.bone:5:14: BONE-PARSE-016: a range bound is an Int64 lit
 5:9: BONE-MATCH-001: a range pattern requires an exact Int64 value
 @ tests/programs/range_patterns_rejected/reversed_range.bone errors
 5:9: BONE-MATCH-001: a range pattern requires an exact Int64 value
-@ tests/programs/record_assignment errors
+@follow-on tests/programs/record_assignment errors
 main.bone:17:34: BONE-TYPE-013: record field value has the wrong type
 main.bone:18:35: BONE-TYPE-013: record field value has the wrong type
-main.bone:22:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 main.bone:22:24: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:23:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 main.bone:25:36: BONE-TYPE-002: invalid operand types for binary operator
@@ -6184,10 +6075,9 @@ main.bone:25:36: BONE-TYPE-013: record field value has the wrong type
 main.bone:26:8: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:27:12: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:27:39: BONE-TYPE-002: invalid operand types for binary operator
-@ tests/programs/record_assignment/main.bone errors
+@follow-on tests/programs/record_assignment/main.bone errors
 17:34: BONE-TYPE-013: record field value has the wrong type
 18:35: BONE-TYPE-013: record field value has the wrong type
-22:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 22:24: BONE-TYPE-002: invalid operand types for binary operator
 23:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 25:36: BONE-TYPE-002: invalid operand types for binary operator
@@ -6227,40 +6117,34 @@ main.bone:23:73: BONE-TYPE-013: record field value has the wrong type
 15:14: BONE-TYPE-002: invalid operand types for binary operator
 22:30: BONE-TYPE-013: record field value has the wrong type
 23:73: BONE-TYPE-013: record field value has the wrong type
-@ tests/programs/record_update errors
+@follow-on tests/programs/record_update errors
 main.bone:26:33: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:51:11: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 main.bone:71:92: BONE-TYPE-013: record field value has the wrong type
 main.bone:81:68: BONE-TYPE-013: record field value has the wrong type
 main.bone:94:41: BONE-TYPE-013: record field value has the wrong type
 main.bone:94:64: BONE-TYPE-013: record field value has the wrong type
-main.bone:95:9: BONE-TYPE-004: return type mismatch: expected Text, found Int64
-main.bone:95:16: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:97:41: BONE-TYPE-013: record field value has the wrong type
-@ tests/programs/record_update/main.bone errors
+@follow-on tests/programs/record_update/main.bone errors
 26:33: BONE-TYPE-002: invalid operand types for binary operator
 51:11: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 71:92: BONE-TYPE-013: record field value has the wrong type
 81:68: BONE-TYPE-013: record field value has the wrong type
 94:41: BONE-TYPE-013: record field value has the wrong type
 94:64: BONE-TYPE-013: record field value has the wrong type
-95:9: BONE-TYPE-004: return type mismatch: expected Text, found Int64
-95:16: BONE-TYPE-002: invalid operand types for binary operator
 97:41: BONE-TYPE-013: record field value has the wrong type
-@ tests/programs/record_update_generic_wrapped errors
+@follow-on tests/programs/record_update_generic_wrapped errors
 main.bone:19:43: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:23:33: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:23:33: BONE-TYPE-013: record field value has the wrong type
 main.bone:33:90: BONE-TYPE-013: record field value has the wrong type
 main.bone:35:82: BONE-TYPE-013: record field value has the wrong type
 main.bone:36:39: BONE-TYPE-013: record field value has the wrong type
 main.bone:39:71: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 main.bone:40:73: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 main.bone:41:45: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-@ tests/programs/record_update_generic_wrapped/main.bone errors
+@follow-on tests/programs/record_update_generic_wrapped/main.bone errors
 19:43: BONE-TYPE-002: invalid operand types for binary operator
 23:33: BONE-TYPE-002: invalid operand types for binary operator
-23:33: BONE-TYPE-013: record field value has the wrong type
 33:90: BONE-TYPE-013: record field value has the wrong type
 35:82: BONE-TYPE-013: record field value has the wrong type
 36:39: BONE-TYPE-013: record field value has the wrong type
@@ -6596,30 +6480,24 @@ main.bone:19:25: BONE-TYPE-024: type constructor argument does not match its rep
 3:48: BONE-TYPE-002: invalid operand types for binary operator
 12:20: BONE-TYPE-024: type constructor argument does not match its representation
 19:25: BONE-TYPE-024: type constructor argument does not match its representation
-@ tests/programs/refinement_predicate_calls errors
+@follow-on tests/programs/refinement_predicate_calls errors
 main.bone:5:51: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:8:13: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:13:8: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:16:28: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:16:32: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:18:31: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:18:31: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:21:31: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:21:31: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:23:27: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:23:27: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/refinement_predicate_calls/main.bone errors
+@follow-on tests/programs/refinement_predicate_calls/main.bone errors
 5:51: BONE-TYPE-005: function argument type does not match parameter type
 8:13: BONE-TYPE-002: invalid operand types for binary operator
 13:8: BONE-TYPE-002: invalid operand types for binary operator
 16:28: BONE-TYPE-005: function argument type does not match parameter type
 16:32: BONE-TYPE-002: invalid operand types for binary operator
 18:31: BONE-TYPE-002: invalid operand types for binary operator
-18:31: BONE-TYPE-005: function argument type does not match parameter type
 21:31: BONE-TYPE-002: invalid operand types for binary operator
-21:31: BONE-TYPE-005: function argument type does not match parameter type
 23:27: BONE-TYPE-002: invalid operand types for binary operator
-23:27: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/refinement_predicate_lambdas errors
 main.bone:7:93: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:41:17: BONE-TYPE-024: type constructor argument does not match its representation
@@ -7065,8 +6943,7 @@ truncated.bone:2:9: BONE-PARSE-001: expected a function name; found end of file
 1:1: BONE-PARSE-004: a Bone source file must begin with a module declaration; found record
 @ tests/programs/session_rejections/ownership_error.bone errors
 6:3: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-@ tests/programs/session_rejections/type_error.bone errors
-3:26: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+@follow-on tests/programs/session_rejections/type_error.bone errors
 3:33: BONE-TYPE-002: invalid operand types for binary operator
 @ tests/programs/shadowing_in_match_arms errors
 main.bone:11:37: BONE-TYPE-014: variant payload has the wrong type
@@ -7119,9 +6996,8 @@ field_of_a_type_name.bone:5:1: BONE-ENTRY-002: a package may declare at most one
 refined_value_as_inout.bone:7:1: BONE-ENTRY-002: a package may declare at most one @entry function
 value_as_inout.bone:7:1: BONE-ENTRY-002: a package may declare at most one @entry function
 value_of_a_type_name.bone:5:1: BONE-ENTRY-002: a package may declare at most one @entry function
-@ tests/programs/stage1_rejected/assign_through_value.bone errors
+@follow-on tests/programs/stage1_rejected/assign_through_value.bone errors
 8:21: BONE-TYPE-024: type constructor argument does not match its representation
-9:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
 11:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
 13:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
 @ tests/programs/stage1_rejected/field_of_a_type_name.bone errors
@@ -7135,17 +7011,13 @@ value_of_a_type_name.bone:5:1: BONE-ENTRY-002: a package may declare at most one
 @ tests/programs/stage1_rejected/value_of_a_type_name.bone errors
 7:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 7:12: BONE-TYPE-033: a type name is not a value: write a value of the type, such as one of its variants or a record with its fields
-@ tests/programs/state_threading errors
+@follow-on tests/programs/state_threading errors
 main.bone:13:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 main.bone:21:33: BONE-TYPE-013: record field value has the wrong type
-main.bone:27:19: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:27:19: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:27:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-@ tests/programs/state_threading/main.bone errors
+@follow-on tests/programs/state_threading/main.bone errors
 13:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 21:33: BONE-TYPE-013: record field value has the wrong type
-27:19: BONE-TYPE-002: invalid operand types for binary operator
-27:19: BONE-TYPE-005: function argument type does not match parameter type
 27:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 @ tests/programs/syntax_contracts errors
 refinement_fails_at_end.bone:5:1: BONE-PARSE-011: expected the error a failed refinement fails with; found end of file
@@ -7746,14 +7618,12 @@ main.bone:32:17: BONE-TYPE-034: no function of this name takes a first argument 
 21:79: BONE-TYPE-013: record field value has the wrong type
 25:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 32:17: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-@ tests/programs/text_append_places errors
-main.bone:11:5: BONE-TYPE-002: invalid operand types for binary operator
+@follow-on tests/programs/text_append_places errors
 main.bone:11:18: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:17:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 main.bone:40:44: BONE-TYPE-013: record field value has the wrong type
 main.bone:45:25: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-@ tests/programs/text_append_places/main.bone errors
-11:5: BONE-TYPE-002: invalid operand types for binary operator
+@follow-on tests/programs/text_append_places/main.bone errors
 11:18: BONE-TYPE-002: invalid operand types for binary operator
 17:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 40:44: BONE-TYPE-013: record field value has the wrong type
@@ -7899,9 +7769,7 @@ main.bone:9:1: BONE-ENTRY-002: a package may declare at most one @entry function
 @ tests/programs/text_from_int/digits.bone errors
 6:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 12:34: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/text_from_int/main.bone errors
-6:19: BONE-TYPE-002: invalid operand types for binary operator
-6:19: BONE-TYPE-005: function argument type does not match parameter type
+@follow-on tests/programs/text_from_int/main.bone errors
 6:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 13:19: BONE-TYPE-005: function argument type does not match parameter type
 14:19: BONE-TYPE-005: function argument type does not match parameter type
@@ -8181,22 +8049,18 @@ main.bone:33:12: BONE-TYPE-002: invalid operand types for binary operator
 9:5: BONE-TYPE-023: implementation method signature does not match its requirement
 14:13: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 33:12: BONE-TYPE-002: invalid operand types for binary operator
-@ tests/programs/trait_self_result errors
+@follow-on tests/programs/trait_self_result errors
 main.bone:16:33: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:16:33: BONE-TYPE-013: record field value has the wrong type
 main.bone:19:12: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:23:9: BONE-TYPE-004: return type mismatch: expected (Meters, Int64), found (Meters, Bool)
 main.bone:23:34: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:23:34: BONE-TYPE-013: record field value has the wrong type
 main.bone:25:59: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 main.bone:50:30: BONE-TYPE-013: record field value has the wrong type
-@ tests/programs/trait_self_result/main.bone errors
+@follow-on tests/programs/trait_self_result/main.bone errors
 16:33: BONE-TYPE-002: invalid operand types for binary operator
-16:33: BONE-TYPE-013: record field value has the wrong type
 19:12: BONE-TYPE-002: invalid operand types for binary operator
 23:9: BONE-TYPE-004: return type mismatch: expected (Meters, Int64), found (Meters, Bool)
 23:34: BONE-TYPE-002: invalid operand types for binary operator
-23:34: BONE-TYPE-013: record field value has the wrong type
 25:59: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 50:30: BONE-TYPE-013: record field value has the wrong type
 @ tests/programs/trait_static_dispatch errors
@@ -8324,8 +8188,7 @@ traits.bone:22:12: BONE-TYPE-022: type argument does not satisfy its trait bound
 @ tests/programs/types_accepted/traits.bone errors
 18:12: BONE-TYPE-021: no trait method candidate for receiver type
 22:12: BONE-TYPE-022: type argument does not satisfy its trait bound
-@ tests/programs/types_basic_rejected errors
-main.bone:4:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+@follow-on tests/programs/types_basic_rejected errors
 main.bone:4:12: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:8:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 main.bone:12:15: BONE-TYPE-003: if condition must have type Bool
@@ -8348,8 +8211,7 @@ main.bone:65:55: BONE-TYPE-009: type arguments do not match the type parameters 
 main.bone:65:62: BONE-TYPE-009: unresolved declared type
 main.bone:69:23: BONE-TYPE-009: type arguments do not match the type parameters of the type
 main.bone:69:47: BONE-TYPE-009: type arguments do not match the type parameters of the type
-@ tests/programs/types_basic_rejected/main.bone errors
-4:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+@follow-on tests/programs/types_basic_rejected/main.bone errors
 4:12: BONE-TYPE-002: invalid operand types for binary operator
 8:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 12:15: BONE-TYPE-003: if condition must have type Bool
@@ -8471,7 +8333,7 @@ traits.bone:113:17: BONE-TYPE-021: no trait method candidate for receiver type
 101:5: BONE-TYPE-004: return type mismatch: expected UserId, found Int64
 105:12: BONE-TYPE-021: no trait method candidate for receiver type
 113:17: BONE-TYPE-021: no trait method candidate for receiver type
-@ tests/programs/types_capabilities_rejected errors
+@follow-on tests/programs/types_capabilities_rejected errors
 main.bone:12:18: BONE-TYPE-015: capability has no operation with this name
 main.bone:15:30: BONE-TYPE-009: capability type qualifier does not match the declaration
 main.bone:21:22: BONE-TYPE-005: function argument type does not match parameter type
@@ -8491,10 +8353,9 @@ main.bone:83:5: BONE-AUTHORITY-001: an assignment cannot replace a capability wh
 main.bone:94:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
 main.bone:100:5: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 main.bone:105:12: BONE-TYPE-015: an interface cannot be constructed; construct a capability that implements it
-main.bone:110:5: BONE-FAIL-002: this call cannot fail, so it must not be marked with 'try'
 main.bone:110:16: BONE-TYPE-015: capability has no operation with this name
 main.bone:115:12: BONE-FAIL-001: this call can fail with FileError: mark it with 'try'
-@ tests/programs/types_capabilities_rejected/main.bone errors
+@follow-on tests/programs/types_capabilities_rejected/main.bone errors
 12:18: BONE-TYPE-015: capability has no operation with this name
 15:30: BONE-TYPE-009: capability type qualifier does not match the declaration
 21:22: BONE-TYPE-005: function argument type does not match parameter type
@@ -8514,10 +8375,9 @@ main.bone:115:12: BONE-FAIL-001: this call can fail with FileError: mark it with
 94:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
 100:5: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 105:12: BONE-TYPE-015: an interface cannot be constructed; construct a capability that implements it
-110:5: BONE-FAIL-002: this call cannot fail, so it must not be marked with 'try'
 110:16: BONE-TYPE-015: capability has no operation with this name
 115:12: BONE-FAIL-001: this call can fail with FileError: mark it with 'try'
-@ tests/programs/types_collections_rejected errors
+@follow-on tests/programs/types_collections_rejected errors
 bytes.bone:4:21: BONE-TYPE-041: 256 is not a byte (0 to 255)
 bytes.bone:4:26: BONE-TYPE-041: a byte is an Int64 from 0 to 255, but this element has type Bool
 bytes.bone:4:35: BONE-TYPE-041: -1 is not a byte (0 to 255)
@@ -8536,7 +8396,6 @@ main.bone:8:13: BONE-TYPE-034: this function of the standard prelude is not a va
 main.bone:13:14: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
 main.bone:18:13: BONE-TYPE-035: the types of this map's keys and values are unknown: say them where the map is used, as in 'let name: Map<Text, Int64> = [:]'
 main.bone:23:12: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
-main.bone:23:18: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
 main.bone:27:18: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Int64
 main.bone:32:27: BONE-TYPE-035: the keys of a map have one type and its values have one type, but this one does not have type Int64
 main.bone:37:27: BONE-TYPE-035: '[:]' is the empty map, but a list is expected here: write '[]'
@@ -8582,13 +8441,12 @@ main.bone:156:39: BONE-TYPE-032: a type argument must be data, but function() ->
 31:13: BONE-TYPE-002: invalid operand types for binary operator
 32:13: BONE-TYPE-002: invalid operand types for binary operator
 36:13: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
-@ tests/programs/types_collections_rejected/main.bone errors
+@follow-on tests/programs/types_collections_rejected/main.bone errors
 4:12: BONE-TYPE-034: no function of this name takes a first argument of type Int64
 8:13: BONE-TYPE-034: this function of the standard prelude is not a value: it can only be called
 13:14: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
 18:13: BONE-TYPE-035: the types of this map's keys and values are unknown: say them where the map is used, as in 'let name: Map<Text, Int64> = [:]'
 23:12: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
-23:18: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
 27:18: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Int64
 32:27: BONE-TYPE-035: the keys of a map have one type and its values have one type, but this one does not have type Int64
 37:27: BONE-TYPE-035: '[:]' is the empty map, but a list is expected here: write '[]'
@@ -8679,7 +8537,7 @@ main.bone:64:12: BONE-FAIL-001: this call can fail with E: mark it with 'try'
 47:13: BONE-TYPE-033: a type name is not a value: write a value of the type, such as one of its variants or a record with its fields
 52:18: BONE-CONTRACT-001: contract predicate must have type Bool
 64:12: BONE-FAIL-001: this call can fail with E: mark it with 'try'
-@ tests/programs/types_generics_rejected errors
+@follow-on tests/programs/types_generics_rejected errors
 data_arguments.bone:19:38: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
 data_arguments.bone:20:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 data_arguments.bone:23:41: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
@@ -8689,14 +8547,9 @@ data_arguments.bone:38:16: BONE-TYPE-032: a type argument must be data, but Toke
 data_arguments.bone:42:38: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 main.bone:31:20: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:31:20: BONE-TYPE-017: generic argument inference produced conflicting exact types
-main.bone:35:5: BONE-TYPE-004: return type mismatch: expected Int64, found T
 main.bone:35:12: BONE-TYPE-018: generic call has an uninferred type argument
 main.bone:39:12: BONE-TYPE-016: explicit type argument count does not match the declaration
-main.bone:43:5: BONE-TYPE-004: return type mismatch: expected Int64, found T
 main.bone:43:12: BONE-TYPE-016: explicit type argument count does not match the declaration
-main.bone:43:12: BONE-TYPE-018: generic call has an uninferred type argument
-main.bone:47:5: BONE-TYPE-004: return type mismatch: expected Int64, found T
-main.bone:47:12: BONE-TYPE-018: generic call has an uninferred type argument
 main.bone:47:17: BONE-TYPE-009: '_' is not a type: every type and type argument is written explicitly
 main.bone:50:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
 main.bone:54:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
@@ -8718,7 +8571,6 @@ main.bone:112:41: BONE-TYPE-009: capability qualifies only a direct capability d
 main.bone:116:40: BONE-TYPE-009: capability qualifies only a direct capability declaration
 main.bone:120:36: BONE-TYPE-009: capability qualifies only a direct capability declaration
 main.bone:128:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
-main.bone:142:5: BONE-TYPE-018: generic call has an uninferred type argument
 main.bone:142:19: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 representation_safety.bone:18:26: BONE-TYPE-024: type representations cannot contain capabilities
 representation_safety.bone:22:55: BONE-TYPE-032: a type argument must be data, but Clock is or holds a capability or a function
@@ -8735,17 +8587,12 @@ representation_safety.bone:27:44: BONE-TYPE-032: a type argument must be data, b
 33:15: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
 38:16: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
 42:38: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
-@ tests/programs/types_generics_rejected/main.bone errors
+@follow-on tests/programs/types_generics_rejected/main.bone errors
 31:20: BONE-TYPE-005: function argument type does not match parameter type
 31:20: BONE-TYPE-017: generic argument inference produced conflicting exact types
-35:5: BONE-TYPE-004: return type mismatch: expected Int64, found T
 35:12: BONE-TYPE-018: generic call has an uninferred type argument
 39:12: BONE-TYPE-016: explicit type argument count does not match the declaration
-43:5: BONE-TYPE-004: return type mismatch: expected Int64, found T
 43:12: BONE-TYPE-016: explicit type argument count does not match the declaration
-43:12: BONE-TYPE-018: generic call has an uninferred type argument
-47:5: BONE-TYPE-004: return type mismatch: expected Int64, found T
-47:12: BONE-TYPE-018: generic call has an uninferred type argument
 47:17: BONE-TYPE-009: '_' is not a type: every type and type argument is written explicitly
 50:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
 54:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
@@ -8767,7 +8614,6 @@ representation_safety.bone:27:44: BONE-TYPE-032: a type argument must be data, b
 116:40: BONE-TYPE-009: capability qualifies only a direct capability declaration
 120:36: BONE-TYPE-009: capability qualifies only a direct capability declaration
 128:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
-142:5: BONE-TYPE-018: generic call has an uninferred type argument
 142:19: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 @ tests/programs/types_match_rejected errors
 main.bone:9:12: BONE-MATCH-001: match expression is not exhaustive
@@ -9002,10 +8848,8 @@ representations.bone:80:27: BONE-TYPE-024: type constructor argument does not ma
 72:12: BONE-TYPE-016: a generic type is constructed with its type arguments written
 76:12: BONE-TYPE-024: type construction requires exactly one positional argument
 80:27: BONE-TYPE-024: type constructor argument does not match its representation
-@ tests/programs/types_statements_rejected errors
-main.bone:4:5: BONE-TYPE-004: return type mismatch: expected Text, found Int64
+@follow-on tests/programs/types_statements_rejected errors
 main.bone:4:12: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:8:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 main.bone:8:12: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:12:12: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:17:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
@@ -9058,10 +8902,8 @@ markers.bone:88:12: BONE-TYPE-002: invalid operand types for binary operator
 markers.bone:92:39: BONE-TYPE-013: record field value has the wrong type
 markers.bone:94:31: BONE-TYPE-039: a constructor has no inout parameters, so no argument is written 'inout'
 markers.bone:95:12: BONE-TYPE-002: invalid operand types for binary operator
-@ tests/programs/types_statements_rejected/main.bone errors
-4:5: BONE-TYPE-004: return type mismatch: expected Text, found Int64
+@follow-on tests/programs/types_statements_rejected/main.bone errors
 4:12: BONE-TYPE-002: invalid operand types for binary operator
-8:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 8:12: BONE-TYPE-002: invalid operand types for binary operator
 12:12: BONE-TYPE-002: invalid operand types for binary operator
 17:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
@@ -9250,9 +9092,8 @@ main.bone:52:28: BONE-TYPE-014: variant payload has the wrong type
 52:28: BONE-TYPE-014: variant payload has the wrong type
 @ tests/programs/value_trait_method_precedence errors
 not_a_field.bone:16:1: BONE-ENTRY-002: a package may declare at most one @entry function
-@ tests/programs/value_trait_method_precedence/main.bone errors
+@follow-on tests/programs/value_trait_method_precedence/main.bone errors
 30:23: BONE-TYPE-024: type constructor argument does not match its representation
-33:44: BONE-TYPE-018: generic call has an uninferred type argument
 @ tests/programs/value_trait_method_precedence/not_a_field.bone errors
 18:18: BONE-TYPE-024: type constructor argument does not match its representation
 @ tests/programs/variant_test errors
@@ -9268,10 +9109,9 @@ wrapped.bone:12:1: BONE-ENTRY-002: a package may declare at most one @entry func
 @ tests/programs/variant_value_rejected/plain.bone errors
 8:17: BONE-TYPE-020: an enum variant with a payload is not a value: call it, or wrap the call in a lambda
 16:9: BONE-TYPE-008: match arms must produce the same type
-@ tests/programs/variant_value_rejected/wrapped.bone errors
+@follow-on tests/programs/variant_value_rejected/wrapped.bone errors
 15:71: BONE-TYPE-014: variant payload has the wrong type
 18:9: BONE-TYPE-008: match arms must produce the same type
-20:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 @ tests/programs/wildcard_names_rejected errors
 let_underscore_is_not_a_value.bone:6:12: BONE-RESOLVE-002: unresolved name
 parameter_underscore_is_not_a_value.bone:4:12: BONE-RESOLVE-002: unresolved name

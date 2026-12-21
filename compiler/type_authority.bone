@@ -333,7 +333,7 @@ effects { pure }
 /// the root its authority clause names.
 function body_authority(c: inout Checker, body: Block, body_type: Ty, at: Span, message: Text) -> () effects { pure } {
     let some(root) = expected_authority(c) else { return }
-    if body_type == Ty.never { return }
+    if body_type is never | error { return }
     if origin_at(c, (c.source, body.span.start, body.span.end), true) != Option.some([root]) {
         report(inout c, at, "BONE-AUTHORITY-001", message)
     }

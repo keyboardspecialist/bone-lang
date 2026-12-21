@@ -113,7 +113,7 @@ effects { pure }
         assignment(_, _, _, _) => assignment_effect(inout c, statement)
         return_statement(span, value) => {
             let value_type = expected_type(inout c, value, c.expected_return)
-            if expected_authority(c) is some(root) {
+            if value_type != Ty.error && expected_authority(c) is some(root) {
                 if origin_at(c, key_of(c, value), true) != Option.some([root]) {
                     report(inout c, span, "BONE-AUTHORITY-001",
                         "returned capability does not derive from the declared authority source")
@@ -223,7 +223,8 @@ effects { pure }
         if declared != Ty.error && !assignable(inout c, declared, value, Option.some(c_span(c, initializer))) {
             report(inout c, span, "BONE-TYPE-002", "initializer does not have the binding's declared type")
         }
-        value = declared
+        // Where the authority of a value with an error comes from is unknown.
+        if value != Ty.error || !holds_authority(c, declared) { value = declared }
     }
     let local = match simple {
         some(name) => get(c.local_at, (c.source, name.start))
@@ -310,15 +311,16 @@ function assignment_effect(c: inout Checker, statement: Statement) -> (Ty, Bool)
     }
     if !valid_target && capture {
         report(inout c, span, "BONE-TYPE-025", "a lambda cannot assign to a name it captures: it holds a copy")
-    } else if !valid_target {
+    } else if !valid_target && (root is some(_) || target_type != Ty.error) {
         report(inout c, span, "BONE-TYPE-025", "assignment target must be a mutable local or inout parameter place")
     }
     let compound = operator != Kind.equal
     let joined = operator == Kind.plus_equal && joinable(c, target_type)
-    let expected = if compound && !joined { Ty.int64 } else { target_type }
+    let expected = if compound && !joined && target_type != Ty.error { Ty.int64 } else { target_type }
     let value = expected_type(inout c, value_expression, expected)
+    if target_type == Ty.error || value == Ty.error { return (Ty.unit, true) }
     let fits = valid_target && (!compound || joined || target_type == Ty.int64)
-        && (!compound || joined || value is int64 | never | error)
+        && (!compound || joined || value is int64 | never)
         && assignable(inout c, expected, value, Option.some(c_span(c, value_expression)))
     if valid_target && !fits {
         report(inout c, span, "BONE-TYPE-002", "assignment value is not assignable to the mutable local's fixed type")
@@ -342,6 +344,8 @@ function match_type(c: inout Checker, expression: Expr, dropped: Bool) -> Ty eff
     // The patterns of the unguarded arms so far.
     var rows: List<Option<Pattern>> = []
     var overflow_reported = false
+    // Whether what an arm matches is unknown.
+    var undecided = scrutinee == Ty.error
     for arm in arms {
         deferred += [false]
         if pattern_type(inout c, arm.pattern, scrutinee, 0) {
@@ -354,6 +358,8 @@ function match_type(c: inout Checker, expression: Expr, dropped: Bool) -> Ty eff
                 report(inout c, at, "BONE-MATCH-001", "match arm is structurally unreachable")
             }
             if arm.guard is none { rows += [Option.some(arm.pattern)] }
+        } else if meets_error(c, arm.pattern, 0) {
+            undecided = true
         }
         if arm.guard is some(guard) { guard_type(inout c, guard, "match guard must have exact type Bool") }
         if dropped {
@@ -362,13 +368,13 @@ function match_type(c: inout Checker, expression: Expr, dropped: Bool) -> Ty eff
             continue
         }
         var arm_expected = context
-        if arm_expected == Ty.unknown && have_result && !(result is never | error) { arm_expected = result }
+        if arm_expected == Ty.unknown && have_result && result != Ty.never { arm_expected = result }
         if arm_expected == Ty.unknown && needs_context(c, arm.value, 0) {
             deferred[length(deferred) - 1] = true
             continue
         }
         let arm_type = expected_type(inout c, arm.value, arm_expected)
-        if !have_result || result == Ty.never {
+        if !have_result || result == Ty.never || arm_type == Ty.error {
             result = arm_type
             have_result = true
         } else if arm_type != Ty.never && !loosely_equal(result, arm_type) {
@@ -380,9 +386,9 @@ function match_type(c: inout Checker, expression: Expr, dropped: Bool) -> Ty eff
     for arm in arms {
         position += 1
         if !deferred[position - 1] { continue }
-        let arm_expected = if have_result && !(result is never | error) { result } else { Ty.unknown }
+        let arm_expected = if have_result && result != Ty.never { result } else { Ty.unknown }
         let arm_type = expected_type(inout c, arm.value, arm_expected)
-        if !have_result || result == Ty.never {
+        if !have_result || result == Ty.never || arm_type == Ty.error {
             result = arm_type
             have_result = true
         } else if arm_type != Ty.never && !loosely_equal(result, arm_type) {
@@ -391,7 +397,7 @@ function match_type(c: inout Checker, expression: Expr, dropped: Bool) -> Ty eff
         }
     }
     let uninhabited = !inhabited(c, scrutinee)
-    if !uninhabited {
+    if !uninhabited && !undecided {
         let (absent, overflow) = missing(c, rows, scrutinee)
         if overflow && !overflow_reported {
             report_overflow(inout c, c_span(c, expression))
@@ -401,6 +407,17 @@ function match_type(c: inout Checker, expression: Expr, dropped: Bool) -> Ty eff
     }
     if have_result { return result }
     return if uninhabited { Ty.never } else { Ty.error }
+}
+
+/// Whether a part of a pattern that was checked stands for a value of the
+/// error type.
+function meets_error(c: Checker, pattern: Pattern, depth: Int64) -> Bool effects { pure } decreases { 64 - depth } {
+    if depth >= 64 { return false }
+    let span = pattern_span(pattern)
+    if get(c.patterns, (c.source, span.start, span.end)) is some((ty, _, _)) {
+        if ty == Ty.error { return true }
+    }
+    return any part in parts(pattern) { meets_error(c, part, depth + 1) }
 }
 
 /// A guard: a pure condition of type Bool.
@@ -430,6 +447,10 @@ function pattern_type(c: inout Checker, pattern: Pattern, expected: Ty, depth: I
     }
     let span = pattern_span(pattern)
     c.patterns[(c.source, span.start, span.end)] = (expected, false, false)
+    if expected == Ty.error {
+        poison(inout c, pattern, depth)
+        return pattern is wildcard(_) | binding(_) | typed(_, _, _)
+    }
     let bytes = source_bytes(c)
     return match pattern {
         wildcard(_) | error(_) => true
@@ -458,9 +479,7 @@ function pattern_type(c: inout Checker, pattern: Pattern, expected: Ty, depth: I
             }
         }
         range(span, low, high) => {
-            if expected == Ty.error {
-                false
-            } else if expected != Ty.int64 {
+            if expected != Ty.int64 {
                 report(inout c, span, "BONE-MATCH-001", "a range pattern requires an exact Int64 value")
                 false
             } else {
@@ -592,7 +611,7 @@ function pattern_type(c: inout Checker, pattern: Pattern, expected: Ty, depth: I
 function binding_pattern(c: inout Checker, span: Span, name: Span, typed: Bool, expected: Ty) -> Bool effects { pure } {
     let local = pattern_local(c, name)
     let first = if local < 0 { Ty.error } else { c.locals[local] }
-    if c.later_alternative != 0 && !(first is error | unknown) && expected != Ty.error && first != expected {
+    if c.later_alternative != 0 && !(first is error | unknown) && first != expected {
         report(inout c, span, "BONE-MATCH-003", "every alternative binds a name with one type, but '"
             + text_of(c, name) + "' has type " + spell(c, expected, 0) + " here and " + spell(c, first, 0)
             + " in the first alternative")
@@ -616,7 +635,6 @@ function binding_pattern(c: inout Checker, span: Span, name: Span, typed: Bool, 
 /// An Int64 or Text literal pattern.
 function literal_pattern(c: inout Checker, span: Span, integer: Bool, expected: Ty) -> Bool effects { pure } {
     let literal = if integer { Ty.int64 } else { Ty.text }
-    if expected == Ty.error { return false }
     let bytes = source_bytes(c)
     if expected != literal {
         let definition = nominal_declaration(expected)
@@ -893,7 +911,14 @@ function try_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Expr
     c.try_call = Option.none
     c.try_operand = outer_operand
     let (known, pending) = call_failure(c, operation_key, operation, true)
-    let doubted = call_doubted(c, operation)
+    // A call without a type, or an arm that names one with an error, leaves
+    // open which arm takes the result.
+    var doubted = call_doubted(c, operation) || call_type == Ty.error
+    if recovery is some(arms) {
+        for arm in arms {
+            if arm.pattern is typed(_, _, written) { doubted = doubted || written_type(inout c, written) == Ty.error }
+        }
+    }
     if doubted { failure_doubted(inout c) }
     let some(arms) = recovery else {
         failure_propagates(inout c, known, pending)
@@ -902,7 +927,7 @@ function try_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Expr
     let (_, try_start, try_end) = key
     let tried_at = Span { start = try_start, end = try_end }
     let resolvable = length(pending) == 0 && length(known) != 0 && !doubted
-    var rejected = length(pending) != 0
+    var rejected = length(pending) != 0 || doubted
     if length(pending) != 0 {
         report(inout c, tried_at, "BONE-FAIL-010",
             "the errors of this call are still being inferred, because the function it calls is in a recursive group without effects clauses; declare that function's effects to recover from it")
@@ -922,6 +947,9 @@ function try_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Expr
     // Each arm's error type, or -1; its row of the analysis, none for an
     // arm that tests the type alone; and whether it has a guard.
     var arm_rows: List<(Int64, Option<Pattern>, Bool)> = []
+    // Whether an arm has the error type, so that the sources of a capability
+    // the `try` gives are unknown.
+    var arm_failed = false
     var overflow_reported = false
     for arm in arms {
         deferred += [false]
@@ -975,8 +1003,14 @@ function try_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Expr
             have_result = true
             continue
         }
+        if doubted {
+            // Whether an arm takes the result is unknown.
+            stray_type(inout c, arm.value)
+            continue
+        }
         if !takes_result {
             let arm_type = expected_type(inout c, arm.value, call_type)
+            arm_failed = arm_failed || arm_type == Ty.error
             if !(arm_type is never | error) && !(call_type is error | unknown)
                 && !assignable(inout c, call_type, arm_type, Option.some(c_span(c, arm.value))) {
                     report(inout c, arm_span(c, arm), "BONE-FAIL-006",
@@ -985,16 +1019,16 @@ function try_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Expr
             continue
         }
         var arm_expected = context
-        if arm_expected == Ty.unknown && have_result && !(result is never | error) { arm_expected = result }
+        if arm_expected == Ty.unknown && have_result && result != Ty.never { arm_expected = result }
         if arm_expected == Ty.unknown && needs_context(c, arm.value, 0) {
             deferred[length(deferred) - 1] = true
             continue
         }
         let arm_type = expected_type(inout c, arm.value, arm_expected)
-        if !have_result || result == Ty.never {
+        if !have_result || result == Ty.never || arm_type == Ty.error {
             result = arm_type
             have_result = true
-        } else if !(arm_type is never | error) && result != Ty.error && !loosely_equal(result, arm_type) {
+        } else if arm_type != Ty.never && !loosely_equal(result, arm_type) {
             report(inout c, arm_span(c, arm), "BONE-FAIL-006",
                 "the arms of a recover block that takes the call's result must all produce the same type or leave the function")
             result = Ty.error
@@ -1004,12 +1038,12 @@ function try_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Expr
     for arm in arms {
         position += 1
         if !deferred[position - 1] { continue }
-        let arm_expected = if have_result && !(result is never | error) { result } else { Ty.unknown }
+        let arm_expected = if have_result && result != Ty.never { result } else { Ty.unknown }
         let arm_type = expected_type(inout c, arm.value, arm_expected)
-        if !have_result || result == Ty.never {
+        if !have_result || result == Ty.never || arm_type == Ty.error {
             result = arm_type
             have_result = true
-        } else if !(arm_type is never | error) && result != Ty.error && !loosely_equal(result, arm_type) {
+        } else if arm_type != Ty.never && !loosely_equal(result, arm_type) {
             report(inout c, arm_span(c, arm), "BONE-FAIL-006",
                 "the arms of a recover block that takes the call's result must all produce the same type or leave the function")
             result = Ty.error
@@ -1050,7 +1084,9 @@ function try_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Expr
     c.try_errors[key] = propagated
     if dropped && !takes_result { return dropped_branch(result, call_type, !have_result) }
     if dropped { return result }
-    if !takes_result { return call_type }
+    if !takes_result {
+        return if doubted || (arm_failed && holds_authority(c, call_type)) { Ty.error } else { call_type }
+    }
     return if have_result { result } else { Ty.error }
 }
 
@@ -1118,7 +1154,8 @@ function fails_guard(c: inout Checker, error_expression: Expr) -> () effects { p
     c.pure_context = "the error of a fails line"
     let error = expected_type(inout c, error_expression, expected)
     c.pure_context = ""
-    if error is error | unknown | never { return }
+    if error == Ty.error { failure_doubted(inout c) }
+    if error is error | never { return }
     if !valid_error_type(c, error) {
         report(inout c, c_span(c, error_expression), "BONE-FAIL-009", invalid_error())
     } else if inferred_owner(c, owner) {
@@ -1142,8 +1179,9 @@ function refinement(c: inout Checker, index: Int64, predicate: Expr, error: Opti
         c.pure_context = "the error of a refined type"
         let error_type = plain_type(inout c, written)
         c.pure_context = ""
-        if error_type is error | unknown | never {
+        if error_type is error | never {
             // Reported where the error went wrong.
+            c.refinement_errors[index] = Ty.error
         } else if valid_error_type(c, error_type) {
             c.refinement_errors[index] = error_type
         } else {
@@ -1173,7 +1211,8 @@ function settle_failures(c: inout Checker) -> () effects { pure } {
         for (from, to) in c.failure_edges {
             let before = length(c.errors[from])
             c.errors[from] = add_errors(c.errors[from], c.errors[to])
-            changed = changed || length(c.errors[from]) != before
+            changed = changed || length(c.errors[from]) != before || (c.doubts[to] && !c.doubts[from])
+            c.doubts[from] = c.doubts[from] || c.doubts[to]
         }
     }
     for index in 0 .. length(c.entries) { c.error_states[index] = 2 }
@@ -1232,8 +1271,9 @@ function settle_site(c: inout Checker, site: Site) -> () effects { pure } {
     c.source = source
     let (known, _) = call_failure(c, site.key, site.expression, site.tried is some(_))
     let update = bare(site.expression) is update(_, _, _)
-    if call_doubted(c, site.expression) || (update && type_at(c, site.key) == Ty.error) {
-        // Reported where the called function, or the update, goes wrong.
+    if call_doubted(c, site.expression) || type_at(c, site.key) == Ty.error {
+        // Reported where the called function, or the call or update, goes
+        // wrong.
         return
     }
     if length(known) == 0 {

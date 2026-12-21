@@ -142,7 +142,8 @@
       "name": "maps_added",
       "program": "maps_added.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "map_rejected/maps_added.bone:5:13: error[BONE-TYPE-002]: invalid operand types for binary operator\n"
     },
     {
       "name": "maps_appended",

@@ -43,17 +43,9 @@ write.bone:67:12: BONE-MATCH-001: match expression is not exhaustive: a literal 
 378:12: BONE-RESOLVE-002: unresolved name
 @ examples/json/value.bone errors
 57:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
-@ examples/json/write.bone errors
+@follow-on examples/json/write.bone errors
 9:31: BONE-TYPE-009: unresolved declared type
 21:29: BONE-TYPE-009: unresolved declared type
-22:5: BONE-MATCH-001: match expression is not exhaustive
-23:9: BONE-MATCH-001: variant pattern requires an exact enum value
-24:9: BONE-MATCH-001: variant pattern requires an exact enum value
-25:9: BONE-MATCH-001: variant pattern requires an exact enum value
-26:9: BONE-MATCH-001: variant pattern requires an exact enum value
-27:9: BONE-MATCH-001: variant pattern requires an exact enum value
-28:9: BONE-MATCH-001: variant pattern requires an exact enum value
-44:9: BONE-MATCH-001: variant pattern requires an exact enum value
 67:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
 @ examples/ledger errors
 book.bone:85:9: BONE-MATCH-001: match expression is not exhaustive
@@ -262,6 +254,32 @@ main.bone:5:12: BONE-MATCH-001: match expression is not exhaustive
 main.bone:10:17: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/files_text_not_validated/main.bone errors
 10:17: BONE-MATCH-001: match expression is not exhaustive
+@corpus tests/programs/follow_on_errors_rejected errors
+main.bone:12:36: BONE-TYPE-009: type arguments do not match the type parameters of the type
+main.bone:24:53: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:29:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:33:8: BONE-TYPE-010: expression is not callable
+main.bone:34:11: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:39:18: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:46:17: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:53:39: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:60:13: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:61:43: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:66:26: BONE-TYPE-010: expression is not callable
+main.bone:67:16: BONE-TYPE-010: expression is not callable
+@corpus tests/programs/follow_on_errors_rejected/main.bone errors
+12:36: BONE-TYPE-009: type arguments do not match the type parameters of the type
+24:53: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+29:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+33:8: BONE-TYPE-010: expression is not callable
+34:11: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+39:18: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+46:17: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+53:39: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+60:13: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+61:43: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+66:26: BONE-TYPE-010: expression is not callable
+67:16: BONE-TYPE-010: expression is not callable
 @ tests/programs/for_break_continue errors
 main.bone:44:9: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/for_break_continue/main.bone errors
@@ -752,10 +770,8 @@ shadow_ends_with_its_block.bone:3:1: BONE-ENTRY-002: a package may declare at mo
 shadow_only_inside_block.bone:14:1: BONE-ENTRY-002: a package may declare at most one @entry function
 variable_named_length.bone:10:1: BONE-ENTRY-002: a package may declare at most one @entry function
 variable_named_length_then_called.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
-@ tests/programs/prelude_local_names_shadow/parameter_named_get_then_called.bone errors
-4:12: BONE-MATCH-001: match expression is not exhaustive
+@follow-on tests/programs/prelude_local_names_shadow/parameter_named_get_then_called.bone errors
 4:18: BONE-TYPE-010: expression is not callable
-5:9: BONE-MATCH-001: variant pattern requires an exact enum value
 @ tests/programs/prelude_option_shadowed errors
 main.bone:9:12: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/prelude_option_shadowed/main.bone errors

@@ -128,17 +128,9 @@
 136:69: BONE-RESOLVE-002: unresolved name
 136:84: BONE-RESOLVE-002: unresolved name
 @ examples/json/value.bone ok
-@ examples/json/write.bone errors
+@follow-on examples/json/write.bone errors
 9:31: BONE-TYPE-009: unresolved declared type
 21:29: BONE-TYPE-009: unresolved declared type
-22:5: BONE-MATCH-001: match expression is not exhaustive
-23:9: BONE-MATCH-001: variant pattern requires an exact enum value
-24:9: BONE-MATCH-001: variant pattern requires an exact enum value
-25:9: BONE-MATCH-001: variant pattern requires an exact enum value
-26:9: BONE-MATCH-001: variant pattern requires an exact enum value
-27:9: BONE-MATCH-001: variant pattern requires an exact enum value
-28:9: BONE-MATCH-001: variant pattern requires an exact enum value
-44:9: BONE-MATCH-001: variant pattern requires an exact enum value
 @ examples/ledger ok
 @ examples/ledger/book.bone ok
 @ examples/ledger/main.bone errors
@@ -1446,6 +1438,32 @@ main.bone:23:12: BONE-FAIL-002: this call cannot fail, so it must not be marked 
 @ tests/programs/files_wrapper_propagates/main.bone ok
 @ tests/programs/files_write_read_back ok
 @ tests/programs/files_write_read_back/main.bone ok
+@corpus tests/programs/follow_on_errors_rejected errors
+main.bone:12:36: BONE-TYPE-009: type arguments do not match the type parameters of the type
+main.bone:25:53: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:30:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:34:8: BONE-TYPE-010: expression is not callable
+main.bone:35:11: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:40:18: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:47:17: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:54:39: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:61:13: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:62:43: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:67:26: BONE-TYPE-010: expression is not callable
+main.bone:68:16: BONE-TYPE-010: expression is not callable
+@corpus tests/programs/follow_on_errors_rejected/main.bone errors
+12:36: BONE-TYPE-009: type arguments do not match the type parameters of the type
+25:53: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+30:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+34:8: BONE-TYPE-010: expression is not callable
+35:11: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+40:18: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+47:17: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+54:39: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+61:13: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+62:43: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+67:26: BONE-TYPE-010: expression is not callable
+68:16: BONE-TYPE-010: expression is not callable
 @ tests/programs/for_break_continue ok
 @ tests/programs/for_break_continue/main.bone ok
 @ tests/programs/for_bytes ok
@@ -1846,26 +1864,22 @@ tuple_element.bone:17:1: BONE-ENTRY-002: a package may declare at most one @entr
 19:17: BONE-TYPE-020: a generic function is not a value: call it, or wrap the call in a function with concrete types
 @ tests/programs/generic_functions ok
 @ tests/programs/generic_functions/main.bone ok
-@ tests/programs/generic_inference_rejected errors
+@follow-on tests/programs/generic_inference_rejected errors
 main.bone:19:19: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 main.bone:20:16: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 main.bone:21:30: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 main.bone:22:41: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-main.bone:23:19: BONE-TYPE-018: generic call has an uninferred type argument
 main.bone:23:28: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 main.bone:24:48: BONE-TYPE-014: variant payload has the wrong type
 main.bone:25:8: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-main.bone:25:23: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-@ tests/programs/generic_inference_rejected/main.bone errors
+@follow-on tests/programs/generic_inference_rejected/main.bone errors
 19:19: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 20:16: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 21:30: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 22:41: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-23:19: BONE-TYPE-018: generic call has an uninferred type argument
 23:28: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 24:48: BONE-TYPE-014: variant payload has the wrong type
 25:8: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-25:23: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 @ tests/programs/generic_option_result ok
 @ tests/programs/generic_option_result/main.bone ok
 @ tests/programs/generic_parameters_rejected errors
@@ -2374,13 +2388,11 @@ unterminated.bone:4:12: BONE-LEX-002: unterminated raw text literal
 @ tests/programs/loop_clauses/main.bone ok
 @ tests/programs/lowering_accepted ok
 @ tests/programs/lowering_accepted/main.bone ok
-@ tests/programs/lowering_rejected errors
+@follow-on tests/programs/lowering_rejected errors
 ambiguous.bone:5:22: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-ambiguous.bone:5:50: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 ambiguous.bone:7:45: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-@ tests/programs/lowering_rejected/ambiguous.bone errors
+@follow-on tests/programs/lowering_rejected/ambiguous.bone errors
 5:22: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-5:50: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 7:45: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 @ tests/programs/lowering_rejected/branch_move.bone errors
 9:8: BONE-OWNERSHIP-001: 'value' is used after it was moved
@@ -2486,9 +2498,8 @@ list_element_then_entry.bone:5:18: BONE-PARSE-029: a list element cannot be foll
 7:9: BONE-TYPE-038: a list or a map has no fields for a pattern to match
 @ tests/programs/map_rejected/map_written_as_record.bone errors
 5:13: BONE-TYPE-038: this type has no fields to give: a list is written '[a, b]' and a map '[key: value]'
-@ tests/programs/map_rejected/maps_added.bone errors
+@follow-on tests/programs/map_rejected/maps_added.bone errors
 5:13: BONE-TYPE-002: invalid operand types for binary operator
-6:12: BONE-TYPE-034: no function of this name takes a first argument of type Int64
 @ tests/programs/map_rejected/maps_appended.bone errors
 6:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 @ tests/programs/map_rejected/maps_ordered.bone errors
@@ -2985,11 +2996,8 @@ variable_named_length_then_called.bone:3:1: BONE-ENTRY-002: a package may declar
 @ tests/programs/prelude_local_names_shadow/loop_variable_named_keys_then_called.bone errors
 8:25: BONE-TYPE-010: expression is not callable
 @ tests/programs/prelude_local_names_shadow/parameter_named_get.bone ok
-@ tests/programs/prelude_local_names_shadow/parameter_named_get_then_called.bone errors
-4:12: BONE-MATCH-001: match expression is not exhaustive
+@follow-on tests/programs/prelude_local_names_shadow/parameter_named_get_then_called.bone errors
 4:18: BONE-TYPE-010: expression is not callable
-5:9: BONE-MATCH-001: variant pattern requires an exact enum value
-6:9: BONE-MATCH-001: variant pattern requires an exact enum value
 @ tests/programs/prelude_local_names_shadow/shadow_ends_with_its_block.bone errors
 8:16: BONE-TYPE-010: expression is not callable
 @ tests/programs/prelude_local_names_shadow/shadow_only_inside_block.bone ok
@@ -4616,7 +4624,7 @@ traits.bone:113:17: BONE-TYPE-021: no trait method candidate for receiver type
 101:5: BONE-TYPE-004: return type mismatch: expected UserId, found Int64
 105:12: BONE-TYPE-021: no trait method candidate for receiver type
 113:17: BONE-TYPE-021: no trait method candidate for receiver type
-@ tests/programs/types_capabilities_rejected errors
+@follow-on tests/programs/types_capabilities_rejected errors
 main.bone:8:25: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:12:18: BONE-TYPE-015: capability has no operation with this name
 main.bone:15:30: BONE-TYPE-009: capability type qualifier does not match the declaration
@@ -4636,10 +4644,9 @@ main.bone:83:5: BONE-AUTHORITY-001: an assignment cannot replace a capability wh
 main.bone:94:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
 main.bone:100:5: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 main.bone:105:12: BONE-TYPE-015: an interface cannot be constructed; construct a capability that implements it
-main.bone:110:5: BONE-FAIL-002: this call cannot fail, so it must not be marked with 'try'
 main.bone:110:16: BONE-TYPE-015: capability has no operation with this name
 main.bone:115:12: BONE-FAIL-001: this call can fail with FileError: mark it with 'try'
-@ tests/programs/types_capabilities_rejected/main.bone errors
+@follow-on tests/programs/types_capabilities_rejected/main.bone errors
 8:25: BONE-TYPE-005: function argument type does not match parameter type
 12:18: BONE-TYPE-015: capability has no operation with this name
 15:30: BONE-TYPE-009: capability type qualifier does not match the declaration
@@ -4659,10 +4666,9 @@ main.bone:115:12: BONE-FAIL-001: this call can fail with FileError: mark it with
 94:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
 100:5: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 105:12: BONE-TYPE-015: an interface cannot be constructed; construct a capability that implements it
-110:5: BONE-FAIL-002: this call cannot fail, so it must not be marked with 'try'
 110:16: BONE-TYPE-015: capability has no operation with this name
 115:12: BONE-FAIL-001: this call can fail with FileError: mark it with 'try'
-@ tests/programs/types_collections_rejected errors
+@follow-on tests/programs/types_collections_rejected errors
 bytes.bone:4:21: BONE-TYPE-041: 256 is not a byte (0 to 255)
 bytes.bone:4:35: BONE-TYPE-041: -1 is not a byte (0 to 255)
 bytes.bone:8:21: BONE-TYPE-041: a byte is an Int64 from 0 to 255, but this element has type Text
@@ -4680,7 +4686,6 @@ main.bone:8:13: BONE-TYPE-034: this function of the standard prelude is not a va
 main.bone:13:14: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
 main.bone:18:13: BONE-TYPE-035: the types of this map's keys and values are unknown: say them where the map is used, as in 'let name: Map<Text, Int64> = [:]'
 main.bone:23:12: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
-main.bone:23:18: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
 main.bone:27:18: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Int64
 main.bone:32:27: BONE-TYPE-035: the keys of a map have one type and its values have one type, but this one does not have type Int64
 main.bone:37:27: BONE-TYPE-035: '[:]' is the empty map, but a list is expected here: write '[]'
@@ -4725,13 +4730,12 @@ main.bone:156:39: BONE-TYPE-032: a type argument must be data, but function() ->
 31:13: BONE-TYPE-002: invalid operand types for binary operator
 32:13: BONE-TYPE-002: invalid operand types for binary operator
 36:13: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
-@ tests/programs/types_collections_rejected/main.bone errors
+@follow-on tests/programs/types_collections_rejected/main.bone errors
 4:12: BONE-TYPE-034: no function of this name takes a first argument of type Int64
 8:13: BONE-TYPE-034: this function of the standard prelude is not a value: it can only be called
 13:14: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
 18:13: BONE-TYPE-035: the types of this map's keys and values are unknown: say them where the map is used, as in 'let name: Map<Text, Int64> = [:]'
 23:12: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
-23:18: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
 27:18: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Int64
 32:27: BONE-TYPE-035: the keys of a map have one type and its values have one type, but this one does not have type Int64
 37:27: BONE-TYPE-035: '[:]' is the empty map, but a list is expected here: write '[]'
@@ -4812,7 +4816,7 @@ main.bone:64:12: BONE-FAIL-001: this call can fail with E: mark it with 'try'
 47:13: BONE-TYPE-033: a type name is not a value: write a value of the type, such as one of its variants or a record with its fields
 52:18: BONE-CONTRACT-001: contract predicate must have type Bool
 64:12: BONE-FAIL-001: this call can fail with E: mark it with 'try'
-@ tests/programs/types_generics_rejected errors
+@follow-on tests/programs/types_generics_rejected errors
 data_arguments.bone:19:38: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
 data_arguments.bone:23:41: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
 data_arguments.bone:28:22: BONE-TYPE-032: a type argument must be data, but function(Int64) -> Int64 effects { pure } is or holds a capability or a function
@@ -4821,14 +4825,9 @@ data_arguments.bone:38:16: BONE-TYPE-032: a type argument must be data, but Toke
 data_arguments.bone:42:38: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 main.bone:31:20: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:31:20: BONE-TYPE-017: generic argument inference produced conflicting exact types
-main.bone:35:5: BONE-TYPE-004: return type mismatch: expected Int64, found T
 main.bone:35:12: BONE-TYPE-018: generic call has an uninferred type argument
 main.bone:39:12: BONE-TYPE-016: explicit type argument count does not match the declaration
-main.bone:43:5: BONE-TYPE-004: return type mismatch: expected Int64, found T
 main.bone:43:12: BONE-TYPE-016: explicit type argument count does not match the declaration
-main.bone:43:12: BONE-TYPE-018: generic call has an uninferred type argument
-main.bone:47:5: BONE-TYPE-004: return type mismatch: expected Int64, found T
-main.bone:47:12: BONE-TYPE-018: generic call has an uninferred type argument
 main.bone:47:17: BONE-TYPE-009: '_' is not a type: every type and type argument is written explicitly
 main.bone:50:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
 main.bone:54:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
@@ -4850,7 +4849,6 @@ main.bone:112:41: BONE-TYPE-009: capability qualifies only a direct capability d
 main.bone:116:40: BONE-TYPE-009: capability qualifies only a direct capability declaration
 main.bone:120:36: BONE-TYPE-009: capability qualifies only a direct capability declaration
 main.bone:128:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
-main.bone:142:5: BONE-TYPE-018: generic call has an uninferred type argument
 main.bone:142:19: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 representation_safety.bone:18:26: BONE-TYPE-024: type representations cannot contain capabilities
 representation_safety.bone:22:55: BONE-TYPE-032: a type argument must be data, but Clock is or holds a capability or a function
@@ -4866,17 +4864,12 @@ representation_safety.bone:27:44: BONE-TYPE-032: a type argument must be data, b
 33:15: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
 38:16: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
 42:38: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
-@ tests/programs/types_generics_rejected/main.bone errors
+@follow-on tests/programs/types_generics_rejected/main.bone errors
 31:20: BONE-TYPE-005: function argument type does not match parameter type
 31:20: BONE-TYPE-017: generic argument inference produced conflicting exact types
-35:5: BONE-TYPE-004: return type mismatch: expected Int64, found T
 35:12: BONE-TYPE-018: generic call has an uninferred type argument
 39:12: BONE-TYPE-016: explicit type argument count does not match the declaration
-43:5: BONE-TYPE-004: return type mismatch: expected Int64, found T
 43:12: BONE-TYPE-016: explicit type argument count does not match the declaration
-43:12: BONE-TYPE-018: generic call has an uninferred type argument
-47:5: BONE-TYPE-004: return type mismatch: expected Int64, found T
-47:12: BONE-TYPE-018: generic call has an uninferred type argument
 47:17: BONE-TYPE-009: '_' is not a type: every type and type argument is written explicitly
 50:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
 54:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
@@ -4898,7 +4891,6 @@ representation_safety.bone:27:44: BONE-TYPE-032: a type argument must be data, b
 116:40: BONE-TYPE-009: capability qualifies only a direct capability declaration
 120:36: BONE-TYPE-009: capability qualifies only a direct capability declaration
 128:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
-142:5: BONE-TYPE-018: generic call has an uninferred type argument
 142:19: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 @ tests/programs/types_generics_rejected/representation_safety.bone errors
 18:26: BONE-TYPE-024: type representations cannot contain capabilities
@@ -5131,8 +5123,7 @@ representations.bone:80:27: BONE-TYPE-024: type constructor argument does not ma
 72:12: BONE-TYPE-016: a generic type is constructed with its type arguments written
 76:12: BONE-TYPE-024: type construction requires exactly one positional argument
 80:27: BONE-TYPE-024: type constructor argument does not match its representation
-@ tests/programs/types_statements_rejected errors
-main.bone:4:5: BONE-TYPE-004: return type mismatch: expected Text, found Int64
+@follow-on tests/programs/types_statements_rejected errors
 main.bone:4:12: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:8:12: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:12:12: BONE-TYPE-002: invalid operand types for binary operator
@@ -5166,8 +5157,7 @@ markers.bone:73:29: BONE-TYPE-039: parameter 'amount' is not inout, so its argum
 markers.bone:80:18: BONE-TYPE-039: parameter 'account' is not inout, so its argument is not written 'inout'
 markers.bone:87:13: BONE-TYPE-039: the receiver of 'read' is not inout, so the call is not written 'inout'
 markers.bone:94:31: BONE-TYPE-039: a constructor has no inout parameters, so no argument is written 'inout'
-@ tests/programs/types_statements_rejected/main.bone errors
-4:5: BONE-TYPE-004: return type mismatch: expected Text, found Int64
+@follow-on tests/programs/types_statements_rejected/main.bone errors
 4:12: BONE-TYPE-002: invalid operand types for binary operator
 8:12: BONE-TYPE-002: invalid operand types for binary operator
 12:12: BONE-TYPE-002: invalid operand types for binary operator

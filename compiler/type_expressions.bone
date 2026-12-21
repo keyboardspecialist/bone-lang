@@ -25,6 +25,12 @@ function plain_type(c: inout Checker, expression: Expr) -> Ty effects { pure } {
     return expected_type(inout c, expression, Ty.unknown)
 }
 
+/// Checks an expression whose place is wrong or has no type, which was
+/// reported: it takes any type.
+function stray_type(c: inout Checker, expression: Expr) -> () effects { pure } {
+    let _ = expected_type(inout c, expression, Ty.error)
+}
+
 /// Checks an expression in statement position, whose value nothing uses.
 function statement_type(c: inout Checker, expression: Expr) -> Ty effects { pure } {
     c.statement_position = true
@@ -103,11 +109,32 @@ function entered(c: inout Checker, key: (Int64, Int64, Int64)) -> Option<Ty> eff
     return Option.none
 }
 
-/// Ends checking the expression at key, which has type ty.
+/// Ends checking the expression at key, which has type ty. One without a
+/// type has been reported, or holds one that has, so it has the error type,
+/// which nothing reports again.
 function checked(c: inout Checker, key: (Int64, Int64, Int64), ty: Ty) -> Ty effects { pure } {
+    let settled = if ty == Ty.unknown { Ty.error } else { ty }
     c.depth -= 1
-    c.expressions[key] = (c.pass, ty)
-    return ty
+    c.expressions[key] = (c.pass, settled)
+    return settled
+}
+
+/// Whether a call or a record literal takes a value of the error type, so
+/// that the sources of a capability it gives are unknown.
+function takes_error(c: Checker, expression: Expr) -> Bool effects { pure } {
+    return match expression {
+        call(_, callee, arguments, _) => {
+            let receiver_failed = match bare(callee) {
+                field(_, base, _) => type_at(c, key_of(c, base)) == Ty.error
+                _ => false
+            }
+            receiver_failed || any argument in arguments { type_at(c, key_of(c, argument.value)) == Ty.error }
+        }
+        record_literal(_, _, fields) => any field in fields {
+            type_at(c, key_of(c, field_value(field))) == Ty.error
+        }
+        _ => false
+    }
 }
 
 /// Checks a `true` or `false` that the C parser adds at span.
@@ -123,7 +150,7 @@ function contextual(c: inout Checker, written: Expr) -> Ty effects { pure } {
     let expression = bare(written)
     let key = key_of(c, expression)
     if entered(inout c, key) is some(known) { return known }
-    let ty = match expression {
+    var ty = match expression {
         error(_) => Ty.error
         integer(span) => {
             integer_literal(inout c, key, span)
@@ -185,7 +212,7 @@ function contextual(c: inout Checker, written: Expr) -> Ty effects { pure } {
                 // A failing call without `try` puts its function's errors
                 // in doubt.
                 let (known, _) = call_failure(c, key, expression, false)
-                if length(known) != 0 || call_doubted(c, expression) { failure_doubted(inout c) }
+                if length(known) != 0 || call_type == Ty.error || call_doubted(c, expression) { failure_doubted(inout c) }
             }
             call_type
         }
@@ -211,6 +238,7 @@ function contextual(c: inout Checker, written: Expr) -> Ty effects { pure } {
         lambda(span, _, _, _, body) => lambda_type(inout c, span, body)
         parenthesized(_, inner) => plain_type(inout c, inner)
     }
+    if holds_authority(c, ty) && takes_error(c, expression) { ty = Ty.error }
     record_origins(inout c, key, expression, ty)
     return checked(inout c, key, ty)
 }
@@ -430,6 +458,11 @@ function binary_type(c: inout Checker, expression: Expr) -> Ty effects { pure } 
             plain_type(inout c, right_operand)
         }
     }
+    if left == Ty.error || right == Ty.error {
+        if logical || equality || comparison { return Ty.boolean }
+        // What `+` gives depends on its operands.
+        return if operator == Kind.plus { Ty.error } else { Ty.int64 }
+    }
     let equal_types = loosely_equal(left, right)
     var textual = (comparison || operator == Kind.plus)
         && ((left == Ty.text && right == Ty.text) || (is_bytes(c, left) && is_bytes(c, right)))
@@ -443,7 +476,8 @@ function binary_type(c: inout Checker, expression: Expr) -> Ty effects { pure } 
         } else {
             "invalid operand types for binary operator"
         })
-    } else if equality && equal_types && !(left is error | unknown) && !equality_supported(c, left, [], 0) {
+        if operator == Kind.plus { return Ty.error }
+    } else if equality && equal_types && !equality_supported(c, left, [], 0) {
         report(inout c, c_span(c, expression), "BONE-TYPE-027",
             "capabilities and function values have no equality, nor do values that hold one")
     }
@@ -609,14 +643,15 @@ function both_type(c: inout Checker, start: Int64, end: Int64, left: Ty, right: 
     right_character: Bool, top: Bool) -> Ty
 effects { pure }
 {
-    if !loosely_equal(left, Ty.boolean) || !loosely_equal(right, Ty.boolean) {
-        let character = (left_character && right == Ty.text) || (right_character && left == Ty.text)
-        report(inout c, Span { start, end }, "BONE-TYPE-002", if character {
-            "invalid operand types for binary operator: a character literal is an Int64 code point, and a text is written in double quotes"
-        } else {
-            "invalid operand types for binary operator"
-        })
-    }
+    if left != Ty.error && right != Ty.error
+        && (!loosely_equal(left, Ty.boolean) || !loosely_equal(right, Ty.boolean)) {
+            let character = (left_character && right == Ty.text) || (right_character && left == Ty.text)
+            report(inout c, Span { start, end }, "BONE-TYPE-002", if character {
+                "invalid operand types for binary operator: a character literal is an Int64 code point, and a text is written in double quotes"
+            } else {
+                "invalid operand types for binary operator"
+            })
+        }
     if !top { c.expressions[(c.source, start, end)] = (c.pass, Ty.boolean) }
     return Ty.boolean
 }
@@ -792,20 +827,21 @@ function conditional_type(c: inout Checker, expression: Expr, dropped: Bool) -> 
     } else {
         block_expected(inout c, then_block, branch_expected, false)
     }
-    if branch_expected == Ty.unknown && !(first_type is never | error) { branch_expected = first_type }
+    if branch_expected == Ty.unknown && first_type != Ty.never { branch_expected = first_type }
     let second_type = if swapped {
         block_expected(inout c, then_block, branch_expected, false)
     } else {
         expected_type(inout c, otherwise, branch_expected)
     }
     let (then_type, else_type) = if swapped { (second_type, first_type) } else { (first_type, second_type) }
+    if then_type == Ty.error || else_type == Ty.error { return Ty.error }
     if then_type == Ty.never { return else_type }
     if else_type == Ty.never { return then_type }
     if !loosely_equal(then_type, else_type) {
         report(inout c, c_span(c, expression), "BONE-TYPE-008", "if branches must produce the same type")
         return Ty.error
     }
-    return if then_type == Ty.unknown { else_type } else { then_type }
+    return then_type
 }
 
 // Fields, tuples and type arguments.
@@ -903,7 +939,7 @@ effects { pure }
         }
         if base is nominal(_) && parameter_count(c, definition) != 0 {
             let some(arguments) = inference_begin(c, base) else { return base }
-            let ty = inference_finish(inout c, arguments, definition, false, c_span(c, expression))
+            let ty = inference_finish(inout c, arguments, definition, c.expected == Ty.error, c_span(c, expression))
             retype(inout c, key_of(c, base_expression), ty)
             return ty
         }
@@ -919,7 +955,7 @@ effects { pure }
             return Ty.operation(capability_id, member)
         }
     }
-    if base is unknown | error { return Ty.unknown }
+    if base == Ty.error { return base }
     let (trait_id, implementation_id, method) = resolve_method(inout c, base, name)
     if method < 0 && definition >= 0 && kind_of(c, definition) == DeclarationKind.type_ && text_of(c, name) == "value" {
         c.value_reads[key] = false
@@ -941,7 +977,9 @@ function tuple_type(c: inout Checker, elements: List<Expr>) -> Ty effects { pure
     var valid = true
     var index = 0
     for element in elements {
-        var ty = if length(expected_elements) == length(elements) && context_available(c, expected_elements[index], 0) {
+        var ty = if c.expected == Ty.error {
+            expected_type(inout c, element, Ty.error)
+        } else if length(expected_elements) == length(elements) && context_available(c, expected_elements[index], 0) {
             expected_type(inout c, element, expected_elements[index])
         } else {
             plain_type(inout c, element)
@@ -973,6 +1011,7 @@ effects { pure }
         function_value(declaration) => declaration
         _ => nominal_declaration(base)
     }
+    if base == Ty.error { return base }
     if definition < 0 {
         report(inout c, c_span(c, expression), "BONE-TYPE-016",
             "type arguments can only be applied to a generic declaration")
@@ -1052,7 +1091,7 @@ function collection_type(c: inout Checker, expression: Expr, is_map: Bool) -> Ty
         element_types(inout c, expression, Visit.learn, inout parts, inout valid)
     }
     element_types(inout c, expression, Visit.check, inout parts, inout valid)
-    if !valid { return Ty.error }
+    if !valid || c.expected == Ty.error { return Ty.error }
     let empty = match expression {
         list(_, elements) => length(elements) == 0
         map(_, entries) => length(entries) == 0
@@ -1117,11 +1156,12 @@ effects { pure }
     if visit == Visit.learn {
         if parts[part] != Ty.unknown || needs_context(c, element, 0) { return }
         let actual = plain_type(inout c, element)
-        if !(actual is error | never) { parts[part] = actual }
+        if actual != Ty.never { parts[part] = actual }
         return
     }
-    let actual = expected_type(inout c, element, parts[part])
-    if actual is error | unknown {
+    let wanted = if parts[part] == Ty.unknown && c.expected == Ty.error { c.expected } else { parts[part] }
+    let actual = expected_type(inout c, element, wanted)
+    if actual == Ty.error || parts[part] == Ty.error {
         valid = false
     } else if actual == Ty.never {
         ()
@@ -1215,14 +1255,17 @@ function index_type(c: inout Checker, expression: Expr) -> Ty effects { pure } {
         key = entry_key
         value = entry_value
     }
+    if base == Ty.error {
+        stray_type(inout c, position)
+        return base
+    }
     let index = if indexable { expected_type(inout c, position, key) } else { plain_type(inout c, position) }
-    if base is error | unknown { return Ty.error }
     if !indexable {
         report_named(inout c, c_span(c, expression), "BONE-TYPE-036",
             "only a list, a map or bytes can be indexed, but this value has type ", base, "")
         return Ty.error
     }
-    if index is error | unknown { return Ty.error }
+    if index == Ty.error { return index }
     if index != Ty.never && !assignable(inout c, key, index, Option.some(c_span(c, position))) {
         report_named(inout c, c_span(c, position), "BONE-TYPE-036", if list {
             "a list or bytes is indexed by position, which has type "

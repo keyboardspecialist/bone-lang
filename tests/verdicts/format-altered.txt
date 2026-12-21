@@ -1098,6 +1098,9 @@
 @ tests__programs__files_write_read_back__main.cut.bone error
 17:73: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__files_write_read_back__main.dropped.bone ok 3205d9c69a5b79ba
+@corpus tests__programs__follow_on_errors_rejected__main.cut.bone ok a5da88c45f857fcd
+@corpus tests__programs__follow_on_errors_rejected__main.dropped.bone error
+39:5: error[BONE-PARSE-003]: expected a declaration; found return
 @ tests__programs__for_break_continue__main.cut.bone error
 40:6: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__for_break_continue__main.dropped.bone ok d532a70ea8491ce1
