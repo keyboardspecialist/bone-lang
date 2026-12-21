@@ -69,18 +69,18 @@ address that). Open:
 
 ## Known gaps
 
-- Wasm: map keys whose type nests maps keyed by itself still use stack per
-  level; entry arguments nest at most 64 levels; memory never shrinks.
-- Record-literal fields are evaluated in declaration order, not written
-  order (record literals not yet decided).
+- Record-literal and `with` fields are to be evaluated in written order, not
+  declaration order (owner, 2026-12-21).
 - A trait clause cannot pass a `Self` value to a generic function.
-- `bone run` accepts at most 256 arguments.
 - The embedded compiler gets resolved package paths through an extra
   `Configuration` parameter (2026-12-20); replace it with a real host
   operation when the host design for tools lands.
 
 ## After v0.1
 
+- **Limits** (owner, 2026-12-21): map keys whose type nests maps keyed by
+  itself use stack per level; entry arguments nest at most 64 levels; Wasm
+  memory never shrinks; `bone run` accepts at most 256 arguments.
 - **Real tools** (`grep`, `wc`, `sed`, `sort`, `uniq`, `cut`, `head`/`tail`,
   `awk`), each timed against the system tool, after a host design: streaming
   standard input, files over 64 MiB, no 256-argument limit. `awk` waits on
