@@ -1,0 +1,27 @@
+module programs.record_written_order.moved_by_update
+
+record Counts {
+    first: Int64,
+    second: Int64,
+}
+
+function spent(console: capability Console) -> Int64 effects { console.write<console> } {
+    console.write("spent\n")
+    return 1
+}
+
+function say(console: borrow capability Console) -> Int64 effects { console.write<console> } {
+    console.write("used\n")
+    return 2
+}
+
+// In an update as in a literal, a value written after the one that moves the
+// capability cannot use it, in either order of declaration, and one written
+// before it can.
+@entry
+public function main(console: capability Console) -> Int64 effects { console.write<console> } {
+    let counts = Counts { first = 0, second = 0 }
+    let allowed = counts with { second = say(console), first = say(console) }
+    let refused = allowed with { second = spent(console), first = say(console) }
+    return refused.first
+}

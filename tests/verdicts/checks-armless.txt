@@ -644,6 +644,10 @@ main.bone:34:48: BONE-MATCH-001: match expression is not exhaustive
 main.bone:25:18: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/memory_deep_release/main.bone errors
 25:18: BONE-MATCH-001: match expression is not exhaustive
+@corpus tests/programs/memory_record_order errors
+main.bone:55:18: BONE-MATCH-001: match expression is not exhaustive
+@corpus tests/programs/memory_record_order/main.bone errors
+55:18: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/names_rejected errors
 bindings.bone:11:21: BONE-MATCH-003: every alternative binds the same names, but this one does not bind 'r'
 bindings.bone:20:37: BONE-RESOLVE-002: unresolved name

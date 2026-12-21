@@ -1,0 +1,63 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "all",
+      "program": "main.bone",
+      "args": ["4", "2"],
+      "status": 5,
+      "stderr": ""
+    },
+    {
+      "name": "written_first_fails",
+      "program": "main.bone",
+      "args": ["-1", "-1"],
+      "status": 1,
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] record_written_order/main.bone:121:66: checked Int64 arithmetic overflow\n"
+    },
+    {
+      "name": "written_last_fails",
+      "program": "main.bone",
+      "args": ["4", "-1"],
+      "status": 5,
+      "stderr": ""
+    },
+    {
+      "name": "predicate_fails",
+      "program": "main.bone",
+      "args": ["3", "3"],
+      "status": 5,
+      "stderr": ""
+    },
+    {
+      "name": "literal_divides_by_zero",
+      "program": "main.bone",
+      "args": ["0", "0"],
+      "status": 1,
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] record_written_order/main.bone:120:31: integer division by zero\n"
+    },
+    {
+      "name": "update_divides_by_zero",
+      "program": "main.bone",
+      "args": ["1", "0"],
+      "status": 1,
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] record_written_order/main.bone:121:39: integer division by zero\n"
+    },
+    {
+      "name": "used_after_move",
+      "command": "check",
+      "program": "used_after_move.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "record_written_order/used_after_move.bone:17:44: error[BONE-OWNERSHIP-001]: 'console' is used after it was moved\n"
+    },
+    {
+      "name": "moved_by_update",
+      "command": "check",
+      "program": "moved_by_update.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "record_written_order/moved_by_update.bone:25:71: error[BONE-OWNERSHIP-001]: 'console' is used after it was moved\n"
+    }
+  ]
+}

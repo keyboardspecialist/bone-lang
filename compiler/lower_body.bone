@@ -617,6 +617,8 @@ function nominal_of(ty: Ty) -> Option<Int64> effects { pure } {
 
 // Records.
 
+/// The values of fields, as operands in the order they are written, which
+/// is the order they are evaluated in; each names the field it supplies.
 function field_operands(c: Checker, l: inout IrBuilder, definition: Int64, fields: List<FieldValue>, depth: Int64) -> List<Operand>
 effects { pure }
 decreases { depth }
@@ -629,7 +631,7 @@ decreases { depth }
         }
         operands += [Operand { formal = ir_field_named(c, l, definition, text_of(c, field.name)), value, mode = Mode.owned }]
     }
-    return sort_by(operands, function(a: Operand, b: Operand) -> Bool effects { pure } { a.formal < b.formal })
+    return operands
 }
 
 function lower_record(c: Checker, l: inout IrBuilder, expression: Expr, fields: List<FieldValue>, depth: Int64) -> IrExpr effects { pure }

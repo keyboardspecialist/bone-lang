@@ -3426,6 +3426,10 @@ main.bone:43:17: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:26:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/memory_map_remove_churn/main.bone errors
 26:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/memory_record_order errors
+main.bone:129:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/memory_record_order/main.bone errors
+129:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/memory_recover_churn errors
 main.bone:50:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/memory_recover_churn/main.bone errors
@@ -4412,6 +4416,18 @@ main.bone:47:17: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:88:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/record_update_try/main.bone errors
 88:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/record_written_order errors
+main.bone:130:17: BONE-RESOLVE-001: duplicate declaration in module
+moved_by_update.bone:21:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_by_update.bone:30:17: BONE-RESOLVE-001: duplicate declaration in module
+used_after_move.bone:15:1: BONE-ENTRY-002: a package may declare at most one @entry function
+used_after_move.bone:22:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/record_written_order/main.bone errors
+130:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/record_written_order/moved_by_update.bone errors
+30:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/record_written_order/used_after_move.bone errors
+22:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/recursion_deep_nesting errors
 main.bone:30:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/recursion_deep_nesting/main.bone errors

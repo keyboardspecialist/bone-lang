@@ -69,8 +69,6 @@ address that). Open:
 
 ## Known gaps
 
-- Record-literal and `with` fields are to be evaluated in written order, not
-  declaration order (owner, 2026-12-21).
 - A trait clause cannot pass a `Self` value to a generic function.
 - The embedded compiler gets resolved package paths through an extra
   `Configuration` parameter (2026-12-20); replace it with a real host

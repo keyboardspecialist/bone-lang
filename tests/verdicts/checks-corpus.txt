@@ -2556,6 +2556,8 @@ list_element_then_entry.bone:5:18: BONE-PARSE-029: a list element cannot be foll
 @ tests/programs/memory_loop_rebinding/main.bone ok
 @ tests/programs/memory_map_remove_churn ok
 @ tests/programs/memory_map_remove_churn/main.bone ok
+@corpus tests/programs/memory_record_order ok
+@corpus tests/programs/memory_record_order/main.bone ok
 @ tests/programs/memory_recover_churn ok
 @ tests/programs/memory_recover_churn/main.bone ok
 @ tests/programs/memory_shared_survives ok
@@ -3207,6 +3209,14 @@ low_bound_not_a_literal.bone:5:14: BONE-PARSE-016: a range bound is an Int64 lit
 @ tests/programs/record_update_generic_wrapped/main.bone ok
 @ tests/programs/record_update_try ok
 @ tests/programs/record_update_try/main.bone ok
+@corpus tests/programs/record_written_order errors
+moved_by_update.bone:21:1: BONE-ENTRY-002: a package may declare at most one @entry function
+used_after_move.bone:15:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@corpus tests/programs/record_written_order/main.bone ok
+@corpus tests/programs/record_written_order/moved_by_update.bone errors
+25:71: BONE-OWNERSHIP-001: 'console' is used after it was moved
+@corpus tests/programs/record_written_order/used_after_move.bone errors
+17:44: BONE-OWNERSHIP-001: 'console' is used after it was moved
 @ tests/programs/recursion_deep_nesting ok
 @ tests/programs/recursion_deep_nesting/main.bone ok
 @ tests/programs/recursion_function_values ok

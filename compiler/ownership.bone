@@ -4,7 +4,7 @@ use lexer.{Diagnostic, Kind}
 use load.Located
 use resolved.{DeclarationKind, LocalKind, Target}
 use syntax.{Arm, Block, Expr, FieldValue, Mode, Parameter, Pattern, Span, Statement}
-use types.{Ty, nominal_declaration}
+use types.Ty
 
 // The checks of ownership, run on a build whose types and effects check. Data
 // is copied; capabilities, the values that hold one in a field, and
@@ -625,31 +625,10 @@ function own_inner(c: Checker, o: inout Own, expression: Expr) -> () effects { p
                 own_expression(c, inout o, entry_value)
             }
         }
-        record_literal(_, _, fields) => {
-            let declaration = nominal_declaration(type_at(c, key_of(c, expression)))
-            for position in field_order(c, declaration, fields) {
-                if !o.reachable { break }
-                let field = fields[position]
-                match field.value {
-                    some(value) => own_expression(c, inout o, value)
-                    none => own_name(c, inout o, field.name)
-                }
-            }
-        }
+        record_literal(_, _, fields) => own_fields(c, inout o, fields)
         update(_, base, fields) => {
             own_expression(c, inout o, base)
-            var declaration = nominal_declaration(type_at(c, key_of(c, expression)))
-            if declaration >= 0 && kind_of(c, declaration) == DeclarationKind.type_ {
-                declaration = nominal_declaration(c.representations[declaration])
-            }
-            for position in field_order(c, declaration, fields) {
-                if !o.reachable { break }
-                let field = fields[position]
-                match field.value {
-                    some(value) => own_expression(c, inout o, value)
-                    none => own_name(c, inout o, field.name)
-                }
-            }
+            own_fields(c, inout o, fields)
         }
         block(inner) => own_block(c, inout o, inner)
         conditional(_, condition, then_block, else_branch) => {
@@ -693,26 +672,16 @@ function own_inner(c: Checker, o: inout Own, expression: Expr) -> () effects { p
     }
 }
 
-/// The order a record literal or update evaluates its fields in: the
-/// order of the record's fields, or as written for a capability.
-function field_order(c: Checker, declaration: Int64, fields: List<FieldValue>) -> List<Int64> effects { pure } {
-    let declared = record_fields(c, declaration)
-    if length(declared) == 0 { return in_order(length(fields)) }
-    var positions: List<(Int64, Int64)> = []
-    var index = 0
+/// The fields of a record literal or update, whose values are evaluated in
+/// the order they are written.
+function own_fields(c: Checker, o: inout Own, fields: List<FieldValue>) -> () effects { pure } {
     for field in fields {
-        let wanted = text_of(c, field.name)
-        var position = length(declared) + index
-        var at = 0
-        for candidate in declared {
-            if declared_text(c, declaration, candidate.name) == wanted { position = at }
-            at += 1
+        if !o.reachable { break }
+        match field.value {
+            some(value) => own_expression(c, inout o, value)
+            none => own_name(c, inout o, field.name)
         }
-        positions += [(position, index)]
-        index += 1
     }
-    let sorted = sort_by(positions, function(a: (Int64, Int64), b: (Int64, Int64)) -> Bool effects { pure } { a.0 < b.0 })
-    return map(sorted, function(p: (Int64, Int64)) -> Int64 effects { pure } { p.1 })
 }
 
 /// A field written as its name alone, which reads the local of that name.

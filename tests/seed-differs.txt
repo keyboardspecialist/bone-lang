@@ -1,2 +1,5 @@
 # Where the seed and the current compiler differ on purpose, as
 # seed_differs.py describes. scripts/update-seed.sh empties this list.
+programs record_field_order: the seed evaluates a record's fields in the order the record declares them, not as written
+programs record_written_order: the seed evaluates a record's fields in the order the record declares them, not as written
+programs memory_record_order: the seed evaluates a record's fields in the order the record declares them, not as written

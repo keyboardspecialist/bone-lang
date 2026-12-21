@@ -1,0 +1,127 @@
+module programs.record_written_order.main
+
+// The values of a record literal and of an update are evaluated in the order
+// they are written, whatever order the record declares its fields in.
+
+enum Problem { refused(name: Text) }
+
+record Triple {
+    first: Int64,
+    second: Int64,
+    third: Int64,
+}
+
+record Pair<T> {
+    left: T,
+    right: T,
+}
+
+type Rising = refined Triple where self.first <= self.second
+fails Problem.refused("not rising")
+
+type Marked = distinct Triple
+
+record Held {
+    console: capability Console,
+    count: Int64,
+}
+
+function say(console: borrow capability Console, name: Text, value: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(name + " ")
+    return value
+}
+
+function checked(console: borrow capability Console, name: Text, value: Int64) -> Int64
+effects { console.write<console>, fails<Problem> } {
+    console.write(name + " ")
+    if value < 0 { fail Problem.refused(name) }
+    return value
+}
+
+function bump(value: inout Int64) -> Int64 effects { pure } {
+    value += 1
+    return value
+}
+
+function shown(triple: Triple) -> Text effects { pure } {
+    return to_text(triple.first) + "," + to_text(triple.second) + "," + to_text(triple.third) + "\n"
+}
+
+/// Effects: every field out of order, in part, and in an update.
+function effects_in_order(console: borrow capability Console) -> ()
+effects { console.write<console> } {
+    let all_given = Triple {
+        third = say(console, "third", 3),
+        first = say(console, "first", 1),
+        second = say(console, "second", 2),
+    }
+    console.write(shown(all_given))
+    let some_given = all_given with { third = say(console, "third", 30), first = say(console, "first", 10) }
+    console.write(shown(some_given))
+    let marked = Marked(some_given) with { second = say(console, "second", 20), first = say(console, "first", 0) }
+    console.write(shown(marked.value))
+    let nested = Pair {
+        right = Triple { second = say(console, "a", 1), first = say(console, "b", 2), third = 0 },
+        left = all_given with { second = say(console, "c", 3), first = say(console, "d", 4) },
+    }
+    console.write(shown(nested.left) + shown(nested.right))
+}
+
+/// `try` in a field: the first written that fails ends the evaluation.
+function failures_in_order(console: borrow capability Console, second: Int64, first: Int64) -> Text
+effects { console.write<console>, fails<Problem> } {
+    let base = Triple { first = 0, second = 0, third = 0 }
+    let made = Triple {
+        second = try checked(console, "second", second),
+        third = 0,
+        first = try checked(console, "first", first),
+    }
+    let updated = base with {
+        second = try checked(console, "again-second", second),
+        first = try checked(console, "again-first", first),
+    }
+    // The predicate is checked when every value is there.
+    let rising = try Rising(made) with { second = say(console, "last", second - first - 1), first = say(console, "least", 0) }
+    return shown(updated) + shown(rising.value)
+}
+
+/// What `inout` calls in fields change is seen by the fields written after,
+/// a name written alone included.
+function changes_in_order(console: borrow capability Console) -> () effects { console.write<console> } {
+    var first = 0
+    let after = Triple { third = bump(inout first), second = bump(inout first), first }
+    let before = Triple { first, third = bump(inout first), second = first }
+    console.write(shown(after) + shown(before))
+    var triple = before
+    triple = triple with { third = triple.first, first = bump(inout triple.first), second = triple.first }
+    console.write(shown(triple))
+    triple = triple with {
+        second = {
+            triple = Triple { first = 100, second = 100, third = 100 }
+            triple.first
+        },
+        first = triple.second + 1,
+    }
+    console.write(shown(triple))
+}
+
+@entry
+public function main(console: capability Console, second: Int64, first: Int64) -> Int64
+effects { console.write<console> } {
+    effects_in_order(console)
+    let lines = try failures_in_order(console, second, first) recover {
+        refused(name) => "refused " + name + "\n"
+    }
+    console.write(lines)
+    changes_in_order(console)
+    // With second 0 the literal divides by zero; with 1 the update does, before
+    // its other value would overflow.
+    let pair = Pair { right = 100 / second, left = 9223372036854775800 + first }
+    let updated = pair with { right = 100 / (second - 1), left = pair.left + 100 * (2 - second) }
+    console.write(to_text(updated.left) + "\n")
+    // The capability is moved by the field written last, though the record
+    // declares it first.
+    let held = Held { count = say(console, "used", 5), console }
+    return held.count
+}

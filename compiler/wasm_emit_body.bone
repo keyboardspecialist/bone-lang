@@ -618,9 +618,8 @@ function lower_expression(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) ->
             } else if base is some(_) {
                 lower_record_update(ir, inout e, inout b, x)
             } else {
-                // Field operands are already in declaration order.
                 let object_shape = shape(ir, inout e, ty)
-                construct(ir, inout e, inout b, object_shape, [], fields)
+                lower_record(ir, inout e, inout b, object_shape, definition, fields)
             }
         }
         tuple(operands) => {
