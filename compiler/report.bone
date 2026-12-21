@@ -3,7 +3,7 @@ module report
 use format.format_parsed
 use ir.Ir
 use lexer.Diagnostic
-use load.{Build, Located, Naming, Read, load, located_in_source_order, plain_naming}
+use load.{Build, Given, Located, Naming, Read, load, load_files, located_in_source_order, plain_naming}
 use resolver.resolve
 use syntax.Span
 use typecheck.{Bounded, lower_build}
@@ -123,7 +123,16 @@ public function check_program(source: borrow capability ReadDirectory, prelude: 
     resolution: borrow capability Configuration, path: Text, naming: Naming) -> Checked
 effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
 {
-    let build = match load(source, prelude, resolution, path, naming) {
+    return check_files(source, prelude, resolution, path, naming, Option.none)
+}
+
+/// Checks as check_program does; when files are given, they are the files
+/// of the root package (see load_files).
+public function check_files(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    resolution: borrow capability Configuration, path: Text, naming: Naming, files: Option<List<Given>>) -> Checked
+effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+{
+    let build = match load_files(source, prelude, resolution, path, naming, files) {
         unreadable(message) => { return Checked.unloadable(message) }
         rejected(reads, diagnostics) => { return Checked.rejected(reported_reads(reads, diagnostics, naming.shown)) }
         built(found) => found

@@ -1,0 +1,123 @@
+module tools
+
+use declarations.{Index, header_of, index_build, resolve_target, unresolved}
+use ir.Ir
+use load.{Build, Given, Naming}
+use report.{check_files, human}
+
+/// A package or file a command names, as the host gives it: the path the
+/// user wrote, and the path it resolves to below the directory the
+/// compiler reads, or, when it cannot be resolved, why not.
+public record Operand { shown: Text, path: Option<Text>, failure: Text }
+
+/// The operand given at position in arguments as two arguments: the path
+/// the user wrote, and `/` followed by the path it resolves to, or what
+/// the C library says of a path it cannot resolve, which never begins with
+/// `/`.
+public function operand_at(arguments: List<Text>, position: Int64) -> Operand effects { pure } {
+    let shown = arguments[position]
+    let resolved = arguments[position + 1]
+    if starts_with(resolved, "/") {
+        return Operand { shown, path = Option.some(slice(resolved, 1, byte_length(resolved))), failure = "" }
+    }
+    return Operand { shown, path = Option.none, failure = "cannot inspect '" + shown + "': " + resolved }
+}
+
+/// What the host prints on standard output.
+public function out(text: Text) -> Text effects { pure } {
+    if text == "" { return "" }
+    return "@@ out " + to_text(byte_length(text)) + "\n" + text
+}
+
+/// What the host prints on standard error.
+public function err(text: Text) -> Text effects { pure } {
+    if text == "" { return "" }
+    return "@@ err " + to_text(byte_length(text)) + "\n" + text
+}
+
+/// The status the command exits with.
+public function exit(status: Int64) -> Text effects { pure } {
+    return "@@ exit " + to_text(status) + "\n"
+}
+
+/// A program that checks, as the contract tools see it: its build, its IR
+/// and the index of its root package.
+public record Program { build: Build, ir: Ir, index: Index }
+
+/// A program that checks, or what `bone` prints when it does not.
+public enum Compiled { failed(report: Text), compiled(program: Program) }
+
+/// Loads and checks the package or file of an operand as `bone check`
+/// does. When it does not check, the report is what the contract tools
+/// print: `bone: the SIDE side 'PATH' does not check` when side is not
+/// empty, then why it cannot be loaded, or its diagnostics.
+public function compile_operand(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    resolution: borrow capability Configuration, operand: Operand, side: Text) -> Compiled
+effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+{
+    let heading = if side == "" { "" } else { "bone: the " + side + " side '" + operand.shown + "' does not check\n" }
+    let some(path) = operand.path else { return Compiled.failed(heading + "bone: " + operand.failure + "\n") }
+    return compile_files(source, prelude, resolution, path, Naming { shown = operand.shown, rooted = true },
+        Option.none, heading)
+}
+
+/// Loads and checks the package or file at path as compile_operand does;
+/// when files are given they are the files of its root package (see
+/// load_files). heading begins the report when it does not check.
+public function compile_files(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    resolution: borrow capability Configuration, path: Text, naming: Naming, files: Option<List<Given>>,
+    heading: Text) -> Compiled
+effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+{
+    return match check_files(source, prelude, resolution, path, naming, files) {
+        unloadable(message) => Compiled.failed(heading + "bone: " + message + "\n")
+        rejected(diagnostics) => {
+            var report = heading
+            for line in human(diagnostics) { report += line + "\n" }
+            Compiled.failed(report)
+        }
+        accepted(build, ir, _) => Compiled.compiled(Program { build, ir, index = index_build(build) })
+    }
+}
+
+/// Runs a contract tool, named by the first of arguments, and prints what
+/// the host is to do, as records: `@@ out N` and N bytes for standard
+/// output, `@@ err N` and N bytes for standard error, in the order they are
+/// printed, and `@@ exit S`, the status the command exits with. An operand
+/// is given as two arguments (operand_at).
+///
+/// - `--show PATH RESOLVED TARGET`: `bone show`.
+public function tool_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    resolution: borrow capability Configuration, console: borrow capability Console,
+    errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    configuration.read<resolution>,
+    console.write<console>,
+    error_console.write<errors>,
+}
+{
+    let mode = arguments[0]
+    if mode == "--show" && length(arguments) == 4 {
+        console.write(show(source, prelude, resolution, operand_at(arguments, 1), arguments[3]))
+        return 0
+    }
+    errors.write("compiler: " + mode + ": not a tool, or the wrong arguments\n")
+    return 2
+}
+
+/// `bone show`: a declaration's target line and its text.
+function show(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    resolution: borrow capability Configuration, operand: Operand, target: Text) -> Text
+effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+{
+    let index = match compile_operand(source, prelude, resolution, operand, "") {
+        failed(report) => { return err(report) + exit(1) }
+        compiled(program) => program.index
+    }
+    let matches = resolve_target(index, target)
+    if length(matches) != 1 { return err(unresolved(index, target, matches)) + exit(1) }
+    let entry = index.declarations[matches[0]]
+    return out(header_of(entry) + entry.text) + exit(0)
+}

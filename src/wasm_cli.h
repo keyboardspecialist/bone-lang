@@ -111,6 +111,41 @@ void bone_wasm_cli_compiled_free(BoneWasmCliCompiled *compiled);
 size_t bone_wasm_cli_test_count(const BoneWasmCliProgram *program);
 void bone_wasm_cli_program_free(BoneWasmCliProgram *program);
 
+/* A file the host gives a contract tool in memory, beside the prelude: the
+   patch `bone patch` applies, for example. */
+typedef struct {
+    const char *path;
+    const uint8_t *bytes;
+    size_t length;
+} BoneWasmCliInput;
+
+/* A file a contract tool rewrites: its path, the bytes it read, and its
+   new bytes. */
+typedef struct {
+    char *path;
+    char *original;
+    size_t original_length;
+    char *rewritten;
+    size_t rewritten_length;
+} BoneWasmCliWrite;
+
+/* Writes the files a contract tool rewrites, all or none; false when it
+   wrote none, having said why. */
+typedef bool (*BoneWasmCliCommit)(void *context, const BoneWasmCliWrite *writes, size_t count);
+
+/*
+ * Runs a contract tool on the compiler module `bone` embeds (tool_main in
+ * compiler/tools.bone): arguments[0] is its mode, such as "--show". Each
+ * argument marked in operands is a path the user wrote, which the compiler
+ * is given as two arguments: the path, and the path it resolves to or why
+ * it cannot be resolved. inputs are files in memory beside the prelude.
+ * Prints what the tool prints on standard output and standard error, has
+ * commit write the files it rewrites, and returns the status the command
+ * exits with.
+ */
+int bone_wasm_cli_tool(const char *const *arguments, const bool *operands, size_t count,
+    const BoneWasmCliInput *inputs, size_t input_count, BoneWasmCliCommit commit, void *context);
+
 /*
  * Writes Wasmtime's compilation of the compiler module at module to output,
  * for the engine `bone` runs the compiler on; returns the exit status. For

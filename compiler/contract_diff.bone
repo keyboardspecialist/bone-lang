@@ -1,0 +1,67 @@
+module contract_diff
+
+use declarations.Index
+use digest.Identity
+use tools.Program
+
+// The interface of `bone diff` the other contract tools use. Until the
+// port of src/contract_diff.c lands, these are placeholders that print
+// nothing.
+
+/// Which source lines a delta prints (`--no-source`, the default,
+/// `--source`).
+public enum SourceLines { none, where_needed, all }
+
+/// A capability a declaration holds, by the declaration's identity, named
+/// as the root's manifest would name it.
+public record Held { identity: Identity, name: Text }
+
+/// What a delta is given besides the two indexes: which source lines it
+/// prints, what each declaration of the old and the new version holds,
+/// ordered by identity and then by name, the entry `changed manifest
+/// bone.package` and the `boundaries:` parts of the summary (see
+/// compare_boundaries). Each may be empty.
+public record DeltaOptions {
+    lines: SourceLines,
+    old_held: List<Held>,
+    new_held: List<Held>,
+    manifest_entry: Text,
+    boundaries_summary: Text,
+}
+
+/// The contract delta from old to new as `bone diff` prints it
+/// (bone_contract_diff_render).
+public function delta(old: Index, new: Index, options: DeltaOptions) -> Text effects { pure } {
+    return ""
+}
+
+/// The facet lines `bone diff` prints under a `changed` entry for the
+/// declaration at old_position of old compared with the one at
+/// new_position of new, followed by a `changed:` line
+/// (bone_contract_diff_render_declaration).
+public function declaration_delta(old: Index, old_position: Int64, new: Index, new_position: Int64) -> Text effects { pure } {
+    return ""
+}
+
+/// What every top-level declaration of a program's root package holds
+/// (bone_compilation_boundary_held_names).
+public function held_names(program: Program) -> List<Held> effects { pure } {
+    return []
+}
+
+/// The boundaries of a program's root manifest, resolved
+/// (bone_compilation_boundary_meaning).
+public record Meaning { lines: List<Text> }
+
+public function meaning(program: Program) -> Meaning effects { pure } {
+    return Meaning { lines = [] }
+}
+
+/// What compare_boundaries finds.
+public record BoundaryChange { entry: Text, summary: Text, changed: Bool }
+
+/// Compares the boundaries of two versions, judged on the files of both
+/// and of extra when there is one (bone_boundary_compare).
+public function compare_boundaries(old: Meaning, new: Meaning, extra: Option<Meaning>) -> BoundaryChange effects { pure } {
+    return BoundaryChange { entry = "", summary = "", changed = false }
+}

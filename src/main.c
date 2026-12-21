@@ -1551,13 +1551,19 @@ static int bone_diff_command(const char *old_path, const char *new_path,
     return result;
 }
 
+/* What a contract tool that writes nothing does with the files it would
+   rewrite. */
+static bool bone_commit_nothing(void *context, const BoneWasmCliWrite *writes, size_t count) {
+    (void)context;
+    (void)writes;
+    return count == 0;
+}
+
+/* `bone show`, on the embedded compiler (compiler/tools.bone). */
 static int bone_show_command(const char *path, const char *target) {
-    BoneCompilationSession *session = bone_compile_checked(path, NULL);
-    if (session == NULL) return 1;
-    BoneShowOutcome outcome = bone_compilation_show_render(stdout, stderr, session, target);
-    bone_compilation_free(session);
-    if (outcome == BONE_SHOW_NO_MEMORY) fputs("bone: cannot construct declaration view\n", stderr);
-    return outcome == BONE_SHOW_PRINTED ? 0 : 1;
+    const char *arguments[] = {"--show", path, target};
+    const bool operands[] = {false, true, false};
+    return bone_wasm_cli_tool(arguments, operands, 3, NULL, 0, bone_commit_nothing, NULL);
 }
 
 static int bone_patch_command(const char *path, const char *patch_path, bool dry_run) {
