@@ -18,6 +18,14 @@ meaning. [docs/ai-native-workflow-notes.pdf](docs/ai-native-workflow-notes.pdf)
 is the original vision; the specification narrowed it and rejects its process
 layer (attestations, evidence envelopes, `bone verify`; Appendix B).
 
+## v0.1 is done when (owner, 2026-12-20)
+
+- No C is left but the host: stages 5 and 6 of
+  [docs/design/retire-c-front-end.md](docs/design/retire-c-front-end.md).
+- Probes bring back `--evidence` and the behavior checks of `diff` and `patch`.
+- The compiler's own `bone.package` confines its capabilities with boundaries.
+- Each known gap below is fixed or moved after v0.1.
+
 ## Now: self-hosting
 
 The focus (owner, 2026-12-15). Each language feature is designed in
@@ -37,11 +45,6 @@ built with programs in `tests/programs`.
    (decided 2026-12-20; `run` and `test` are WebAssembly only since stage 4);
    the language is frozen until stage 6 is done. Then probes (stage 7) bring
    back `--evidence` and the runs of `bone diff` and `bone patch`.
-4. **Real tools** around it, each timed: `grep`, `awk`,
-   `wc`, `sed`, `sort`, `uniq`, `cut`, `head`/`tail`, each compared with the
-   system tool on the same inputs. First a host design: streaming standard
-   input, files over 64 MiB, and no 256-argument limit. `awk` waits on
-   `Float64`.
 
 ## Proposals waiting on the owner
 
@@ -88,6 +91,10 @@ address that). Open:
 
 ## After v0.1
 
+- **Real tools** (`grep`, `wc`, `sed`, `sort`, `uniq`, `cut`, `head`/`tail`,
+  `awk`), each timed against the system tool, after a host design: streaming
+  standard input, files over 64 MiB, no 256-argument limit. `awk` waits on
+  `Float64`. Not part of v0.1 (owner, 2026-12-20).
 - **Internal authority** ([docs/design/internal-authority.md](docs/design/internal-authority.md),
   decided 2026-12-19): minting in the declaring module, a root `Authority`,
   data on capabilities, narrowing by contracts, capabilities in callbacks and
