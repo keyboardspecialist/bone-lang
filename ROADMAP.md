@@ -45,6 +45,9 @@ built with programs in `tests/programs`.
    (decided 2026-12-20; `run` and `test` are WebAssembly only since stage 4);
    the language is frozen until stage 6 is done. Then probes (stage 7) bring
    back `--evidence` and the runs of `bone diff` and `bone patch`.
+   Right after stage 6, a speed pass on the compiler: `bone merge` takes 18 s
+   on `compiler/`. Cheaper reference counting, `has_capability` remembered
+   per type, fingerprints without reformatting (owner, 2026-12-20).
 
 ## Proposals waiting on the owner
 
