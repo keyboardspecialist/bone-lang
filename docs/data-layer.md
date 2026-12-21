@@ -1,8 +1,7 @@
 # Data layer
 
-**Status: implemented**, in the interpreter and the WebAssembly back end
-(`bone run` and `bone run --wasm` give the same output on the
-whole program corpus). The design below was agreed with the owner before
+**Status: implemented**, in the WebAssembly back end (`bone run` gives the
+expected output on the whole program corpus). The design below was agreed with the owner before
 implementation; paragraphs marked *Settled* record the rules the
 implementation fixed where the design was silent, or the detail in which it
 differs from what the design says. This is step 7 of the roadmap: enough text
@@ -19,7 +18,7 @@ Wasm back end represents and updates the new values.
   in the standard prelude, visible without `use`, like `Option`. The compiler
   knows them only where syntax needs it (literals, indexing, `for`).
 - Operations that cannot be written in Bone are a small set of intrinsics
-  implemented once in the interpreter and once in the Wasm backend. Everything
+  implemented once, in the Wasm backend. Everything
   else in the library is ordinary Bone on top of them.
 - A loop over a collection or a range terminates by construction, so it needs
   no `decreases`.
@@ -28,7 +27,7 @@ Wasm back end represents and updates the new values.
   `Option`.
 
 *Settled.* "Builds a new value" describes what a program can observe, not what
-the machine does: both back ends update a list, map or text in place when no
+the machine does: the back end updates a list, map or text in place when no
 other holder can see the change, so element assignment and appending to a
 `var` cost amortized constant time (see "Implementation notes" below).
 
@@ -125,15 +124,14 @@ by the owner on 2026-12-14; the specification (Text) states the rules.
   `bytes[i]` is the byte as an `Int64` and is not a place; `length`, `get`,
   `+`, `+=`, `==` and bytewise ordering work as for text. A byte outside 0 to
   255 is `BONE-TYPE-041` when it is a constant and
-  `BONE-RUNTIME-BYTE-OUT-OF-RANGE` otherwise. Both back ends store bytes as
-  they store text, so `+=` is amortized the same way.
+  `BONE-RUNTIME-BYTE-OUT-OF-RANGE` otherwise. Bytes are stored as
+  text is, so `+=` is amortized the same way.
 - `slice`, `find` and `find_from` work on bytes without boundary conditions;
   `to_bytes(text)` is constant time, and `to_text(bytes)` is `some` only for
   well-formed UTF-8. `code_point_at`, `code_points` and `code_point_text` are
   Bone in the prelude, on top of `to_bytes` and `to_text`.
 - `bytes += [a, b]` appends in WebAssembly without building the literal: each
-  element is checked, then the bytes are written after the old ones. The
-  interpreter builds the literal and appends it, with the same result.
+  element is checked, then the bytes are written after the old ones.
 - `for byte in bytes` and the quantifiers visit the bytes in order, each an
   `Int64` from 0 to 255; there is no indexed form. Designed in
   [design/bytes-iteration-and-list-slicing.md](design/bytes-iteration-and-list-slicing.md)
@@ -158,7 +156,7 @@ is not a literal takes that operand's type, so `bytes + [0x0a]` and
 own, which already gave the same result for lists.
 
 *Settled.* A bytes literal checks each element right after evaluating it,
-so the first element out of range is the one reported, in both back ends.
+so the first element out of range is the one reported.
 
 ## `List<T>`
 
@@ -265,14 +263,14 @@ matters for iteration. There is no `+` on maps.
 *Settled: keys and lookup.* `K` and `V` are data, as for lists. Any data type
 can be a key: `Int64`, `Text`, records, enums, tuples, lists, maps. Maps are
 hashed (decided by the owner on 2026-12-15): looking a key up, inserting one
-and replacing a value take expected constant time in both back ends; `remove`
+and replacing a value take expected constant time; `remove`
 takes time linear in the number of entries, as it builds the map without the
 key with the others in order. The hash is never observable: it agrees with
 `==` and iteration follows insertion order.
 
 *Representation.* A map keeps its entries, key then value, in insertion order,
 as before, and next to them an index: a hash table of entry positions with
-linear probing. Each back end hashes a key structurally from its type, so
+linear probing. The back end hashes a key structurally from its type, so
 that equal keys hash alike: integers and Booleans by value, text and bytes
 over their bytes, records, tuples and enum values (tag first) by their parts,
 lists by length and elements, and maps by the sum of their keys' hashes,
@@ -281,8 +279,7 @@ map that lacks one (a map built by the host or by entry arguments, a copy, a
 map that `remove` returned), at most a quarter full, and an insertion adds to
 it until it would be more than half full; then it is dropped and the next
 lookup builds it twice as large. Map equality looks each key of one map up in
-the other's index. The interpreter's index is in `src/interpreter_data.c`; the
-Wasm layout is in [wasm-backend.md](wasm-backend.md), "Text, lists and maps".
+the other's index. The Wasm layout is in [wasm-backend.md](wasm-backend.md), "Text, lists and maps".
 
 *Settled: places.* `m[k] = v` inserts or replaces when the root of the place is
 a `var` or `inout` parameter. A compound assignment or a deeper place
@@ -475,21 +472,11 @@ overloaded prelude functions and generic functions are not values (see
 Principles). Closures, lambda expressions and partial application are not
 part of this step.
 
-## Budgets
+## Limits
 
-*Settled.* The interpreter's step, value and text budgets apply to the new
-values. A list or map storage counts one value node; building or copying one
-counts one node and one step per item; a map lookup counts one step per key
-it compares (usually one, as the map is hashed); each iteration of a `for`
-loop or quantifier counts one step plus its body. Reading any value out of a variable counts one node: values share
-their parts instead of being copied (specification, "Representation and
-in-place update"), and `==` counts one step per pair of parts it compares
-below the two values. For text, `a + b` counts the bytes of its result
-against the text budget, and `+=` counts the bytes it adds, plus those it
-copies when the text is shared (the whole result when the right-hand side
-itself assigns to the target). The Wasm back end has no step or text budget,
-unchanged: it has the call-depth limit and the memory limit
-([feature-status.md](feature-status.md), "Differences").
+The new values are bounded by the execution limits of the specification
+("Execution limits"): the steps a run takes, the call depth and the memory
+it holds at once.
 
 ## Diagnostics
 
@@ -513,10 +500,9 @@ in), closures, methods called with a dot, floating point.
 
 **Performance guarantee.** A loop that appends to a list, text or map in a
 `var`, or assigns to its elements, takes time linear in the number of
-operations (amortized constant per operation), in both back ends, with the
-exceptions listed below. Copying a list or map value is cheap in the
-interpreter and in Wasm (the storage is shared and reference-counted in
-both); a shared collection is copied once, shallowly, the first
+operations (amortized constant per operation), with the
+exceptions listed below. Copying a list or map value is cheap (the storage
+is shared and reference-counted); a shared collection is copied once, shallowly, the first
 time a `var` that holds it is written, and never observably shared.
 [wasm-backend.md](wasm-backend.md), "In-place update", explains the Wasm
 mechanism and why it cannot be observed.
@@ -524,18 +510,17 @@ mechanism and why it cannot be observed.
 **Measured** (macOS x86-64, Debug build of the compiler; time and peak
 resident memory):
 
-| Program | Interpreter | Wasm | Wasm `-O` |
-| --- | --- | --- | --- |
-| build a 200,000-element `List<Int64>` with `+=`, then rewrite every element by index twice | 1.87 s / 23 MB | 0.15 s / 28 MB | 0.17 s / 30 MB |
-| 4,000 `Int64` keys inserted and each value updated, plus 1,000 `Text` keys | 0.29 s / 8 MB | 0.18 s / 17 MB | 0.23 s / 19 MB |
-| `map_hashed_many_entries` with 200,000: 200,000 `Int64` keys and 50,000 `Text` keys inserted, read, overwritten and iterated, 20 removes, maps compared that were built in reverse order | 3.9 s / 94 MB | 0.27 s / 52 MB | 0.39 s / 59 MB |
-| 400,000 text `+=` building 2.2 MB | 0.92 s / 19 MB | 0.15 s / 25 MB | 0.16 s / 27 MB |
+| Program | Wasm | Wasm `-O` |
+| --- | --- | --- |
+| build a 200,000-element `List<Int64>` with `+=`, then rewrite every element by index twice | 0.15 s / 28 MB | 0.17 s / 30 MB |
+| 4,000 `Int64` keys inserted and each value updated, plus 1,000 `Text` keys | 0.18 s / 17 MB | 0.23 s / 19 MB |
+| `map_hashed_many_entries` with 200,000: 200,000 `Int64` keys and 50,000 `Text` keys inserted, read, overwritten and iterated, 20 removes, maps compared that were built in reverse order | 0.27 s / 52 MB | 0.39 s / 59 MB |
+| 400,000 text `+=` building 2.2 MB | 0.15 s / 25 MB | 0.16 s / 27 MB |
 
-The list case is linear (400,000 elements: 3.5 s in the interpreter, 0.18 s
-in Wasm). The map rows were measured before maps were hashed, except the last;
-with linear lookup the last program took 42 s in the interpreter and 2.6 s in
-Wasm at 20,000 (Release build; 0.15 s and 0.06 s now), and did not finish
-at 200,000. The corpus cases
+`-O` was Binaryen's optimizer, removed with the C back end. The list case is
+linear (400,000 elements: 0.18 s). The map rows were measured before maps
+were hashed, except the last; with linear lookup the last program took 2.6 s
+at 20,000 (Release build; 0.06 s now), and did not finish at 200,000. The corpus cases
 `list_large_build_and_update`, `map_large_build_and_update`,
 `map_hashed_many_entries` and `text_large_build` time out or exceed the Wasm
 memory limit if this regresses.
@@ -543,15 +528,14 @@ memory limit if this regresses.
 **Known gaps.**
 
 - An `inout` argument is copied when the callee first writes it, in each
-  call, in both back ends, when the call can fail (a failed call leaves it as
+  call, when the call can fail (a failed call leaves it as
   it was), when the argument is part of a variable (`inout order.items`), or
   when the callee's contract takes `old(...)` of it. A call that cannot fail,
   given a whole variable, writes in place.
-- Wasm: memory freed during an entry call is reused but never returned to the
+- Memory freed during an entry call is reused but never returned to the
   host; a WebAssembly memory does not shrink.
 - A refinement predicate that constructs a value of its own type is rejected
-  by the Wasm back end (`BONE-WASM-001`); the interpreter reports the call-depth
-  limit at run time.
+  by the recursion check (`BONE-CONTRACT-006`).
 - Nesting `for`, `while` and quantifiers about 20 deep makes compilation very
   slow (already so for `while`).
 - A chain of more than about 250 `+` terms exceeds the compiler's semantic

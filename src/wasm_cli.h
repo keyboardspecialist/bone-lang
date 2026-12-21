@@ -1,22 +1,20 @@
 #ifndef BONE_WASM_CLI_H
 #define BONE_WASM_CLI_H
 
-#include "bone/compilation.h"
-#include "bone/interpreter.h"
+#include "host.h"
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 /*
- * Command-line front of the Wasm backend: `bone build` and the pieces `bone run
- * --wasm` and `bone test --wasm` substitute for the interpreter. The compiler
- * module `bone` embeds builds every module (embedded_compiler.h). The run
- * functions fill the same BoneInterpreterResult the interpreter would, so
- * main.c renders outcomes of both back ends with the same code.
+ * Command-line front of the WebAssembly back end: `bone build`, and the
+ * pieces `bone check`, `bone run` and `bone test` are made of. The compiler
+ * module `bone` embeds checks every program and builds every module
+ * (embedded_compiler.h).
  */
 
-/* A program compiled for `bone run --wasm`, or its tests for `bone test --wasm`. */
+/* A program compiled for `bone run`, or its tests for `bone test`. */
 typedef struct BoneWasmCliProgram BoneWasmCliProgram;
 
 /*
@@ -32,9 +30,9 @@ typedef enum {
     /* Build the module `bone build` writes. */
     BONE_WASM_CLI_BUILD,
     /* Build that module and open it, as `bone run` opens a built one, so
-       `bone run --wasm` exercises exactly what a built module does. */
+       running a program exercises exactly what its built module does. */
     BONE_WASM_CLI_RUN,
-    /* Build the module of its tests and open it, for `bone test --wasm`. */
+    /* Build the module of its tests and open it, for `bone test`. */
     BONE_WASM_CLI_TESTS,
     /* Format the files of its root package, as `bone fmt`. */
     BONE_WASM_CLI_FORMAT,
@@ -108,8 +106,6 @@ typedef struct {
  */
 void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool json,
     BoneWasmCliCompiled *compiled);
-/* The limit a test of an opened module of tests gets when its request sets none. */
-void bone_wasm_cli_compiled_set_depth(BoneWasmCliCompiled *compiled, size_t call_depth_limit);
 void bone_wasm_cli_compiled_free(BoneWasmCliCompiled *compiled);
 /* The number of tests in a module of tests. */
 size_t bone_wasm_cli_test_count(const BoneWasmCliProgram *program);
@@ -137,7 +133,7 @@ const char *bone_wasm_cli_program_path(const BoneWasmCliProgram *program);
 /* Whether the module's entry point returns an Int64 exit status. */
 bool bone_wasm_cli_returns_status(const BoneWasmCliProgram *program);
 
-/* The host operations `bone run` supplies: the callbacks it gives the interpreter. */
+/* The host operations `bone run` supplies. */
 typedef struct {
     BoneHostOperation console_write;
     BoneHostOperation error_console_write;
@@ -154,42 +150,47 @@ size_t bone_wasm_cli_parameter_count(const BoneWasmCliProgram *program);
 void bone_wasm_cli_parameter(const BoneWasmCliProgram *program, size_t index,
     const char **name, const char **capability);
 
+/* The limits of a run (specification, "Execution limits"). */
+typedef struct {
+    /* Units of engine fuel: `--max-steps`. */
+    uint64_t steps;
+    size_t call_depth;
+    /* 0 for no limit but the module's own maximum. */
+    uint64_t memory_bytes;
+} BoneWasmCliLimits;
+
 /*
- * Counterpart of reading the program arguments and then calling
- * bone_validated_ir_interpret_entrypoint: reads the arguments as values of the
- * entry's data parameters (refined values are checked by the module), then
- * calls the entry. BONE_ARGUMENTS_REJECTED means the entry was not called and
- * error says why; on BONE_ARGUMENTS_BOUND, result holds the outcome and
- * *returned whether the entry returned.
+ * Reads the arguments as values of the entry's data parameters (refined
+ * values are checked by the module), then calls the entry.
+ * BONE_ARGUMENTS_REJECTED means the entry was not called and error says why;
+ * on BONE_ARGUMENTS_BOUND, outcome says how the call ended. Without limits
+ * the call has the program's own call-depth limit and no other.
  */
 BoneArgumentsOutcome bone_wasm_cli_run_entrypoint(
     const BoneWasmCliProgram *program,
     const BoneWasmCliHost *host,
     const char *const *arguments,
     size_t argument_count,
-    const BoneInterpreterLimits *limits,
-    BoneInterpreterResult *result,
-    bool *returned,
+    const BoneWasmCliLimits *limits,
+    BoneRunOutcome *outcome,
     char *error,
     size_t capacity
 );
 
 /*
- * Counterpart of bone_validated_ir_interpret for the test at this position
- * of a module of tests, whose source begins at offset; only the request's
- * limits are read. The module is instantiated by the first test run and
- * reused, so every run of a program must have the same limits. When the
- * test is false, explanation, if not NULL, receives the module's explanation
- * of it (bone_test_explanation), with conjunct 0, or is left as it is when
- * there is none.
+ * Runs the test at this position of a module of tests, whose source begins
+ * at offset. The module is instantiated by the first test run and reused,
+ * so every run of a program must have the same limits. When the test is
+ * false, explanation, if not NULL, receives the module's explanation of it
+ * (bone_test_explanation), or is left as it is when there is none.
  */
-bool bone_wasm_cli_run_test(
+void bone_wasm_cli_run_test(
     BoneWasmCliProgram *program,
     size_t test,
     size_t offset,
-    const BoneInterpreterRequest *request,
-    BoneInterpreterResult *result,
-    BoneInterpreterExplanation *explanation
+    const BoneWasmCliLimits *limits,
+    BoneRunOutcome *outcome,
+    BoneTestExplanation *explanation
 );
 
 #endif

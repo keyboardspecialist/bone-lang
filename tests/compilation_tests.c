@@ -1,5 +1,4 @@
 #include "bone/compilation.h"
-#include "bone/interpreter.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -24,109 +23,6 @@ static bool has_code(const BoneCompilationSession *session, const char *code) {
             && strcmp(diagnostic.code, code) == 0) return true;
     }
     return false;
-}
-
-typedef struct {
-    bool invoked;
-    const BoneIr *escaped;
-} HostProbe;
-
-typedef struct {
-    size_t calls;
-    char output[128];
-    size_t output_length;
-    BoneHostValue configuration_value;
-    bool fail_console;
-} SafeHost;
-
-static bool probe_host(void *context, const BoneIr *ir,
-    BoneIrCallableId operation, const BoneInterpreterCapability *receiver,
-    const BoneInterpreterValue *arguments, size_t argument_count,
-    BoneInterpreterValue *result, BoneInterpreterHostFailure *failure) {
-    HostProbe *probe = context;
-    probe->invoked = true;
-    probe->escaped = ir;
-    (void)operation;
-    (void)receiver;
-    (void)arguments;
-    (void)argument_count;
-    (void)result;
-    (void)failure;
-    return false;
-}
-
-static bool safe_console(void *context, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result,
-    BoneInterpreterHostFailure *failure) {
-    SafeHost *host = context;
-    (void)receiver;
-    ++host->calls;
-    if (host->fail_console) {
-        static const char message[] = "console unavailable";
-        failure->bytes = message;
-        failure->length = sizeof(message) - 1;
-        return false;
-    }
-    if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT
-        || arguments[0].as.text.length > sizeof(host->output) - host->output_length) {
-        return false;
-    }
-    memcpy(host->output + host->output_length,
-        arguments[0].as.text.bytes, arguments[0].as.text.length);
-    host->output_length += arguments[0].as.text.length;
-    result->kind = BONE_HOST_VALUE_UNIT;
-    return true;
-}
-
-static bool safe_configuration(void *context, uint64_t receiver,
-    const BoneHostValue *arguments, size_t argument_count,
-    BoneHostValue *result, BoneInterpreterHostFailure *failure) {
-    SafeHost *host = context;
-    (void)receiver;
-    (void)failure;
-    ++host->calls;
-    if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT) {
-        return false;
-    }
-    result->kind = BONE_HOST_VALUE_OPTION;
-    result->as.option.value = &host->configuration_value;
-    return true;
-}
-
-static bool safe_wrong_result(void *context, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result,
-    BoneInterpreterHostFailure *failure) {
-    SafeHost *host = context;
-    (void)receiver;
-    (void)arguments;
-    (void)failure;
-    ++host->calls;
-    if (argument_count != 0) return false;
-    result->kind = BONE_HOST_VALUE_BOOL;
-    result->as.boolean = true;
-    return true;
-}
-
-static bool safe_alias_result(void *context, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result,
-    BoneInterpreterHostFailure *failure) {
-    SafeHost *host = context;
-    (void)receiver;
-    (void)failure;
-    ++host->calls;
-    if (argument_count != 1) return false;
-    *result = arguments[0];
-    return true;
-}
-
-static BoneIrCallableId callable(const BoneValidatedIr *validated, const char *name) {
-    size_t count = bone_validated_ir_definition_count(validated);
-    for (size_t index = 0; index < count; ++index) {
-        BoneValidatedDefinitionView definition;
-        if (bone_validated_ir_definition_at(validated, index, &definition)
-            && strcmp(definition.name, name) == 0) return definition.callable;
-    }
-    return BONE_IR_NONE;
 }
 
 /* The summary of a package that declares no contracts of its own, so that
@@ -203,52 +99,13 @@ static void test_text_success_and_transfer(void) {
     CHECK(definition.is_entrypoint);
     CHECK(bone_validated_ir_path_at(validated, definition.span) != NULL);
     CHECK(bone_validated_ir_file_count(validated) == 1);
-    BoneInterpreterRequest request = {
-        .ir = NULL,
-        .callable = callable(validated, "answer"),
-        .definition = BONE_IR_NONE,
-    };
-    BoneInterpreterResult result;
-    CHECK(bone_validated_ir_interpret(validated, &request, &result));
-    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64);
-    CHECK(result.value.as.integer == 42);
     BoneEntrypointView entrypoint;
     CHECK(bone_validated_ir_entrypoint(validated, &entrypoint));
     CHECK(entrypoint.definition == 0);
-    CHECK(entrypoint.callable == request.callable);
+    CHECK(entrypoint.callable == definition.callable);
     CHECK(entrypoint.parameter_count == 0);
     CHECK(entrypoint.result == BONE_ENTRYPOINT_RESULT_INT64);
     CHECK(strcmp(entrypoint.name, "answer") == 0);
-    int status = -1;
-    CHECK(bone_validated_ir_entrypoint_exit_status(validated, &result, &status));
-    CHECK(status == 42);
-    result.value.as.integer = 256;
-    CHECK(!bone_validated_ir_entrypoint_exit_status(validated, &result, &status));
-    result.value.as.integer = 42;
-    result.diagnostic.code = BONE_INTERPRETER_PANIC;
-    CHECK(!bone_validated_ir_entrypoint_exit_status(validated, &result, &status));
-    result.diagnostic.code = BONE_INTERPRETER_OK;
-    bone_interpreter_result_free(&result);
-
-    HostProbe probe = {0};
-    request.host_operation = probe_host;
-    request.host_context = &probe;
-    CHECK(!bone_validated_ir_interpret(validated, &request, &result));
-    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
-    CHECK(strstr(result.diagnostic.message,
-        "do not expose raw IR host callbacks") != NULL);
-    CHECK(!probe.invoked);
-    CHECK(probe.escaped == NULL);
-    bone_interpreter_result_free(&result);
-    request.host_operation = NULL;
-    request.host_context = NULL;
-
-    request.callable = callable(validated, "answer works");
-    request.test_entry = true;
-    CHECK(bone_validated_ir_interpret(validated, &request, &result));
-    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_BOOL);
-    CHECK(result.value.as.boolean);
-    bone_interpreter_result_free(&result);
     bone_validated_ir_free(validated);
     CHECK(bone_validated_ir_definition_count(NULL) == 0);
     CHECK(bone_validated_ir_file_count(NULL) == 0);
@@ -256,10 +113,7 @@ static void test_text_success_and_transfer(void) {
     CHECK(!bone_validated_ir_entrypoint(NULL, &entrypoint));
     BoneEntrypointParameterView parameter;
     CHECK(!bone_validated_ir_entrypoint_parameter_at(NULL, 0, &parameter));
-    CHECK(!bone_validated_ir_entrypoint_exit_status(NULL, &result, &status));
     CHECK(bone_validated_ir_path_at(NULL, (BoneCompilationSpan){0}) == NULL);
-    CHECK(!bone_validated_ir_interpret(NULL, &request, &result));
-    bone_interpreter_result_free(&result);
     bone_validated_ir_free(NULL);
 }
 
@@ -456,11 +310,6 @@ static void test_entrypoint_abi(void) {
     CHECK(strcmp(parameter.name, "console") == 0);
     CHECK(strcmp(parameter.capability, "Console") == 0);
     CHECK(!bone_validated_ir_entrypoint_parameter_at(validated, 1, &parameter));
-    BoneInterpreterResult result = {0};
-    result.value.kind = BONE_INTERPRETER_VALUE_UNIT;
-    int status = -1;
-    CHECK(bone_validated_ir_entrypoint_exit_status(validated, &result, &status));
-    CHECK(status == 0);
     bone_validated_ir_free(validated);
 
     session = bone_compilation_create();
@@ -472,435 +321,6 @@ static void test_entrypoint_abi(void) {
     CHECK(bone_compilation_take_ir(session, &validated) == BONE_COMPILATION_SUCCEEDED);
     bone_compilation_free(session);
     CHECK(!bone_validated_ir_entrypoint(validated, &entrypoint));
-    bone_validated_ir_free(validated);
-}
-
-static void test_safe_host_registry(void) {
-    static const char source[] =
-        "module safe_host\n"
-        "@entry public function launch(console: capability Console, count: Int64, "
-        "configuration: capability Configuration, names: List<Text>) "
-        "-> Int64 effects { console.write<console>, "
-        "configuration.read<configuration> } {\n"
-        " let configured = configuration.read(\"mode\")\n"
-        " console.write(\"ready\")\n"
-        " return count + length(names)\n"
-        "}\n";
-    BoneCompilationSession *session = bone_compilation_create();
-    CHECK(session != NULL);
-    CHECK(bone_compilation_compile_text(session, "host.bone", source)
-        == BONE_COMPILATION_SUCCEEDED);
-    BoneValidatedIr *validated = NULL;
-    CHECK(bone_compilation_take_ir(session, &validated) == BONE_COMPILATION_SUCCEEDED);
-    bone_compilation_free(session);
-
-    BoneHostRegistry *registry = bone_host_registry_create(validated);
-    CHECK(registry != NULL);
-    SafeHost host = {
-        .configuration_value = {
-            .kind = BONE_HOST_VALUE_TEXT,
-            .as.text = {.bytes = NULL, .length = 0},
-        },
-    };
-    CHECK(bone_host_registry_bind_root(registry, 0));
-    /* A data parameter is bound to an argument, not to a root. */
-    CHECK(!bone_host_registry_bind_root(registry, 1));
-    CHECK(bone_host_registry_bind_root(registry, 2));
-    CHECK(!bone_host_registry_bind_root(registry, 2));
-    CHECK(bone_host_registry_error(registry) != NULL);
-    CHECK(bone_host_registry_allow(registry, 0, "write", safe_console, &host));
-    CHECK(bone_host_registry_allow(registry, 2, "read", safe_configuration, &host));
-    CHECK(!bone_host_registry_allow(registry, 2, "read", safe_configuration, &host));
-    CHECK(bone_host_registry_error(registry) != NULL);
-    BoneInterpreterRequest request = {0};
-    BoneInterpreterResult result;
-    /* Without its arguments the entry point is not admitted. */
-    CHECK(!bone_validated_ir_entrypoint_admit(validated, registry, &result));
-    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
-    bone_interpreter_result_free(&result);
-    static const char *const arguments[] = {"1", "first", "second"};
-    CHECK(bone_host_registry_bind_arguments(registry, arguments, 3) == BONE_ARGUMENTS_BOUND);
-    /* Admission alone executes nothing. */
-    CHECK(bone_validated_ir_entrypoint_admit(validated, registry, &result));
-    CHECK(result.diagnostic.code == BONE_INTERPRETER_OK);
-    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INVALID);
-    CHECK(host.calls == 0 && host.output_length == 0);
-    CHECK(bone_validated_ir_interpret_entrypoint(validated, registry, &request, &result));
-    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_INT64);
-    CHECK(result.value.as.integer == 3);
-    CHECK(result.used.host_calls == 2);
-    CHECK(host.calls == 2);
-    CHECK(host.output_length == 5);
-    CHECK(memcmp(host.output, "ready", 5) == 0);
-    int status = -1;
-    CHECK(bone_validated_ir_entrypoint_exit_status(validated, &result, &status));
-    CHECK(status == 3);
-    bone_interpreter_result_free(&result);
-
-    request.limits.host_calls = 0;
-    request.limits.steps = 100000;
-    request.limits.call_depth = 128;
-    request.limits.value_nodes = 100000;
-    request.limits.text_bytes = 1048576;
-    size_t calls = host.calls;
-    CHECK(!bone_validated_ir_interpret_entrypoint(validated, registry, &request, &result));
-    CHECK(result.diagnostic.code == BONE_INTERPRETER_HOST_CALL_LIMIT);
-    CHECK(host.calls == calls);
-    bone_interpreter_result_free(&result);
-    request.limits = (BoneInterpreterLimits){0};
-
-    host.fail_console = true;
-    CHECK(!bone_validated_ir_interpret_entrypoint(validated, registry, &request, &result));
-    CHECK(result.diagnostic.code == BONE_INTERPRETER_HOST_ERROR);
-    CHECK(strstr(result.diagnostic.message, "console unavailable") != NULL);
-    host.fail_console = false;
-    bone_interpreter_result_free(&result);
-
-    BoneHostRegistry *missing = bone_host_registry_create(validated);
-    CHECK(missing != NULL);
-    CHECK(bone_host_registry_bind_root(missing, 0));
-    calls = host.calls;
-    CHECK(!bone_validated_ir_interpret_entrypoint(validated, missing, &request, &result));
-    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
-    CHECK(host.calls == calls);
-    BoneInterpreterResult admission;
-    CHECK(!bone_validated_ir_entrypoint_admit(validated, missing, &admission));
-    CHECK(admission.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
-    CHECK(strcmp(admission.diagnostic.message, result.diagnostic.message) == 0);
-    bone_interpreter_result_free(&admission);
-    bone_interpreter_result_free(&result);
-    CHECK(bone_host_registry_bind_root(missing, 2));
-    CHECK(bone_host_registry_bind_arguments(missing, arguments, 3) == BONE_ARGUMENTS_BOUND);
-    CHECK(bone_host_registry_allow(missing, 0, "write", safe_console, &host));
-    CHECK(!bone_validated_ir_interpret_entrypoint(validated, missing, &request, &result));
-    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
-    CHECK(host.calls == calls);
-    bone_interpreter_result_free(&result);
-
-    BoneCompilationSession *other_session = bone_compilation_create();
-    CHECK(other_session != NULL);
-    CHECK(bone_compilation_compile_text(other_session, "other.bone", source)
-        == BONE_COMPILATION_SUCCEEDED);
-    BoneValidatedIr *other = NULL;
-    CHECK(bone_compilation_take_ir(other_session, &other) == BONE_COMPILATION_SUCCEEDED);
-    bone_compilation_free(other_session);
-    CHECK(!bone_validated_ir_interpret_entrypoint(other, registry, &request, &result));
-    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
-    bone_interpreter_result_free(&result);
-
-    bone_validated_ir_free(other);
-    bone_host_registry_free(missing);
-    bone_host_registry_free(registry);
-    bone_validated_ir_free(validated);
-    bone_host_registry_free(NULL);
-    CHECK(bone_host_registry_error(NULL) == NULL);
-}
-
-static void test_root_specific_allowlist(void) {
-    static const char source[] =
-        "module root_specific\n"
-        "capability Console { function write(value: Text) -> () "
-        "effects { console.write<Self> } }\n"
-        "@entry public function launch(left: capability Console, "
-        "right: capability Console) -> () "
-        "effects { console.write<left>, console.write<right> } { "
-        "left.write(\"left\")\nright.write(\"right\") }\n";
-    BoneCompilationSession *session = bone_compilation_create();
-    CHECK(session != NULL);
-    CHECK(bone_compilation_compile_text(session, "roots.bone", source)
-        == BONE_COMPILATION_SUCCEEDED);
-    BoneValidatedIr *validated = NULL;
-    CHECK(bone_compilation_take_ir(session, &validated) == BONE_COMPILATION_SUCCEEDED);
-    bone_compilation_free(session);
-    BoneHostRegistry *registry = bone_host_registry_create(validated);
-    SafeHost left = {0};
-    SafeHost right = {0};
-    CHECK(registry != NULL);
-    CHECK(bone_host_registry_bind_root(registry, 0));
-    CHECK(bone_host_registry_bind_root(registry, 1));
-    CHECK(bone_host_registry_allow(registry, 0, "write", safe_console, &left));
-    CHECK(bone_host_registry_allow(registry, 1, "write", safe_console, &right));
-    BoneInterpreterRequest request = {0};
-    BoneInterpreterResult result;
-    CHECK(bone_validated_ir_interpret_entrypoint(validated, registry, &request, &result));
-    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_UNIT);
-    CHECK(left.calls == 1 && right.calls == 1);
-    CHECK(left.output_length == 4 && memcmp(left.output, "left", 4) == 0);
-    CHECK(right.output_length == 5 && memcmp(right.output, "right", 5) == 0);
-    bone_interpreter_result_free(&result);
-    bone_host_registry_free(registry);
-    bone_validated_ir_free(validated);
-
-    static const char alias_source[] =
-        "module host_alias\n"
-        "capability Echo { function echo(value: Option<Text>) -> Option<Text> "
-        "effects { host.echo<Self> } }\n"
-        "@entry public function launch(echo: capability Echo) -> () "
-        "effects { host.echo<echo> } { let value = echo.echo(Option.some(\"value\")) }\n";
-    session = bone_compilation_create();
-    CHECK(session != NULL);
-    CHECK(bone_compilation_compile_text(session, "alias.bone", alias_source)
-        == BONE_COMPILATION_SUCCEEDED);
-    validated = NULL;
-    CHECK(bone_compilation_take_ir(session, &validated) == BONE_COMPILATION_SUCCEEDED);
-    bone_compilation_free(session);
-    registry = bone_host_registry_create(validated);
-    CHECK(registry != NULL);
-    CHECK(bone_host_registry_bind_root(registry, 0));
-    CHECK(bone_host_registry_allow(registry, 0, "echo", safe_alias_result, &left));
-    CHECK(bone_validated_ir_interpret_entrypoint(validated, registry, &request, &result));
-    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_UNIT);
-    bone_interpreter_result_free(&result);
-    bone_host_registry_free(registry);
-    bone_validated_ir_free(validated);
-}
-
-static void test_host_preflight_and_results(void) {
-    static const char unsupported_source[] =
-        "module unsupported_host\n"
-        "capability Console { function write(value: Text) -> () "
-        "effects { console.write<Self> } }\n"
-        "capability Unsupported { function pair() -> Map<Text, Int64> "
-        "effects { unsupported.pair<Self> } }\n"
-        "@entry public function launch(console: capability Console, "
-        "unsupported: capability Unsupported) -> () "
-        "effects { console.write<console>, unsupported.pair<unsupported> } { "
-        "console.write(\"must not run\")\nlet pair = unsupported.pair() }\n";
-    BoneCompilationSession *session = bone_compilation_create();
-    CHECK(session != NULL);
-    CHECK(bone_compilation_compile_text(session, "unsupported.bone", unsupported_source)
-        == BONE_COMPILATION_SUCCEEDED);
-    BoneValidatedIr *validated = NULL;
-    CHECK(bone_compilation_take_ir(session, &validated) == BONE_COMPILATION_SUCCEEDED);
-    bone_compilation_free(session);
-    BoneHostRegistry *registry = bone_host_registry_create(validated);
-    SafeHost host = {0};
-    CHECK(registry != NULL);
-    CHECK(bone_host_registry_bind_root(registry, 0));
-    CHECK(bone_host_registry_bind_root(registry, 1));
-    CHECK(bone_host_registry_allow(registry, 0, "write", safe_console, &host));
-    CHECK(!bone_host_registry_allow(registry, 1, "pair", safe_console, &host));
-    BoneInterpreterRequest request = {0};
-    BoneInterpreterResult result;
-    CHECK(!bone_validated_ir_interpret_entrypoint(validated, registry, &request, &result));
-    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
-    CHECK(host.calls == 0 && host.output_length == 0);
-    BoneInterpreterResult admission;
-    CHECK(!bone_validated_ir_entrypoint_admit(validated, registry, &admission));
-    CHECK(admission.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
-    CHECK(strcmp(admission.diagnostic.message, result.diagnostic.message) == 0);
-    bone_interpreter_result_free(&admission);
-    bone_interpreter_result_free(&result);
-    bone_host_registry_free(registry);
-    bone_validated_ir_free(validated);
-
-    /* The wording for a failed host operation, shared by both back ends. */
-    BoneInterpreterHostFailure failure = {.length = 0};
-    size_t length = 0;
-    const char *message = bone_interpreter_host_failure_message(&failure, &length);
-    CHECK(length == strlen("host operation failed")
-        && memcmp(message, "host operation failed", length) == 0);
-    failure.bytes = "a\0b";
-    failure.length = 3;
-    message = bone_interpreter_host_failure_message(&failure, &length);
-    CHECK(strcmp(message, "host operation returned invalid failure text") == 0
-        && length == strlen(message));
-    failure.bytes = "offline";
-    failure.length = 7;
-    message = bone_interpreter_host_failure_message(&failure, &length);
-    CHECK(message == failure.bytes && length == 7);
-
-    static const char wrong_source[] =
-        "module wrong_host_result\n"
-        "capability Counter { function count() -> Int64 "
-        "effects { counter.read<Self> } }\n"
-        "@entry public function launch(counter: capability Counter) -> Int64 "
-        "effects { counter.read<counter> } { return counter.count() }\n";
-    session = bone_compilation_create();
-    CHECK(session != NULL);
-    CHECK(bone_compilation_compile_text(session, "wrong.bone", wrong_source)
-        == BONE_COMPILATION_SUCCEEDED);
-    validated = NULL;
-    CHECK(bone_compilation_take_ir(session, &validated) == BONE_COMPILATION_SUCCEEDED);
-    bone_compilation_free(session);
-    registry = bone_host_registry_create(validated);
-    CHECK(registry != NULL);
-    CHECK(bone_host_registry_bind_root(registry, 0));
-    CHECK(bone_host_registry_allow(registry, 0, "count", safe_wrong_result, &host));
-    CHECK(!bone_validated_ir_interpret_entrypoint(validated, registry, &request, &result));
-    CHECK(result.diagnostic.code == BONE_INTERPRETER_TYPE_INVARIANT);
-    bone_interpreter_result_free(&result);
-    bone_host_registry_free(registry);
-    bone_validated_ir_free(validated);
-}
-
-/* A host that serves Store: load(name) by name, and child, which mints. */
-typedef struct {
-    uint64_t receivers[8];
-    size_t calls;
-    BoneHostValue fields[4];
-    BoneHostValue items[2];
-    BoneHostValue error;
-    BoneHostValue name;
-} RaisingHost;
-
-static bool raising_load(void *context, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
-    RaisingHost *host = context;
-    (void)failure;
-    if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT) return false;
-    host->receivers[host->calls++ % 8] = receiver;
-    char mode = arguments[0].as.text.length == 0 ? '?' : arguments[0].as.text.bytes[0];
-    if (mode == 'a') {
-        /* [Item { name = "x", size = 3 }, Item { name = "y", size = 4 }] */
-        for (size_t index = 0; index < 2; ++index) {
-            host->fields[2 * index] = (BoneHostValue){.kind = BONE_HOST_VALUE_TEXT,
-                .as.text = {index == 0 ? "x" : "y", 1}};
-            host->fields[2 * index + 1] = (BoneHostValue){.kind = BONE_HOST_VALUE_INT64,
-                .as.integer = 3 + (int64_t)index};
-            host->items[index] = (BoneHostValue){.kind = BONE_HOST_VALUE_RECORD,
-                .as.aggregate = {0, &host->fields[2 * index], 2}};
-        }
-        *result = (BoneHostValue){.kind = BONE_HOST_VALUE_LIST,
-            .as.aggregate = {0, host->items, 2}};
-        return true;
-    }
-    if (mode == 'e') {
-        /* An empty list, which the operation's ensures would reject. */
-        *result = (BoneHostValue){.kind = BONE_HOST_VALUE_LIST};
-        return true;
-    }
-    /* b: Problem.missing(name); c: Problem.other, which its fails block does
-       not allow; d: an error of no declared type; t: an error of the wrong
-       shape. */
-    host->name = arguments[0];
-    host->error = mode == 'b'
-        ? (BoneHostValue){.kind = BONE_HOST_VALUE_ENUM, .as.aggregate = {0, &host->name, 1}}
-        : mode == 't' ? (BoneHostValue){.kind = BONE_HOST_VALUE_TEXT, .as.text = {"", 0}}
-        : (BoneHostValue){.kind = BONE_HOST_VALUE_ENUM, .as.aggregate = {1, NULL, 0}};
-    *result = (BoneHostValue){.kind = BONE_HOST_VALUE_FAILED,
-        .as.failed = {mode == 'd' ? 2 : 1, &host->error}};
-    return true;
-}
-
-static bool raising_child(void *context, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
-    RaisingHost *host = context;
-    (void)arguments;
-    (void)argument_count;
-    (void)failure;
-    host->receivers[host->calls++ % 8] = receiver;
-    *result = (BoneHostValue){.kind = BONE_HOST_VALUE_CAPABILITY, .as.capability = {7}};
-    return true;
-}
-
-static void test_host_raised_failure(void) {
-    static const char source[] =
-        "module host_raises\n"
-        "enum Problem { missing(name: Text), other }\n"
-        "record Item { name: Text, size: Int64 }\n"
-        "capability Store {\n"
-        " function load(name: Text) -> List<Item>\n"
-        " effects { store.read<Self>, fails<Problem> }\n"
-        " ensures { length(result) > 0 }\n"
-        " fails { missing(_) }\n"
-        " function child(name: Text) -> capability Store\n"
-        " authority { result derives_from Self }\n"
-        " effects { store.read<Self>, fails<Problem> }\n"
-        "}\n"
-        "@entry public function launch(store: capability Store, mode: Text) -> Int64\n"
-        "effects { store.read<store>, fails<Problem> } {\n"
-        " let sub = try store.child(\"x\")\n"
-        " let items = try sub.load(mode) recover {\n"
-        "  missing(name) => { return 100 + byte_length(name) }\n"
-        "  other => { return 200 }\n"
-        " }\n"
-        " var total = 0\n"
-        " for item in items { total += item.size }\n"
-        " return total\n"
-        "}\n";
-    BoneCompilationSession *session = bone_compilation_create();
-    CHECK(bone_compilation_compile_text(session, "raises.bone", source)
-        == BONE_COMPILATION_SUCCEEDED);
-    BoneValidatedIr *validated = NULL;
-    CHECK(bone_compilation_take_ir(session, &validated) == BONE_COMPILATION_SUCCEEDED);
-    bone_compilation_free(session);
-    if (validated == NULL) return;
-    BoneEntrypointParameterView store;
-    CHECK(bone_validated_ir_entrypoint_parameter_at(validated, 0, &store));
-    static const struct {
-        const char *mode;
-        BoneInterpreterCode code;
-        int64_t value;
-    } cases[] = {
-        {"a", BONE_INTERPRETER_OK, 7},
-        {"bee", BONE_INTERPRETER_OK, 103},
-        {"c", BONE_INTERPRETER_FAILS_VIOLATION, 0},
-        {"d", BONE_INTERPRETER_TYPE_INVARIANT, 0},
-        {"t", BONE_INTERPRETER_TYPE_INVARIANT, 0},
-        {"e", BONE_INTERPRETER_ENSURE_VIOLATION, 0},
-    };
-    for (size_t index = 0; index < sizeof(cases) / sizeof(cases[0]); ++index) {
-        RaisingHost host = {0};
-        BoneHostRegistry *registry = bone_host_registry_create(validated);
-        CHECK(bone_host_registry_bind_root(registry, 0));
-        CHECK(bone_host_registry_allow(registry, 0, "child", raising_child, &host));
-        CHECK(bone_host_registry_allow(registry, 0, "load", raising_load, &host));
-        /* The capability child mints: its own grant. */
-        CHECK(bone_host_registry_allow_minted(registry, store.capability_definition, "load",
-            raising_load, &host));
-        const char *arguments[] = {cases[index].mode};
-        CHECK(bone_host_registry_bind_arguments(registry, arguments, 1)
-            == BONE_ARGUMENTS_BOUND);
-        BoneInterpreterRequest request = {0};
-        BoneInterpreterResult result;
-        bool returned = bone_validated_ir_interpret_entrypoint(validated, registry, &request,
-            &result);
-        CHECK(returned == (cases[index].code == BONE_INTERPRETER_OK));
-        CHECK(result.diagnostic.code == cases[index].code);
-        if (returned) CHECK(result.value.as.integer == cases[index].value);
-        /* child on the root, then load on what it minted. */
-        CHECK(host.calls == 2 && host.receivers[0] == 1 && host.receivers[1] == 7);
-        bone_interpreter_result_free(&result);
-        bone_host_registry_free(registry);
-    }
-
-    /* Without a grant for minted capabilities, load on one is not allowed. */
-    RaisingHost host = {0};
-    BoneHostRegistry *registry = bone_host_registry_create(validated);
-    CHECK(bone_host_registry_bind_root(registry, 0));
-    CHECK(bone_host_registry_allow(registry, 0, "child", raising_child, &host));
-    CHECK(bone_host_registry_allow(registry, 0, "load", raising_load, &host));
-    /* Only capabilities can be minted. */
-    CHECK(!bone_host_registry_allow_minted(registry, 0, "load", raising_load, &host));
-    const char *arguments[] = {"a"};
-    CHECK(bone_host_registry_bind_arguments(registry, arguments, 1) == BONE_ARGUMENTS_BOUND);
-    BoneInterpreterRequest request = {0};
-    BoneInterpreterResult result;
-    CHECK(!bone_validated_ir_interpret_entrypoint(validated, registry, &request, &result));
-    CHECK(result.diagnostic.code == BONE_INTERPRETER_UNBOUND_OPERATION);
-    bone_interpreter_result_free(&result);
-    bone_host_registry_free(registry);
-    bone_validated_ir_free(validated);
-
-    /* An error type that holds a map is not data a host can build. */
-    static const char map_error[] =
-        "module map_error\n"
-        "record Bad { counts: Map<Text, Int64> }\n"
-        "capability Store { function load() -> Int64 "
-        "effects { store.read<Self>, fails<Bad> } }\n"
-        "@entry public function launch(store: capability Store) -> Int64 "
-        "effects { store.read<store>, fails<Bad> } { return try store.load() }\n";
-    session = bone_compilation_create();
-    CHECK(bone_compilation_compile_text(session, "bad.bone", map_error)
-        == BONE_COMPILATION_SUCCEEDED);
-    validated = NULL;
-    CHECK(bone_compilation_take_ir(session, &validated) == BONE_COMPILATION_SUCCEEDED);
-    bone_compilation_free(session);
-    registry = bone_host_registry_create(validated);
-    CHECK(bone_host_registry_bind_root(registry, 0));
-    CHECK(!bone_host_registry_allow(registry, 0, "load", raising_load, &host));
-    bone_host_registry_free(registry);
     bone_validated_ir_free(validated);
 }
 
@@ -1139,7 +559,8 @@ static void test_resource_limits(void) {
     bone_compilation_free(session);
 }
 
-/* Compiles source with no diagnostics and runs its test declarations. */
+/* Compiles source with no diagnostics and counts its test declarations; the
+   corpus runs them (tests/programs). */
 static void check_tests_pass(const char *source, size_t expected) {
     BoneCompilationSession *session = bone_compilation_create();
     CHECK(session != NULL);
@@ -1152,22 +573,13 @@ static void check_tests_pass(const char *source, size_t expected) {
         CHECK(bone_compilation_take_ir(session, &validated) == BONE_COMPILATION_SUCCEEDED);
     }
     bone_compilation_free(session);
-    size_t passed = 0;
+    size_t tests = 0;
     for (size_t id = 0; id < bone_validated_ir_definition_count(validated); ++id) {
         BoneValidatedDefinitionView test;
-        if (!bone_validated_ir_definition_at(validated, id, &test)
-            || test.kind != BONE_VALIDATED_DEFINITION_TEST) continue;
-        BoneInterpreterRequest request = {
-            .callable = test.callable, .definition = BONE_IR_NONE,
-            .test_entry = true,
-        };
-        BoneInterpreterResult result;
-        if (bone_validated_ir_interpret(validated, &request, &result)
-            && result.value.kind == BONE_INTERPRETER_VALUE_BOOL
-            && result.value.as.boolean) ++passed;
-        bone_interpreter_result_free(&result);
+        if (bone_validated_ir_definition_at(validated, id, &test)
+            && test.kind == BONE_VALIDATED_DEFINITION_TEST && !test.in_dependency) ++tests;
     }
-    CHECK(passed == expected);
+    CHECK(tests == expected);
     bone_validated_ir_free(validated);
 }
 
@@ -2118,39 +1530,8 @@ static void test_data_layer(void) {
         "BONE-RESOLVE-014");
 }
 
-/* Compiles source and runs the Int64 function `name`, which must stop with a
-   runtime defect: checks its code, its message and the line and column of
-   the expression it is located at. */
-static void check_runtime_defect(const char *source, const char *name,
-    BoneInterpreterCode code, const char *message, size_t line, size_t column) {
-    BoneCompilationSession *session = bone_compilation_create();
-    CHECK(session != NULL);
-    CHECK(bone_compilation_compile_text(session, "defect.bone", source)
-        == BONE_COMPILATION_SUCCEEDED);
-    BoneValidatedIr *validated = NULL;
-    CHECK(bone_compilation_take_ir(session, &validated) == BONE_COMPILATION_SUCCEEDED);
-    bone_compilation_free(session);
-    if (validated == NULL) return;
-    BoneInterpreterRequest request = {
-        .callable = callable(validated, name), .definition = BONE_IR_NONE,
-    };
-    BoneInterpreterResult result;
-    CHECK(!bone_validated_ir_interpret(validated, &request, &result));
-    CHECK(result.diagnostic.code == code);
-    CHECK(strcmp(result.diagnostic.message, message) == 0);
-    CHECK(result.diagnostic.line == line);
-    CHECK(result.diagnostic.column == column);
-    if (result.diagnostic.code != code || strcmp(result.diagnostic.message, message) != 0
-        || result.diagnostic.line != line || result.diagnostic.column != column) {
-        fprintf(stderr, "runtime defect %d: %s (%zu:%zu)\n", (int)result.diagnostic.code,
-            result.diagnostic.message, result.diagnostic.line, result.diagnostic.column);
-    }
-    bone_interpreter_result_free(&result);
-    bone_validated_ir_free(validated);
-}
-
-/* Lists, maps, `for` and the quantifiers, run through the whole pipeline
-   with the standard prelude. */
+/* Lists, maps, `for` and the quantifiers, through the whole front end with
+   the standard prelude. */
 static void test_collections_and_iteration(void) {
     check_tests_pass(
         "module lists\n"
@@ -2281,40 +1662,6 @@ static void test_collections_and_iteration(void) {
         "    && count x in nothing() { true } == 0 && sum x in nothing() { 1 } == 0\n"
         "    && all (k, v) in none() { false } && sum i in 4 .. 4 { i } == 0\n"
         "test \"short circuit\" divides([2, 0]) && !guarded([20, 0])\n", 18);
-
-    check_runtime_defect(
-        "module defects\n"
-        "function f() -> Int64 effects { pure } {\n"
-        "    let xs = [1, 2, 3, 4]\n"
-        "    let i = 7\n"
-        "    return xs[i]\n"
-        "}\n",
-        "f", BONE_INTERPRETER_INDEX_OUT_OF_RANGE,
-        "index 7 is out of range for a list of length 4", 5, 12);
-    check_runtime_defect(
-        "module defects\n"
-        "function f() -> Int64 effects { pure } {\n"
-        "    var xs = [1, 2]\n"
-        "    xs[-1] = 3\n"
-        "    return 0\n"
-        "}\n",
-        "f", BONE_INTERPRETER_INDEX_OUT_OF_RANGE,
-        "index -1 is out of range for a list of length 2", 4, 5);
-    check_runtime_defect(
-        "module defects\n"
-        "function f() -> Int64 effects { pure } {\n"
-        "    let stock = [\"apple\": 3]\n"
-        "    return stock[\"missing\"]\n"
-        "}\n",
-        "f", BONE_INTERPRETER_KEY_NOT_FOUND, "the map has no entry for this key", 4, 12);
-    check_runtime_defect(
-        "module defects\n"
-        "function f() -> Int64 effects { pure } {\n"
-        "    var stock = [\"apple\": 3]\n"
-        "    stock[\"pear\"] += 1\n"
-        "    return 0\n"
-        "}\n",
-        "f", BONE_INTERPRETER_KEY_NOT_FOUND, "the map has no entry for this key", 4, 5);
 }
 
 int main(void) {
@@ -2322,10 +1669,6 @@ int main(void) {
     test_rejections_and_failure_teardown();
     test_grouped_imports();
     test_entrypoint_abi();
-    test_safe_host_registry();
-    test_root_specific_allowlist();
-    test_host_preflight_and_results();
-    test_host_raised_failure();
     test_invalid_arguments_and_state();
     test_source_bytes_validation_and_retry();
     test_paths_and_scopes();

@@ -11,10 +11,10 @@
     {
       "name": "garbage_beyond_the_limit",
       "args": ["2000"],
-      "wasm_max_memory": 256,
       "status": 0,
       "stdout": "176000\n",
-      "stderr": ""
+      "stderr": "",
+      "max_memory": 256
     }
   ]
 }

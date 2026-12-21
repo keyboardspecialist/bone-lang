@@ -146,16 +146,16 @@ run_case(long_loop 0 "${FIXTURE_DIR}/long_loop.bone")
 if(NOT long_loop_output STREQUAL "" OR NOT long_loop_error STREQUAL "")
     message(FATAL_ERROR "default step budget mismatch: ${long_loop_output}${long_loop_error}")
 endif()
-run_case(long_loop_limited 1 --max-steps=1000 "${FIXTURE_DIR}/long_loop.bone")
-run_case(long_loop_limited_json 1 --diagnostic-format=json --max-steps=1000 "${FIXTURE_DIR}/long_loop.bone")
+run_case(long_loop_limited 1 --max-steps=16000 "${FIXTURE_DIR}/long_loop.bone")
+run_case(long_loop_limited_json 1 --diagnostic-format=json --max-steps=16000 "${FIXTURE_DIR}/long_loop.bone")
 if(NOT long_loop_limited_output STREQUAL ""
-    OR NOT long_loop_limited_error STREQUAL "bone: runtime error [BONE-RUNTIME-STEP-LIMIT] ${FIXTURE_DIR}/long_loop.bone:8:18: step limit exceeded\n"
+    OR NOT long_loop_limited_error STREQUAL "bone: runtime error [BONE-RUNTIME-STEP-LIMIT] ${FIXTURE_DIR}/long_loop.bone:3:1: step limit exceeded\n"
     OR NOT long_loop_limited_json_error STREQUAL ""
     OR NOT long_loop_limited_json_output MATCHES "\"code\":\"BONE-RUNTIME-STEP-LIMIT\""
     OR NOT long_loop_limited_json_output MATCHES "\"offset\":[0-9]+}}\n$")
     message(FATAL_ERROR "step limit location mismatch: ${long_loop_limited_output}${long_loop_limited_error}${long_loop_limited_json_output}")
 endif()
-run_case(long_loop_exact 0 --max-steps=1000000 --max-depth=1 "${FIXTURE_DIR}/long_loop.bone")
+run_case(long_loop_exact 0 --max-steps=16000000 --max-depth=1 "${FIXTURE_DIR}/long_loop.bone")
 run_case(deep_recursion 0 "${FIXTURE_DIR}/deep_recursion.bone")
 if(NOT deep_recursion_output STREQUAL "" OR NOT deep_recursion_error STREQUAL "")
     message(FATAL_ERROR "default call depth mismatch: ${deep_recursion_output}${deep_recursion_error}")
@@ -185,12 +185,12 @@ function(test_case name expected)
 endfunction()
 test_case(test_depth_default 0 "${FIXTURE_DIR}/deep_recursion.bone")
 test_case(test_depth_limited 1 --max-depth=100 "${FIXTURE_DIR}/deep_recursion.bone")
-test_case(test_steps_limited 1 --max-steps=50 "${FIXTURE_DIR}/deep_recursion.bone")
+test_case(test_steps_limited 1 --max-steps=800 "${FIXTURE_DIR}/deep_recursion.bone")
 test_case(test_limit_usage 2 --max-depth=0 "${FIXTURE_DIR}/deep_recursion.bone")
 test_case(test_memory_usage 2 --max-memory=0 "${FIXTURE_DIR}/deep_recursion.bone")
 if(NOT test_depth_default_output MATCHES "1 test, 1 passed, 0 failed"
     OR NOT test_depth_limited_output MATCHES "deep_recursion.bone:4:47: call depth limit exceeded"
-    OR NOT test_steps_limited_output MATCHES "deep_recursion.bone:4:[0-9]+: step limit exceeded")
+    OR NOT test_steps_limited_output MATCHES "deep_recursion.bone:12:1: step limit exceeded")
     message(FATAL_ERROR "test limits mismatch: ${test_depth_default_output}${test_depth_limited_output}${test_steps_limited_output}")
 endif()
 foreach(command IN ITEMS check)
@@ -257,11 +257,9 @@ if(NOT literal_range_output STREQUAL ""
     message(FATAL_ERROR "literal range mismatch: ${literal_range_output}${literal_range_error}")
 endif()
 
-# An exhausted compiler resource limit is reported by name on every surface
-# of the C front end, which `bone run` and `bone test` still run. `bone
-# check` runs the embedded compiler, which reports a package nested too deep
-# as one that cannot be loaded. Neither front end limits the number of
-# diagnostics.
+# The embedded compiler, which `bone check`, `bone run` and `bone test` all
+# run, reports a package nested too deep as one that cannot be loaded. It
+# does not limit the number of diagnostics.
 set(limit_dir "${CMAKE_CURRENT_BINARY_DIR}/run_cli-limits")
 file(REMOVE_RECURSE "${limit_dir}")
 set(deep_dir "${limit_dir}/deep")
@@ -272,23 +270,6 @@ file(MAKE_DIRECTORY "${deep_dir}")
 file(WRITE "${deep_dir}/main.bone" "module example.deep\n")
 string(REPEAT "@1\n" 300 many_errors)
 file(WRITE "${limit_dir}/errors.bone" "module example.errors\n${many_errors}\n")
-foreach(command IN ITEMS run test)
-    foreach(operand IN ITEMS "${limit_dir}/deep")
-        execute_process(COMMAND "${BONE_EXECUTABLE}" "${command}" "${operand}"
-            RESULT_VARIABLE limit_result OUTPUT_VARIABLE limit_out ERROR_VARIABLE limit_err)
-        execute_process(COMMAND "${BONE_EXECUTABLE}" "${command}" --diagnostic-format=json "${operand}"
-            RESULT_VARIABLE limit_json_result OUTPUT_VARIABLE limit_json_out ERROR_VARIABLE limit_json_err)
-        if(NOT limit_result EQUAL 1 OR NOT limit_out STREQUAL ""
-            OR NOT limit_err MATCHES "bone: compilation stopped at a compiler resource limit: directory depth limit exceeded\n$"
-            OR limit_err MATCHES "BONE-INTERNAL" OR limit_err MATCHES "out of memory"
-            OR NOT limit_json_result EQUAL 1 OR NOT limit_json_err STREQUAL ""
-            OR limit_json_out MATCHES "BONE-INTERNAL" OR limit_json_out MATCHES "out of memory"
-            OR NOT limit_json_out MATCHES "compilation stopped at a compiler resource limit: directory depth limit exceeded")
-            message(FATAL_ERROR "${command} resource limit mismatch for ${operand}: ${limit_result} ${limit_out}${limit_err} ${limit_json_out}${limit_json_err}")
-        endif()
-    endforeach()
-endforeach()
-
 execute_process(COMMAND "${BONE_EXECUTABLE}" check "${limit_dir}/deep"
     RESULT_VARIABLE deep_result OUTPUT_VARIABLE deep_out ERROR_VARIABLE deep_err)
 execute_process(COMMAND "${BONE_EXECUTABLE}" check --diagnostic-format=json "${limit_dir}/deep"
@@ -299,7 +280,18 @@ if(NOT deep_result EQUAL 1 OR NOT deep_out STREQUAL ""
     OR NOT deep_json_out MATCHES "^{\"schema\":\"bone.cli-error/1\",\"kind\":\"load\",\"message\":\"package directory resource limit exceeded at ")
     message(FATAL_ERROR "check of a package nested too deep mismatch: ${deep_result} ${deep_out}${deep_err} ${deep_json_out}${deep_json_err}")
 endif()
-foreach(command IN ITEMS check run)
+foreach(command IN ITEMS run test)
+    execute_process(COMMAND "${BONE_EXECUTABLE}" "${command}" "${limit_dir}/deep"
+        RESULT_VARIABLE limit_result OUTPUT_VARIABLE limit_out ERROR_VARIABLE limit_err)
+    execute_process(COMMAND "${BONE_EXECUTABLE}" "${command}" --diagnostic-format=json "${limit_dir}/deep"
+        RESULT_VARIABLE limit_json_result OUTPUT_VARIABLE limit_json_out ERROR_VARIABLE limit_json_err)
+    if(NOT limit_result EQUAL 1 OR NOT limit_out STREQUAL "" OR NOT limit_err STREQUAL deep_err
+        OR NOT limit_json_result EQUAL 1 OR NOT limit_json_err STREQUAL ""
+        OR NOT limit_json_out STREQUAL deep_json_out)
+        message(FATAL_ERROR "${command} of a package nested too deep differs from check: ${limit_result} ${limit_out}${limit_err} ${limit_json_out}${limit_json_err}")
+    endif()
+endforeach()
+foreach(command IN ITEMS check run test)
     execute_process(COMMAND "${BONE_EXECUTABLE}" "${command}" "${limit_dir}/errors.bone"
         RESULT_VARIABLE errors_result OUTPUT_VARIABLE errors_out ERROR_VARIABLE errors_err)
     string(REGEX MATCHALL "error\\[BONE-PARSE-001\\]" errors_found "${errors_err}")

@@ -1,6 +1,6 @@
 # Failure
 
-**Status: implemented**, in the interpreter and the WebAssembly back end
+**Status: implemented**, in the WebAssembly back end
 (`docs/wasm-backend.md` describes the lowering). This replaced the built-in
 `Result` and `Option` types. Paragraphs marked *Settled* record rules the
 implementation fixed where the agreed design was silent.
@@ -344,7 +344,7 @@ undone.
     error needs no pattern line, so a block with only guards forbids the body
     to fail.
 - The rule about the body's errors is checked at run time like `requires` and
-  `ensures`, in both back ends: a violated `fails` clause is a contract
+  `ensures`: a violated `fails` clause is a contract
   failure, not a `fail`.
 - The contract view shows the `fails` block, so a reader learns which errors a
   function produces and exactly when, without opening the body.
@@ -421,8 +421,7 @@ occur and no longer exist.
 *Settled.* The runtime error has code `BONE-RUNTIME-UNHANDLED-FAILURE`, the
 location of the `fail` statement that raised the error or of the guard line
 (the start of its error expression), and the message
-`unhandled failure: ` followed by the error value, rendered the same way by
-both back ends:
+`unhandled failure: ` followed by the error value, rendered this way:
 
 | Value | Rendering |
 |---|---|

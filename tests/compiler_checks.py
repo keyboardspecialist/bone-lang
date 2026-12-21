@@ -29,8 +29,7 @@ compiler_typecheck.py the others'; their lines and failures are prefixed
 `resolver:`, `types:`, `boundaries:`, `effects:`, `contracts:` and
 `ownership:`. A unit without a recorded verdict, or a recorded unit that is
 gone, fails. The compiler runs from --module, compiler/ built as a module
-(B, the compiler `bone` embeds; never in the interpreter, which takes
-minutes a run); with many units to each run and the runs in parallel.
+(B, the compiler `bone` embeds); with many units to each run and the runs in parallel.
 """
 
 import argparse

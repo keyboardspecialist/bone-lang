@@ -8,16 +8,15 @@
       "stderr": ""
     },
     {
-      "name": "interpreter_step_limit",
-      "max_steps": 1000,
-      "interpreter_only": true,
+      "name": "step_limit",
+      "max_steps": 16000,
       "status": 1,
       "stdout": "",
-      "stderr": "bone: runtime error [BONE-RUNTIME-STEP-LIMIT] cli_long_loop/long_loop.bone:8:18: step limit exceeded\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-STEP-LIMIT] cli_long_loop/long_loop.bone:3:1: step limit exceeded\n"
     },
     {
       "name": "exact_budgets",
-      "max_steps": 1000000,
+      "max_steps": 16000000,
       "max_depth": 1,
       "status": 0,
       "stdout": "",

@@ -9,7 +9,6 @@ why on standard error, `name:line:column: message (offset N)`, and exits with
 
 ```sh
 bone run examples/json --dir=source=tests/programs/example_json/files -- document.json
-bone run --wasm examples/json --dir=source=. -- data/input.json
 bone test examples/json
 ```
 
@@ -41,7 +40,7 @@ bone test examples/json
 - **Positions.** Offsets count bytes from 0; lines and columns count from 1,
   lines end at line feeds, and columns count characters.
 - **Depth.** Arrays and objects may nest 512 levels (`deepest()`); a deeper
-  document is an error, not a stack overflow, in every back end.
+  document is an error, not a stack overflow.
 
 ## Measurements
 
@@ -51,12 +50,11 @@ Intel Core i9-9900K, macOS; median of three runs, and the largest peak
 resident memory. The output of every run equals
 Python's.
 
-| Input | `bone run` | `bone run --wasm` | `bone run --wasm -O` |
-| --- | --- | --- | --- |
-| 1.1 MB | 3.43 s, 58 MB | 0.17 s, 42 MB | 0.31 s, 52 MB |
-| 10.5 MB | 33.8 s, 219 MB | 1.13 s, 148 MB | 0.93 s, 158 MB |
+| Input | WebAssembly | WebAssembly, `-O` |
+| --- | --- | --- |
+| 1.1 MB | 0.17 s, 42 MB | 0.31 s, 52 MB |
+| 10.5 MB | 1.13 s, 148 MB | 0.93 s, 158 MB |
 
 The times include compiling the program (and, for `-O`, optimizing the
-module: about 0.2 s). The interpreter spends about 1 µs on each pass through
-a simple loop, so its time is linear in the input and dominated by the parser
-looking at each byte.
+module: about 0.2 s). They were measured with the C back end; `-O` was
+Binaryen's optimizer, removed with it.

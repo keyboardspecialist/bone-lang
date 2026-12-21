@@ -16,9 +16,9 @@ an agent or a reviewer can work from them instead of reading the implementation.
 The contract tools show a package's contract surface, report a change as a
 contract delta, and patch and merge code by declaration.
 
-Bone is not production-ready. The interpreter runs the whole implemented
-language, and the optional WebAssembly backend compiles all of it with the same
-behavior. See [ROADMAP.md](ROADMAP.md).
+Bone is not production-ready. The compiler, written in Bone and embedded in
+`bone`, compiles the whole implemented language to WebAssembly, and `bone run`
+and `bone test` run the module it builds. See [ROADMAP.md](ROADMAP.md).
 
 ## A taste
 
@@ -149,13 +149,11 @@ embeds it in `bone`; see [docs/wasm-toolchain.md](docs/wasm-toolchain.md).
 ./build/bone fmt --check tests/valid.bone          # canonical formatting
 ./build/bone contracts examples/expense_policy    # declarations without bodies
 ./build/bone contracts --targets examples/expense_policy  # with identities and fingerprints
-./build/bone contracts --evidence examples/expense_policy # with whether each contract held when run
-./build/bone contracts --evidence --seed 7 examples/expense_policy  # the same on other generated inputs; a broken contract is shown with a shrunk input
 ./build/bone contracts examples/expense_policy expense_policy.policy::decide  # one function and the contracts it depends on
 ./build/bone contracts --calls examples/expense_policy expense_policy.policy::decide  # and the contracts of what its body calls
-./build/bone diff old-package new-package         # how the contracts changed, whether the new code honors them and behaves as before on the calls the tests make and on generated inputs, and source where that leaves a question
+./build/bone diff old-package new-package         # how the contracts changed, and the changed source
 ./build/bone show examples/expense_policy expense_policy.policy::decide  # one declaration
-./build/bone patch --dry-run <package> change.patch      # apply a patch addressed to declarations; reports the contract delta and whether the patched functions honor their contracts and behave as before, and rejects a patch that newly breaks a contract
+./build/bone patch --dry-run <package> change.patch      # apply a patch addressed to declarations; reports the contract delta
 ./build/bone merge <base> <ours> <theirs> -o merged      # three-way merge by declaration
 ./build/bone inspect tests/valid.bone              # JSON view of the checked program (debugging aid)
 ```
@@ -165,8 +163,6 @@ WebAssembly:
 ```sh
 ./build/bone build examples/game_of_life -o life.wasm   # write a Wasm module
 ./build/bone run life.wasm                              # run the module as built (it carries no source)
-./build/bone run --wasm examples/game_of_life           # compile and run it
-./build/bone test --wasm examples/expense_policy        # authored tests in Wasm
 ```
 
 A built module also runs in Node.js or a browser through
@@ -220,9 +216,12 @@ Programs to read:
 | Contracts | `requires`, `ensures`, `old`, quantifiers (`all`, `any`, `count`, `sum`), `fails` guards (`error when condition`) and error patterns, refinement predicates, contracts on capability operations, implementation methods and trait methods (a trait method's clauses bind every implementation), loop `invariant` and `decreases` clauses, and `decreases` measures on recursive functions and methods, all checked at run time |
 | Hosting | standard output and standard error, explicit configuration values, and program arguments as typed entry-point parameters of any data type |
 | Contract tools | `bone contracts`, `bone diff`, `bone show`, `bone patch`, `bone merge`, `bone merge-file` |
-| WebAssembly | the whole language above: `bone build` writes a module, `bone run --wasm` and `bone test --wasm` execute through it with the same output as the interpreter, freeing memory by reference counting as they run, and `host/bone.mjs` runs it in Node.js and browsers (see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
+| WebAssembly | the whole language above: `bone run` and `bone test` build a module and run it, freeing memory by reference counting as they run, `bone build` writes one, and `host/bone.mjs` runs it in Node.js and browsers |
 
-Not implemented yet: text interpolation, and lambdas that use capabilities. Contracts
+Not implemented yet: text interpolation, and lambdas that use capabilities. Not
+supported until functions can be run as WebAssembly: `bone contracts
+--evidence`, and the runs of `bone diff` and `bone patch` that check contracts
+and compare behavior on generated inputs. Contracts
 are checked at run time, so they establish a property for the executions that
 ran, not for all executions; static proof is not planned.
 
@@ -238,7 +237,7 @@ ran, not for all executions; static proof is not planned.
 | [docs/merging.md](docs/merging.md) | Declaration-level merging with `bone merge` and `bone merge-file` |
 | [docs/wasm-backend.md](docs/wasm-backend.md) | Design of the Wasm backend and the stable interface of built modules |
 | [docs/wasm-toolchain.md](docs/wasm-toolchain.md) | Binaryen and Wasmtime setup |
-| [docs/feature-status.md](docs/feature-status.md) | Feature support in the interpreter and the Wasm backend |
+| [docs/feature-status.md](docs/feature-status.md) | How programs run, what is not implemented, and the execution limits |
 | [tests/README.md](tests/README.md) | Running and writing tests |
 | [AGENTS.md](AGENTS.md) | How to work on this repository |
 

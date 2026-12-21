@@ -75,49 +75,20 @@ if(NOT vacuity_all_error MATCHES "\ncontracts: says nothing: vacuity.main::hidde
     message(FATAL_ERROR "vacuity --all mismatch: ${vacuity_all_error}")
 endif()
 
-# --evidence puts one line above each function that states a contract, saying
-# whether running it, with its contract checked, broke the contract; the rest
-# of the view is what it is without the flag.
+# The runs --evidence makes are not supported yet: asking for them is a usage
+# error, and --seed, which tunes them, is read and checked but changes nothing.
 set(evidence "${FIXTURE_DIR}/evidence")
-run_bone(evidence contracts --evidence --stats "${evidence}")
-run_bone(plain contracts "${evidence}")
-string(REGEX REPLACE "// evidence: [^\n]*\n" "" evidence_stripped "${evidence_output}")
-if(NOT evidence_result EQUAL 0 OR NOT evidence_stripped STREQUAL plain_output
-    OR NOT evidence_output MATCHES "// evidence: runtime-checked; held on 1 test call and [0-9]+ generated inputs\n/// The larger"
-    OR NOT evidence_output MATCHES "// evidence: runtime-checked; broken on [0-9]+ inputs?, tried on [0-9]+ generated inputs; no test calls it; with value = 0: stopped: ensures contract was not satisfied\n/// Claims"
-    OR evidence_output MATCHES "evidence:[^\n]*\n/// No contract"
-    OR NOT evidence_error MATCHES "\ncontracts: 2 functions with a contract: 1 held \\(0 without ensures\\), 1 broken, 0 stopped on a defect, 0 not run; 1 not called by a test\n$")
+run_bone(evidence contracts --evidence "${evidence}")
+if(NOT evidence_result EQUAL 2 OR NOT evidence_output STREQUAL ""
+    OR NOT evidence_error STREQUAL "bone: --evidence is not supported yet\n")
     message(FATAL_ERROR "evidence mismatch: ${evidence_result}\n${evidence_output}${evidence_error}")
 endif()
-
-# Generated inputs start with boundary values, among them those at and next
-# to the bounds a refinement states, and the input shown for a broken
-# contract is shrunk to the smallest that still breaks it.
-set(generated "${FIXTURE_DIR}/generated")
-run_bone(generated contracts --evidence "${generated}")
-if(NOT generated_result EQUAL 0
-    OR NOT generated_output MATCHES "// evidence: runtime-checked; broken on 1 input, tried on [0-9]+ generated inputs; no test calls it; with name = Name\\(\"aaaaaaaaaaaa\"\\): stopped: ensures contract was not satisfied\n/// Claims"
-    OR NOT generated_output MATCHES "; with x = 500: stopped: ensures contract was not satisfied\n/// Breaks"
-    OR generated_output MATCHES "seed")
-    message(FATAL_ERROR "generated inputs mismatch: ${generated_result}\n${generated_output}${generated_error}")
+run_bone(plain contracts "${evidence}")
+run_bone(seeded contracts --seed 7 "${evidence}")
+if(NOT seeded_result EQUAL 0 OR NOT seeded_output STREQUAL plain_output)
+    message(FATAL_ERROR "seed changed the view: ${seeded_result}\n${seeded_output}${seeded_error}")
 endif()
-
-# --seed draws other inputs and says so; the same seed gives the same report.
-run_bone(seeded contracts --evidence --seed 7 "${generated}")
-run_bone(seeded_again contracts --evidence --seed 7 "${generated}")
-string(REPLACE "// evidence: generated inputs from seed 7\n\n" "" seeded_view "${seeded_output}")
-if(NOT seeded_result EQUAL 0
-    OR NOT seeded_output MATCHES "^// evidence: generated inputs from seed 7\n\nmodule generated.main\n"
-    OR NOT seeded_again_output STREQUAL seeded_output
-    OR seeded_view STREQUAL generated_output
-    OR NOT seeded_output MATCHES "; with x = 500: stopped")
-    message(FATAL_ERROR "seeded evidence mismatch: ${seeded_result}\n${seeded_output}${seeded_error}")
-endif()
-run_bone(seed_zero contracts --evidence --seed 0 "${generated}")
-if(NOT seed_zero_output STREQUAL generated_output)
-    message(FATAL_ERROR "seed 0 is not the default: ${seed_zero_output}")
-endif()
-run_bone(bad_seed contracts --evidence --seed -1 "${generated}")
+run_bone(bad_seed contracts --seed -1 "${evidence}")
 if(NOT bad_seed_result EQUAL 2
     OR NOT bad_seed_error STREQUAL "bone: --seed takes a whole number from 0 to 18446744073709551615\n")
     message(FATAL_ERROR "bad seed mismatch: ${bad_seed_result} ${bad_seed_error}")
@@ -181,15 +152,13 @@ if(NOT both_result EQUAL 0 OR NOT both_output MATCHES "public function withdraw"
     message(FATAL_ERROR "two targets mismatch: ${both_result}\n${both_output}${both_error}")
 endif()
 
-# --evidence and --stats describe the selected view.
-run_bone(selected_evidence contracts --evidence --stats "${selection}" selection.main::withdraw)
-string(LENGTH "${selected_evidence_output}" selected_bytes)
-if(NOT selected_evidence_result EQUAL 0
-    OR NOT selected_evidence_output MATCHES "// evidence: runtime-checked; held on [0-9]+ generated inputs; no test calls it\n/// Takes"
-    OR NOT selected_evidence_error MATCHES "view ${selected_bytes} bytes"
-    OR NOT selected_evidence_error MATCHES "\ncontracts: 1 function with a contract: 1 held")
-    message(FATAL_ERROR "selected evidence mismatch: ${selected_evidence_result}\n"
-        "${selected_evidence_output}${selected_evidence_error}")
+# --stats describes the selected view.
+run_bone(selected_stats contracts --stats "${selection}" selection.main::withdraw)
+string(LENGTH "${selected_stats_output}" selected_bytes)
+if(NOT selected_stats_result EQUAL 0
+    OR NOT selected_stats_error MATCHES "view ${selected_bytes} bytes")
+    message(FATAL_ERROR "selected stats mismatch: ${selected_stats_result}\n"
+        "${selected_stats_output}${selected_stats_error}")
 endif()
 
 # The default view follows the same rule from the public declarations, so it

@@ -1,5 +1,5 @@
 # `bone build` writes a module that `bone run` runs as built: the same exit
-# status, output and diagnostics as `bone run --wasm` on its program, without
+# status, output and diagnostics as `bone run` on its program, without
 # the program's source.
 # Required: BONE_EXECUTABLE, FIXTURE_DIR, TEST_DIR.
 
@@ -15,7 +15,7 @@ function(bone name)
 endfunction()
 
 function(expect_same name program module)
-    bone(source run --wasm ${ARGN} "${program}")
+    bone(source run ${ARGN} "${program}")
     bone(built run ${ARGN} "${module}")
     if(NOT source_result STREQUAL built_result OR NOT source_output STREQUAL built_output
         OR NOT source_error STREQUAL built_error)
@@ -42,7 +42,7 @@ endforeach()
 set(module "${TEST_DIR}/arguments.wasm")
 bone(build build "${FIXTURE_DIR}/arguments.bone" -o "${module}")
 foreach(arguments "first;second;third" "other")
-    bone(source run --wasm "${FIXTURE_DIR}/arguments.bone" -- ${arguments})
+    bone(source run "${FIXTURE_DIR}/arguments.bone" -- ${arguments})
     bone(built run "${module}" -- ${arguments})
     if(NOT source_result STREQUAL built_result OR NOT source_output STREQUAL built_output)
         message(FATAL_ERROR "arguments '${arguments}': ${source_result} ${built_result}")
@@ -84,7 +84,7 @@ endif()
 # The module describes itself: it runs, and locates its failures, after its
 # program's source is gone, and it does not carry that source.
 file(COPY "${FIXTURE_DIR}/panic.bone" DESTINATION "${TEST_DIR}/gone")
-bone(source run --wasm "${TEST_DIR}/gone/panic.bone")
+bone(source run "${TEST_DIR}/gone/panic.bone")
 set(module "${TEST_DIR}/gone.wasm")
 bone(build build "${TEST_DIR}/gone/panic.bone" -o "${module}")
 file(REMOVE_RECURSE "${TEST_DIR}/gone")
@@ -109,8 +109,8 @@ file(COPY "${FIXTURE_DIR}/../programs/package_dependencies" DESTINATION "${TEST_
 set(package "${TEST_DIR}/gone/package_dependencies")
 set(module "${TEST_DIR}/dependencies.wasm")
 bone(build build "${package}" -o "${module}")
-bone(sum_source run --wasm "${package}" -- 150 250)
-bone(overflow_source run --wasm "${package}" -- 9223372036854775807 1)
+bone(sum_source run "${package}" -- 150 250)
+bone(overflow_source run "${package}" -- 9223372036854775807 1)
 file(REMOVE_RECURSE "${TEST_DIR}/gone")
 bone(sum_built run "${module}" -- 150 250)
 bone(overflow_built run "${module}" -- 9223372036854775807 1)
@@ -148,9 +148,9 @@ if(NOT missing_result EQUAL 1 OR NOT missing_error MATCHES "cannot read the modu
     message(FATAL_ERROR "missing module: ${missing_result} ${missing_error}")
 endif()
 
-# `bone test --wasm` runs every test in one instance: a test that exhausts
+# `bone test` runs every test in one instance: a test that exhausts
 # memory leaves the next test a fresh heap, and churn does not accumulate.
-bone(reset test --wasm --max-memory=256 "${FIXTURE_DIR}/memory_reset.bone")
+bone(reset test --max-memory=256 "${FIXTURE_DIR}/memory_reset.bone")
 if(NOT reset_result EQUAL 1
     OR NOT reset_output MATCHES "FAIL \"hoard\"[^\n]*memory limit"
     OR NOT reset_output MATCHES "PASS \"churn after\""

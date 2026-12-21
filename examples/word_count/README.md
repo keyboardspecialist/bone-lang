@@ -13,9 +13,8 @@ symbolic link), exiting with 3 if there was any.
 
 ```sh
 bone run examples/word_count --dir=source=docs
-bone run --wasm examples/word_count --dir=source=docs
 bone test examples/word_count
 ```
 
 The corpus case `tests/programs/example_word_count` runs it on a fixture tree
-in every back end and the JavaScript host.
+with `bone run` and in the JavaScript host.

@@ -33,8 +33,8 @@ generator, semantics, or expected host performance.
 
 `memory/run.py` times the memory benchmarks in `memory/` (see its docstring;
 `docs/wasm-backend.md` records the results). `json/run.py` times
-`examples/json` on generated 1 MB and 10 MB documents in the interpreter
-and with `--wasm`, printing the median wall time and peak resident
+`examples/json` on generated 1 MB and 10 MB documents with `bone run`,
+printing the median wall time and peak resident
 memory, and checks the output against Python's json module;
 `examples/json/README.md` records the results:
 

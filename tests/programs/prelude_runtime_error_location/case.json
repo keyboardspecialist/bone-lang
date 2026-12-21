@@ -11,11 +11,10 @@
     {
       "name": "pad_steps",
       "args": ["pad", "100000"],
-      "max_steps": 2000,
-      "interpreter_only": true,
+      "max_steps": 32000,
       "status": 1,
       "stdout": "",
-      "stderr": "bone: runtime error [BONE-RUNTIME-STEP-LIMIT] prelude_runtime_error_location/main.bone:18:23: step limit exceeded\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-STEP-LIMIT] prelude_runtime_error_location/main.bone:14:1: step limit exceeded\n"
     },
     {
       "name": "abs_least",

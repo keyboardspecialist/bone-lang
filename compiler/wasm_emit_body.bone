@@ -1171,7 +1171,6 @@ function bind_all(ir: Ir, e: inout Emitter, b: inout Body, bindings: List<(Int64
 function lower_match(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) -> () effects { pure } {
     let match_(scrutinee, arms, _) = x.kind else { return }
     let ty = x.ty
-    let span = x.span
     let done = open_block(inout b, i64())
     let held = lower_borrowed(ir, inout e, inout b, scrutinee, x)
     let subject = new_local(inout b)
@@ -1200,7 +1199,8 @@ function lower_match(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) -> () e
         if held >= 0 { make_live(inout b, held) }
     }
     if held >= 0 { make_dead(inout b, held) }
-    fail_here(ir, inout e, inout b, code_no_match(), span, "match has no runtime arm")
+    // Matching is exhaustive, so no value gets here.
+    unreachable_(inout b.code)
     close(inout b)
 }
 
@@ -1538,7 +1538,6 @@ function extend_bytes(ir: Ir, e: inout Emitter, b: inout Body, place: Place, key
 function lower_let_pattern(ir: Ir, e: inout Emitter, b: inout Body, statement: IrStatement) -> () effects { pure } {
     let let_(_, value, destructured, _, else_block) = statement.kind else { return }
     let some(pattern) = destructured else { return }
-    let span = statement.span
     let done = open_block(inout b, empty())
     let miss = open_block(inout b, empty())
     let subject = new_local(inout b)
@@ -1553,7 +1552,9 @@ function lower_let_pattern(ir: Ir, e: inout Emitter, b: inout Body, statement: I
     if held >= 0 { make_live(inout b, held) }
     if else_block is some(otherwise) { discard(ir, inout e, inout b, otherwise) }
     if held >= 0 { make_dead(inout b, held) }
-    fail_here(ir, inout e, inout b, code_no_match(), span, "let pattern did not match")
+    // The pattern of a `let` without `else` is irrefutable, and the else
+    // block leaves, so no value gets here.
+    unreachable_(inout b.code)
     close(inout b)
 }
 

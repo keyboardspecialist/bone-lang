@@ -4,7 +4,7 @@ Every build needs one library through its C API:
 
 - **Wasmtime 49.0.1** runs modules: the seed and the compiler modules it
   bootstraps (`compiler/README.md`, stage 6), and the modules they build
-  (`bone run --wasm`, tests).
+  (`bone run`, `bone test`).
 
 The version is checked exactly at configure time. The modules themselves
 are written by the compiler in Bone (`compiler/`), which `bone` embeds.

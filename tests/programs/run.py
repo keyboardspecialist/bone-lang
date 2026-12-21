@@ -6,11 +6,8 @@ Bone package plus the runs to make of it and what each run must print. A case
 may depend on packages in its own subdirectories through a bone.package
 manifest; a subdirectory with a manifest is not part of the case's package.
 
-    run.py --bone build/bone            check `bone run` against the expectations
-    run.py --bone build/bone --wasm     also require `bone run --wasm` and `bone
-                                      test --wasm` to produce the same stdout,
-                                      stderr and exit status
-    run.py --bone build/bone --update   rewrite the expectations from `bone run`
+    run.py --bone build/bone            check every run against the expectations
+    run.py --bone build/bone --update   rewrite the expectations from what runs
 
 case.json:
 
@@ -22,24 +19,15 @@ case.json:
           "command": "run",           "run" (default), "test" (`bone test`),
                                       "check" (`bone check`, the diagnostics
                                       alone) or "fmt" (`bone fmt --stdout`);
-                                      the last two are made once, not in the
-                                      Wasm modes
+                                      the last two run on the source
           "program": "lib.bone",       overrides the case's program for this run
           "config": {"mode": "e6"},   --config=KEY=VALUE pairs
           "args": ["3", "fixture"],   program arguments after "--", bound to the
                                       entry point's data parameters
           "json": false,              pass --diagnostic-format=json
           "max_depth": 128,           --max-depth=N
-          "wasm_max_depth": 150000,   --max-depth=N in the Wasm modes instead, for a
-                                      run that fails at the limit either way: the
-                                      interpreter takes far more memory per call
-          "max_steps": 1000,          --max-steps=N
+          "max_steps": 16000,         --max-steps=N (units of engine fuel)
           "max_memory": 64,           --max-memory=N (MiB)
-          "wasm_max_memory": 256,     --max-memory=N in the Wasm modes only, for a
-                                      run that builds more than it holds: the
-                                      interpreter's budgets count what it builds
-          "interpreter_only": false,  skip the Wasm comparison for this run (step
-                                      limits count different units per back end)
           "dirs": {"source": "tree", "out": null},
                                       --dir=NAME=PATH for each root parameter: a
                                       fresh copy of that subdirectory of the case,
@@ -61,13 +49,11 @@ case.json:
 Programs run with this directory as the working directory and are named by
 their path relative to it, so diagnostics are the same on every machine.
 
-In the Wasm mode each program is built once (`bone build`, which runs the
-Bone compiler `bone` embeds) and its `run` runs execute the module, which
-reports exactly as `bone run --wasm` on the program would; a program that
-does not build is run from source each time, so its runs report the build
-failure. Its `test` runs run `bone test --wasm`, which builds the program's
-module of tests, whose explanation of a false test must match the
-interpreter's.
+Each program is built once (`bone build`, which runs the Bone compiler `bone`
+embeds) and its `run` runs execute the module, which reports exactly as `bone
+run` on the program would; a program that does not build is run from source
+each time, so its runs report the build failure. Its `test` runs run `bone
+test`, which builds the program's module of tests.
 """
 
 import argparse
@@ -105,17 +91,13 @@ def load_cases(selected):
     return cases
 
 
-# Back ends a run can be compared on: the flags they add after the command.
-WASM_MODES = {"wasm": ["--wasm"]}
-
-
 def program_path(case, run):
     program = run.get("program", case.get("program", "."))
     return case["name"] if program == "." else f"{case['name']}/{program}"
 
 
-def build(bone, path, mode, directory):
-    """Builds path for mode into directory; the module's path, or None."""
+def build(bone, path, directory):
+    """Builds path into directory; the module's path, or None."""
     module = os.path.join(directory, path.replace("/", "_") + ".wasm")
     argv = [bone, "build", path, "-o", module]
     try:
@@ -156,27 +138,21 @@ def written(run, scratch):
     return found
 
 
-def command(bone, case, run, mode, module=None, directories=()):
+def command(bone, case, run, module=None, directories=()):
     path = program_path(case, run)
     argv = [bone, run.get("command", "run")]
     if argv[1] == "fmt":
         argv.append("--stdout")
     if module is not None:
         path = module
-    else:
-        argv += WASM_MODES.get(mode, [])
     if run.get("json"):
         argv.append("--diagnostic-format=json")
-    if mode in WASM_MODES and "wasm_max_depth" in run:
-        argv.append(f"--max-depth={run['wasm_max_depth']}")
-    elif "max_depth" in run:
+    if "max_depth" in run:
         argv.append(f"--max-depth={run['max_depth']}")
     if "max_steps" in run:
         argv.append(f"--max-steps={run['max_steps']}")
     if "max_memory" in run:
         argv.append(f"--max-memory={run['max_memory']}")
-    if mode in WASM_MODES and "wasm_max_memory" in run:
-        argv.append(f"--max-memory={run['wasm_max_memory']}")
     argv += [f"--config={key}={value}" for key, value in run.get("config", {}).items()]
     argv += directories
     argv.append(path)
@@ -185,11 +161,11 @@ def command(bone, case, run, mode, module=None, directories=()):
     return argv
 
 
-def execute(bone, case, run, mode=None, module=None):
+def execute(bone, case, run, module=None):
     with tempfile.TemporaryDirectory(prefix="bone-run-") as scratch:
         directories = prepare_directories(case, run, scratch)
         try:
-            done = subprocess.run(command(bone, case, run, mode, module, directories),
+            done = subprocess.run(command(bone, case, run, module, directories),
                                   cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True,
                                   timeout=TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
@@ -225,7 +201,7 @@ def expected(case, run):
 
 
 def record(case, run, actual):
-    """Stores an interpreter outcome as the run's expectation."""
+    """Stores an outcome as the run's expectation."""
     run["status"] = actual["status"]
     if "written" in actual:
         run["written"] = actual["written"]
@@ -269,31 +245,24 @@ def describe(label, want, got):
     return "\n".join(lines)
 
 
-def check_case(bone, case, modes, update, directory=None):
+def check_case(bone, case, update, directory):
     """Returns a list of failure descriptions for one case."""
     failures = []
     modules = {}
     for run in case["runs"]:
-        interpreted = execute(bone, case, run)
+        module = None
+        if run.get("command", "run") == "run":
+            path = program_path(case, run)
+            if path not in modules:
+                modules[path] = build(bone, path, directory)
+            module = modules[path]
+        actual = execute(bone, case, run, module)
         if update:
-            record(case, run, interpreted)
+            record(case, run, actual)
         else:
             want = expected(case, run)
-            if want != interpreted:
-                failures.append(describe(f"{run['name']} (interpreter)", want, interpreted))
-        if run.get("interpreter_only") or run.get("command") in ("check", "fmt"):
-            continue
-        for mode in modes:
-            module = None
-            if run.get("command", "run") == "run" and directory is not None:
-                key = (program_path(case, run), mode)
-                if key not in modules:
-                    modules[key] = build(bone, key[0], mode, directory)
-                module = modules[key]
-            compiled = execute(bone, case, run, mode, module)
-            if compiled != interpreted:
-                failures.append(describe(f"{run['name']} ({mode} vs interpreter)",
-                                         interpreted, compiled))
+            if want != actual:
+                failures.append(describe(run["name"], want, actual))
     if update:
         save(case)
     return failures
@@ -302,23 +271,19 @@ def check_case(bone, case, modes, update, directory=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--bone", required=True, help="path to the bone executable")
-    parser.add_argument("--wasm", action="store_true",
-                        help="also compare `bone run --wasm` and `bone test --wasm` with the interpreter")
     parser.add_argument("--update", action="store_true",
-                        help="rewrite expectations from the interpreter's output")
+                        help="rewrite expectations from what the runs print")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     parser.add_argument("cases", nargs="*", help="case names (default: all)")
     options = parser.parse_args()
 
     bone = os.path.abspath(options.bone)
-    modes = ["wasm"] if options.wasm else []
     cases = load_cases(options.cases)
 
     failed = 0
     built = tempfile.TemporaryDirectory(prefix="bone-programs-")
     with built, concurrent.futures.ThreadPoolExecutor(max_workers=max(1, options.jobs)) as pool:
-        futures = [pool.submit(check_case, bone, case, modes, options.update,
-                               built.name if modes else None)
+        futures = [pool.submit(check_case, bone, case, options.update, built.name)
                    for case in cases]
         for case, future in zip(cases, futures):
             failures = future.result()
@@ -328,8 +293,7 @@ def main():
                 print("\n".join(failures))
 
     runs = sum(len(case["runs"]) for case in cases)
-    mode = " and ".join(["interpreter", *modes])
-    print(f"{len(cases) - failed}/{len(cases)} cases passed ({runs} runs, {mode})")
+    print(f"{len(cases) - failed}/{len(cases)} cases passed ({runs} runs)")
     return 1 if failed or not cases else 0
 
 

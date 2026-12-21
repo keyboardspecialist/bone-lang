@@ -1,7 +1,6 @@
 #include "bone/contract.h"
 #include "bone/effectcheck.h"
 #include "bone/hir.h"
-#include "bone/interpreter.h"
 #include "bone/ir.h"
 #include "bone/lexer.h"
 #include "bone/parser.h"
@@ -103,43 +102,7 @@ static void test_pipeline_and_entry(void) {
         compilation.ir.definitions[1].callable].kind == BONE_IR_CALLABLE_TEST);
     CHECK(strcmp(compilation.ir.definitions[1].name, "decoded\nlabel") == 0);
 
-    BoneIr ir = compilation.ir;
-    bone_ir_init(&compilation.ir);
-    frontend_free(&compilation);
-    BoneInterpreterRequest request = {
-        .ir = &ir,
-        .callable = ir.definitions[1].callable,
-        .definition = BONE_IR_NONE,
-        .test_entry = true,
-    };
-    BoneInterpreterResult result;
-    CHECK(bone_interpret(&request, &result));
-    CHECK(result.value.kind == BONE_INTERPRETER_VALUE_BOOL);
-    CHECK(result.value.as.boolean);
-    bone_interpreter_result_free(&result);
-    request.test_entry = false;
-    CHECK(!bone_interpret(&request, &result));
-    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
-    bone_interpreter_result_free(&result);
-
-    request.callable = BONE_IR_NONE;
-    request.definition = 1;
-    request.test_entry = true;
-    CHECK(bone_interpret(&request, &result));
-    bone_interpreter_result_free(&result);
-    request.definition = 0;
-    CHECK(!bone_interpret(&request, &result));
-    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
-    bone_interpreter_result_free(&result);
-    request.test_entry = false;
-    CHECK(bone_interpret(&request, &result));
-    bone_interpreter_result_free(&result);
-    request.definition = 1;
-    CHECK(!bone_interpret(&request, &result));
-    CHECK(result.diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST);
-    bone_interpreter_result_free(&result);
-
-    bone_ir_free(&ir);
+    compilation_free(&compilation);
 }
 
 static void test_ordinary_function_value(void) {

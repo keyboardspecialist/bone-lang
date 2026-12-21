@@ -10,15 +10,8 @@
 
 typedef struct BoneCompilationSession BoneCompilationSession;
 typedef struct BoneValidatedIr BoneValidatedIr;
-typedef struct BoneInterpreterRequest BoneInterpreterRequest;
-typedef struct BoneInterpreterResult BoneInterpreterResult;
-typedef struct BoneInterpreterHostFailure BoneInterpreterHostFailure;
-typedef struct BoneHostRegistry BoneHostRegistry;
 typedef struct BoneContractView BoneContractView;
 typedef struct BoneDeclarationIndex BoneDeclarationIndex;
-
-#define BONE_HOST_ROOT_LIMIT 64
-#define BONE_HOST_OPERATION_LIMIT 256
 
 typedef enum {
     BONE_COMPILATION_SUCCEEDED,
@@ -117,8 +110,7 @@ typedef struct {
 
 /*
  * One entrypoint parameter. A capability parameter is supplied by the host;
- * any other is a data parameter, bound to the program arguments
- * (bone_host_registry_bind_arguments).
+ * any other is a data parameter, bound to a program argument.
  */
 typedef struct {
     /* The capability's definition, or SIZE_MAX for a data parameter. */
@@ -128,80 +120,6 @@ typedef struct {
     /* The capability's name, or NULL for a data parameter. */
     const char *capability;
 } BoneEntrypointParameterView;
-
-typedef enum {
-    BONE_HOST_VALUE_INVALID,
-    BONE_HOST_VALUE_INT64,
-    BONE_HOST_VALUE_BOOL,
-    BONE_HOST_VALUE_TEXT,
-    BONE_HOST_VALUE_UNIT,
-    BONE_HOST_VALUE_OPTION,
-    /* The prelude's Bytes, in as.text. */
-    BONE_HOST_VALUE_BYTES,
-    /* as.aggregate.items: a tuple's elements, a record's fields in
-       declaration order, a list's items. */
-    BONE_HOST_VALUE_TUPLE,
-    BONE_HOST_VALUE_RECORD,
-    BONE_HOST_VALUE_LIST,
-    /* A value of an enum other than Option: as.aggregate.variant is the
-       variant's position in the declaration, from 0, and items its payload. */
-    BONE_HOST_VALUE_ENUM,
-    /* A result only: a capability the host mints, which derives from the
-       operation's receiver; as.capability.handle is the host's choice, not 0
-       and not the handle of any other capability of the same entry call. */
-    BONE_HOST_VALUE_CAPABILITY,
-    /* A result only: the operation fails with as.failed.error, of the type of
-       the as.failed.index-th `fails<E>` of its row, counted from 1. */
-    BONE_HOST_VALUE_FAILED,
-} BoneHostValueKind;
-
-typedef struct BoneHostValue BoneHostValue;
-
-struct BoneHostValue {
-    BoneHostValueKind kind;
-    union {
-        int64_t integer;
-        bool boolean;
-        struct {
-            const char *bytes;
-            size_t length;
-        } text;
-        /* The payload of `Option.some`, or NULL for `Option.none`. */
-        struct {
-            const BoneHostValue *value;
-        } option;
-        struct {
-            size_t variant;
-            const BoneHostValue *items;
-            size_t count;
-        } aggregate;
-        struct {
-            uint64_t handle;
-        } capability;
-        struct {
-            size_t index;
-            const BoneHostValue *error;
-        } failed;
-    } as;
-};
-
-/*
- * Safe host callback for one explicitly allowed host operation. receiver is
- * the handle of the capability it is called on: an entrypoint root's is its
- * parameter position plus 1, a minted capability's the handle the host gave
- * it. Argument views are borrowed for the callback duration and the result
- * may alias them. Other storage referenced by the result remains host-owned
- * and valid through hosted interpretation.
- * No IR, mutable interpreter value, callable, root, or private source is exposed.
- */
-typedef bool (*BoneHostOperation)(
-    void *context,
-    uint64_t receiver,
-    const BoneHostValue *arguments,
-    size_t argument_count,
-    BoneHostValue *result,
-    BoneInterpreterHostFailure *failure
-);
 
 BoneCompilationSession *bone_compilation_create(void);
 void bone_compilation_limits_default(BoneCompilationLimits *limits);
@@ -351,102 +269,10 @@ bool bone_validated_ir_entrypoint_parameter_at(
     size_t index,
     BoneEntrypointParameterView *parameter
 );
-/* Maps a successful entrypoint result to the exact process status ABI. */
-bool bone_validated_ir_entrypoint_exit_status(
-    const BoneValidatedIr *validated,
-    const BoneInterpreterResult *result,
-    int *status
-);
-/* The validated handle must outlive its registry. */
-BoneHostRegistry *bone_host_registry_create(const BoneValidatedIr *validated);
-void bone_host_registry_free(BoneHostRegistry *registry);
-/* Binds one exact entrypoint capability parameter to a fresh opaque root. */
-bool bone_host_registry_bind_root(BoneHostRegistry *registry, size_t parameter);
-/*
- * Allows one host operation on that exact root. A host operation is a bodyless
- * member of a capability, not generic, with no `inout` parameter and only
- * effects on Self and `fails<E>` in its row, possibly none. Its parameters,
- * result and error types are data: Int64, Bool, Text, Bytes, (), and
- * tuples, lists, Options, records and enums of those. Its result may instead
- * be a capability that derives from Self (`authority { result derives_from
- * Self }`), which the host mints.
- */
-bool bone_host_registry_allow(
-    BoneHostRegistry *registry,
-    size_t parameter,
-    const char *operation,
-    BoneHostOperation callback,
-    void *context
-);
-/*
- * Allows one host operation on every capability of the definition (an index
- * as bone_validated_ir_definition_at counts them) that a host operation
- * mints.
- */
-bool bone_host_registry_allow_minted(
-    BoneHostRegistry *registry,
-    size_t definition,
-    const char *operation,
-    BoneHostOperation callback,
-    void *context
-);
-const char *bone_host_registry_error(const BoneHostRegistry *registry);
-
-typedef enum {
-    BONE_ARGUMENTS_BOUND,
-    /* The arguments do not fit the data parameters; the registry's error
-       says why. */
-    BONE_ARGUMENTS_REJECTED,
-    BONE_ARGUMENTS_EXHAUSTED,
-} BoneArgumentsOutcome;
-/*
- * Binds the program arguments to the entrypoint's data parameters, in
- * order. An argument for an Int64 is decimal, for a Bool `true` or `false`,
- * and for a Text the argument itself; an argument for any other type is a
- * value as Bone writes it (`Point { x = 1, y = 2 }`, `Shape.circle(2)`,
- * `[1, 2]`, `["a": 1]`, `Option.some(4)`, `Count(3)`), with texts inside it
- * quoted, and a refined value must satisfy its predicate. A last data
- * parameter of type List<T> takes every remaining argument, each a T.
- */
-BoneArgumentsOutcome bone_host_registry_bind_arguments(
-    BoneHostRegistry *registry,
-    const char *const *arguments,
-    size_t count
-);
-/*
- * The admission checks of bone_validated_ir_interpret_entrypoint (registry and
- * root shape, then every declared authority), executing nothing. True when
- * that call would invoke the entrypoint; otherwise result holds the same
- * BONE_INTERPRETER_INVALID_REQUEST rejection it would return.
- */
-bool bone_validated_ir_entrypoint_admit(
-    const BoneValidatedIr *validated,
-    const BoneHostRegistry *registry,
-    BoneInterpreterResult *result
-);
-/*
- * Preflights all declared authority before invoking the entrypoint. Only the
- * request's limits and stack_bytes fields are read.
- */
-bool bone_validated_ir_interpret_entrypoint(
-    const BoneValidatedIr *validated,
-    const BoneHostRegistry *registry,
-    const BoneInterpreterRequest *request,
-    BoneInterpreterResult *result
-);
 /* Returned paths are borrowed and valid until the validated handle is freed. */
 const char *bone_validated_ir_path_at(
     const BoneValidatedIr *validated,
     BoneCompilationSpan span
-);
-/*
- * request->ir is ignored; the validated handle's private IR is always used.
- * Host-operation callbacks are rejected because they would expose private IR.
- */
-bool bone_validated_ir_interpret(
-    const BoneValidatedIr *validated,
-    const BoneInterpreterRequest *request,
-    BoneInterpreterResult *result
 );
 void bone_validated_ir_free(BoneValidatedIr *validated);
 

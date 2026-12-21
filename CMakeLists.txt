@@ -85,13 +85,10 @@ function(bone_configure_target target)
 endfunction()
 
 set(BONE_COMPILER_SOURCES
-    src/behavior.c
     src/boundary.c
     src/compilation.c
-    src/entry_arguments.c
     src/contract.c
     src/contract_diff.c
-    src/contract_evidence.c
     src/contract_vacuity.c
     src/contract_view.c
     src/declaration_index.c
@@ -105,16 +102,12 @@ set(BONE_COMPILER_SOURCES
     src/ir_recursion.c
     src/ir_writes.c
     src/ir_text.c
-    src/interpreter.c
-    src/value_walk.c
-    src/interpreter_data.c
     src/lexer.c
     src/merge.c
     src/ownership.c
     src/package.c
     src/parser.c
     src/patch.c
-    src/program_description.c
     src/resource.c
     src/sha256.c
     src/source.c
@@ -148,18 +141,20 @@ if(BONE_BUILD_FUZZERS)
 endif()
 bone_configure_target(bone_compiler STRICT)
 
-# `bone run` executes the interpreter on its own thread.
+# The Wasmtime host runs each call on a thread of its own.
 set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads REQUIRED)
 
 # The command line, which `bone` and the tools that build what it embeds
 # share, with the Wasmtime host, which runs the seed, the compiler and the
 # modules it builds.
-add_library(bone_cli OBJECT src/wasm_cli.c src/host_files.c src/wasm_host.c)
+add_library(bone_cli OBJECT src/wasm_cli.c src/host.c src/host_files.c src/wasm_host.c
+    src/entry_arguments.c src/program_description.c)
 target_link_libraries(bone_cli PUBLIC bone_compiler Threads::Threads bone_wasmtime_dependency)
 bone_configure_target(bone_cli)
 if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
-    set_source_files_properties(src/wasm_cli.c src/wasm_host.c PROPERTIES
+    set_source_files_properties(src/wasm_cli.c src/host.c src/wasm_host.c
+        src/entry_arguments.c src/program_description.c PROPERTIES
         COMPILE_OPTIONS "-Wshadow;-Wconversion")
 endif()
 
@@ -278,7 +273,7 @@ if(BUILD_TESTING)
 
     foreach(unit_test
         frontend compilation formatter sema typecheck effectcheck contract package
-        ir interpreter inspection)
+        ir inspection)
         bone_add_c_test(${unit_test} LABELS unit)
     endforeach()
     bone_add_c_test(test_declarations STEM test_declaration LABELS unit)
@@ -457,8 +452,8 @@ if(BUILD_TESTING)
             -P ${BONE_TESTS_DIR}/conformance/test_e6_conformance.cmake)
 
     # The program corpus: language behavior. programs_wasm checks every run
-    # of the interpreter against its expected output, then the module the
-    # embedded compiler builds against it. Each corpus test runs `bone` in
+    # against its expected output: each program is built once by the
+    # embedded compiler and its module run. Each corpus test runs `bone` in
     # BONE_TEST_JOBS worker processes and tells CTest so, so `ctest -j N` does
     # not run it alongside N other tests.
     cmake_host_system_information(RESULT BONE_HOST_CORES QUERY NUMBER_OF_LOGICAL_CORES)
@@ -466,7 +461,7 @@ if(BUILD_TESTING)
         "Worker processes the program corpus tests use")
     bone_add_test(programs_wasm LABELS cli
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/run.py
-            --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} --wasm)
+            --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS})
     # The bootstrap's checks (docs/design/bone-wasm-backend.md, section 7):
     # the fixed point, B builds C and B = C; and the seed reproduces
     # itself, A = seed, when seed/source.sha256 matches the sources.
@@ -507,11 +502,10 @@ if(BUILD_TESTING)
     bone_add_test(lexer_example LABELS cli
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/lexer_example.py
             --bone $<TARGET_FILE:bone> --counts $<TARGET_FILE:bone_lexer_counts>
-            --jobs ${BONE_TEST_JOBS} --wasm)
+            --jobs ${BONE_TEST_JOBS})
     bone_add_test(compiler_tests LABELS cli
         COMMAND bone test ${CMAKE_CURRENT_SOURCE_DIR}/compiler)
-    # The comparisons run compiler/ built as a module, never in the
-    # interpreter, which takes minutes a run. compiler_front_end compares
+    # The comparisons run compiler/ built as a module. compiler_front_end compares
     # its formatter and parser diagnostics, and compiler_checks the rest of
     # its diagnostics, on every corpus file and package and altered copies,
     # with the C compiler's recorded in tests/verdicts by
@@ -537,7 +531,7 @@ if(BUILD_TESTING)
     # a 4 MB generated document.
     bone_add_test(json_example LABELS cli
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/json_example.py
-            --bone $<TARGET_FILE:bone> --wasm)
+            --bone $<TARGET_FILE:bone>)
     # They run in BONE_TEST_JOBS processes; fast on an idle machine, but give
     # a loaded one room.
     set_tests_properties(programs_wasm lexer_example compiler_front_end compiler_checks compiler_ir

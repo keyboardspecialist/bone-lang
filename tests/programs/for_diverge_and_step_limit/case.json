@@ -24,11 +24,10 @@
     },
     {
       "name": "whole_range_hits_step_limit",
-      "max_steps": 10000,
-      "interpreter_only": true,
+      "max_steps": 160000,
       "status": 1,
       "stdout": "counting\n",
-      "stderr": "bone: runtime error [BONE-RUNTIME-STEP-LIMIT] for_diverge_and_step_limit/main.bone:23:5: step limit exceeded\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-STEP-LIMIT] for_diverge_and_step_limit/main.bone:27:1: step limit exceeded\n"
     }
   ]
 }

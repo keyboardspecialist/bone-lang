@@ -2,23 +2,19 @@
 
 #include "bone/compilation.h"
 #include "bone/contract_diff.h"
-#include "bone/contract_evidence.h"
 #include "bone/contract_view.h"
 #include "bone/diagnostic.h"
 #include "bone/formatter.h"
-#include "bone/interpreter.h"
 #include "bone/merge.h"
 #include "bone/package.h"
 #include "bone/patch.h"
 #include "bone/source.h"
 #include "host_files.h"
-#include "validated_ir_internal.h"
 #include "wasm_cli.h"
 
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
-#include <pthread.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -31,15 +27,15 @@ static void bone_print_usage(FILE *stream) {
     fputs(
         "usage: bone check [--diagnostic-format=human|json] <file.bone|package-directory>\n"
         "       bone inspect <file.bone|package-directory>\n"
-        "       bone contracts [--all] [--stats] [--targets] [--evidence] [--seed N] [--diagnostic-format=human|json] <file.bone|package-directory>\n"
-        "       bone contracts [--calls] [--stats] [--targets] [--evidence] [--seed N] [--diagnostic-format=human|json] <file.bone|package-directory> <target>...\n"
+        "       bone contracts [--all] [--stats] [--targets] [--seed N] [--diagnostic-format=human|json] <file.bone|package-directory>\n"
+        "       bone contracts [--calls] [--stats] [--targets] [--seed N] [--diagnostic-format=human|json] <file.bone|package-directory> <target>...\n"
         "       bone diff [--source|--no-source] [--no-behavior] [--seed N] <old-file.bone|old-package> <new-file.bone|new-package>\n"
         "       bone show <file.bone|package-directory> <target>\n"
         "       bone patch [--dry-run] [--no-behavior] [--accept-broken] [--seed N] <file.bone|package-directory> <patch-file|->\n"
         "       bone merge [--dry-run] <base> <ours> <theirs> -o <output-directory>\n"
         "       bone merge-file <base.bone> <ours.bone> <theirs.bone> [<path-label>]\n"
-        "       bone test [--wasm] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--max-memory=N] <file.bone|package-directory>\n"
-        "       bone run [--wasm] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--max-memory=N] [--config=KEY=VALUE ...] [--dir=NAME=PATH ...] <file.bone|package-directory|module.wasm> [-- arguments...]\n"
+        "       bone test [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--max-memory=N] <file.bone|package-directory>\n"
+        "       bone run [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--max-memory=N] [--config=KEY=VALUE ...] [--dir=NAME=PATH ...] <file.bone|package-directory|module.wasm> [-- arguments...]\n"
         "       bone build <file.bone|package-directory> -o <out.wasm>\n"
         "       bone fmt [--check|--stdout] <file.bone|package-directory>\n"
         "       bone --version\n",
@@ -744,21 +740,18 @@ static void bone_print_json_string(FILE *stream, const char *text) {
 #define BONE_RUN_INPUT_BYTE_LIMIT 1048576
 #define BONE_RUN_CONSOLE_BYTE_LIMIT 1048576
 
-/* Deterministic `bone run` / `bone test` execution budgets. The interpreter runs
-   on a dedicated thread whose stack is sized from the call depth limit, so the
-   limit is reached before the native stack can overflow. */
-#define BONE_RUN_DEFAULT_MAX_STEPS UINT64_C(10000000000)
+/* The limits of `bone run` and `bone test` (specification, "Execution
+   limits"): a step is a unit of the engine's fuel. */
+#define BONE_RUN_DEFAULT_MAX_STEPS UINT64_C(160000000000)
 #define BONE_RUN_DEFAULT_MAX_DEPTH 10000u
 #define BONE_RUN_MAX_DEPTH_LIMIT 1000000u
-#define BONE_RUN_STACK_BYTES_PER_CALL ((size_t)64 * 1024)
-#define BONE_RUN_STACK_RESERVE_BYTES ((size_t)16 * 1024 * 1024)
 /* --max-memory is in MiB, a whole number of 64 KiB WebAssembly pages, up to
    the 4 GiB a 32-bit memory can address. */
 #define BONE_RUN_MAX_MEMORY_LIMIT 4096u
 #define BONE_RUN_MEMORY_UNIT ((size_t)1024 * 1024)
 
 typedef struct {
-    size_t max_steps;
+    uint64_t max_steps;
     size_t max_depth;
     /* MiB; 0 when not given. */
     size_t max_memory;
@@ -766,38 +759,25 @@ typedef struct {
 
 static BoneRunLimits bone_run_default_limits(void) {
     return (BoneRunLimits){
-        .max_steps = BONE_RUN_DEFAULT_MAX_STEPS > SIZE_MAX
-            ? SIZE_MAX : (size_t)BONE_RUN_DEFAULT_MAX_STEPS,
+        .max_steps = BONE_RUN_DEFAULT_MAX_STEPS,
         .max_depth = BONE_RUN_DEFAULT_MAX_DEPTH,
     };
 }
 
-static size_t bone_run_scaled_limit(size_t steps, size_t factor, size_t minimum) {
-    size_t scaled = steps > SIZE_MAX / factor ? SIZE_MAX : steps * factor;
-    return scaled < minimum ? minimum : scaled;
-}
-
-/* Value-node, text-byte, and host-call budgets are cumulative work meters like
-   the step count, so they scale with it instead of bounding a long run first. */
-static void bone_run_apply_limits(BoneInterpreterRequest *request, const BoneRunLimits *limits) {
-    request->limits = (BoneInterpreterLimits){
+static BoneWasmCliLimits bone_run_engine_limits(const BoneRunLimits *limits) {
+    return (BoneWasmCliLimits){
         .steps = limits->max_steps,
         .call_depth = limits->max_depth,
-        .value_nodes = bone_run_scaled_limit(limits->max_steps, 16, 100000),
-        .text_bytes = bone_run_scaled_limit(limits->max_steps, 128, 1024 * 1024),
-        .host_calls = bone_run_scaled_limit(limits->max_steps, 1, 10000),
-        .memory_bytes = limits->max_memory * BONE_RUN_MEMORY_UNIT,
+        .memory_bytes = (uint64_t)limits->max_memory * BONE_RUN_MEMORY_UNIT,
     };
-    request->stack_bytes = limits->max_depth * BONE_RUN_STACK_BYTES_PER_CALL
-        + BONE_RUN_STACK_RESERVE_BYTES / 2;
 }
 
-static bool bone_run_parse_limit(const char *text, size_t maximum, size_t *value) {
-    size_t parsed = 0;
+static bool bone_run_parse_limit(const char *text, uint64_t maximum, uint64_t *value) {
+    uint64_t parsed = 0;
     if (*text == '\0') return false;
     for (; *text != '\0'; ++text) {
         if (*text < '0' || *text > '9') return false;
-        size_t digit = (size_t)(*text - '0');
+        uint64_t digit = (uint64_t)(*text - '0');
         if (parsed > (maximum - digit) / 10) return false;
         parsed = parsed * 10 + digit;
     }
@@ -808,21 +788,24 @@ static bool bone_run_parse_limit(const char *text, size_t maximum, size_t *value
 
 /* Returns 0 when current is not a limit option, 1 when parsed, -1 when invalid. */
 static int bone_run_parse_limit_option(const char *current, BoneRunLimits *limits) {
+    uint64_t value = 0;
     if (strncmp(current, "--max-steps=", 12) == 0) {
-        if (bone_run_parse_limit(current + 12, SIZE_MAX, &limits->max_steps)) return 1;
+        if (bone_run_parse_limit(current + 12, UINT64_MAX, &limits->max_steps)) return 1;
         fputs("bone: --max-steps requires a positive decimal step count\n", stderr);
         return -1;
     }
     if (strncmp(current, "--max-depth=", 12) == 0) {
-        if (bone_run_parse_limit(current + 12, BONE_RUN_MAX_DEPTH_LIMIT, &limits->max_depth)
-            && limits->max_depth <= (SIZE_MAX - BONE_RUN_STACK_RESERVE_BYTES)
-                / BONE_RUN_STACK_BYTES_PER_CALL) return 1;
+        if (bone_run_parse_limit(current + 12, BONE_RUN_MAX_DEPTH_LIMIT, &value)) {
+            limits->max_depth = (size_t)value;
+            return 1;
+        }
         fprintf(stderr, "bone: --max-depth requires a decimal call depth from 1 through %u\n",
             BONE_RUN_MAX_DEPTH_LIMIT);
         return -1;
     }
     if (strncmp(current, "--max-memory=", 13) == 0) {
-        if (bone_run_parse_limit(current + 13, BONE_RUN_MAX_MEMORY_LIMIT, &limits->max_memory)) {
+        if (bone_run_parse_limit(current + 13, BONE_RUN_MAX_MEMORY_LIMIT, &value)) {
+            limits->max_memory = (size_t)value;
             return 1;
         }
         fprintf(stderr, "bone: --max-memory requires a decimal number of MiB from 1 through %u\n",
@@ -854,8 +837,6 @@ typedef struct {
 
 typedef struct {
     bool json;
-    /* Execute through the Wasm backend instead of the interpreter. */
-    bool wasm;
     /* The program arguments, bound to the entry point's data parameters. */
     const char **arguments;
     size_t argument_count;
@@ -873,7 +854,7 @@ typedef struct {
 } BoneRunHost;
 
 static void bone_run_host_failure(
-    BoneInterpreterHostFailure *failure,
+    BoneHostFailure *failure,
     const char *message
 ) {
     failure->bytes = message;
@@ -915,7 +896,7 @@ static bool bone_run_console_write(
     const BoneHostValue *arguments,
     size_t argument_count,
     BoneHostValue *result,
-    BoneInterpreterHostFailure *failure
+    BoneHostFailure *failure
 ) {
     BoneRunHost *host = context;
     (void)receiver;
@@ -939,7 +920,7 @@ static bool bone_run_error_console_write(
     const BoneHostValue *arguments,
     size_t argument_count,
     BoneHostValue *result,
-    BoneInterpreterHostFailure *failure
+    BoneHostFailure *failure
 ) {
     BoneRunHost *host = context;
     (void)receiver;
@@ -963,7 +944,7 @@ static bool bone_run_configuration_read(
     const BoneHostValue *arguments,
     size_t argument_count,
     BoneHostValue *result,
-    BoneInterpreterHostFailure *failure
+    BoneHostFailure *failure
 ) {
     BoneRunHost *host = context;
     (void)receiver;
@@ -984,42 +965,39 @@ static bool bone_run_configuration_read(
     return true;
 }
 
-static const char *bone_run_runtime_code(BoneInterpreterCode code) {
+static const char *bone_run_runtime_code(BoneRuntimeCode code) {
     switch (code) {
-        case BONE_INTERPRETER_INVALID_REQUEST: return "BONE-RUNTIME-INVALID-REQUEST";
-        case BONE_INTERPRETER_TYPE_INVARIANT: return "BONE-RUNTIME-TYPE-INVARIANT";
-        case BONE_INTERPRETER_UNBOUND_OPERATION: return "BONE-RUNTIME-UNBOUND-OPERATION";
-        case BONE_INTERPRETER_HOST_ERROR: return "BONE-RUNTIME-HOST-ERROR";
-        case BONE_INTERPRETER_INTEGER_OVERFLOW: return "BONE-RUNTIME-INTEGER-OVERFLOW";
-        case BONE_INTERPRETER_DIVISION_BY_ZERO: return "BONE-RUNTIME-DIVISION-BY-ZERO";
-        case BONE_INTERPRETER_STEP_LIMIT: return "BONE-RUNTIME-STEP-LIMIT";
-        case BONE_INTERPRETER_CALL_DEPTH_LIMIT: return "BONE-RUNTIME-CALL-DEPTH-LIMIT";
-        case BONE_INTERPRETER_VALUE_LIMIT: return "BONE-RUNTIME-VALUE-LIMIT";
-        case BONE_INTERPRETER_TEXT_LIMIT: return "BONE-RUNTIME-TEXT-LIMIT";
-        case BONE_INTERPRETER_HOST_CALL_LIMIT: return "BONE-RUNTIME-HOST-CALL-LIMIT";
-        case BONE_INTERPRETER_NO_MATCH: return "BONE-RUNTIME-NO-MATCH";
-        case BONE_INTERPRETER_PANIC: return "BONE-RUNTIME-PANIC";
-        case BONE_INTERPRETER_REACHED_UNREACHABLE:
+        case BONE_RUNTIME_INVALID_REQUEST: return "BONE-RUNTIME-INVALID-REQUEST";
+        case BONE_RUNTIME_TYPE_INVARIANT: return "BONE-RUNTIME-TYPE-INVARIANT";
+        case BONE_RUNTIME_UNBOUND_OPERATION: return "BONE-RUNTIME-UNBOUND-OPERATION";
+        case BONE_RUNTIME_HOST_ERROR: return "BONE-RUNTIME-HOST-ERROR";
+        case BONE_RUNTIME_INTEGER_OVERFLOW: return "BONE-RUNTIME-INTEGER-OVERFLOW";
+        case BONE_RUNTIME_DIVISION_BY_ZERO: return "BONE-RUNTIME-DIVISION-BY-ZERO";
+        case BONE_RUNTIME_STEP_LIMIT: return "BONE-RUNTIME-STEP-LIMIT";
+        case BONE_RUNTIME_CALL_DEPTH_LIMIT: return "BONE-RUNTIME-CALL-DEPTH-LIMIT";
+        case BONE_RUNTIME_VALUE_LIMIT: return "BONE-RUNTIME-VALUE-LIMIT";
+        case BONE_RUNTIME_PANIC: return "BONE-RUNTIME-PANIC";
+        case BONE_RUNTIME_REACHED_UNREACHABLE:
             return "BONE-RUNTIME-REACHED-UNREACHABLE";
-        case BONE_INTERPRETER_REQUIRE_FALLBACK_RETURNED:
+        case BONE_RUNTIME_REQUIRE_FALLBACK_RETURNED:
             return "BONE-RUNTIME-REQUIRE-FALLBACK-RETURNED";
-        case BONE_INTERPRETER_REQUIRE_VIOLATION:
+        case BONE_RUNTIME_REQUIRE_VIOLATION:
             return "BONE-RUNTIME-REQUIRE-VIOLATION";
-        case BONE_INTERPRETER_ENSURE_VIOLATION:
+        case BONE_RUNTIME_ENSURE_VIOLATION:
             return "BONE-RUNTIME-ENSURE-VIOLATION";
-        case BONE_INTERPRETER_REFINEMENT_VIOLATION:
+        case BONE_RUNTIME_REFINEMENT_VIOLATION:
             return "BONE-RUNTIME-REFINEMENT-VIOLATION";
-        case BONE_INTERPRETER_INTERNAL_INVARIANT: return "BONE-RUNTIME-INTERNAL";
-        case BONE_INTERPRETER_FAILS_VIOLATION: return "BONE-RUNTIME-FAILS-VIOLATION";
-        case BONE_INTERPRETER_UNHANDLED_FAILURE: return "BONE-RUNTIME-UNHANDLED-FAILURE";
-        case BONE_INTERPRETER_INDEX_OUT_OF_RANGE: return "BONE-RUNTIME-INDEX-OUT-OF-RANGE";
-        case BONE_INTERPRETER_KEY_NOT_FOUND: return "BONE-RUNTIME-KEY-NOT-FOUND";
-        case BONE_INTERPRETER_LOOP_INVARIANT_VIOLATION:
+        case BONE_RUNTIME_INTERNAL_INVARIANT: return "BONE-RUNTIME-INTERNAL";
+        case BONE_RUNTIME_FAILS_VIOLATION: return "BONE-RUNTIME-FAILS-VIOLATION";
+        case BONE_RUNTIME_UNHANDLED_FAILURE: return "BONE-RUNTIME-UNHANDLED-FAILURE";
+        case BONE_RUNTIME_INDEX_OUT_OF_RANGE: return "BONE-RUNTIME-INDEX-OUT-OF-RANGE";
+        case BONE_RUNTIME_KEY_NOT_FOUND: return "BONE-RUNTIME-KEY-NOT-FOUND";
+        case BONE_RUNTIME_LOOP_INVARIANT_VIOLATION:
             return "BONE-RUNTIME-INVARIANT-VIOLATION";
-        case BONE_INTERPRETER_LOOP_MEASURE_VIOLATION:
+        case BONE_RUNTIME_LOOP_MEASURE_VIOLATION:
             return "BONE-RUNTIME-DECREASES-VIOLATION";
-        case BONE_INTERPRETER_BYTE_OUT_OF_RANGE: return "BONE-RUNTIME-BYTE-OUT-OF-RANGE";
-        case BONE_INTERPRETER_OK: return "BONE-RUNTIME-OK";
+        case BONE_RUNTIME_BYTE_OUT_OF_RANGE: return "BONE-RUNTIME-BYTE-OUT-OF-RANGE";
+        case BONE_RUNTIME_OK: return "BONE-RUNTIME-OK";
     }
     return "BONE-RUNTIME-UNKNOWN";
 }
@@ -1072,108 +1050,41 @@ static void bone_run_render_application_error(
 
 static void bone_run_render_runtime_error(
     bool json,
-    const BoneInterpreterResult *result,
+    const BoneRuntimeError *error,
     const BoneRunHost *host
 ) {
-    const char *code = bone_run_runtime_code(result->diagnostic.code);
+    const char *code = bone_run_runtime_code(error->code);
     if (!json) {
         fprintf(stderr, "bone: runtime error [%s] %s:%zu:%zu: %s\n",
-            code, result->diagnostic.file, result->diagnostic.line,
-            result->diagnostic.column, result->diagnostic.message);
+            code, error->file, error->line, error->column, error->message);
         return;
     }
     bone_run_json_prefix(stdout, "runtime_error", host);
     fputs(",\"exit_status\":null,\"diagnostic\":{\"code\":", stdout);
     bone_print_json_string(stdout, code);
     fputs(",\"message\":", stdout);
-    bone_print_json_string(stdout, result->diagnostic.message);
-    fputs(",\"path\":", stdout); bone_print_json_string(stdout, result->diagnostic.file);
-    fprintf(stdout, ",\"offset\":%zu}}\n", result->diagnostic.file_offset);
-}
-
-/* The host serves the prelude's Console, ErrorConsole, Configuration,
-   ReadDirectory and Directory, and nothing else: any other capability is built
-   by the program, from these or from nothing. */
-static bool bone_run_wire_host(
-    const BoneValidatedIr *validated,
-    BoneHostRegistry *registry,
-    BoneRunHost *host,
-    const char **message
-) {
-    BoneEntrypointView entrypoint;
-    if (!bone_validated_ir_entrypoint(validated, &entrypoint)) return false;
-    BoneIrDefinitionId console = bone_ir_prelude_definition(&validated->ir, "Console");
-    BoneIrDefinitionId error_console
-        = bone_ir_prelude_definition(&validated->ir, "ErrorConsole");
-    BoneIrDefinitionId configuration
-        = bone_ir_prelude_definition(&validated->ir, "Configuration");
-    BoneIrDefinitionId read_directory
-        = bone_ir_prelude_definition(&validated->ir, "ReadDirectory");
-    BoneIrDefinitionId directory = bone_ir_prelude_definition(&validated->ir, "Directory");
-    size_t file_operation_count = 0;
-    const BoneHostFileOperation *file_operations
-        = bone_host_file_operations(&file_operation_count);
-    bool served_files = false;
-    for (size_t index = 0; index < entrypoint.parameter_count; ++index) {
-        BoneEntrypointParameterView parameter;
-        if (!bone_validated_ir_entrypoint_parameter_at(validated, index, &parameter)) return false;
-        if (parameter.capability == NULL) continue;
-        bool files = parameter.capability_definition == read_directory
-            || parameter.capability_definition == directory;
-        if (parameter.capability_definition != console
-            && parameter.capability_definition != error_console
-            && parameter.capability_definition != configuration && !files) {
-            *message = "the host supplies only the capabilities Console, ErrorConsole, "
-                "Configuration, ReadDirectory and Directory";
-            return false;
-        }
-        if (!bone_host_registry_bind_root(registry, index)) return false;
-        for (size_t operation = 0; files && operation < file_operation_count; ++operation) {
-            if (strcmp(file_operations[operation].capability, parameter.capability) == 0
-                && !bone_host_registry_allow(registry, index,
-                    file_operations[operation].operation, file_operations[operation].callback,
-                    host->files)) return false;
-        }
-        if (parameter.capability_definition == console
-            && !bone_host_registry_allow(
-                registry, index, "write", bone_run_console_write, host)) return false;
-        if (parameter.capability_definition == error_console
-            && !bone_host_registry_allow(
-                registry, index, "write", bone_run_error_console_write, host)) return false;
-        if (parameter.capability_definition == configuration
-            && !bone_host_registry_allow(
-                registry, index, "read", bone_run_configuration_read, host)) return false;
-        served_files = served_files || files;
-    }
-    /* The directories a root's operations mint (subdirectory, read_only). */
-    for (size_t operation = 0; served_files && operation < file_operation_count; ++operation) {
-        BoneIrDefinitionId minted = strcmp(file_operations[operation].capability,
-            "Directory") == 0 ? directory : read_directory;
-        if (!bone_host_registry_allow_minted(registry, minted,
-                file_operations[operation].operation, file_operations[operation].callback,
-                host->files)) return false;
-    }
-    return true;
+    bone_print_json_string(stdout, error->message);
+    fputs(",\"path\":", stdout); bone_print_json_string(stdout, error->file);
+    fprintf(stdout, ",\"offset\":%zu}}\n", error->file_offset);
 }
 
 /* Reports how an entry call ended and returns the exit status. */
 static int bone_run_finish(bool json, const char *path, const BoneRunHost *host,
-    bool executed, const BoneInterpreterResult *result, bool returns_status) {
+    const BoneRunOutcome *outcome, bool returns_status) {
     int status = 1;
-    if (!executed && result->diagnostic.code == BONE_INTERPRETER_INVALID_REQUEST) {
-        bone_run_render_application_error(json, "BONE-RUN-003",
-            result->diagnostic.message, path, host);
+    if (!outcome->returned && outcome->error.code == BONE_RUNTIME_INVALID_REQUEST) {
+        bone_run_render_application_error(json, "BONE-RUN-003", outcome->error.message, path,
+            host);
         return 1;
     }
-    if (!executed) {
-        bone_run_render_runtime_error(json, result, host);
+    if (!outcome->returned) {
+        bone_run_render_runtime_error(json, &outcome->error, host);
         return 1;
     }
-    if (!returns_status && result->value.kind == BONE_INTERPRETER_VALUE_UNIT) {
+    if (!returns_status) {
         status = 0;
-    } else if (returns_status && result->value.kind == BONE_INTERPRETER_VALUE_INT64
-        && result->value.as.integer >= 0 && result->value.as.integer <= 255) {
-        status = (int)result->value.as.integer;
+    } else if (outcome->value >= 0 && outcome->value <= 255) {
+        status = (int)outcome->value;
     } else {
         bone_run_render_application_error(json, "BONE-RUN-002",
             "entrypoint Int64 result is outside 0 through 255", path, host);
@@ -1260,12 +1171,11 @@ static int bone_run_bind_directories(BoneRunHost *host, const char *entry, size_
 }
 
 /* Runs a module as built (and frees it): it reports as the program it was
-   built from, as `bone run --wasm` on that program would. */
+   built from, as `bone run` on that program would. */
 static int bone_run_module(BoneWasmCliProgram *program, bool json, BoneRunHost *host,
     const BoneRunLimits *limits) {
     const char *path = bone_wasm_cli_program_path(program);
-    BoneInterpreterRequest request = {0};
-    bone_run_apply_limits(&request, limits);
+    BoneWasmCliLimits engine = bone_run_engine_limits(limits);
     BoneWasmCliHost wasm_host = {
         .console_write = bone_run_console_write,
         .error_console_write = bone_run_error_console_write,
@@ -1290,26 +1200,23 @@ static int bone_run_module(BoneWasmCliProgram *program, bool json, BoneRunHost *
         bone_wasm_cli_program_free(program);
         return bound_status;
     }
-    BoneInterpreterResult result;
-    bone_interpreter_result_init(&result);
-    bool returned = false;
+    BoneRunOutcome outcome;
+    bone_run_outcome_init(&outcome);
     char error[512] = "";
     BoneArgumentsOutcome bound = bone_wasm_cli_run_entrypoint(program, &wasm_host,
-        host->arguments, host->argument_count, &request.limits, &result, &returned,
-        error, sizeof(error));
+        host->arguments, host->argument_count, &engine, &outcome, error, sizeof(error));
     int status = bound != BONE_ARGUMENTS_BOUND
         ? bone_run_reject_arguments(bound, error, path, json)
-        : bone_run_finish(json, path, host, returned, &result,
-            bone_wasm_cli_returns_status(program));
-    bone_interpreter_result_free(&result);
+        : bone_run_finish(json, path, host, &outcome, bone_wasm_cli_returns_status(program));
+    bone_run_outcome_free(&outcome);
     bone_wasm_cli_program_free(program);
     return status;
 }
 
 /*
  * Says why the embedded compiler made no module of the program at path, as
- * `bone run --wasm` and `bone test --wasm` report it; the exit status. what
- * says what the module was for.
+ * `bone run` and `bone test` report it; the exit status. what says what the
+ * module was for.
  */
 static int bone_run_render_uncompiled(const BoneWasmCliCompiled *compiled, const char *path,
     bool json, BoneRunHost *host, const char *what) {
@@ -1342,9 +1249,9 @@ static int bone_run_render_uncompiled(const BoneWasmCliCompiled *compiled, const
     }
 }
 
-/* `bone run --wasm`: the embedded compiler checks the program and builds the
-   module `bone build` would write for it, which runs as a built one does. */
-static int bone_run_wasm_program(const char *path, bool json, BoneRunHost *host,
+/* `bone run`: the embedded compiler checks the program and builds the module
+   `bone build` would write for it, which runs as a built one does. */
+static int bone_run_program(const char *path, bool json, BoneRunHost *host,
     const BoneRunLimits *limits) {
     BoneWasmCliCompiled compiled;
     bone_wasm_cli_compile_path(BONE_WASM_CLI_RUN, path, json, &compiled);
@@ -1356,115 +1263,6 @@ static int bone_run_wasm_program(const char *path, bool json, BoneRunHost *host,
     }
     int status = bone_run_render_uncompiled(&compiled, path, json, host, "the program");
     bone_wasm_cli_compiled_free(&compiled);
-    return status;
-}
-
-/* Runs the program at path, in the interpreter or, with --wasm, as the module
-   `bone build` would write for it. */
-static int bone_run_program(const char *path, bool json, BoneRunHost *host,
-    const BoneRunLimits *limits) {
-    if (host->wasm) return bone_run_wasm_program(path, json, host, limits);
-    BoneCompilationSession *session = bone_compilation_create();
-    if (session == NULL) {
-        return bone_cli_infrastructure_failure(path, json,
-            "compilation stopped because the compiler ran out of memory");
-    }
-    BoneCompilationOutcome outcome = bone_compilation_compile_path(session, path);
-    BoneCompilationSummary summary;
-    if (!bone_compilation_summary(session, &summary)) {
-        bone_compilation_free(session);
-        return bone_cli_infrastructure_failure(path, json, "compilation result is unavailable");
-    }
-    if (outcome != BONE_COMPILATION_SUCCEEDED) {
-        if (json && outcome == BONE_COMPILATION_LOAD_FAILED) {
-            bone_render_cli_error(stdout, "load", bone_compilation_error(session), path);
-        } else if (json && summary.diagnostic_count == 0) {
-            bone_render_resource_failure(session, path, true);
-        } else if (json) {
-            bone_render_failure_diagnostics_json(session, path);
-        } else if (outcome == BONE_COMPILATION_LOAD_FAILED) {
-            fprintf(stderr, "bone: %s\n", bone_compilation_error(session));
-        } else if (summary.diagnostic_count != 0) {
-            bone_render_failure_diagnostics_human(session, path);
-        } else {
-            bone_render_resource_failure(session, path, false);
-        }
-        bone_compilation_free(session);
-        return 1;
-    }
-    if (!json && summary.diagnostic_count != 0) {
-        (void)bone_compilation_diagnostics_render_human(stderr, session);
-    }
-    BoneValidatedIr *validated = NULL;
-    BoneCompilationOutcome transfer = bone_compilation_take_ir(session, &validated);
-    bone_compilation_free(session);
-    if (transfer != BONE_COMPILATION_SUCCEEDED || validated == NULL) {
-        bone_validated_ir_free(validated);
-        return bone_cli_infrastructure_failure(path, json,
-            "validated compilation result is unavailable");
-    }
-    BoneEntrypointView entrypoint;
-    if (!bone_validated_ir_entrypoint(validated, &entrypoint)) {
-        bone_run_render_application_error(json, "BONE-RUN-001",
-            "package declares no @entry function", path, host);
-        bone_validated_ir_free(validated);
-        return 1;
-    }
-    BoneHostRegistry *registry = bone_host_registry_create(validated);
-    const char *message = NULL;
-    if (registry == NULL || !bone_run_wire_host(validated, registry, host, &message)) {
-        if (message == NULL) {
-            message = registry == NULL ? "cannot create bounded host registry"
-                : bone_host_registry_error(registry);
-        }
-        bone_run_render_application_error(json, "BONE-RUN-003",
-            message == NULL ? "entrypoint requires an unsupported host operation" : message,
-            path, host);
-        bone_host_registry_free(registry);
-        bone_validated_ir_free(validated);
-        return 1;
-    }
-    size_t parameter_count = entrypoint.parameter_count;
-    const char **names = calloc(parameter_count + 1, sizeof(*names));
-    const char **capabilities = calloc(parameter_count + 1, sizeof(*capabilities));
-    for (size_t index = 0; names != NULL && capabilities != NULL && index < parameter_count;
-        ++index) {
-        BoneEntrypointParameterView parameter;
-        if (bone_validated_ir_entrypoint_parameter_at(validated, index, &parameter)) {
-            names[index] = parameter.name;
-            capabilities[index] = parameter.capability;
-        }
-    }
-    int bound_status = names == NULL || capabilities == NULL
-        ? bone_cli_infrastructure_failure(path, json, "out of memory")
-        : bone_run_bind_directories(host, entrypoint.name, parameter_count, names,
-            capabilities, path, json);
-    free(names);
-    free(capabilities);
-    if (bound_status != 0) {
-        bone_host_registry_free(registry);
-        bone_validated_ir_free(validated);
-        return bound_status;
-    }
-    BoneArgumentsOutcome bound = bone_host_registry_bind_arguments(registry,
-        host->arguments, host->argument_count);
-    if (bound != BONE_ARGUMENTS_BOUND) {
-        int status = bone_run_reject_arguments(bound, bone_host_registry_error(registry),
-            path, json);
-        bone_host_registry_free(registry);
-        bone_validated_ir_free(validated);
-        return status;
-    }
-    BoneInterpreterRequest request = {0};
-    bone_run_apply_limits(&request, limits);
-    BoneInterpreterResult result;
-    bool executed = bone_validated_ir_interpret_entrypoint(validated, registry, &request,
-        &result);
-    int status = bone_run_finish(json, path, host, executed, &result,
-        entrypoint.result == BONE_ENTRYPOINT_RESULT_INT64);
-    bone_interpreter_result_free(&result);
-    bone_host_registry_free(registry);
-    bone_validated_ir_free(validated);
     return status;
 }
 
@@ -1484,9 +1282,10 @@ static int bone_run_path(const char *path, bool json, BoneRunHost *host,
 /* Prints how one test of `bone test` ended: the test labeled label in the
    file source_path. index counts the tests before it. */
 static void bone_test_print(bool json, size_t index, const char *label, const char *source_path,
-    bool executed, bool truth, const BoneInterpreterResult *result,
-    const BoneInterpreterExplanation *explanation) {
-    bool explained = executed && !truth && explanation->conjunct != BONE_IR_NONE;
+    const BoneRunOutcome *outcome, const BoneTestExplanation *explanation) {
+    bool executed = outcome->returned;
+    bool truth = executed && outcome->value != 0;
+    bool explained = executed && !truth && explanation->found;
     const char *status = truth ? "passed" : executed ? "false" : "runtime_error";
     if (json) {
         if (index != 0) fputc(',', stdout);
@@ -1497,8 +1296,7 @@ static void bone_test_print(bool json, size_t index, const char *label, const ch
             fputs(",\"conjunct\":", stdout);
             if (explained) {
                 fprintf(stdout, "{\"offset\":%zu,\"line\":%zu,\"column\":%zu",
-                    explanation->location.file_offset, explanation->location.line,
-                    explanation->location.column);
+                    explanation->file_offset, explanation->line, explanation->column);
                 if (explanation->operator_text != NULL) {
                     fputs(",\"operator\":", stdout);
                     bone_print_json_string(stdout, explanation->operator_text);
@@ -1515,11 +1313,11 @@ static void bone_test_print(bool json, size_t index, const char *label, const ch
         if (executed) fputs(",\"diagnostic\":null}", stdout);
         else {
             fprintf(stdout, ",\"diagnostic\":{\"code\":%d,\"message\":",
-                (int)result->diagnostic.code);
-            bone_print_json_string(stdout, result->diagnostic.message);
+                (int)outcome->error.code);
+            bone_print_json_string(stdout, outcome->error.message);
             fputs(",\"path\":", stdout);
-            bone_print_json_string(stdout, result->diagnostic.file);
-            fprintf(stdout, ",\"offset\":%zu}}", result->diagnostic.file_offset);
+            bone_print_json_string(stdout, outcome->error.file);
+            fprintf(stdout, ",\"offset\":%zu}}", outcome->error.file_offset);
         }
         return;
     }
@@ -1527,8 +1325,7 @@ static void bone_test_print(bool json, size_t index, const char *label, const ch
     bone_print_json_string(stdout, label);
     printf(" (%s)", source_path);
     if (explained) {
-        printf(": %zu:%zu is false: %s", explanation->location.line,
-            explanation->location.column,
+        printf(": %zu:%zu is false: %s", explanation->line, explanation->column,
             explanation->source == NULL ? "" : explanation->source);
         if (explanation->operator_text != NULL) {
             printf("\n  left:  %s\n  right: %s",
@@ -1537,8 +1334,8 @@ static void bone_test_print(bool json, size_t index, const char *label, const ch
         }
     } else if (executed && !truth) fputs(": evaluated to false", stdout);
     else if (!executed) printf(": runtime at %s:%zu:%zu: %s",
-        result->diagnostic.file, result->diagnostic.line,
-        result->diagnostic.column, result->diagnostic.message);
+        outcome->error.file, outcome->error.line, outcome->error.column,
+        outcome->error.message);
     fputc('\n', stdout);
 }
 
@@ -1557,9 +1354,9 @@ static int bone_test_close(bool json, size_t total, size_t passed) {
     return failed == 0 ? 0 : 1;
 }
 
-/* `bone test --wasm`: the embedded compiler checks the program and builds
-   the module of its tests, which runs each test in their order. */
-static int bone_test_wasm(const char *path, bool json, const BoneRunLimits *limits) {
+/* `bone test`: the embedded compiler checks the program and builds the module
+   of its tests, which runs each test in their order. */
+static int bone_test_path(const char *path, bool json, const BoneRunLimits *limits) {
     BoneWasmCliCompiled compiled;
     bone_wasm_cli_compile_path(BONE_WASM_CLI_TESTS, path, json, &compiled);
     if (compiled.verdict != BONE_WASM_CLI_BUILT) {
@@ -1572,161 +1369,25 @@ static int bone_test_wasm(const char *path, bool json, const BoneRunLimits *limi
         return bone_cli_infrastructure_failure(path, json,
             "the module of tests does not hold the package's tests");
     }
-    bone_wasm_cli_compiled_set_depth(&compiled, limits->max_depth);
+    BoneWasmCliLimits engine = bone_run_engine_limits(limits);
     size_t passed = 0;
     bone_test_open(json);
     for (size_t index = 0; index < compiled.test_count; ++index) {
         const BoneWasmCliTest *test = &compiled.tests[index];
-        BoneInterpreterRequest request = {
-            .ir = NULL, .callable = BONE_IR_NONE, .definition = BONE_IR_NONE,
-            .test_entry = true,
-        };
-        bone_run_apply_limits(&request, limits);
         /* Why a false test is false: the first conjunct that is, as the
            module of tests finds it. */
-        BoneInterpreterExplanation explanation = {.conjunct = BONE_IR_NONE};
-        request.explain = &explanation;
-        BoneInterpreterResult result;
-        bool executed = bone_wasm_cli_run_test(compiled.program, index, test->offset, &request,
-            &result, &explanation);
-        bool truth = executed && result.value.kind == BONE_INTERPRETER_VALUE_BOOL
-            && result.value.as.boolean;
-        bone_test_print(json, index, test->label, test->path, executed, truth, &result,
+        BoneTestExplanation explanation = {0};
+        BoneRunOutcome outcome;
+        bone_wasm_cli_run_test(compiled.program, index, test->offset, &engine, &outcome,
             &explanation);
-        if (truth) ++passed;
-        bone_interpreter_explanation_free(&explanation);
-        bone_interpreter_result_free(&result);
+        bone_test_print(json, index, test->label, test->path, &outcome, &explanation);
+        if (outcome.returned && outcome.value != 0) ++passed;
+        bone_test_explanation_free(&explanation);
+        bone_run_outcome_free(&outcome);
     }
     int status = bone_test_close(json, compiled.test_count, passed);
     bone_wasm_cli_compiled_free(&compiled);
     return status;
-}
-
-static int bone_test_path(const char *path, bool json, const BoneRunLimits *limits,
-    bool wasm) {
-    if (wasm) return bone_test_wasm(path, json, limits);
-    BoneCompilationSession *session = bone_compilation_create();
-    if (session == NULL) {
-        if (json) bone_render_cli_error(stdout, "infrastructure",
-            "compilation stopped because the compiler ran out of memory", path);
-        else fputs("bone: compilation stopped because the compiler ran out of memory\n", stderr);
-        return 1;
-    }
-    BoneCompilationOutcome outcome = bone_compilation_compile_path(session, path);
-    BoneCompilationSummary summary;
-    if (!bone_compilation_summary(session, &summary)) {
-        bone_compilation_free(session);
-        return bone_cli_infrastructure_failure(path, json,
-            "compilation result is unavailable");
-    }
-    if (outcome != BONE_COMPILATION_SUCCEEDED) {
-        if (json && outcome == BONE_COMPILATION_LOAD_FAILED) {
-            bone_render_cli_error(stdout, "load", bone_compilation_error(session), path);
-        } else if (json && summary.diagnostic_count == 0) {
-            bone_render_resource_failure(session, path, true);
-        } else if (json) {
-            bone_render_failure_diagnostics_json(session, path);
-        } else if (outcome == BONE_COMPILATION_LOAD_FAILED) {
-            fprintf(stderr, "bone: %s\n", bone_compilation_error(session));
-        } else if (summary.diagnostic_count != 0) {
-            bone_render_failure_diagnostics_human(session, path);
-        }
-        else bone_render_resource_failure(session, path, false);
-        bone_compilation_free(session);
-        return 1;
-    }
-    if (!json && summary.diagnostic_count != 0) {
-        (void)bone_compilation_diagnostics_render_human(stderr, session);
-    }
-    BoneValidatedIr *validated = NULL;
-    BoneCompilationOutcome transfer = bone_compilation_take_ir(session, &validated);
-    bone_compilation_free(session);
-    if (transfer != BONE_COMPILATION_SUCCEEDED || validated == NULL) {
-        bone_validated_ir_free(validated);
-        return bone_cli_infrastructure_failure(path, json,
-            "validated compilation result is unavailable");
-    }
-
-    size_t total = 0;
-    size_t passed = 0;
-    bone_test_open(json);
-    size_t definition_count = bone_validated_ir_definition_count(validated);
-    for (size_t id = 0; id < definition_count; ++id) {
-        BoneValidatedDefinitionView test;
-        if (!bone_validated_ir_definition_at(validated, id, &test)) {
-            bone_validated_ir_free(validated);
-            return bone_cli_infrastructure_failure(path, json,
-                "validated definition is unavailable");
-        }
-        if (test.kind != BONE_VALIDATED_DEFINITION_TEST || test.in_dependency) continue;
-        BoneInterpreterRequest request = {
-            .ir = NULL, .callable = test.callable, .definition = BONE_IR_NONE,
-            .test_entry = true,
-        };
-        bone_run_apply_limits(&request, limits);
-        /* Why a false test is false: the first conjunct that is, as the
-           interpreter finds it. */
-        BoneInterpreterExplanation explanation = {.conjunct = BONE_IR_NONE};
-        request.explain = &explanation;
-        BoneInterpreterResult result;
-        bool executed = bone_validated_ir_interpret(validated, &request, &result);
-        bool truth = executed && result.value.kind == BONE_INTERPRETER_VALUE_BOOL
-            && result.value.as.boolean;
-        const char *source_path = bone_validated_ir_path_at(validated, test.span);
-        if (source_path == NULL || test.name == NULL) {
-            bone_interpreter_explanation_free(&explanation);
-            bone_interpreter_result_free(&result);
-            bone_validated_ir_free(validated);
-            return bone_cli_infrastructure_failure(path, json,
-                "validated definition metadata is unavailable");
-        }
-        bone_test_print(json, total, test.name, source_path, executed, truth, &result,
-            &explanation);
-        ++total;
-        if (truth) ++passed;
-        bone_interpreter_explanation_free(&explanation);
-        bone_interpreter_result_free(&result);
-    }
-    bone_validated_ir_free(validated);
-    return bone_test_close(json, total, passed);
-}
-
-typedef struct {
-    bool testing;
-    /* For `bone test`: execute through the Wasm backend. */
-    bool wasm;
-    const char *path;
-    bool json;
-    BoneRunHost *host;
-    const BoneRunLimits *limits;
-    int result;
-} BoneRunTask;
-
-static void *bone_run_task_main(void *opaque) {
-    BoneRunTask *task = opaque;
-    task->result = task->testing
-        ? bone_test_path(task->path, task->json, task->limits, task->wasm)
-        : bone_run_path(task->path, task->json, task->host, task->limits);
-    return NULL;
-}
-
-/* Runs the task on a thread whose stack covers the configured call depth. */
-static int bone_run_task_execute(BoneRunTask *task) {
-    size_t stack_bytes = task->limits->max_depth * BONE_RUN_STACK_BYTES_PER_CALL
-        + BONE_RUN_STACK_RESERVE_BYTES;
-    pthread_attr_t attributes;
-    pthread_t thread;
-    bool started = false;
-    if (pthread_attr_init(&attributes) == 0) {
-        started = pthread_attr_setstacksize(&attributes, stack_bytes) == 0
-            && pthread_create(&thread, &attributes, bone_run_task_main, task) == 0;
-        (void)pthread_attr_destroy(&attributes);
-    }
-    if (!started || pthread_join(thread, NULL) != 0) {
-        return bone_cli_infrastructure_failure(task->path, task->json,
-            "cannot reserve the interpreter call stack; lower --max-depth");
-    }
-    return task->result;
 }
 
 /* `bone inspect` prints the inspection; with ir_text, the IR as text
@@ -1784,7 +1445,7 @@ static int bone_seed_option(int argc, char **argv, int *index, uint64_t *seed) {
 }
 
 static int bone_contracts_path(const char *path, bool json, BoneContractViewOptions options,
-    bool stats, bool evidence, uint64_t seed) {
+    bool stats) {
     BoneCompilationSession *session = bone_compilation_create();
     if (session == NULL) return bone_cli_infrastructure_failure(path, json,
         "compilation stopped because the compiler ran out of memory");
@@ -1816,10 +1477,7 @@ static int bone_contracts_path(const char *path, bool json, BoneContractViewOpti
     }
     BoneContractView view;
     bone_contract_view_init(&view);
-    BoneContractEvidence found = {0};
-    bool rendered = evidence
-        ? bone_contract_evidence_render(session, options, seed, &view, &found)
-        : bone_compilation_contract_view_render(session, &options, &view);
+    bool rendered = bone_compilation_contract_view_render(session, &options, &view);
     bone_compilation_free(session);
     if (!rendered) return bone_cli_infrastructure_failure(path, json,
         "cannot construct contract view");
@@ -1827,9 +1485,6 @@ static int bone_contracts_path(const char *path, bool json, BoneContractViewOpti
         fputs(view.unresolved, stderr);
         bone_contract_view_free(&view);
         return 1;
-    }
-    if (evidence && seed != 0) {
-        printf("// evidence: generated inputs from seed %" PRIu64 "\n\n", seed);
     }
     (void)fwrite(view.text, 1, view.length, stdout);
     if (stats) {
@@ -1844,14 +1499,6 @@ static int bone_contracts_path(const char *path, bool json, BoneContractViewOpti
             view.public_functions_with_requires, view.public_functions_with_ensures,
             view.public_functions_with_fails);
         fputs(view.findings, stderr);
-        if (evidence) {
-            fprintf(stderr,
-                "contracts: %zu function%s with a contract: %zu held (%zu without ensures), "
-                "%zu broken, %zu stopped on a defect, %zu not run; %zu not called by a test\n",
-                found.functions, found.functions == 1 ? "" : "s", found.held,
-                found.held_without_ensures, found.broken, found.stopped, found.not_run,
-                found.untested);
-        }
     }
     bone_contract_view_free(&view);
     return 0;
@@ -1889,13 +1536,14 @@ static BoneCompilationSession *bone_compile_checked(const char *path, const char
 }
 
 static int bone_diff_command(const char *old_path, const char *new_path,
-    BoneContractDiffSource source, bool compare_behavior, uint64_t seed) {
+    BoneContractDiffSource source) {
     BoneCompilationSession *old_session = bone_compile_checked(old_path, "old");
     BoneCompilationSession *new_session = bone_compile_checked(new_path, "new");
     int result = 1;
     if (old_session != NULL && new_session != NULL) {
-        if (bone_compilation_contract_diff_render(stdout, old_session, new_session, source,
-            compare_behavior, seed)) result = 0;
+        if (bone_compilation_contract_diff_render(stdout, old_session, new_session, source)) {
+            result = 0;
+        }
         else fputs("bone: cannot construct contract delta\n", stderr);
     }
     bone_compilation_free(old_session);
@@ -1912,8 +1560,7 @@ static int bone_show_command(const char *path, const char *target) {
     return outcome == BONE_SHOW_PRINTED ? 0 : 1;
 }
 
-static int bone_patch_command(const char *path, const char *patch_path, bool dry_run,
-    bool check_behavior, bool accept_broken, uint64_t seed) {
+static int bone_patch_command(const char *path, const char *patch_path, bool dry_run) {
     struct stat operand_status;
     if (lstat(path, &operand_status) == 0 && S_ISLNK(operand_status.st_mode)) {
         fprintf(stderr, "bone: refusing to patch symbolic link '%s'\n", path);
@@ -1947,16 +1594,9 @@ static int bone_patch_command(const char *path, const char *patch_path, bool dry
         goto done;
     }
     BonePatchStatus status = bone_patch_apply(&package, patch, patch_length,
-        from_stdin ? "<stdin>" : patch_path, dry_run, check_behavior, seed, &patched, stderr);
+        from_stdin ? "<stdin>" : patch_path, dry_run, &patched, stderr);
     if (status != BONE_PATCH_APPLIED) {
         result = status == BONE_PATCH_SYNTAX_ERROR ? 2 : 1;
-        goto done;
-    }
-    if (patched.broken != NULL && !accept_broken) {
-        (void)fwrite(patched.output, 1, patched.output_length, stdout);
-        (void)fflush(stdout);
-        fprintf(stderr, "bone: patch rejected: it breaks the contract of %s "
-            "(--accept-broken writes it anyway); nothing was written\n", patched.broken);
         goto done;
     }
     if (!dry_run) {
@@ -2065,7 +1705,6 @@ static int bone_main(int argc, char **argv) {
 
     if (strcmp(argv[1], "run") == 0) {
         bool json = false;
-        bool wasm = false;
         bool arguments_started = false;
         const char *path = NULL;
         const char *arguments[BONE_RUN_INPUT_LIMIT];
@@ -2102,8 +1741,6 @@ static int bone_main(int argc, char **argv) {
                 json = true;
             } else if (strcmp(current, "--diagnostic-format=human") == 0) {
                 json = false;
-            } else if (strcmp(current, "--wasm") == 0) {
-                wasm = true;
             } else if (strcmp(current, "-O") == 0) {
                 /* It names an optimizer, and there is none yet. */
                 fputs("bone: -O: there is no optimizer yet\n", stderr);
@@ -2171,7 +1808,6 @@ static int bone_main(int argc, char **argv) {
         }
         BoneRunHost host = {
             .json = json,
-            .wasm = wasm,
             .arguments = arguments,
             .argument_count = argument_count,
             .configuration = configuration,
@@ -2202,13 +1838,7 @@ static int bone_main(int argc, char **argv) {
                 },
             };
         }
-        BoneRunTask task = {
-            .path = path,
-            .json = json,
-            .host = &host,
-            .limits = &limits,
-        };
-        int result = bone_run_task_execute(&task);
+        int result = bone_run_path(path, json, &host, &limits);
         free(host.console.bytes);
         free(host.error_console.bytes);
         free(host.configuration_values);
@@ -2219,7 +1849,8 @@ static int bone_main(int argc, char **argv) {
     if (strcmp(argv[1], "contracts") == 0) {
         bool json = false;
         bool stats = false;
-        bool evidence = false;
+        /* --seed tunes the runs --evidence makes, which are not supported
+           yet; it is accepted and has no effect. */
         uint64_t seed = 0;
         const char *path = NULL;
         /* Every operand after the package is a target; they are gathered in
@@ -2233,7 +1864,10 @@ static int bone_main(int argc, char **argv) {
             else if (strcmp(argv[index], "--calls") == 0) options.calls = true;
             else if (strcmp(argv[index], "--stats") == 0) stats = true;
             else if (strcmp(argv[index], "--targets") == 0) options.headers = true;
-            else if (strcmp(argv[index], "--evidence") == 0) evidence = true;
+            else if (strcmp(argv[index], "--evidence") == 0) {
+                fputs("bone: --evidence is not supported yet\n", stderr);
+                return 2;
+            }
             else if (strcmp(argv[index], "--diagnostic-format=json") == 0) json = true;
             else if (strcmp(argv[index], "--diagnostic-format=human") == 0) json = false;
             else if (argv[index][0] == '-') {
@@ -2257,13 +1891,14 @@ static int bone_main(int argc, char **argv) {
             fputs("bone: contracts --calls needs a target\n", stderr);
             return 2;
         }
-        return bone_contracts_path(path, json, options, stats, evidence, seed);
+        return bone_contracts_path(path, json, options, stats);
     }
 
     if (strcmp(argv[1], "patch") == 0) {
         bool dry_run = false;
-        bool check_behavior = true;
-        bool accept_broken = false;
+        /* --no-behavior, --accept-broken and --seed are about the runs a
+           patch is checked with, which are not supported yet: they are
+           accepted and have no effect. */
         uint64_t seed = 0;
         int operand = 2;
         for (; operand < argc; ++operand) {
@@ -2271,9 +1906,8 @@ static int bone_main(int argc, char **argv) {
             if (seed_status == 2) return 2;
             if (seed_status == 1) continue;
             if (strcmp(argv[operand], "--dry-run") == 0) dry_run = true;
-            else if (strcmp(argv[operand], "--no-behavior") == 0) check_behavior = false;
-            else if (strcmp(argv[operand], "--accept-broken") == 0) accept_broken = true;
-            else break;
+            else if (strcmp(argv[operand], "--no-behavior") != 0
+                && strcmp(argv[operand], "--accept-broken") != 0) break;
         }
         if (argc != operand + 2 || argv[operand][0] == '-'
             || (argv[operand + 1][0] == '-' && argv[operand + 1][1] != '\0')) {
@@ -2281,8 +1915,7 @@ static int bone_main(int argc, char **argv) {
                 "source file or package directory, and one patch file or '-'\n", stderr);
             return 2;
         }
-        return bone_patch_command(argv[operand], argv[operand + 1], dry_run, check_behavior,
-            accept_broken, seed);
+        return bone_patch_command(argv[operand], argv[operand + 1], dry_run);
     }
 
     if (strcmp(argv[1], "merge") == 0) return bone_merge_command(argc, argv);
@@ -2298,7 +1931,8 @@ static int bone_main(int argc, char **argv) {
 
     if (strcmp(argv[1], "diff") == 0) {
         BoneContractDiffSource source = BONE_DIFF_SOURCE_WHERE_NEEDED;
-        bool compare_behavior = true;
+        /* --no-behavior and --seed are about the runs, which are not
+           supported yet: they are accepted and have no effect. */
         uint64_t seed = 0;
         int first = 2;
         for (; first < argc; ++first) {
@@ -2307,8 +1941,7 @@ static int bone_main(int argc, char **argv) {
             if (seed_status == 1) continue;
             if (strcmp(argv[first], "--no-source") == 0) source = BONE_DIFF_SOURCE_NONE;
             else if (strcmp(argv[first], "--source") == 0) source = BONE_DIFF_SOURCE_ALL;
-            else if (strcmp(argv[first], "--no-behavior") == 0) compare_behavior = false;
-            else break;
+            else if (strcmp(argv[first], "--no-behavior") != 0) break;
         }
         if (argc != first + 2 || (argv[first][0] == '-' && argv[first][1] != '\0')
             || argv[first + 1][0] == '-') {
@@ -2316,7 +1949,7 @@ static int bone_main(int argc, char **argv) {
                 "source file or package directory\n", stderr);
             return 2;
         }
-        return bone_diff_command(argv[first], argv[first + 1], source, compare_behavior, seed);
+        return bone_diff_command(argv[first], argv[first + 1], source);
     }
 
     if (strcmp(argv[1], "show") == 0) {
@@ -2351,16 +1984,13 @@ static int bone_main(int argc, char **argv) {
     }
 
     bool json = false;
-    bool wasm = false;
     const char *path = NULL;
     BoneRunLimits limits = bone_run_default_limits();
     for (int index = 2; index < argc; ++index) {
         int limit_option = testing ? bone_run_parse_limit_option(argv[index], &limits) : 0;
         if (limit_option < 0) return 2;
         if (limit_option > 0) continue;
-        if (testing && strcmp(argv[index], "--wasm") == 0) {
-            wasm = true;
-        } else if (testing && strcmp(argv[index], "-O") == 0) {
+        if (testing && strcmp(argv[index], "-O") == 0) {
             fputs("bone: -O: there is no optimizer yet\n", stderr);
             return 2;
         } else if (strcmp(argv[index], "--diagnostic-format=json") == 0) {
@@ -2382,13 +2012,7 @@ static int bone_main(int argc, char **argv) {
         bone_print_usage(stderr);
         return 2;
     }
-    if (testing) {
-        BoneRunTask task = {
-            .testing = true, .wasm = wasm, .path = path, .json = json,
-            .limits = &limits,
-        };
-        return bone_run_task_execute(&task);
-    }
+    if (testing) return bone_test_path(path, json, &limits);
     return bone_check_path(path, json);
 }
 

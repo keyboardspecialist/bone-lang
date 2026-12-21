@@ -1,7 +1,7 @@
 # Wasm backend
 
-This is the design of the Bone → WebAssembly backend behind `bone build` and
-`bone run --wasm`. It was first written in C (`src/wasm_emit*.c`, with
+This is the design of the Bone → WebAssembly backend behind `bone build`,
+`bone run` and `bone test`. It was first written in C (`src/wasm_emit*.c`, with
 Binaryen); since the bootstrap (docs/design/bone-wasm-backend.md, stage 6)
 it is the compiler in Bone, `compiler/wasm_emit*.bone`, which ports it
 function by function and writes the binary itself, and the C back end is
@@ -10,22 +10,20 @@ original of the Bone file of the same name.
 
 ## Principle
 
-The backend compiles the same typed IR (`BoneIr`, `include/bone/ir.h`) that the
-reference interpreter (`src/interpreter.c`) executes, and mirrors the
-interpreter's structure construct by construct. The interpreter defines the
-semantics; the backend is correct when `bone run --wasm` and `bone run` produce
-the same stdout, stderr and exit status for every program. That equivalence is
-checked by the program corpus in `tests/programs/` (`tests/programs/run.py`
-describes the case format).
+The backend compiles the typed IR (`BoneIr`, `include/bone/ir.h`) construct
+by construct, and `bone run` and `bone test` run every program as the module
+it builds. The specification defines the semantics; the program corpus in
+`tests/programs/` checks the stdout, stderr and exit status of every case
+against its expected outputs (`tests/programs/run.py` describes the case
+format).
 
 There is no intermediate IR between `BoneIr` and the module. Bone's control flow is
 structured (`if`, `match`, `while`, `loop`, `break`, `continue`, `return`,
 `fail`, `try`), so it maps directly onto Wasm blocks and loops.
 
 ```text
-source → check → BoneIr ──► interpreter            (bone run, bone test)
-                    └────► compiler/wasm_emit*.bone → module bytes
-                                               (bone build, bone run --wasm)
+source → check → BoneIr ──► compiler/wasm_emit*.bone → module bytes
+                                   (bone build, bone run, bone test)
 ```
 
 ## Instances
@@ -113,16 +111,14 @@ helpers that call each other directly, as deep as the types are nested.
 
 ## Text, lists and maps
 
-The data layer ([data-layer.md](data-layer.md)) is compiled from the same IR
-constructs the interpreter executes (`src/interpreter_data.c` defines what
-each operation means); the code is in `src/wasm_emit_data.c` (runtime
+The data layer ([data-layer.md](data-layer.md)) is compiled from the IR
+constructs; the code is in `src/wasm_emit_data.c` (runtime
 routines and intrinsics), `src/wasm_emit_body.c` (literals, indexing, places,
 `for` and quantifiers) and `src/wasm_emit_types.c` (equality and the hash
 of keys).
 
-- **Text** keeps its representation. Every routine works on bytes, as the
-  interpreter does, so text from the host that is not valid UTF-8 behaves the
-  same in both back ends: `bone:text_compare` orders bytewise, `bone:text_length`
+- **Text** keeps its representation. Every routine works on bytes, so text
+  from the host that is not valid UTF-8 has defined behavior: `bone:text_compare` orders bytewise, `bone:text_length`
   counts the bytes that are not continuation bytes, `bone:text_concat` joins
   bytes and returns the other operand unchanged when one is empty.
   `bone:int_to_text` and `bone:text_to_int` implement `to_text` and `to_int`.
@@ -197,7 +193,7 @@ Value semantics says that changing a list in a `var` builds a new list. Built
 literally, `xs[i] = v` and `xs += [x]` would copy the whole list each time and
 a loop over them would be quadratic. The backend instead writes in place
 whenever no other holder of the object can see the write, and copies
-otherwise, by the rule the interpreter uses: **an object may be written in
+otherwise, by one rule: **an object may be written in
 place when its reference count is one** (see Memory for the counts). Records,
 tuples and enum values are written in place only as steps of a path; lists,
 maps, texts and bytes also grow in place.
@@ -237,8 +233,7 @@ stores the bytes, so no literal is built.
 These work for every place, including a field, a list element or a map value:
 `record.body += "x"` is as cheap as `body += "x"`. When the right-hand side
 can assign to the variable the place is in (the IR answers this statically),
-`p += more` is evaluated as `p = p + more` with `p` read first, as in the
-interpreter.
+`p += more` is evaluated as `p = p + more` with `p` read first.
 
 ### Why in-place update is never observable
 
@@ -251,8 +246,7 @@ object nothing else holds, and the stored value was computed first). So a
 write in place only ever changes an object that no other value refers to: no
 other variable, record field, list element, `old(...)` snapshot, contract
 copy of an argument or caller's value can see the change. Every other write
-goes to a copy. This is exactly the interpreter's copy-on-write rule, and the
-corpus checks the two against each other (`list_value_semantics_*`,
+goes to a copy. The corpus checks this (`list_value_semantics_*`,
 `map_value_semantics_*`, `text_append_value_semantics`,
 `memory_shared_survives`, among others).
 
@@ -266,7 +260,6 @@ corpus checks the two against each other (`list_value_semantics_*`,
   element per such call is therefore quadratic; build the list inside one
   function, or return it. A whole local passed to a call that cannot fail
   gives its reference to the cell (Values), so the callee writes in place.
-  The interpreter copies in the same cases.
 - A `for` loop over a variable that the body writes copies that variable's
   list or bytes once, since the loop holds it.
 - A value passed to a function that changes it is copied first, unless the
@@ -296,8 +289,8 @@ shared value is written.
   contract takes `old(...)` of it (above).
 - A refinement predicate is a function of its own, called where a value of
   its type is constructed. One that constructs its own type, directly or
-  through others, is rejected by the recursion check (`BONE-CONTRACT-006`),
-  in both back ends. The backend rejects no
+  through others, is rejected by the recursion check (`BONE-CONTRACT-006`).
+  The backend rejects no
   checked program other than for its entry point (`BONE-RUN-001`,
   `BONE-RUN-003`).
 - A map key whose type nests map keys of its own type (a key holding a map
@@ -316,10 +309,7 @@ run --max-memory=N` lowers it for a run to N MiB (see Failures). Exhausting
 it is a runtime failure, not a trap without a code: `memory.grow` returns -1
 and the module reports `VALUE_LIMIT` with the message "memory limit exceeded"
 and no span of its own, which the host reports at the entry point. The memory
-limit is the Wasm counterpart of the interpreter's value and text budgets,
-but it bounds what a run holds at once, where the budgets count what it
-builds; `--max-memory` caps both, so the two back ends meet it at different
-points, which is why neither locates it more precisely.
+limit bounds what a run holds at once, not what it builds.
 
 ### Header, size classes and shapes
 
@@ -453,11 +443,11 @@ shared before a write keeps its contents.
 ### Measured
 
 macOS x86-64, Debug build of the compiler, median time of five runs and peak
-resident memory of `bone run --wasm` and `bone run --wasm -O`, before
-reclamation (`ef2470b`) and after; the programs are in `tests/stress/memory/`
-(run `tests/stress/memory/run.py`), and `lexer` is `examples/lexer` on 4 MB of
-input. "limit" is the memory limit failure. The interpreter is unchanged
-(`lexer`: 42.7 s / 8.3 MB).
+resident memory of a run in WebAssembly, without and with `-O` (Binaryen's
+optimizer, removed with the C back end), before reclamation (`ef2470b`) and
+after; the programs are in `tests/stress/memory/` (run
+`tests/stress/memory/run.py`), and `lexer` is `examples/lexer` on 4 MB of
+input. "limit" is the memory limit failure.
 
 | Program | Wasm before | Wasm after | Wasm `-O` before | Wasm `-O` after |
 | --- | --- | --- | --- | --- |
@@ -481,13 +471,13 @@ Each instance becomes one Wasm function taking and returning `i64` values
 first for methods). The body is compiled inside a result block so `return`
 branches to a single epilogue where postconditions are checked.
 
-Contracts follow the interpreter: `requires` is checked on entry, then the
+Contracts are checked as the specification orders them: `requires` is checked on entry, then the
 guards of a `fails` clause are tried in written order (a guard that holds
 fails the call at once), `old(...)` snapshots are captured after that,
 `ensures` is checked on every normal exit, and a refined type's predicate is
 checked at construction. A runtime error in the prelude's own code, a violated
 `requires` of a prelude function among them, is reported at the call that
-entered the prelude, as in the interpreter: a call from the program's code
+entered the prelude: a call from the program's code
 that can run the prelude's (a call of a prelude function or operation, or of
 an implementation of one, and any call of a function value) stores its span
 in the global `bone.call.span` (start * 2^32 + end) and restores the previous
@@ -497,7 +487,7 @@ Wasm `loop`, before a `while` condition, so on entry and after every
 iteration; its `decreases` measure is evaluated after the condition, into a
 local that keeps the value from the body's previous run, with a second local
 saying whether there was one. A recursive function (one on a cycle of calls)
-keeps, as the interpreter does, the measure of the body that called it: two
+keeps the measure of the body that called it: two
 globals, `bone.measure.cycle` and `bone.measure`, hold the cycle and measure of
 the measured body that is running (cycle 0 for none). Such a function copies
 them into locals on entry and clears the cycle while its contracts run,
@@ -505,10 +495,10 @@ compares its own `decreases` measure with the caller's after the guards, sets
 the globals to its own cycle and measure around its body, and restores the
 caller's on every exit. A function on no cycle leaves them alone, so a call that
 comes back to the caller's cycle through it, such as `map` calling an open
-callback, is compared against the caller's measure. The interpreter evaluates
-contracts against a copy of the arguments taken on entry (refreshed for `inout`
-parameters after the body); the function keeps entry copies of its other
-parameters for its `ensures` clauses to the same effect.
+callback, is compared against the caller's measure. Contracts are evaluated
+against the arguments as they were on entry (for `inout` parameters, as they
+are after the body): the function keeps entry copies of its other parameters
+for its `ensures` clauses.
 
 An implementation method checks its trait method's clauses before its own, in
 each of those steps (the IR lists a callable's obligations in that order). The
@@ -619,8 +609,7 @@ handling, as a *pending failure* that a failed call leaves behind:
   decimal integers to a `Text`. When that `Text` fills its block it moves to
   one twice the size (`bone:render_grow`), since rendering a recursive type
   allocates its walk stack as it goes; running out of memory while it grows
-  is the usual `VALUE_LIMIT`. The format is the one in `docs/failure.md`, byte for
-  byte the interpreter's.
+  is the usual `VALUE_LIMIT`. The format is the one in `docs/failure.md`.
 
 The globals are ordinary internal mutable globals, written and read only by
 the module's own code, so the optimizer sees every use; nothing about a
@@ -631,7 +620,7 @@ only in modules whose program can fail.
 
 A runtime failure (integer overflow, division by zero, `panic`, an index out
 of range, an absent map key, a failed
-`require`/`ensures`/`fails` clause/refinement, an unmatched `match`, reaching
+`require`/`ensures`/`fails` clause/refinement, reaching
 `unreachable`, an unhandled `fail`, call depth or memory limit) abandons the
 entry call:
 
@@ -645,36 +634,33 @@ entry call:
 The host sees a trap, reads the globals, and reports the failure with the whole
 message, located through the module's description. The instance stays usable:
 the next entry call resets the heap and the failure globals. `bone run`
-renders the failure through the same code for both back ends, so the
-message, location and exit status are identical.
+renders the failure with its message, location and exit status.
 
-Every failure message, including the fixed ones the interpreter words itself,
-is a static `Text` in the module, so a host needs no table of messages.
+Every failure message, including the fixed ones, is a static `Text` in the module, so a host needs no table of messages.
 
 A call-depth counter in a global gives a deterministic `CALL_DEPTH_LIMIT`
-failure before the engine's own stack overflows. As in the interpreter, the
+failure before the engine's own stack overflows. The
 check belongs to the call: the caller evaluates the arguments, then enters
 (checking the counter against the limit and reporting the call's span), and the
 callee leaves in its epilogue. The limit is the exported mutable `i64` global
 `bone_call_depth_limit`; `bone build` initializes it to the `bone run` default and
-`bone run --wasm` sets it from `--max-depth`. The emitter reports an upper bound
+`bone run` sets it from `--max-depth`. The emitter reports an upper bound
 on the stack one call level needs, and the host runs the module on a thread
 whose stack is sized from that bound and the limit.
 
 Step limits are not compiled into the module. The host enforces `--max-steps`
-with engine fuel, which counts Wasm instructions rather than interpreter steps.
-`bone run --wasm` grants 16 units of fuel per step, enough that a program within
-its step budget in the interpreter is within it here as well; a runaway program
-still stops, but at a different point than in the interpreter, and the failure
-is reported at the entry point rather than at the expression that exhausted
-the budget.
+with engine fuel: a step is one unit of Wasmtime fuel, about one Wasm
+instruction, and the default is 160,000,000,000 steps. The engine does not say
+where the fuel ran out, so the failure is reported at the entry point, or at
+the test in `bone test`. The count depends on the code the compiler emits and
+may change when that changes.
 
-The memory limit is not compiled into the module either. `bone run --wasm
---max-memory=N` and `bone run module.wasm --max-memory=N` set Wasmtime's store
+The memory limit is not compiled into the module either. `bone run
+--max-memory=N`, on a program or on a built module, sets Wasmtime's store
 limiter to N MiB once the module is instantiated, so the limit bounds growth
 and never refuses the module's initial memory; past it `memory.grow` returns
 -1, as at the module's own maximum, and the module reports its memory failure.
-Memory a call already grew to is not taken back, so in `bone test --wasm`,
+Memory a call already grew to is not taken back, so in `bone test`,
 where every test runs on one instance, each test has the same limit. Without
 the option the memory may grow to the module's maximum.
 
@@ -689,8 +675,7 @@ imported, so a pure program has no imports. The host supplies the prelude's
 and nothing else, so a built module's imports are among those listed in
 Module interface.
 
-Each capability operation that is called gets one dispatch function, which
-does what the interpreter's `run_operation` does. An operation with a body
+Each capability operation that is called gets one dispatch function. An operation with a body
 runs that body as an ordinary call. An interface's operation compares the
 receiver's definition word with each capability that implements the
 interface and calls that implementation's dispatch function, whose contract
@@ -711,17 +696,14 @@ would, checks it against the operation's `fails` block and returns, so the
 failure propagates to the caller's `try` like any other. A tag of no error
 type of the row is `BONE-RUNTIME-TYPE-INVARIANT`.
 
-`bone run --wasm` builds the module `bone build` would write, in memory, and
-runs it exactly as `bone run module.wasm` runs a built one: through the
-module's description, without the compiler's view of the program. It serves
-`Console.write`, `ErrorConsole.write`, `Configuration.read` and the directory
-operations with the callbacks `bone run` gives the interpreter (the
-directories through `src/host_files.c`, so the two back ends agree by
-construction), and `bone:argument` with the values it read from the program
-arguments, by the description's types, with the reader the interpreter uses
-(`src/entry_arguments.c`); the module checks the refined values among them
-itself (see Arguments). Both back ends therefore accept and reject the same
-arguments with the same messages.
+`bone run` on a program builds the module `bone build` would write, in
+memory, and runs it exactly as `bone run module.wasm` runs a built one:
+through the module's description, without the compiler's view of the
+program. It serves `Console.write`, `ErrorConsole.write`, `Configuration.read`
+and the directory operations (the directories through `src/host_files.c`),
+and `bone:argument` with the values it read from the program arguments, by
+the description's types (`src/entry_arguments.c`); the module checks the
+refined values among them itself (see Arguments).
 
 ## Module interface
 
@@ -827,7 +809,7 @@ through 255.
 A host places a refined value as its representation (the value written inside
 `Name(…)`) and does not check it: the module does. Once the entry has every
 data argument, and before the program's body runs, it checks the refined
-values among them, as the interpreter does: in parameter order, and within a
+values among them: in parameter order, and within a
 value depth first in the order the value holds them (a record's fields and a
 variant's payload in declaration order, a list's items and a map's entries in
 order, a map entry's key before its value), each one's representation before
@@ -859,7 +841,7 @@ A call that does not return ends in a trap, and the failure globals say why:
   the span globals, with the message `bone_failure_message` points to.
 - `bone_failure_code` is `0` and an import failed (in JavaScript, threw): the
   module stored the span of the call before calling the import, and the host
-  reports its own failure at that span. `bone run` uses the codes 5, 6 and 13
+  reports its own failure at that span. `bone run` uses the codes 5 and 6
   below for such failures.
 - Otherwise the engine stopped the call (for example on exhausted fuel or
   stack), which is not a Bone failure; `bone run` reports running out of fuel as
@@ -872,11 +854,9 @@ A call that does not return ends in a trap, and the failure globals say why:
 | 6 | `BONE-RUNTIME-HOST-ERROR` | host: a host operation failed |
 | 7 | `BONE-RUNTIME-INTEGER-OVERFLOW` | module |
 | 8 | `BONE-RUNTIME-DIVISION-BY-ZERO` | module |
-| 9 | `BONE-RUNTIME-STEP-LIMIT` | host: its step budget (engine fuel) ran out |
+| 9 | `BONE-RUNTIME-STEP-LIMIT` | host: the step limit (engine fuel) ran out |
 | 10 | `BONE-RUNTIME-CALL-DEPTH-LIMIT` | module |
 | 11 | `BONE-RUNTIME-VALUE-LIMIT` | module: memory exhausted; host: a value does not fit |
-| 13 | `BONE-RUNTIME-HOST-CALL-LIMIT` | host: its budget of host calls ran out |
-| 14 | `BONE-RUNTIME-NO-MATCH` | module |
 | 15 | `BONE-RUNTIME-PANIC` | module |
 | 16 | `BONE-RUNTIME-REACHED-UNREACHABLE` | module |
 | 17 | `BONE-RUNTIME-REQUIRE-FALLBACK-RETURNED` | module |
@@ -891,6 +871,11 @@ A call that does not return ends in a trap, and the failure globals say why:
 | 26 | `BONE-RUNTIME-INVARIANT-VIOLATION` | module |
 | 27 | `BONE-RUNTIME-DECREASES-VIOLATION` | module |
 | 28 | `BONE-RUNTIME-BYTE-OUT-OF-RANGE` | module |
+
+Codes 2, 3, 12, 13 and 14 are retired and not reused: 12 was
+`BONE-RUNTIME-TEXT-LIMIT` and 13 `BONE-RUNTIME-HOST-CALL-LIMIT`, budgets of
+the interpreter that no longer exists, and 14 `BONE-RUNTIME-NO-MATCH`, which
+exhaustive matching makes unreachable.
 
 `bone run` prints a failure as `bone: runtime error [<name>]
 <file>:<line>:<column>: <message>` and exits with status 1.
@@ -1032,7 +1017,7 @@ try {
   engine trap that is not a Bone failure (a stack overflow, for example) is
   rethrown as the engine reported it.
 
-The shim does not enforce a step, host-call or memory budget: the
+The shim does not enforce a step limit or a memory limit: the
 `WebAssembly` API cannot lower the maximum of a memory the module defines, so
 the memory may grow to the module's own maximum. It runs on the
 engine's own stack, so it reports deep recursion as the engine's stack
@@ -1059,10 +1044,9 @@ again, and is then serialized; without it the module is written as emitted.
   routine with its failure path inlined is about 30.
 - `trapsNeverHappen` stays off. A failure's stores to the exported failure
   globals are therefore kept and stay ordered before its `unreachable`, as do
-  the call-depth accounting and the heap reset at entry. The corpus checks
-  this: `programs_wasm` (`run.py --wasm --wasm-optimized`, label `cli`)
-  compares `bone run --wasm -O` and `bone test --wasm -O` with the
-  interpreter for every case.
+  the call-depth accounting and the heap reset at entry. The corpus checked
+  this: `programs_wasm` compared every case built with `-O` with the
+  reference interpreter of the time.
 - Inlining merges frames, so the stack bound the emitter reports grows by the
   largest optimized function's locals.
 - The output is deterministic: the same request always produces the same
@@ -1079,7 +1063,7 @@ lists) and 13,393 → 12,587 for `examples/ledger`.
 
 `-O` keeps the in-place update and reference counting described above
 unchanged: counts live in the objects' headers and are changed only by the
-runtime routines, which the optimizer may inline but not remove. The corpus runs
+runtime routines, which the optimizer may inline but not remove. The corpus ran
 under both modes.
 
 ## Commands
@@ -1090,10 +1074,10 @@ under both modes.
 - `bone run <out.wasm> …` runs such a module from its description alone: no
   source, no front end and no compiler. A module whose description has a
   version other than 1, 2 or 3 is refused.
-- `bone run --wasm …` builds the same module in memory and runs it the
-  same way; it accepts the same arguments as `bone run`. A construct the
-  backend does not support yet is reported as such, and the build fails.
-- `bone test --wasm …` runs authored tests through the backend: one module
+- `bone run <file.bone|package-directory> …` builds the same module in
+  memory and runs it the same way. A construct the backend does not support
+  yet is reported as such, and the build fails.
+- `bone test …` runs authored tests through the backend: one module
   exports every test (as `test:<callable id>`, since labels are free text),
   in the order of the tests, is compiled and instantiated once, and each
   test is called in turn on that instance with the output `bone test` would

@@ -8,7 +8,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* Explicitly unstable compiler-internal interpreter IR; not a serialized ABI. */
+/* Explicitly unstable compiler-internal IR; not a serialized ABI. */
 typedef size_t BoneIrTypeId;
 typedef size_t BoneIrDefinitionId;
 typedef size_t BoneIrCallableId;

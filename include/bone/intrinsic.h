@@ -5,7 +5,7 @@
 
 /*
  * Intrinsics: declarations of the standard prelude whose implementation the
- * compiler supplies, once in the interpreter and once in the Wasm backend.
+ * compiler supplies, in the WebAssembly back end.
  * The prelude declares each with its Bone signature and marks it
  * `@intrinsic("name")`; the name selects the implementation. A function has
  * no body and is otherwise an ordinary callable: its contracts are checked

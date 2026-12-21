@@ -120,11 +120,11 @@
 112:14: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ compiler__wasm_build.dropped.bone ok caf3a52b7c948ec5
 @ compiler__wasm_emit.cut.bone error
-730:48: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__wasm_emit.dropped.bone ok 6f97ffcd690548ab
+730:95: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ compiler__wasm_emit.dropped.bone ok da43a82180727a69
 @ compiler__wasm_emit_body.cut.bone error
-1489:73: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__wasm_emit_body.dropped.bone ok b15f58425b9bf3d8
+1490:53: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@ compiler__wasm_emit_body.dropped.bone ok 1f6f98276bb71b2e
 @ compiler__wasm_emit_collections.cut.bone error
 758:29: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__wasm_emit_collections.dropped.bone ok 7862c03900f896dc
@@ -1278,7 +1278,7 @@
 36:53: error[BONE-PARSE-011]: expected an expression; found )
 @ tests__programs__for_diverge_and_step_limit__main.cut.bone error
 30:2: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ tests__programs__for_diverge_and_step_limit__main.dropped.bone ok b4ef8f9563655c51
+@ tests__programs__for_diverge_and_step_limit__main.dropped.bone ok ce3a03f64b0e8985
 @ tests__programs__for_generic_functions__main.cut.bone error
 40:6: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__for_generic_functions__main.dropped.bone ok f4c6d293d4045989
