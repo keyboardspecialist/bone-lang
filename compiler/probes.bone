@@ -2,7 +2,7 @@ module probes
 
 use declarations.{Index, Indexed}
 use host.{Called, Ending, Phase}
-use ir.{DefinitionKind, Ir}
+use ir.{DefinitionKind, Ir, IrType}
 use load.Build
 
 // Trying functions on inputs (docs/design/probes.md): which functions can be
@@ -61,6 +61,14 @@ public function definition_of(ir: Ir, build: Build, index: Index, entry: Indexed
     return Option.none
 }
 
+/// The type of a definition whose values can be checked on their own: a
+/// refined type without type parameters.
+public function predicate_type(ir: Ir, definition: Int64) -> Option<Int64> effects { pure } {
+    let declared = ir.definitions[definition]
+    if declared.kind != DefinitionKind.refined_ || length(declared.generics) != 0 { return Option.none }
+    return get(ir.type_ids, IrType.nominal(definition, []))
+}
+
 /// A runtime error a call stopped with.
 public record Stop { code: Int64, start: Int64, end: Int64, call_depth: Int64, message: Text }
 
@@ -80,7 +88,7 @@ public enum Verdict {
     defect(stop: Stop),
     /// A limit was reached: the input is too large, the function did not
     /// finish, or its outcome is too large to show.
-    unfinished(phase: Phase),
+    unfinished(phase: Phase, limit: Text),
     /// Nothing a program can do: the input was no text of these types, or
     /// the module is wrong.
     impossible(stop: Stop),
@@ -89,12 +97,12 @@ public enum Verdict {
 public function verdict_of(called: Called) -> Verdict effects { pure } {
     return match called.ending {
         returned => Verdict.finished(called.text)
-        out_of_steps => Verdict.unfinished(called.phase)
+        out_of_steps => Verdict.unfinished(called.phase, "step limit exceeded")
         stopped(code, start, end, call_depth, message) => {
             let stop = Stop { code, start, end, call_depth, message }
             // The call depth limit and the memory limit; then what only a
             // wrong module or host reports.
-            if code is 10 | 11 { return Verdict.unfinished(called.phase) }
+            if code is 10 | 11 { return Verdict.unfinished(called.phase, message) }
             if code is 4 | 5 | 6 | 21 { return Verdict.impossible(stop) }
             match called.phase {
                 reading | rendering => Verdict.impossible(stop)

@@ -398,10 +398,16 @@ if(BUILD_TESTING)
             -DSTAGE_B=${BONE_STAGE_B}
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/bootstrap_fixed_point
             -P ${BONE_TESTS_DIR}/bootstrap/fixed_point.cmake)
-    # Nobody but the embedded module gets PackagePaths from the host.
-    bone_add_test(package_paths
-        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/bootstrap/package_paths.py
+    # Nobody but the embedded module gets PackagePaths and ProbeModules from
+    # the host.
+    bone_add_test(host_capabilities
+        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/bootstrap/host_capabilities.py
             --bone $<TARGET_FILE:bone> ${BONE_COMPILER_MODULE} --embedded ${BONE_STAGE_E})
+    # Functions of a fixture package called on given inputs. The module it is
+    # given shows that the compiler as a program runs none.
+    bone_add_test(probes
+        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/probes/probes.py
+            --bone $<TARGET_FILE:bone> ${BONE_COMPILER_MODULE})
     bone_add_test(bootstrap_seed
         COMMAND ${CMAKE_COMMAND}
             -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
@@ -456,6 +462,6 @@ if(BUILD_TESTING)
     # a loaded one room.
     set_tests_properties(programs_wasm programs_seed seed_diagnostics
         compiler_front_end compiler_checks compiler_fuzz PROPERTIES PROCESSORS ${BONE_TEST_JOBS})
-    set_tests_properties(programs_wasm programs_seed seed_diagnostics package_paths lexer_example
+    set_tests_properties(programs_wasm programs_seed seed_diagnostics host_capabilities lexer_example
         compiler_front_end compiler_checks compiler_fuzz json_example PROPERTIES TIMEOUT 900)
 endif()

@@ -47,6 +47,8 @@ struct BoneWasmHostInstance {
     ImportBinding *bindings;
     /* Set by bone_wasm_host_fail during a host function. */
     bool host_failed;
+    /* The fuel ran out while a host function allocated. */
+    bool out_of_fuel;
     /* The thread the module runs on, and the function it is to run there,
        NULL once it has; closing ends it. */
     pthread_t thread;
@@ -110,6 +112,12 @@ bool bone_wasm_host_memory(BoneWasmHostCall *call, uint8_t **data, size_t *size)
     return *data != NULL;
 }
 
+static bool ran_out_of_fuel(const wasm_trap_t *trap) {
+    wasmtime_trap_code_t code;
+    return trap != NULL && wasmtime_trap_code(trap, &code)
+        && code == WASMTIME_TRAP_CODE_OUT_OF_FUEL;
+}
+
 bool bone_wasm_host_alloc(BoneWasmHostCall *call, size_t size, int64_t *address) {
     if (call == NULL || address == NULL || size > (size_t)INT64_MAX) return false;
     wasmtime_val_t argument = {.kind = WASMTIME_I64, .of.i64 = (int64_t)size};
@@ -119,6 +127,7 @@ bool bone_wasm_host_alloc(BoneWasmHostCall *call, size_t size, int64_t *address)
         &argument, 1, &result, 1, &trap);
     if (error != NULL || trap != NULL) {
         /* An allocation failure has already been published by the module. */
+        call->run->out_of_fuel = ran_out_of_fuel(trap);
         if (error != NULL) wasmtime_error_delete(error);
         if (trap != NULL) wasm_trap_delete(trap);
         return false;
@@ -214,6 +223,13 @@ static bool read_global(Run *run, const wasmtime_instance_t *instance,
 static void read_failure(Run *run, const wasmtime_instance_t *instance,
     wasmtime_error_t *error, wasm_trap_t *trap) {
     BoneWasmHostOutcome *outcome = run->outcome;
+    /* First, since the globals may still hold the last call's failure. */
+    if (run->out_of_fuel || ran_out_of_fuel(trap)) {
+        if (error != NULL) wasmtime_error_delete(error);
+        if (trap != NULL) wasm_trap_delete(trap);
+        outcome->status = BONE_WASM_HOST_OUT_OF_FUEL;
+        return;
+    }
     wasmtime_val_t code;
     wasmtime_val_t start;
     wasmtime_val_t end;
@@ -227,15 +243,7 @@ static void read_failure(Run *run, const wasmtime_instance_t *instance,
         return;
     }
     if (code.of.i32 == 0 && !run->host_failed) {
-        wasmtime_trap_code_t trap_code;
-        if (trap != NULL && wasmtime_trap_code(trap, &trap_code)
-            && trap_code == WASMTIME_TRAP_CODE_OUT_OF_FUEL) {
-            wasm_trap_delete(trap);
-            outcome->status = BONE_WASM_HOST_OUT_OF_FUEL;
-        } else {
-            set_engine_error(outcome, "the entry stopped without a Bone failure",
-                error, trap);
-        }
+        set_engine_error(outcome, "the entry stopped without a Bone failure", error, trap);
         return;
     }
     if (error != NULL) wasmtime_error_delete(error);
@@ -415,6 +423,7 @@ static void call_entry(Run *run) {
     wasmtime_val_t *arguments = NULL;
     wasm_trap_t *trap = NULL;
     run->host_failed = false;
+    run->out_of_fuel = false;
     for (size_t index = 0; index < request->import_count; ++index) {
         run->bindings[index].import = &request->imports[index];
     }

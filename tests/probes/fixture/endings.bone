@@ -84,7 +84,7 @@ function invariant_(count: Int64) -> Int64 effects { pure } {
 
 function measure(count: Int64) -> Int64 effects { pure } {
     var at = 0
-    while at < 5 decreases { count - at } { at += 1 }
+    while at < count decreases { count } { at += 1 }
     return at
 }
 
@@ -158,10 +158,22 @@ function callback(value: (Int64, Callback)) -> Int64 effects { pure } { return v
 
 function shown<T: Shown>(value: T) -> Text effects { pure } { return value.show() }
 
-/// Uses a capability of the host only when it is given one.
+/// Writes to the host's console when it is given that one, and else to what
+/// implements it here.
+function greet(console: borrow capability Console, value: Text) -> () effects { console.write<console> } {
+    console.write(value)
+}
+
+capability Quiet: Console { function write(value: Text) -> () effects { pure } { return () } }
+
+function greet_quietly(value: Text) -> Text effects { pure } {
+    greet(Quiet {}, value)
+    return value
+}
+
 @entry
 public function start(console: capability Console, value: Int64) -> ()
 effects { console.write<console> }
 {
-    console.write(to_text(half(value)))
+    greet(console, to_text(half(value)))
 }

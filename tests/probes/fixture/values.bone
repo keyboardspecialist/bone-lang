@@ -25,6 +25,14 @@ record Tree { value: Int64, children: List<Tree> }
 
 enum Chain { end, link(value: Int64, next: Chain) }
 
+/// Nested by as few characters as can be, for the deepest inputs.
+enum N { z, s(n: N) }
+
+/// The same with a refined value at each level.
+enum R { z, s(r: R, p: P) }
+
+type P = refined Int64 where self > 0
+
 record Table { rows: Map<Int64, Table> }
 
 type Id = distinct Int64
@@ -77,6 +85,10 @@ function shape(value: Shape) -> Shape effects { pure } { return value }
 function tree(value: Tree) -> Tree effects { pure } { return value }
 
 function chain(value: Chain) -> Chain effects { pure } { return value }
+
+function nested(value: N) -> N effects { pure } { return value }
+
+function nested_refined(value: R) -> R effects { pure } { return value }
 
 function table(value: Table) -> Table effects { pure } { return value }
 

@@ -1,10 +1,10 @@
 module wasm_build
 
 use host.PackagePaths
-use ir.{DefinitionKind, Ir, IrFile, IrType}
+use ir.{DefinitionKind, Ir, IrFile}
 use load.{Build, Source, normalized, prelude_path}
 use main.line_and_column
-use probes.not_run
+use probes.{not_run, predicate_type}
 use report.{Options, check_program, escaped_field, human, json, naming_of, options_of, section}
 use wasm.{build_module, build_probes, build_tests}
 
@@ -144,9 +144,7 @@ function probed_of(ir: Ir) -> (List<Int64>, List<Int64>) effects { pure } {
         let definition = ir.definitions[index]
         if definition.in_dependency || definition.span.start >= ir.prelude_start { continue }
         if definition.kind == DefinitionKind.function_ && not_run(ir, definition.callable) is none { functions += [definition.callable] }
-        if definition.kind == DefinitionKind.refined_ {
-            if get(ir.type_ids, IrType.nominal(index, [])) is some(ty) { predicated += [ty] }
-        }
+        if predicate_type(ir, index) is some(ty) { predicated += [ty] }
     }
     return (functions, predicated)
 }

@@ -4,11 +4,11 @@ use contract_diff.{DeltaOptions, SourceLines, compare_boundaries, delta, held_na
 use contract_view.contracts_command
 use declarations.{Index, header_of, index_build, resolve_target, unresolved}
 use host.{CallLimits, PackagePaths, Phase, ProbeModules, Refused}
-use ir.{DefinitionKind, Ir, IrType}
+use ir.{DefinitionKind, Ir}
 use load.{Build, Given, Naming}
 use patch.apply
 use merge.{merge_file, merge_packages}
-use probes.{Stop, Verdict, definition_of, not_run, verdict_of}
+use probes.{Stop, Verdict, definition_of, not_run, predicate_type, verdict_of}
 use report.{check_files, check_program, human}
 use typecheck.BoundaryFacts
 use wasm.build_probes
@@ -251,7 +251,9 @@ function probe_limits() -> CallLimits effects { pure } {
 /// `bone --probe`: calls all is a list of targets, each followed by an input
 /// for it, as wasm.build_probes describes the input of `probe:N` and
 /// `holds:T`. Prints a line for each, in order, all from one module, and
-/// fails when the compiler or the host does.
+/// fails when the compiler or the host does. The target `--limits` with the
+/// four numbers of a CallLimits, `steps, other_steps, call_depth, memory`,
+/// gives the calls after it these limits.
 function probe(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     package_paths: borrow capability PackagePaths, probe_modules: borrow capability ProbeModules, operand: Operand,
     calls: List<Text>) -> Text
@@ -280,6 +282,10 @@ effects {
     var predicated: Map<Int64, ()> = [:]
     for at in 0 .. length(calls) / 2 {
         let target = calls[2 * at]
+        if target == "--limits" {
+            exports += [("", "")]
+            continue
+        }
         let matches = resolve_target(index, target)
         if length(matches) != 1 { return err(unresolved(index, target, matches)) + exit(1) }
         let some(definition) = definition_of(ir, build, index, index.declarations[matches[0]]) else { unreachable }
@@ -291,11 +297,11 @@ effects {
             }
             exports += [("probe:" + to_text(declared.callable), "")]
             functions[declared.callable] = ()
-        } else if get(ir.type_ids, IrType.nominal(definition, [])) is some(ty) && declared.kind == DefinitionKind.refined_ {
+        } else if predicate_type(ir, definition) is some(ty) {
             exports += [("holds:" + to_text(ty), "")]
             predicated[ty] = ()
         } else {
-            exports += [("", "no function or refined type")]
+            exports += [("", "no function, and no refined type without type parameters")]
         }
     }
     let contents = match build_probes(ir, keys(functions), keys(predicated)) {
@@ -308,13 +314,23 @@ effects {
         Refused { reason } => { return err("bone: a module of probes cannot be loaded: " + reason + "\n") + exit(1) }
     }
     var report = ""
+    var limits = probe_limits()
     for at in 0 .. length(exports) {
         let (name, reason) = exports[at]
+        if calls[2 * at] == "--limits" {
+            var given: List<Int64> = []
+            for number in split(calls[2 * at + 1], ", ") {
+                if to_int(number) is some(value) { given += [value] }
+            }
+            if length(given) != 4 { return err("bone: --limits takes four numbers\n") + exit(2) }
+            limits = CallLimits { steps = given[0], other_steps = given[1], call_depth = given[2], memory = given[3] }
+            continue
+        }
         if name == "" {
             report += "not run (" + reason + ")\n"
             continue
         }
-        let called = try module_.call(name, calls[2 * at + 1], probe_limits()) recover {
+        let called = try module_.call(name, calls[2 * at + 1], limits) recover {
             Refused { reason } => { return out(report) + err("bone: " + calls[2 * at] + " cannot be called: " + reason + "\n") + exit(1) }
         }
         report += match verdict_of(called) {
@@ -323,7 +339,7 @@ effects {
             refused(stop) => "refused" + stop_text(ir, build, stop)
             broken(stop) => "contract broken" + stop_text(ir, build, stop)
             defect(stop) => "defect" + stop_text(ir, build, stop)
-            unfinished(phase) => "did not finish " + phase_text(phase)
+            unfinished(phase, limit) => "did not finish " + phase_text(phase) + ": " + limit
             impossible(stop) => "impossible " + phase_text(called.phase) + stop_text(ir, build, stop)
         } + "\n"
     }

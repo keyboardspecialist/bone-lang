@@ -893,7 +893,7 @@ function define_read_text(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effe
     local_plus(inout c, finish, 1)
     global_set(inout c, at)
     local_get(inout c, result)
-    return 8
+    return 9
 }
 
 /// In read_text, once a backslash is read: the escape's character, as UTF-8
