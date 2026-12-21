@@ -88,7 +88,12 @@ function placed_files(c: Checker) -> List<Placed> effects { pure } {
         let source = c.build.sources[index]
         var parts: List<Text> = []
         for span in source.file.module_path { parts += [slice(source.text, span.start, span.end)] }
-        let directory = c.build.packages[source.package].directory + "/"
+        // A lone file is no package: its path is its own.
+        let directory = if source.package >= 0 && source.package < length(c.build.packages) {
+            c.build.packages[source.package].directory + "/"
+        } else {
+            ""
+        }
         let path = if starts_with(source.path, directory) {
             slice(source.path, byte_length(directory), byte_length(source.path))
         } else {
@@ -731,4 +736,130 @@ function report_boundaries(c: inout Checker, b: Bounds, holds: List<Hold>) -> ()
 /// Whether some line names the capability.
 function named(c: Checker, b: Bounds, capability_id: Int64) -> Bool effects { pure } {
     return any lines in b.resolved { any items in lines { any item in items { item.capability_id == capability_id } } }
+}
+
+// What the contract tools need: what declarations hold, and what the root's
+// lines mean (`bone_boundary_held_names`, `bone_boundary_meaning`).
+
+/// A capability a top-level declaration of the root package holds: the
+/// declaration, by its source and its place among the declarations of the
+/// source, and the capability, named as the root's manifest would name it.
+public record HeldBy { source: Int64, index: Int64, name: Text }
+
+/// A file outside the prelude as the root's lines see it: the qualifier of
+/// its package (its directory relative to the root's, empty for the root),
+/// its module, its path below its package's directory, and its module as
+/// the root's manifest names it.
+public record FilePlace { qualifier: Text, module_name: Text, path: Text, shown: Text }
+
+/// A capability a line of the root's manifest names: its name, and for
+/// one not of the prelude the qualifier and the module of its declaration.
+public record NamedCapability { name: Text, declared: Option<(Text, Text)> }
+
+/// A place of a line of the root's manifest: a directory of the root
+/// package, or a module of the package with qualifier, with star.
+public record LinePlace { qualifier: Text, module_name: Text, directory: Option<Text>, star: Bool }
+
+/// A line of the root's manifest, resolved: whether it confines, the
+/// capabilities it names, as indexes into BoundaryFacts.capabilities, and
+/// its places.
+public record LineMeaning { confine: Bool, capabilities: List<Int64>, places: List<LinePlace> }
+
+/// What a program's boundaries are to the contract tools: what each
+/// top-level declaration of the root package holds, ordered by declaration
+/// and capability; the capabilities the root's lines name, in the order
+/// they first name them; the lines, in manifest order; the files outside
+/// the prelude.
+public record BoundaryFacts {
+    held: List<HeldBy>,
+    capabilities: List<NamedCapability>,
+    lines: List<LineMeaning>,
+    files: List<FilePlace>,
+}
+
+/// The facts of a build whose types and boundaries check.
+function boundary_facts(c: Checker) -> BoundaryFacts effects { pure } {
+    var b = Bounds { files = placed_files(c), resolved = [], reaches = reaches_of(c), known = [:] }
+    var held: List<HeldBy> = []
+    for hold in collect_holds(c, inout b) {
+        let declared = c.entries[hold.item].declared
+        if c.build.sources[declared.source].package != 0 { continue }
+        held += [HeldBy { source = declared.source, index = declared.index, name = capability_name(c, b, hold.capability_id) }]
+    }
+    var files: List<FilePlace> = []
+    for file in b.files {
+        files += [FilePlace {
+            qualifier = qualifier_of(c, file.package),
+            module_name = file.module_name,
+            path = file.path,
+            shown = module_as_root_names_it(c, file.package, file.module_name),
+        }]
+    }
+    var capabilities: List<NamedCapability> = []
+    var lines: List<LineMeaning> = []
+    if length(c.build.packages) != 0 && c.build.packages[0].manifest is some(manifest) && length(manifest.boundaries) != 0 {
+        var scratch = c
+        resolve_boundaries(inout scratch, inout b)
+        for index in 0 .. length(manifest.boundaries) {
+            let line = manifest.boundaries[index]
+            let items = b.resolved[0][index]
+            let count = length(line.capabilities)
+            var named: List<Int64> = []
+            for offset in 0 .. count {
+                let capability_id = items[offset].capability_id
+                let name = capability_name(c, b, capability_id)
+                var found = 0
+                while found < length(capabilities) && capabilities[found].name != name decreases { length(capabilities) - found } {
+                    found += 1
+                }
+                if found == length(capabilities) {
+                    let declared = if in_prelude(c, capability_id) { Option.none } else {
+                        let file = b.files[c.entries[capability_id].declared.source]
+                        Option.some((qualifier_of(c, file.package), file.module_name))
+                    }
+                    capabilities += [NamedCapability { name, declared }]
+                }
+                named += [found]
+            }
+            var places: List<LinePlace> = []
+            for offset in count .. length(items) {
+                let item = items[offset]
+                places += [match item.directory {
+                    some(directory) => LinePlace { qualifier = "", module_name = "", directory = Option.some(directory), star = item.star }
+                    none => LinePlace { qualifier = qualifier_of(c, item.package), module_name = item.module_name, directory = Option.none, star = item.star }
+                }]
+            }
+            lines += [LineMeaning { confine = line.confine, capabilities = named, places }]
+        }
+    }
+    return BoundaryFacts { held, capabilities, lines, files }
+}
+
+/// The qualifier of a package: its directory relative to the root's, or
+/// empty for the root.
+function qualifier_of(c: Checker, unit: Int64) -> Text effects { pure } {
+    if unit <= 0 || unit >= length(c.build.packages) { return "" }
+    return relative_path(c.build.packages[0].directory, c.build.packages[unit].directory)
+}
+
+/// A module of a package as the root's manifest names it: by the
+/// dependency's name for a direct dependency, else after its qualifier and a
+/// colon.
+function module_as_root_names_it(c: Checker, unit: Int64, module_name: Text) -> Text effects { pure } {
+    if unit == 0 || length(c.build.packages) == 0 { return module_name }
+    for (name, package) in c.build.packages[0].dependencies {
+        if package != unit { continue }
+        return if module_name == "" { name } else { name + "." + module_name }
+    }
+    return qualifier_of(c, unit) + ":" + module_name
+}
+
+/// A capability as the root's manifest would name it: bare for the
+/// prelude's, else `module::Name`, its module as the root names it
+/// (`bone_boundary_capability_name`).
+function capability_name(c: Checker, b: Bounds, capability_id: Int64) -> Text effects { pure } {
+    let declared = c.entries[capability_id].declared
+    if in_prelude(c, capability_id) { return declared.name }
+    let file = b.files[declared.source]
+    return module_as_root_names_it(c, file.package, file.module_name) + "::" + declared.name
 }

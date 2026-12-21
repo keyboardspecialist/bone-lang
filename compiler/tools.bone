@@ -1,9 +1,12 @@
 module tools
 
+use contract_diff.{DeltaOptions, SourceLines, compare_boundaries, delta, held_names, meaning}
 use declarations.{Index, header_of, index_build, resolve_target, unresolved}
 use ir.Ir
 use load.{Build, Given, Naming}
+use patch.apply
 use report.{check_files, human}
+use typecheck.BoundaryFacts
 
 /// A package or file a command names, as the host gives it: the path the
 /// user wrote, and the path it resolves to below the directory the
@@ -40,9 +43,9 @@ public function exit(status: Int64) -> Text effects { pure } {
     return "@@ exit " + to_text(status) + "\n"
 }
 
-/// A program that checks, as the contract tools see it: its build, its IR
-/// and the index of its root package.
-public record Program { build: Build, ir: Ir, index: Index }
+/// A program that checks, as the contract tools see it: its build, its IR,
+/// the index of its root package and what its boundaries are to the tools.
+public record Program { build: Build, ir: Ir, index: Index, facts: BoundaryFacts }
 
 /// A program that checks, or what `bone` prints when it does not.
 public enum Compiled { failed(report: Text), compiled(program: Program) }
@@ -76,7 +79,7 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
             for line in human(diagnostics) { report += line + "\n" }
             Compiled.failed(report)
         }
-        accepted(build, ir, _) => Compiled.compiled(Program { build, ir, index = index_build(build) })
+        accepted(build, ir, _, facts) => Compiled.compiled(Program { build, ir, index = index_build(build), facts })
     }
 }
 
@@ -87,6 +90,14 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
 /// is given as two arguments (operand_at).
 ///
 /// - `--show PATH RESOLVED TARGET`: `bone show`.
+/// - `--patch PATH RESOLVED NAME DRY`: `bone patch`, of the patch the host
+///   gives as the file `patch` beside the prelude, named NAME in messages;
+///   DRY is `--dry-run` or `-`. It prints a `@@ write` record for every
+///   file of the build but the prelude, so that the host checks each is
+///   still a regular file: one that does not change as `@@ write 0 0 NAME`,
+///   with no bytes. Then `@@ commit`; with `--dry-run` neither.
+/// - `--diff LINES OLD RESOLVED NEW RESOLVED`: `bone diff`, LINES `none`,
+///   `where-needed` or `all` for `--no-source`, the default and `--source`.
 public function tool_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     resolution: borrow capability Configuration, console: borrow capability Console,
     errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
@@ -101,6 +112,23 @@ effects {
     let mode = arguments[0]
     if mode == "--show" && length(arguments) == 4 {
         console.write(show(source, prelude, resolution, operand_at(arguments, 1), arguments[3]))
+        return 0
+    }
+    if mode == "--patch" && length(arguments) == 5 {
+        let patch = try prelude.read_text("patch") recover {
+            _: FileError => {
+                errors.write("compiler: the patch was not given\n")
+                return 2
+            }
+        }
+        for printed in apply(source, prelude, resolution, operand_at(arguments, 1), patch, arguments[3],
+            arguments[4] == "--dry-run") {
+            console.write(printed)
+        }
+        return 0
+    }
+    if mode == "--diff" && length(arguments) == 6 {
+        console.write(diff(source, prelude, resolution, arguments[1], operand_at(arguments, 2), operand_at(arguments, 4)))
         return 0
     }
     errors.write("compiler: " + mode + ": not a tool, or the wrong arguments\n")
@@ -120,4 +148,33 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
     if length(matches) != 1 { return err(unresolved(index, target, matches)) + exit(1) }
     let entry = index.declarations[matches[0]]
     return out(header_of(entry) + entry.text) + exit(0)
+}
+
+/// `bone diff`: the contract delta from the old version to the new one.
+/// Both are checked before either report is printed.
+function diff(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    resolution: borrow capability Configuration, written_lines: Text, old_operand: Operand, new_operand: Operand) -> Text
+effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+{
+    let old_compiled = compile_operand(source, prelude, resolution, old_operand, "old")
+    let new_compiled = compile_operand(source, prelude, resolution, new_operand, "new")
+    var reports = ""
+    if old_compiled is failed(report) { reports += report }
+    if new_compiled is failed(report) { reports += report }
+    let compiled(old) = old_compiled else { return err(reports) + exit(1) }
+    let compiled(new) = new_compiled else { return err(reports) + exit(1) }
+    let lines = if written_lines == "none" { SourceLines.none } else if written_lines == "all" {
+        SourceLines.all
+    } else {
+        SourceLines.where_needed
+    }
+    let change = compare_boundaries(meaning(old), meaning(new), Option.none)
+    let options = DeltaOptions {
+        lines,
+        old_held = held_names(old),
+        new_held = held_names(new),
+        manifest_entry = change.entry,
+        boundaries_summary = change.summary,
+    }
+    return out(delta(old.index, new.index, options)) + exit(0)
 }

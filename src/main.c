@@ -7,7 +7,6 @@
 #include "bone/formatter.h"
 #include "bone/merge.h"
 #include "bone/package.h"
-#include "bone/patch.h"
 #include "bone/source.h"
 #include "host_files.h"
 #include "wasm_cli.h"
@@ -1506,7 +1505,9 @@ static int bone_contracts_path(const char *path, bool json, BoneContractViewOpti
 }
 
 /* Compiles path like `bone check`; on failure renders why (naming side when
-   given) and returns NULL. */
+   given) and returns NULL. Nothing calls it since `bone diff` runs on the
+   embedded compiler. */
+__attribute__((unused))
 static BoneCompilationSession *bone_compile_checked(const char *path, const char *side) {
     BoneCompilationSession *session = bone_compilation_create();
     if (session == NULL) {
@@ -1536,28 +1537,22 @@ static BoneCompilationSession *bone_compile_checked(const char *path, const char
     return NULL;
 }
 
-static int bone_diff_command(const char *old_path, const char *new_path,
-    BoneContractDiffSource source) {
-    BoneCompilationSession *old_session = bone_compile_checked(old_path, "old");
-    BoneCompilationSession *new_session = bone_compile_checked(new_path, "new");
-    int result = 1;
-    if (old_session != NULL && new_session != NULL) {
-        if (bone_compilation_contract_diff_render(stdout, old_session, new_session, source)) {
-            result = 0;
-        }
-        else fputs("bone: cannot construct contract delta\n", stderr);
-    }
-    bone_compilation_free(old_session);
-    bone_compilation_free(new_session);
-    return result;
-}
-
 /* What a contract tool that writes nothing does with the files it would
    rewrite. */
 static bool bone_commit_nothing(void *context, const BoneWasmCliWrite *writes, size_t count) {
     (void)context;
     (void)writes;
     return count == 0;
+}
+
+/* `bone diff`, on the embedded compiler (compiler/tools.bone). */
+static int bone_diff_command(const char *old_path, const char *new_path,
+    BoneContractDiffSource source) {
+    const char *lines = source == BONE_DIFF_SOURCE_NONE ? "none"
+        : source == BONE_DIFF_SOURCE_ALL ? "all" : "where-needed";
+    const char *arguments[] = {"--diff", lines, old_path, new_path};
+    const bool operands[] = {false, false, true, true};
+    return bone_wasm_cli_tool(arguments, operands, 4, NULL, 0, bone_commit_nothing, NULL);
 }
 
 /* `bone show`, on the embedded compiler (compiler/tools.bone). */
@@ -1567,6 +1562,68 @@ static int bone_show_command(const char *path, const char *target) {
     return bone_wasm_cli_tool(arguments, operands, 3, NULL, 0, bone_commit_nothing, NULL);
 }
 
+/* The bytes of stream, NUL-terminated; false when it cannot be read or
+   memory runs out. */
+static bool bone_read_stream(FILE *stream, char **text, size_t *length) {
+    size_t capacity = 16384;
+    size_t used = 0;
+    char *buffer = malloc(capacity + 1);
+    if (buffer == NULL) return false;
+    for (;;) {
+        if (used == capacity) {
+            char *grown = capacity > SIZE_MAX / 2 - 1 ? NULL : realloc(buffer, capacity * 2 + 1);
+            if (grown == NULL) {
+                free(buffer);
+                return false;
+            }
+            buffer = grown;
+            capacity *= 2;
+        }
+        size_t received = fread(buffer + used, 1, capacity - used, stream);
+        if (received == 0) break;
+        used += received;
+    }
+    if (ferror(stream)) {
+        free(buffer);
+        return false;
+    }
+    buffer[used] = '\0';
+    *text = buffer;
+    *length = used;
+    return true;
+}
+
+/* Writes the files `bone patch` rewrites, all or none: each file of the
+   package must still be a regular file, and each that changes must still
+   hold the bytes it was read as. */
+static bool bone_commit_patch(void *context, const BoneWasmCliWrite *writes, size_t count) {
+    (void)context;
+    BoneRewrite *rewrites = calloc(count + 1, sizeof(*rewrites));
+    if (rewrites == NULL) {
+        fputs("bone: out of memory while preparing patch writes\n", stderr);
+        return false;
+    }
+    for (size_t index = 0; index < count; ++index) {
+        BoneRewrite *rewrite = &rewrites[index];
+        if (lstat(writes[index].path, &rewrite->loaded_status) != 0
+            || !S_ISREG(rewrite->loaded_status.st_mode)) {
+            fprintf(stderr, "bone: cannot rewrite '%s'; nothing was written\n", writes[index].path);
+            free(rewrites);
+            return false;
+        }
+        rewrite->path = writes[index].path;
+        rewrite->original = writes[index].original;
+        rewrite->original_length = writes[index].original_length;
+        rewrite->rewritten = writes[index].rewritten;
+        rewrite->rewritten_length = writes[index].rewritten_length;
+    }
+    bool written = bone_format_write_transaction(rewrites, count);
+    free(rewrites);
+    return written;
+}
+
+/* `bone patch`, on the embedded compiler (compiler/patch.bone): the host
+   refuses a symbolic link, reads the patch and writes the files. */
 static int bone_patch_command(const char *path, const char *patch_path, bool dry_run) {
     struct stat operand_status;
     if (lstat(path, &operand_status) == 0 && S_ISLNK(operand_status.st_mode)) {
@@ -1581,62 +1638,17 @@ static int bone_patch_command(const char *path, const char *patch_path, bool dry
     }
     char *patch = NULL;
     size_t patch_length = 0;
-    bool read = bone_patch_read_stream(stream, &patch, &patch_length);
+    bool read = bone_read_stream(stream, &patch, &patch_length);
     if (!from_stdin) (void)fclose(stream);
     if (!read) {
         fprintf(stderr, "bone: cannot read patch '%s'\n", patch_path);
         return 1;
     }
-    BonePackage package;
-    BoneDiagnostics diagnostics;
-    char load_error[512];
-    bone_package_init(&package);
-    bone_diagnostics_init(&diagnostics);
-    int result = 1;
-    BonePatchResult patched;
-    bone_patch_result_init(&patched);
-    BoneRewrite *rewrites = NULL;
-    if (!bone_package_load(&package, path, &diagnostics, load_error, sizeof(load_error))) {
-        fprintf(stderr, "bone: %s\n", load_error);
-        goto done;
-    }
-    BonePatchStatus status = bone_patch_apply(&package, patch, patch_length,
-        from_stdin ? "<stdin>" : patch_path, dry_run, &patched, stderr);
-    if (status != BONE_PATCH_APPLIED) {
-        result = status == BONE_PATCH_SYNTAX_ERROR ? 2 : 1;
-        goto done;
-    }
-    if (!dry_run) {
-        rewrites = calloc(package.file_count + 1, sizeof(*rewrites));
-        if (rewrites == NULL) {
-            fputs("bone: out of memory while preparing patch writes\n", stderr);
-            goto done;
-        }
-        for (size_t index = 0; index < package.file_count; ++index) {
-            const char *file_path = package.files[index].path;
-            BoneRewrite *rewrite = &rewrites[index];
-            if (lstat(file_path, &rewrite->loaded_status) != 0
-                || !S_ISREG(rewrite->loaded_status.st_mode)) {
-                fprintf(stderr, "bone: cannot rewrite '%s'; nothing was written\n", file_path);
-                goto done;
-            }
-            const BoneSource *source = &package.files[index].source;
-            const char *text = patched.texts[index] != NULL ? patched.texts[index] : source->text;
-            rewrite->path = file_path;
-            rewrite->original = source->text;
-            rewrite->original_length = source->length;
-            rewrite->rewritten = text;
-            rewrite->rewritten_length = strlen(text);
-        }
-        if (!bone_format_write_transaction(rewrites, package.file_count)) goto done;
-    }
-    (void)fwrite(patched.output, 1, patched.output_length, stdout);
-    result = 0;
-done:
-    free(rewrites);
-    bone_patch_result_free(&patched);
-    bone_diagnostics_free(&diagnostics);
-    bone_package_free(&package);
+    const char *arguments[] = {"--patch", path, from_stdin ? "<stdin>" : patch_path,
+        dry_run ? "--dry-run" : "-"};
+    const bool operands[] = {false, true, false, false};
+    const BoneWasmCliInput input = {"patch", (const uint8_t *)patch, patch_length};
+    int result = bone_wasm_cli_tool(arguments, operands, 4, &input, 1, bone_commit_patch, NULL);
     free(patch);
     return result;
 }

@@ -162,8 +162,762 @@ def show_cases(old, unit_list, limit):
     return cases
 
 
+PATCHES = []
+
+
+def patch_file(text):
+    """Writes a patch into a directory kept until the sweep ends; its path."""
+    if not PATCHES:
+        PATCHES.append(tempfile.mkdtemp(prefix="bone-patches-"))
+    path = os.path.join(PATCHES[0], "p%05d.patch" % len(os.listdir(PATCHES[0])))
+    with open(path, "wb") as handle:
+        handle.write(text if isinstance(text, bytes) else text.encode())
+    return path
+
+
+def root_files(unit):
+    """The .bone files of a unit with their module paths, relative to it."""
+    if os.path.isfile(unit):
+        paths = [(unit, os.path.basename(unit))]
+    else:
+        paths = []
+        for directory, _, files in os.walk(unit):
+            for name in sorted(files):
+                if name.endswith(".bone"):
+                    full = os.path.join(directory, name)
+                    paths.append((full, os.path.relpath(full, unit)))
+    found = []
+    for full, relative in sorted(paths, key=lambda pair: pair[1]):
+        with open(full, "rb") as handle:
+            match = re.search(rb"^\s*module\s+([\w.]+)", handle.read(), re.MULTILINE)
+        if match:
+            found.append((relative, match.group(1).decode()))
+    return found
+
+
+def shown_text(old, unit, kind, path):
+    """A declaration's text as `bone show` prints it, without its target line."""
+    status, stdout, _ = run(old, ["show", unit, kind + " " + path], REPO)
+    if status != 0:
+        return None
+    return stdout.split(b"\n", 1)[1].decode("utf-8", "replace")
+
+
+MALFORMED = [
+    "",
+    "bone-patch 2\n",
+    "bone-patch 1\n",
+    "bone-patch 1\n\n\n",
+    "bone-patch 1\nremove a::b\nbase fp:0123456789abcdef\x00\n",
+    "bone-patch 1\nrename a::b\n",
+    "bone-patch 1\nremove a::b\nbase fp:0123456789abcdef\n<<<\nx\n>>>\n",
+    "bone-patch 1\nadd a\nbase fp:0123456789abcdef\n<<<\nx\n>>>\n",
+    "bone-patch 1\nremove a::b\nbase fp:0123456789abcdef\nbase fp:0123456789abcdef\n",
+    "bone-patch 1\nremove a::b\nbase fp:0123\n",
+    "bone-patch 1\nremove a::b\nbase 0123456789abcdef\n",
+    "bone-patch 1\nreplace a::b\nbase fp:0123456789ABCDEG\n<<<\nx\n>>>\n",
+    "bone-patch 1\nreplace a::b\nin a.bone\n",
+    "bone-patch 1\nadd a\nin a.bone\nin b.bone\n<<<\nx\n>>>\n",
+    "bone-patch 1\nremove a::b\nafter a::c\n",
+    "bone-patch 1\nadd a\nafter a::c\nafter a::d\n<<<\nx\n>>>\n",
+    "bone-patch 1\nadd a\nwhere a.bone\n",
+    "bone-patch 1\nreplace a::b\nhow\n",
+    "bone-patch 1\nremove a::b\nhow\n",
+    "bone-patch 1\nremove a::b\n",
+    "bone-patch 1\nreplace a::b\nbase fp:0123456789abcdef\n",
+    "bone-patch 1\nadd a\n\n<<<\nx\n>>>\n",
+    "bone-patch 1\nadd a\n<<<\nx\n",
+    "bone-patch 1\nadd a\n<<<\n  \n\t\n>>>\n",
+    "bone-patch 1\nadd a\n<<<\n// function a::b  sem:1:00  base fp:0123456789abcdef\n\n>>>\n",
+    "bone-patch 1\r\nadd a\r\n<<<\r\nx\r\n>>> \r\n",
+    "  bone-patch 1\nremove a::b\nbase fp:0123456789abcdef\n",
+    "bone-patch 1  \t\nremove a::b\nbase fp:0123456789abcdef\n>>>\n",
+    "bone-patch 1\nremove a::b\nbase fp:0123456789abcdef\nremove\n",
+    "bone-patch 1\nreplace\ta::b\nbase\tfp:0123456789abcdef\n<<<\n>>>\n",
+    b"bone-patch 1\nremove \xff::b\nbase fp:0123456789abcdef\n",
+]
+
+
+def patch_cases(old, unit_list, limit):
+    """Patches for every unit, written from its targets: declarations
+    replaced with edited copies, removed and added, stale fingerprints,
+    unknown and ambiguous targets, operations that conflict, patches that
+    leave the package not checking, malformed patches, a patch on standard
+    input, `--dry-run`, and usage errors."""
+    cases = []
+    small = None
+
+    def case(label, unit, text, options=(), stdin=False):
+        if stdin:
+            data = text if isinstance(text, bytes) else text.encode()
+            cases.append(Case(label, ["patch"] + list(options) + ["{copy0}", "-"], copies=[unit],
+                stdin=data, written=["{copy0}"]))
+        else:
+            cases.append(Case(label, ["patch"] + list(options) + ["{copy0}", patch_file(text)],
+                copies=[unit], written=["{copy0}"]))
+
+    for unit in unit_list:
+        name = os.path.relpath(unit, REPO)
+        found = targets_of(old, unit)
+        compiler = os.path.basename(unit) == "compiler"
+        if not found:
+            case("patch %s (no targets)" % name, unit,
+                "bone-patch 1\nremove nothing::here\nbase fp:0123456789abcdef\n")
+            continue
+        if small is None and not compiler and os.path.isdir(unit) and len(found) >= 3:
+            small = unit
+        files = root_files(unit)
+        step = max(1, len(found) // (2 if compiler else 3))
+        chosen = found[::step][:2 if compiler else 3]
+        texts = {}
+        for kind, path, _, _ in chosen:
+            texts[path] = shown_text(old, unit, kind, path)
+        first_kind, first_path, first_id, first_fp = chosen[0]
+        first_text = texts[first_path]
+        module = first_path.partition("::")[0]
+        if first_text is None:
+            continue
+        edited = "/// Edited by the sweep.\n" + first_text
+        case("patch %s replace %s" % (name, first_path), unit,
+            "bone-patch 1\n\nreplace %s %s\nbase fp:%s\n<<<\n%s>>>\n" % (first_kind, first_path, first_fp, edited))
+        if compiler:
+            anchor = found[len(found) // 2]
+            anchor_module = anchor[1].partition("::")[0]
+            case("patch %s add after %s" % (name, anchor[1]), unit,
+                "bone-patch 1\nadd %s\nafter %s\n<<<\nfunction sweep_added() -> Int64 effects { pure } { return 1 }\n>>>\n"
+                % (anchor_module, anchor[2]))
+            continue
+        # The target line kept, CRLF line ends, blank lines around the text.
+        for index, (kind, path, identity, fingerprint) in enumerate(chosen[1:]):
+            text = texts[path]
+            if text is None:
+                continue
+            if index == 0:
+                body = "// %s %s  %s  base fp:%s\n%s" % (kind, path, identity, fingerprint, re.sub(r"\b1\b", "2", text, 1))
+                patch = "bone-patch 1\nreplace %s\nbase fp:%s\n<<<\n%s>>>\n" % (identity, fingerprint, body)
+            else:
+                body = "\n\n  " + text.replace("\n", "  \n")
+                patch = ("bone-patch 1\nreplace %s\nbase fp:%s\n<<<\n%s>>>\n" % (path, fingerprint, body)).replace("\n", "\r\n")
+            case("patch %s replace %s (%d)" % (name, path, index), unit, patch)
+        # Through standard input, with the options that are ignored.
+        case("patch %s replace %s (stdin)" % (name, first_path), unit,
+            "bone-patch 1\nreplace %s\nbase fp:%s\n<<<\n%s>>>\n" % (first_path, first_fp, edited),
+            options=["--no-behavior", "--seed", "7", "--accept-broken"], stdin=True)
+        case("patch %s remove %s" % (name, first_path), unit,
+            "bone-patch 1\nremove %s\nbase fp:%s\n" % (first_path, first_fp))
+        last = chosen[-1]
+        case("patch %s remove %s (dry run)" % (name, last[1]), unit,
+            "bone-patch 1\nremove %s\nbase fp:%s\n" % (last[1], last[3]), options=["--dry-run"])
+        stale = ("0" if first_fp[0] != "0" else "1") + first_fp[1:]
+        case("patch %s stale %s" % (name, first_path), unit,
+            "bone-patch 1\nreplace %s\nbase fp:%s\n<<<\n%s>>>\n\nremove %s::nothing\nbase fp:%s\n\nremove nothing\nbase fp:%s\n\nremove stable:nothing\nbase fp:%s\n"
+            % (first_path, stale.upper(), edited, module, first_fp, first_fp, first_fp))
+        paths = [path for _, path, _, _ in found]
+        for path in sorted(set(path for path in paths if paths.count(path) > 1))[:1]:
+            case("patch %s ambiguous %s" % (name, path), unit,
+                "bone-patch 1\nremove %s\nbase fp:%s\n" % (path, first_fp))
+        # Identity changes, two declarations, text that does not parse.
+        declared = first_path.partition("::")[2]
+        renamed = re.sub(r"\b%s\b" % re.escape(declared), declared + "_renamed", first_text, 1) \
+            if re.match(r"^\w+$", declared) else first_text
+        case("patch %s rename %s" % (name, first_path), unit,
+            "bone-patch 1\nreplace %s\nbase fp:%s\n<<<\n@stable(\"sweep.token\")\n%s>>>\n\nreplace %s\nbase fp:%s\n<<<\n%s>>>\n"
+            % (first_path, first_fp, first_text, chosen[-1][1], chosen[-1][3], renamed if len(chosen) == 1 else
+                re.sub(r"\b%s\b" % re.escape(chosen[-1][1].partition("::")[2]),
+                    chosen[-1][1].partition("::")[2] + "_renamed", texts[chosen[-1][1]] or "", 1)))
+        case("patch %s replace with two" % name, unit,
+            "bone-patch 1\nreplace %s\nbase fp:%s\n<<<\n%s\nfunction sweep_two() -> Int64 effects { pure } { return 2 }\n>>>\n"
+            % (first_path, first_fp, first_text))
+        case("patch %s replace not parsing" % name, unit,
+            "bone-patch 1\nreplace %s\nbase fp:%s\n<<<\nfunction broken( {\n>>>\n" % (first_path, first_fp))
+        # Adds: at the end, in a file, after a target, and the errors.
+        module_files = [relative for relative, declared_module in files if declared_module == module]
+        other = [path for _, path, _, _ in found if path.partition("::")[0] != module]
+        addition = "/// Added by the sweep.\nfunction sweep_added() -> Int64 effects { pure } { return 1 }\n"
+        case("patch %s add" % name, unit,
+            "bone-patch 1\nadd %s\n<<<\n%s\nfunction sweep_other(x: Int64) -> Int64 effects { pure } { return x }\n>>>\n"
+            % (module, addition))
+        if module_files:
+            in_file = module_files[-1]
+            case("patch %s add in %s after" % (name, in_file), unit,
+                "bone-patch 1\nadd %s\nin ./%s\n<<<\n%s>>>\n\nadd %s\nafter %s\n<<<\n\n  %s>>>\n"
+                % (module, in_file, addition, module, first_id, addition.replace("sweep_added", "sweep_after")))
+            case("patch %s add in full path" % name, unit,
+                "bone-patch 1\nadd %s\nin %s\nafter %s\n<<<\n%s>>>\n"
+                % (module, in_file, chosen[-1][1], addition))
+        case("patch %s add errors" % name, unit,
+            "bone-patch 1\nadd %s\nin nope.bone\n<<<\n%s>>>\n\nadd no.such.module\n<<<\n%s>>>\n\nadd %s\nafter %s\n<<<\n%s>>>\n\nadd %s\nafter %s::nothing\n<<<\n%s>>>\n"
+            % (module, addition, addition, module, other[0] if other else module + "::nothing", addition,
+                module, module, addition))
+        case("patch %s add duplicate" % name, unit,
+            "bone-patch 1\nadd %s\n<<<\n%s>>>\n" % (module, first_text))
+        # Operations that conflict, and several at once. Removing the last
+        # two declarations of a file overlaps: each takes the blank line
+        # between them.
+        if len(found) >= 2:
+            case("patch %s remove the last two" % name, unit,
+                "bone-patch 1\nremove %s\nbase fp:%s\nremove %s\nbase fp:%s\n"
+                % (found[-2][2], found[-2][3], found[-1][2], found[-1][3]))
+        case("patch %s conflicts" % name, unit,
+            "bone-patch 1\nremove %s\nbase fp:%s\nreplace %s\nbase fp:%s\n<<<\n%s>>>\nadd %s\nafter %s\n<<<\n%s>>>\n"
+            % (first_path, first_fp, first_id, first_fp, edited, module, first_path, addition))
+        if len(chosen) >= 3:
+            a, b, c = chosen[0], chosen[1], chosen[2]
+            case("patch %s several" % name, unit,
+                "bone-patch 1\nreplace %s\nbase fp:%s\n<<<\n%s>>>\nremove %s\nbase fp:%s\nadd %s\nafter %s\n<<<\n%s>>>\n"
+                % (a[1], a[3], edited, b[1], b[3], c[1].partition("::")[0], c[1], addition), options=["--dry-run"])
+            case("patch %s several (written)" % name, unit,
+                "bone-patch 1\nreplace %s\nbase fp:%s\n<<<\n%s>>>\nremove %s\nbase fp:%s\nadd %s\nafter %s\n<<<\n%s>>>\n"
+                % (a[1], a[3], edited, b[1], b[3], c[1].partition("::")[0], c[1], addition))
+    # Malformed patches, and usage errors, on a small package and a lone file.
+    lone = os.path.join(REPO, "tests", "valid.bone")
+    for unit in [small, lone]:
+        if unit is None:
+            continue
+        name = os.path.relpath(unit, REPO)
+        for index, text in enumerate(MALFORMED):
+            case("patch %s malformed %d" % (name, index), unit, text)
+        case("patch %s malformed (stdin)" % name, unit, MALFORMED[5], stdin=True)
+    some = patch_file("bone-patch 1\nremove a::b\nbase fp:0123456789abcdef\n")
+    link = os.path.join(PATCHES[0], "link")
+    os.symlink(small or lone, link)
+    for label, arguments in [
+        ("no operands", ["patch"]),
+        ("one operand", ["patch", "{copy0}"]),
+        ("three operands", ["patch", "{copy0}", some, some]),
+        ("option operand", ["patch", "-x", some]),
+        ("unknown option", ["patch", "--fast", "{copy0}", some]),
+        ("seed without value", ["patch", "--seed"]),
+        ("bad seed", ["patch", "--seed", "x", "{copy0}", some]),
+        ("patch option", ["patch", "{copy0}", "-p"]),
+        ("missing patch", ["patch", "{copy0}", os.path.join(PATCHES[0], "missing.patch")]),
+        ("directory patch", ["patch", "{copy0}", PATCHES[0]]),
+        ("missing package", ["patch", "{scratch}/missing", some]),
+        ("missing package, malformed", ["patch", "{scratch}/missing", patch_file("x")]),
+        ("not a package", ["patch", some, some]),
+        ("symbolic link", ["patch", link, some]),
+    ]:
+        cases.append(Case("patch usage: %s" % label, arguments, copies=[small or lone], written=["{copy0}"]))
+    return cases
+
+
+# `bone diff`: every unit against itself and against altered copies of
+# itself, in both directions and with each choice of source lines, pairs of
+# different units, and the error paths.
+
+DECLARATION = re.compile(
+    r'^(?:public |private )?(function|record|enum|type|capability|trait|implementation|test)\b\s*(\w+|"[^"]*")?')
+
+
+def split_declarations(text):
+    """A file's text before its first declaration, and each declaration with
+    the `///` and `@` lines above it and the lines after it."""
+    lines = text.splitlines(keepends=True)
+    starts = []
+    for index, line in enumerate(lines):
+        if DECLARATION.match(line):
+            start = index
+            while start > 0 and (lines[start - 1].startswith("///") or lines[start - 1].startswith("@")):
+                start -= 1
+            if not starts or start > starts[-1]:
+                starts.append(start)
+    if not starts:
+        return text, []
+    head = "".join(lines[:starts[0]])
+    chunks = ["".join(lines[start:end]) for start, end in zip(starts, starts[1:] + [len(lines)])]
+    return head, chunks
+
+
+def declared(chunk):
+    """The kind and name of a declaration's chunk."""
+    for line in chunk.splitlines():
+        found = DECLARATION.match(line)
+        if found:
+            return found.group(1), found.group(2) or ""
+    return "", ""
+
+
+def package_files(unit):
+    """The source files of a unit's root package, by path below it ("" for a
+    lone file), and its manifest's text or None."""
+    if os.path.isfile(unit):
+        with open(unit, encoding="utf-8", errors="surrogateescape") as handle:
+            return {"": handle.read()}, None
+    files = {}
+    for directory, subdirectories, names in os.walk(unit):
+        if directory != unit and os.path.exists(os.path.join(directory, "bone.package")):
+            subdirectories[:] = []
+            continue
+        subdirectories.sort()
+        for name in sorted(names):
+            if name.endswith(".bone"):
+                full = os.path.join(directory, name)
+                with open(full, encoding="utf-8", errors="surrogateescape") as handle:
+                    files[os.path.relpath(full, unit)] = handle.read()
+    manifest = None
+    if os.path.exists(os.path.join(unit, "bone.package")):
+        with open(os.path.join(unit, "bone.package"), encoding="utf-8", errors="surrogateescape") as handle:
+            manifest = handle.read()
+    return files, manifest
+
+
+class Version:
+    """A unit's files and manifest, as altered."""
+
+    def __init__(self, files, manifest):
+        self.files = dict(files)
+        self.manifest = manifest
+
+    def chunks(self):
+        """Every declaration: (file, position in file, chunk)."""
+        found = []
+        for path in sorted(self.files):
+            _, chunks = split_declarations(self.files[path])
+            for position, chunk in enumerate(chunks):
+                found.append((path, position, chunk))
+        return found
+
+    def replaced(self, path, position, chunk):
+        head, chunks = split_declarations(self.files[path])
+        if chunk is None:
+            del chunks[position]
+        else:
+            chunks[position] = chunk
+        copy = Version(self.files, self.manifest)
+        copy.files[path] = head + "".join(chunks)
+        return copy
+
+    def unique(self, name):
+        """Whether name is written once in the unit."""
+        if not name:
+            return False
+        pattern = re.compile(r"\b%s\b" % re.escape(name))
+        return sum(len(pattern.findall(text)) for text in self.files.values()) == 1
+
+    def pick(self, kinds=None, unique=False, having=None):
+        """The first declaration of one of kinds, named once in the unit
+        when unique, whose chunk matches having; or None."""
+        for path, position, chunk in self.chunks():
+            kind, name = declared(chunk)
+            if kinds and kind not in kinds:
+                continue
+            if unique and not self.unique(name):
+                continue
+            if having and not re.search(having, chunk, re.MULTILINE):
+                continue
+            return path, position, chunk
+        return None
+
+    def pick_any(self, kinds=None, having=None):
+        return self.pick(kinds, True, having) or self.pick(kinds, False, having)
+
+
+def header_line(chunk):
+    lines = chunk.splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        if DECLARATION.match(line):
+            return lines, index
+    return lines, 0
+
+
+def with_header(chunk, change):
+    lines, index = header_line(chunk)
+    changed = change(lines[index])
+    if changed == lines[index]:
+        return None
+    lines[index] = changed
+    return "".join(lines)
+
+
+def edit_chunk(base, kinds, change, unique=False, having=None):
+    """base with the first fitting declaration's chunk changed, or None."""
+    picked = base.pick(kinds, True, having) if unique else None
+    picked = picked or base.pick(kinds, False, having)
+    if picked is None:
+        return None
+    path, position, chunk = picked
+    changed = change(chunk)
+    if changed is None or changed == chunk:
+        return None
+    return base.replaced(path, position, changed)
+
+
+def stable_line(token):
+    return '@stable("%s")\n' % token
+
+
+def add_stable(chunk, token):
+    lines, index = header_line(chunk)
+    lines.insert(index, stable_line(token))
+    return "".join(lines)
+
+
+def renamed(chunk):
+    kind, name = declared(chunk)
+    if not name or kind == "implementation":
+        return None
+    new_name = name[:-1] + ' swept"' if name.startswith('"') else name + "_swept"
+    return with_header(chunk, lambda line: line.replace(name, new_name, 1))
+
+
+def alter_rename(base):
+    return None, edit_chunk(base, ["function", "record", "enum", "type", "capability", "trait", "test"], renamed, True)
+
+
+def alter_rename_stable(base):
+    picked = base.pick_any(["function", "record", "enum", "type", "capability", "trait"])
+    if picked is None:
+        return None
+    path, position, chunk = picked
+    stable = add_stable(chunk, "sweep.renamed")
+    before = base.replaced(path, position, stable)
+    after_chunk = renamed(stable)
+    return before, None if after_chunk is None else base.replaced(path, position, after_chunk)
+
+
+def alter_move_stable(base):
+    found = [entry for entry in base.chunks() if declared(entry[2])[0] not in ("test", "implementation", "")]
+    if len(found) < 2:
+        return None
+    first, second = found[0], found[1]
+    before = base.replaced(first[0], first[1], add_stable(first[2], "sweep.moved"))
+    after = base.replaced(second[0], second[1], add_stable(second[2], "sweep.moved"))
+    return before, after
+
+
+def alter_remove(base):
+    picked = base.pick(None, True) or base.pick(["test"]) or base.pick()
+    if picked is None:
+        return None
+    return None, base.replaced(picked[0], picked[1], None)
+
+
+def alter_add(base):
+    if not base.files:
+        return None
+    path = sorted(base.files)[0]
+    copy = Version(base.files, base.manifest)
+    text = copy.files[path]
+    copy.files[path] = text + ("" if text.endswith("\n") else "\n") + (
+        "\n/// Added by the sweep.\npublic function added_by_sweep(value: Int64) -> Int64 effects { pure } {\n"
+        "    return value + 1\n}\n")
+    return None, copy
+
+
+def alter_reorder(base):
+    for path in sorted(base.files):
+        head, chunks = split_declarations(base.files[path])
+        if len(chunks) >= 2:
+            copy = Version(base.files, base.manifest)
+            chunks = [chunk if chunk.endswith("\n") else chunk + "\n" for chunk in chunks]
+            copy.files[path] = head + "".join(reversed(chunks))
+            return None, copy
+    return None
+
+
+def alter_body(base):
+    return None, edit_chunk(base, ["function", "capability", "implementation"],
+        lambda chunk: re.sub(r"^(\s+return )(\S.*)$", r"\1(\2)", chunk, count=1, flags=re.MULTILINE),
+        having=r"^\s+return \S")
+
+
+def alter_comment(base):
+    return None, edit_chunk(base, ["function", "test"],
+        lambda chunk: re.sub(r"^(\s+)(return\b.*)$", r"\1// A comment from the sweep.\n\1\2", chunk, count=1,
+            flags=re.MULTILINE),
+        having=r"^\s+return\b")
+
+
+def alter_doc(base):
+    def change(chunk):
+        if re.search(r"^///", chunk, re.MULTILINE):
+            return re.sub(r"^(///.*)$", r"\1 Edited by the sweep.", chunk, count=1, flags=re.MULTILINE)
+        return "/// Documented by the sweep.\n" + chunk
+    return None, edit_chunk(base, None, change)
+
+
+def alter_requires(base):
+    def change(chunk):
+        if re.search(r"^requires \{\s*$", chunk, re.MULTILINE):
+            return re.sub(r"^(requires \{\s*)$", r"\1\n    true", chunk, count=1, flags=re.MULTILINE)
+        if "requires { " in chunk:
+            return chunk.replace("requires { ", "requires { true, ", 1)
+        return with_header(chunk, lambda line: re.sub(r"(effects \{[^{}]*\}) \{$", r"\1 requires { 0 < 1 } {", line))
+    return None, edit_chunk(base, ["function"], change)
+
+
+def alter_ensures(base):
+    def change(chunk):
+        if re.search(r"^ensures \{\s*$", chunk, re.MULTILINE):
+            return re.sub(r"^(ensures \{\s*)$", r"\1\n    true", chunk, count=1, flags=re.MULTILINE)
+        if "ensures { " in chunk:
+            return chunk.replace("ensures { ", "ensures { 1 > 0, ", 1)
+        return with_header(chunk, lambda line: re.sub(r"(effects \{[^{}]*\}) \{$", r"\1 ensures { true } {", line))
+    return None, edit_chunk(base, ["function"], change)
+
+
+def alter_fails(base):
+    def change(chunk):
+        found = re.search(r"^fails \{\n((?:    .*\n){2,})\}", chunk, re.MULTILINE)
+        if not found:
+            return None
+        lines = found.group(1).splitlines(keepends=True)
+        lines[0], lines[1] = lines[1], lines[0]
+        return chunk[:found.start(1)] + "".join(lines) + chunk[found.end(1):]
+    return None, edit_chunk(base, ["function"], change, having=r"^fails \{\n")
+
+
+def alter_effects(base):
+    return None, edit_chunk(base, ["function"],
+        lambda chunk: chunk.replace("effects { pure }", "effects { panic }", 1), True, r"effects \{ pure \}")
+
+
+def alter_signature(base):
+    return None, edit_chunk(base, ["function"],
+        lambda chunk: with_header(chunk, lambda line: re.sub(r"(function \w+(?:<[^>]*>)?)\((\)?)",
+            lambda match: match.group(1) + ("(swept: Int64)" if match.group(2) else "(swept: Int64, "), line, count=1)),
+        True)
+
+
+def alter_capability(base):
+    return None, edit_chunk(base, ["function"],
+        lambda chunk: with_header(chunk, lambda line: re.sub(r"(function \w+(?:<[^>]*>)?)\((\)?)",
+            lambda match: match.group(1) + ("(swept: borrow capability Console)" if match.group(2)
+                else "(swept: borrow capability Console, "), line, count=1)),
+        True)
+
+
+def alter_field(base):
+    def change(chunk):
+        found = re.search(r"\{\n((?:    \w+: .*\n){2,})", chunk)
+        if found:
+            lines = found.group(1).splitlines(keepends=True)
+            lines[0], lines[1] = lines[1], lines[0]
+            return chunk[:found.start(1)] + "".join(lines) + chunk[found.end(1):]
+        return with_header(chunk, lambda line: line.replace("{ ", "{ swept: Int64, ", 1) if "{ " in line
+            else line.replace("{\n", "{\n    swept: Int64,\n", 1))
+    return None, edit_chunk(base, ["record"], change)
+
+
+def alter_variant(base):
+    def change(chunk):
+        return with_header(chunk, lambda line: line.replace("{ ", "{ swept, ", 1) if "{ " in line
+            else line.replace("{\n", "{\n    swept,\n", 1))
+    return None, edit_chunk(base, ["enum"], change)
+
+
+def alter_predicate(base):
+    return None, edit_chunk(base, ["type"], lambda chunk: chunk.replace(" where ", " where true && ", 1),
+        having=r" where ")
+
+
+def alter_visibility(base):
+    def change(chunk):
+        return with_header(chunk, lambda line: line[len("public "):] if line.startswith("public ")
+            else "public " + line)
+    return None, edit_chunk(base, ["function", "record", "enum", "type", "capability", "trait"], change)
+
+
+def boundary_lines(manifest):
+    return [line for line in manifest.splitlines() if re.match(r"\s*(confine|deny)\b", line)]
+
+
+def with_manifest(base, manifest):
+    copy = Version(base.files, base.manifest)
+    copy.manifest = manifest
+    return copy
+
+
+def alter_boundaries_reordered(base):
+    if base.manifest is None or len(boundary_lines(base.manifest)) < 2:
+        return None
+    lines = base.manifest.splitlines(keepends=True)
+    others = [line for line in lines if not re.match(r"\s*(confine|deny)\b", line)]
+    bounds = [line if line.endswith("\n") else line + "\n" for line in lines if re.match(r"\s*(confine|deny)\b", line)]
+    return None, with_manifest(base, "".join(others) + "\n" + "".join(reversed(bounds)))
+
+
+def alter_boundaries_rewritten(base):
+    """The same meaning written otherwise: a line's capabilities on lines of
+    their own, or its places in another order."""
+    if base.manifest is None:
+        return None
+    for line in boundary_lines(base.manifest):
+        found = re.match(r"(\s*)(confine|deny)\s+(.*?)\s+(to|in)\s+(.*)$", line)
+        if not found:
+            continue
+        indent, word, capabilities, joint, places = found.groups()
+        capabilities = [item.strip() for item in capabilities.split(",")]
+        places = [item.strip() for item in places.split(",")]
+        if len(capabilities) > 1:
+            text = "\n".join("%s%s %s %s %s" % (indent, word, item, joint, ", ".join(places)) for item in capabilities)
+        elif len(places) > 1:
+            text = "%s%s %s %s   %s" % (indent, word, capabilities[0], joint, ",  ".join(reversed(places)))
+        else:
+            text = "%s%s  %s  %s  %s" % (indent, word, capabilities[0], joint, places[0])
+        return None, with_manifest(base, base.manifest.replace(line, text, 1))
+    return None
+
+
+def alter_boundaries_changed(base):
+    """A different meaning: the first line taken away, or for a manifest
+    without lines, a line that denies Configuration in the first module."""
+    if base.manifest is not None and boundary_lines(base.manifest):
+        line = boundary_lines(base.manifest)[0]
+        return None, with_manifest(base, base.manifest.replace(line + "\n", "", 1).replace(line, "", 1))
+    if not base.files or "" in base.files:
+        return None
+    found = re.search(r"^module\s+([\w.]+)", base.files[sorted(base.files)[0]], re.MULTILINE)
+    if not found:
+        return None
+    manifest = base.manifest or ""
+    if manifest and not manifest.endswith("\n"):
+        manifest += "\n"
+    return None, with_manifest(base, manifest + "deny Configuration in %s\n" % found.group(1))
+
+
+def alter_boundaries_place(base):
+    """A place added to the first line."""
+    if base.manifest is None or not boundary_lines(base.manifest):
+        return None
+    line = boundary_lines(base.manifest)[0]
+    found = re.search(r"^module\s+([\w.]+)", base.files[sorted(base.files)[-1]], re.MULTILINE) if base.files else None
+    if not found:
+        return None
+    return None, with_manifest(base, base.manifest.replace(line, line + ", " + found.group(1), 1))
+
+
+ALTERATIONS = [
+    ("rename", alter_rename),
+    ("rename-stable", alter_rename_stable),
+    ("move-stable", alter_move_stable),
+    ("remove", alter_remove),
+    ("add", alter_add),
+    ("reorder", alter_reorder),
+    ("body", alter_body),
+    ("doc", alter_doc),
+    ("comment", alter_comment),
+    ("requires", alter_requires),
+    ("ensures", alter_ensures),
+    ("fails", alter_fails),
+    ("effects", alter_effects),
+    ("signature", alter_signature),
+    ("capability", alter_capability),
+    ("field", alter_field),
+    ("variant", alter_variant),
+    ("predicate", alter_predicate),
+    ("visibility", alter_visibility),
+    ("boundaries-reordered", alter_boundaries_reordered),
+    ("boundaries-rewritten", alter_boundaries_rewritten),
+    ("boundaries-changed", alter_boundaries_changed),
+    ("boundaries-place", alter_boundaries_place),
+]
+
+DIFF_MODES = [[], ["--source"], ["--no-source"]]
+
+
+def materialize(unit, version, target):
+    """A copy of unit at target with version's files and manifest."""
+    if os.path.isfile(unit):
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "w", encoding="utf-8", errors="surrogateescape") as handle:
+            handle.write(version.files[""])
+        return target
+    shutil.copytree(unit, target, symlinks=True)
+    for path, text in version.files.items():
+        with open(os.path.join(target, path), "w", encoding="utf-8", errors="surrogateescape") as handle:
+            handle.write(text)
+    manifest = os.path.join(target, "bone.package")
+    if version.manifest is None:
+        if os.path.exists(manifest):
+            os.remove(manifest)
+    else:
+        with open(manifest, "w", encoding="utf-8", errors="surrogateescape") as handle:
+            handle.write(version.manifest)
+    return target
+
+
+DIFF_WORK = []
+
+
+def diff_cases(old, unit_list, limit):
+    """Every unit against itself, against altered copies of itself in both
+    directions, neighboring units against each other, and the error paths.
+    Small units (tests/programs) get a rotating share of the alterations,
+    and compiler/ a few, as it takes seconds to check; each run takes one
+    choice of source lines in turn, but those of examples/ take all three."""
+    work = tempfile.mkdtemp(prefix="bone-diff-cases-")
+    DIFF_WORK.append(work)
+    import atexit
+    atexit.register(shutil.rmtree, work, True)
+    cases = []
+    counter = 0
+    for number, unit in enumerate(unit_list):
+        name = os.path.relpath(unit, REPO)
+        heavy = os.path.basename(unit) == "compiler"
+        small = name.startswith(os.path.join("tests", "programs"))
+        cases.append(Case("diff %s itself %s" % (name, DIFF_MODES[number % 3]),
+            ["diff"] + DIFF_MODES[number % 3] + [unit, unit]))
+        files, manifest = package_files(unit)
+        base = Version(files, manifest)
+        chosen = ALTERATIONS
+        if heavy:
+            chosen = [entry for entry in ALTERATIONS if entry[0] in ("rename", "body", "capability")]
+        elif small:
+            share = 3
+            start = (number * share) % len(ALTERATIONS)
+            rotated = (ALTERATIONS + ALTERATIONS)[start:start + share]
+            chosen = rotated + [entry for entry in ALTERATIONS
+                if entry[0].startswith("boundaries") and entry not in rotated]
+        for label, alter in chosen:
+            try:
+                made = alter(base)
+            except (IndexError, KeyError, ValueError):
+                made = None
+            if made is None or made[1] is None:
+                continue
+            before, after = made
+            directory = os.path.join(work, "%d-%s" % (number, label))
+            target = os.path.basename(unit.rstrip("/"))
+            first = unit if before is None else materialize(unit, before, os.path.join(directory, "before", target))
+            second = materialize(unit, after, os.path.join(directory, "after", target))
+            for direction, (left, right) in enumerate(((first, second), (second, first))):
+                modes = DIFF_MODES if name.startswith("examples") else [DIFF_MODES[(counter + direction) % 3]]
+                for mode in modes:
+                    cases.append(Case("diff %s %s %s %s" % (name, label, ("forward", "backward")[direction], mode),
+                        ["diff"] + mode + [left, right]))
+            counter += 1
+    # Neighboring units against each other.
+    for number in range(0, len(unit_list) - 1, 7):
+        left, right = unit_list[number], unit_list[number + 1]
+        if os.path.basename(left) == "compiler" or os.path.basename(right) == "compiler":
+            continue
+        cases.append(Case("diff %s %s" % (os.path.relpath(left, REPO), os.path.relpath(right, REPO)),
+            ["diff", "--no-source", left, right]))
+    # The error paths.
+    valid = os.path.join(REPO, "tests", "valid.bone")
+    invalid = os.path.join(REPO, "tests", "invalid_type.bone")
+    unresolved = os.path.join(REPO, "tests", "unresolved.bone")
+    missing = os.path.join(REPO, "tests", "missing.bone")
+    package = os.path.join(REPO, "tests", "diff_cli", "old")
+    for arguments in [
+        [invalid, valid], [valid, invalid], [invalid, invalid], [unresolved, package], [package, unresolved],
+        [valid, missing], [missing, valid], [missing, missing], [missing, invalid], [package, os.path.join(REPO, "tests", "diff_cli", "expected")],
+        ["--no-behavior", invalid, missing], ["--seed", "7", valid, valid], ["--seed=7", valid, valid],
+        [], [valid], [valid, valid, valid], ["--bogus", valid, valid], [valid, "--no-source", valid],
+        ["--seed"], ["--seed", "x", valid, valid], ["--seed", "-1", valid, valid], ["-", valid], [valid, "-"],
+        ["--source", "--no-source", valid, package], ["--no-source", "--source", valid, package],
+        ["--no-behavior", "--no-behavior", package, package], ["--", valid, valid], [valid, ""],
+    ]:
+        cases.append(Case("diff error %s" % " ".join(os.path.relpath(item, REPO) if item.startswith("/") else item
+            for item in arguments), ["diff"] + arguments))
+    return cases
+
+
 TOOLS = {
     "show": show_cases,
+    "patch": patch_cases,
+    "diff": diff_cases,
 }
 
 
@@ -197,6 +951,8 @@ def main():
                 print(difference, flush=True)
     print("%d runs, %d differ" % (len(cases), len(differences)))
     shutil.rmtree(work, ignore_errors=True)
+    for directory in PATCHES:
+        shutil.rmtree(directory, ignore_errors=True)
     return 1 if differences else 0
 
 
