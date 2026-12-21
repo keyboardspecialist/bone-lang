@@ -399,6 +399,9 @@ public function parameters_of(ir: Ir, shapes: Shapes, callable: Int64) -> Parame
 /// arguments are built by calling functions.
 function deepest_making() -> Int64 effects { pure } { return 2 }
 
+/// How many functions of the program are called for the values of one input.
+function most_made() -> Int64 effects { pure } { return 2 }
+
 /// The functions that return each type, by its index in the IR: the first 16
 /// of the program that take only data, without type parameters or `inout`.
 function returning(ir: Ir) -> Map<Int64, List<Int64>> effects { pure } {
@@ -550,8 +553,10 @@ public record Generator {
     draws: Int64,
     /// How many functions of the program are being called for a value.
     making: Int64,
-    /// By refined type, how many values in a row did not satisfy its
-    /// predicate.
+    /// How many functions were called for the values of the input.
+    made: Int64,
+    /// By refined type, how many values did not satisfy its predicate, less
+    /// for each that did.
     failures: Map<Int64, Int64>,
     /// The steps the functions called for values took.
     steps: Int64,
@@ -579,6 +584,7 @@ public function generator(ir: Ir, callable: Int64, identity: Text, seed: Text) -
         boundary = -1,
         draws = 0,
         making = 0,
+        made = 0,
         failures = [:],
         steps = 0,
         lacking = "",
@@ -987,7 +993,7 @@ decreases { 4 * (deepest_built(m) - depth) + 2 }
             let part = stated_of(stated, "value")
             let own = m.stated[ty]
             if constrained && checked >= 0 && !own.complete {
-                return refined_of(module_, m, inout g, ty, joined(own, part, true), !stated.any_, depth)
+                return refined_of(module_, m, inout g, ty, joined(own, part, true), smallest, !stated.any_, depth)
             }
             let within_both = if own.any_ { joined(own, part, true) } else { part }
             let some(value) = value_of(module_, m, inout g, inner, within_both, depth + 1) else {
@@ -1032,26 +1038,33 @@ decreases { 4 * (deepest_built(m) - depth) + 1 }
     return Option.some(value)
 }
 
-/// A value of a refined type whose predicate the module must check. After 400
-/// values in a row that do not satisfy it, only the tests' values are left for
-/// this function.
-function refined_of(module_: borrow capability ProbeModule, m: Material, g: inout Generator, ty: Int64, stated: Stated, any_known: Bool,
-    depth: Int64) -> Option<Value>
+/// How many values that do not satisfy a refined type's predicate are built for
+/// one function, less 20 for each that does, before only the tests' values and
+/// the smallest are left.
+function most_failures() -> Int64 effects { pure } { return 200 }
+
+/// A value of a refined type whose predicate the module must check.
+function refined_of(module_: borrow capability ProbeModule, m: Material, g: inout Generator, ty: Int64, stated: Stated, smallest: Bool,
+    any_known: Bool, depth: Int64) -> Option<Value>
 effects { probe_modules.call<module_> }
 decreases { 4 * (deepest_built(m) - depth) + 1 }
 {
     let wrapper(name, inner, _, _, checked) = m.shapes.list[ty] else { unreachable }
-    let failures = match get(g.failures, ty) {
+    var failures = match get(g.failures, ty) {
         some(count) => count
         none => 0
     }
     let seen = g.seen
     let nodes = g.nodes
-    // Calling the module costs more than a few candidates do.
-    for batch in if failures < 400 { [4, 16] } else { [] } {
+    // Calling the module costs more than a few candidates do. The last is the
+    // smallest value, when no test built one.
+    let batches = if smallest { [1] } else if failures < most_failures() { [4, 16, 1] } else { [1] }
+    for at in 0 .. length(batches) {
+        let last = at + 1 == length(batches)
+        if last && any_known && length(m.known[ty]) != 0 { break }
         var candidates: List<Value> = []
-        for _ in 0 .. batch {
-            g.nodes = nodes
+        for _ in 0 .. batches[at] {
+            g.nodes = if last { most_nodes() } else { nodes }
             g.seen = seen
             let some(value) = value_of(module_, m, inout g, inner, stated, depth + 1) else {
                 lack(inout g, name)
@@ -1059,14 +1072,16 @@ decreases { 4 * (deepest_built(m) - depth) + 1 }
             }
             candidates += [Value.wrapped(value)]
         }
+        if last { g.nodes = nodes + 1 }
         g.seen = seen
         let first = first_holding(module_, m, inout g, ty, checked, candidates)
         if first < length(candidates) {
-            g.failures[ty] = 0
+            if !last { g.failures[ty] = max(0, failures - 20) }
             see_all(m.shapes, inout g, ty, candidates[first])
             return Option.some(candidates[first])
         }
-        g.failures[ty] = failures + batch
+        failures += batches[at]
+        if !last { g.failures[ty] = failures }
     }
     let known = m.known[ty]
     if any_known && length(known) != 0 {
@@ -1116,13 +1131,14 @@ effects { probe_modules.call<module_> }
 decreases { 4 * (deepest_built(m) - depth) + 1 }
 {
     let makers = m.makers[ty]
-    if length(makers) == 0 || g.making >= deepest_making() { return Option.none }
+    if length(makers) == 0 || g.making >= deepest_making() || g.made >= most_made() { return Option.none }
     let maker = makers[below(inout g, length(makers))]
     // Its arguments are no part of the input, and a type they lack is no
     // obstacle to building the value.
     let seen = g.seen
     let lacking = g.lacking
     g.making += 1
+    g.made += 1
     let arguments = values_of(module_, m, inout g, maker.parameters.types, [], unstated(), depth)
     g.making -= 1
     g.seen = seen
@@ -1157,6 +1173,7 @@ effects { probe_modules.call<module_> }
     g.nodes = 0
     g.seen = []
     g.draws = 0
+    g.made = 0
     g.boundary = if number < boundary_inputs() { number } else { -1 }
     return values_of(module_, m, inout g, parameters.types, [], unstated(), 0)
 }
