@@ -3,7 +3,6 @@ module tools
 use contract_diff.{DeltaOptions, SourceLines, compare_boundaries, delta, held_names, meaning}
 use contract_view.contracts_command
 use declarations.{Index, header_of, index_build, resolve_target, unresolved}
-use ir.Ir
 use load.{Build, Given, Naming}
 use patch.apply
 use merge.{merge_file, merge_packages}
@@ -45,9 +44,9 @@ public function exit(status: Int64) -> Text effects { pure } {
     return "@@ exit " + to_text(status) + "\n"
 }
 
-/// A program that checks, as the contract tools see it: its build, its IR,
+/// A program that checks, as the contract tools see it: its build,
 /// the index of its root package and what its boundaries are to the tools.
-public record Program { build: Build, ir: Ir, index: Index, facts: BoundaryFacts }
+public record Program { build: Build, index: Index, facts: BoundaryFacts }
 
 /// A program that checks, or what `bone` prints when it does not.
 public enum Compiled { failed(report: Text), compiled(program: Program) }
@@ -81,7 +80,7 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
             for line in human(diagnostics) { report += line + "\n" }
             Compiled.failed(report)
         }
-        accepted(build, ir, _, facts) => Compiled.compiled(Program { build, ir, index = index_build(build), facts })
+        accepted(build, _, _, facts) => Compiled.compiled(Program { build, index = index_build(build), facts })
     }
 }
 
