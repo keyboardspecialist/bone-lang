@@ -65,15 +65,16 @@ record IrBuilder {
 /// reports an error. path is what the build was named by.
 public function build_ir(build: Build, resolution: Resolution, path: Text) -> Option<Ir> effects { pure } {
     return match lower_build(build, resolution, path) {
-        lowered(ir) => Option.some(ir)
+        lowered(ir, _) => Option.some(ir)
         rejected(_, _) => Option.none
     }
 }
 
 /// What checking and lowering a build gives: the errors of the first check
 /// that reports any, in the source files (diagnostics) or, for the boundary
-/// check, in the files and manifests (boundaries); or the IR.
-public enum Lowered { rejected(diagnostics: List<Located>, boundaries: List<Bounded>), lowered(ir: Ir) }
+/// check, in the files and manifests (boundaries); or the IR and what the
+/// contract tools need of the boundaries.
+public enum Lowered { rejected(diagnostics: List<Located>, boundaries: List<Bounded>), lowered(ir: Ir, facts: BoundaryFacts) }
 
 /// Checks a build that resolved without errors as `bone check` does, its
 /// types, then its boundaries, its effects, its contracts, and as it is
@@ -82,6 +83,7 @@ public enum Lowered { rejected(diagnostics: List<Located>, boundaries: List<Boun
 public function lower_build(build: Build, resolution: Resolution, path: Text) -> Lowered effects { pure } {
     var c = checked_build(build, resolution)
     if length(c.diagnostics) != 0 || length(c.boundaries) != 0 { return Lowered.rejected(c.diagnostics, c.boundaries) }
+    let facts = boundary_facts(c)
     var e = effect_state(inout c)
     let effected = effected_of(inout c, inout e)
     if length(effected.diagnostics) != 0 { return Lowered.rejected(effected.diagnostics, []) }
@@ -100,7 +102,7 @@ public function lower_build(build: Build, resolution: Resolution, path: Text) ->
     if length(owned) != 0 { return Lowered.rejected(owned, []) }
     let (found, recursion) = recursion_of(inout c, rows)
     if length(found) != 0 { return Lowered.rejected(found, []) }
-    return Lowered.lowered(lowered_ir(inout c, rows, e.instantiations, recursion, path))
+    return Lowered.lowered(lowered_ir(inout c, rows, e.instantiations, recursion, path), facts)
 }
 
 function lowered_ir(c: inout Checker, rows: Rows, instantiations: Map<(Int64, Int64, Int64), (Int64, EffectRow)>,

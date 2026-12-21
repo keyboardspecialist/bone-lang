@@ -69,7 +69,7 @@ effects {
                 console.write(section(path, "errors", if options.json { [json(diagnostics)] } else { human(diagnostics) }))
                 continue
             }
-            accepted(build, ir, _) => (build, ir)
+            accepted(build, ir, _, _) => (build, ir)
         }
         let (named, sources) = renamed(lowered, build.sources, options)
         let built = if tests { build_tests(named, sources) } else { build_module(named) }
