@@ -1062,15 +1062,31 @@ every module:
 | --- | --- |
 | `probe:N`, function `() -> i64` | calls the callable N, a function that takes only data. The input is `name = value, name = value`, a value for each parameter in order; the outcome `returned V`, then `; name = V` for each `inout` parameter, or `failed with E`. Type parameters stand for `Int64` |
 | `holds:T`, function `() -> i64` | T is a refined type without type parameters. The input is a list of its values, `[a, b]`; the outcome the position of the first that satisfies the predicate, or their number. When the predicate stops, the outcome is the position it stopped at |
+| `test:N`, function `() -> i64` | runs the test N in the running phase alone, without an input, and records the calls it makes; the outcome is their list |
 | `bone_probe_text`, mutable `i64` global | the address of the outcome, a `Text`, or 0 |
 | `bone_call_depth`, mutable `i64` global | the call depth, which stays as it was where a call stopped |
 
-Both functions return 0. Values are written as diagnostics write them. The
+All three return 0. Values are written as diagnostics write them. The
 readers (`compiler/wasm_emit_read.bone`), one for each type an input holds,
 take what `bone run` takes inside a program argument, and a text that is no
 value of the type ends the call with code 1 and a message that says at which
 byte. Reading checks no predicate; what `bone run` checks of a refined
 argument is checked in a phase of its own.
+
+**Recorded calls.** `test:N` sets the global `bone.recording`, and every other
+export clears it. The body of each function of the root package that takes only
+data and is not generic starts with a test of it. When it is set, the arguments
+are rendered as they are on entry, before `requires` is checked, and a line
+`N name = value, name = value` is added to the outcome, N the function's
+callable; what follows N is an input of `probe:N`. Calls by function values,
+contract clauses, predicates and methods are calls of the function's body like
+any other. In one test, a function's calls are not added when the same line is
+there already, when their arguments take more than 65,536 bytes, after its 40th
+line, and after its 400th call. The outcome is whole at every moment, so it can
+be read after a test that stopped. Rendering takes steps of the test's, so a
+module of probes has faster routines for it
+(`compiler/wasm_emit_record.bone`), and the same calls are found by hash. A
+module of tests has none of this.
 
 **Imports.** At most two, whatever the program does. A function that takes a
 capability is not run, so no operation of the host's can be reached, and the
@@ -1093,8 +1109,9 @@ into the compiler's.
 Only the module `bone` embeds can have a module of probes run
 ([design/compiler-host.md](design/compiler-host.md)). `bone --probe PATH TARGET
 INPUT [TARGET INPUT ...]`, which no usage text names, prints what each function
-or refined type `module::name` does with its input; `tests/probes/probes.py`
-uses it.
+or refined type `module::name` does with its input, and with `--recorded`
+as TARGET and a function as INPUT the calls the package's tests make to it;
+`tests/probes/probes.py` uses it.
 
 ## Commands
 
