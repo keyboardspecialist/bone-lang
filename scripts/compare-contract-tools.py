@@ -398,6 +398,9 @@ def patch_cases(old, unit_list, limit):
         ("symbolic link", ["patch", link, some]),
     ]:
         cases.append(Case("patch usage: %s" % label, arguments, copies=[small or lone], written=["{copy0}"]))
+    return cases
+
+
 # `bone diff`: every unit against itself and against altered copies of
 # itself, in both directions and with each choice of source lines, pairs of
 # different units, and the error paths.
