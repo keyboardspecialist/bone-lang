@@ -3,10 +3,10 @@
 Status: decided by the owner on 2026-12-20, with the recommendations of
 section 12 accepted except two. Methods (question 6) wait until after v0.1.
 The compiler does not call modules through a `Directory` (question 7): it
-gets a capability of its own that no other program can name, to be designed
-in [compiler-host.md](compiler-host.md) and approved before stage 1 starts;
-section 4.4 describes the `Directory` that was turned down. Probes are stage
-7 of [retire-c-front-end.md](retire-c-front-end.md) (section 4.4).
+gets a capability of its own that no other program is given, designed in
+[compiler-host.md](compiler-host.md). Stage 1 is built; what it found wrong in
+this design is corrected in place and listed in section 13. Probes are stage 7
+of [retire-c-front-end.md](retire-c-front-end.md) (section 4.4).
 
 A _probe_ is one call of one function of a package, on an input nobody wrote
 into the program for that purpose: a call a test makes, or a generated value.
@@ -186,16 +186,20 @@ writes the outcome.
 `--build-probes`, beside `--build-tests`, builds a module from the IR with:
 
 - **`probe:N`** for each function to run, N its callable. It reads the
-  arguments, checks the refined values among them with the check entry
-  arguments use (`refinements_check`), calls the function as any caller would,
-  with cells for `inout` parameters, and writes the outcome as text:
+  arguments, `name = value, name = value`, checks the refined values among
+  them with the check entry arguments use (`refinements_check`), calls the
+  function as any caller would, with cells for `inout` parameters, and writes
+  the outcome as text:
   `returned V`, then `; name = V` for each `inout` parameter. When the
   function fails, it writes `failed with E`, with the rendering of unhandled
   failures. A function without parameters is called once.
 - **`holds:T`** for each refined type T the generator needs. It reads a list
   of candidates and returns the position of the first that satisfies the
   predicate, or their number. One call for up to 20 candidates, since
-  crossing into the module costs more than most predicates.
+  crossing into the module costs more than most predicates. When a predicate
+  stops, the position of that candidate is the outcome beside the stop. T has
+  no type parameters: a predicate of a generic refined type is compiled for
+  each type it is used with, and is checked where it occurs in an input.
 - **`test:N`** for each test, as in a module of tests, with recording on.
 - The failure globals every module has, and the call depth.
 
@@ -222,30 +226,15 @@ A binary form would be faster to read, but reading is a small part of a probe
 
 ### 4.4 What the host does
 
-The compiler needs to load modules and call them. Its entry gets one more
-root, a `Directory` named `modules`, which the host serves from memory, as it
-serves the output directory and the prelude today:
+`compiler/host.bone` declares `ProbeModules`, whose `load` compiles and
+instantiates a module, and `ProbeModule`, whose `call` calls an export with an
+input and limits and returns how the call ended: the phase it reached, returned
+or stopped or out of steps, the failure's code, span, call depth and message,
+and the outcome text. [compiler-host.md](compiler-host.md) has the declarations
+and why no other program is given them.
 
-- `write_bytes("old", module)` compiles and instantiates a module under that
-  name; it fails with the engine's reason;
-- `write_bytes("old/probe:12", input)` calls the export with the input. The
-  first line of the input gives the limits: steps, call depth and memory;
-- `read_bytes("old/outcome")` returns how the last call ended: the phase it
-  reached, returned or stopped or out of steps, the failure's code, span, call
-  depth and message, and the outcome text.
-
-One file, `compiler/modules.bone`, wraps this in a capability `Modules` with
-the operations `load` and `call`, so that the rest of the compiler does not
-see the paths. Question 7 gives the alternative, an operation of its own.
-
-Calls run on one thread the host keeps for them: a call costs 0.6 µs there,
-and 34 µs when each gets a new thread, as `bone_wasm_host_call` does now. The
-seed is not affected. It runs with its own signature, and A, built from the
-new sources, is run by the new host.
-
-*Correction (2026-12-21):* the 0.6 µs leaves out handing the call to the thread
-and back, about 5 µs more, or 0.2 to 0.4 s on the largest diffs
-([compiler-host.md](compiler-host.md), 4.5).
+Calls run on one thread the host keeps for the module: handing a call over and
+back costs about 5 µs, where a new thread costs 34 µs.
 
 ### 4.5 Recording test calls
 
@@ -279,15 +268,20 @@ the call it was called from, and the call goes on with the new amount.)
 
 | Phase | Ended with | Meaning |
 | --- | --- | --- |
-| Reading | anything but success | Stop the command: a bug in `bone` |
-| Refined values | a predicate that is false or stops | Not a valid input: discarded, or in the comparison `refused` by the new version |
+| Reading | a limit | Did not finish: the input is too large, or nested too deeply; discarded |
+| | anything else but success | Stop the command: a bug in `bone` |
+| Refined values | a limit | Did not finish: discarded |
+| | a predicate that is false or stops | Not a valid input: discarded, or in the comparison `refused` by the new version |
 | Running | 18 `requires`, at call depth 1 | Refused by the function's own `requires`: discarded, or `refused` |
 | | 18 `requires` deeper, 17, 19, 20, 22, 26, 27 | A contract is broken; the function the span lies in is named when it is not the one called |
-| | 23 unhandled failure | Failed with an error its contract allows, as an error it does not allow is 22 |
 | | 7, 8, 15, 16, 24, 25, 28 | Stopped on a defect |
 | | Out of steps, 10 call depth, 11 memory | Did not finish: discarded |
-| | 4, 5, 6, 21, or an engine error | Stop the command: a bug in `bone`, or the machine is out of memory |
-| Rendering | a limit | The outcome is too large to show: discarded, counted as not finished |
+| | 4, 5, 6, 21, 23, or an engine error | Stop the command: a bug in `bone`, or the machine is out of memory |
+| Rendering | reached, with an error | Failed with an error its contract allows, as an error it does not allow is 22 in the running phase. There is no 23, unhandled failure, as the wrapper handles it |
+| | a limit | The outcome is too large to show: discarded, counted as not finished |
+
+Only the function's own `requires` stops at call depth 1: every call it makes is
+deeper, those of the prelude's functions written in Bone among them.
 
 A `requires` of the function that itself stops, as `requires { x * 2 > 0 }`
 does on a large `x`, does not refuse the input. It is a defect at that clause
@@ -390,11 +384,12 @@ already holds checked in memory, by the same code.
   none, so no code under a probe can hold one from the host.
 - **Limits** (question 3). A call: 1,600,000 steps (specified), about 0.5 ms;
   a call depth of 10,000, the default of `bone run`, so that a depth reached
-  in a probe is one reached in a run; 64 MiB of memory, since a text doubled
-  thirty times takes few steps. A test being recorded: 160,000,000 steps, the
-  same depth, 256 MiB. One function: 160,000,000 steps for all its inputs, and
-  40 inputs on which it did not finish, after which it is left with the inputs
-  it has.
+  in a probe is one reached in a run; 64 MiB of memory. Copying costs steps by
+  the byte, so 1,600,000 steps end a text that doubles before it is that large,
+  and the memory limit is a second bound, not the usual one. A test being
+  recorded: 160,000,000 steps, the same depth, 256 MiB. One function:
+  160,000,000 steps for all its inputs, and 40 inputs on which it did not
+  finish, after which it is left with the inputs it has.
 - **No clock decides anything.** All limits are counts, so a slow machine
   takes longer and prints the same.
 - **The same report on every machine.** Steps are counted by the engine from
@@ -405,10 +400,11 @@ already holds checked in memory, by the same code.
   can change when `bone` changes: other code takes other step counts, which
   matters only near a limit.
 - **Calls are independent.** Every export resets the heap, the call depth and
-  the failure globals. Memory a call grew stays, but the next call starts at
-  the same place under the same limit.
+  the failure globals. The host gives the memory its full size before the call,
+  so growing it takes no part in a call and no call finds more than another.
 - **Running out of the machine's memory is not a finding.** The command stops
-  with a message and status 1. It never becomes `did not finish`.
+  with a message and status 1. It never becomes `did not finish`: the memory a
+  call may use is taken before the call.
 
 ## 8. Honest reporting
 
@@ -449,7 +445,7 @@ These lines change the specification's text and are part of question 8.
 
 **The static checks** need one more thing from this design: to run one
 function on one given input and say whether it stops at one place. That is
-`Modules.call` with `probe:N`, so their confirmation runs need nothing new.
+`ProbeModule.call` with `probe:N`, so their confirmation runs need nothing new.
 
 ## 9. Cost
 
@@ -573,11 +569,10 @@ supported in this version" sentences of that feature and records the approved
 answers of section 12. Sizes are of new code. The C half of stage 6 of the
 retirement must be merged first, because both change `src/main.c`.
 
-**Stage 1: call a function on a given input.** 900 lines of Bone, 250 of C;
-medium to high risk, as the readers are new code in the back end.
+**Stage 1: call a function on a given input** (built; section 13).
 `--build-probes` with `probe:N` and `holds:T`, readers for every data type,
-the phases, `modules` in the host, `compiler/modules.bone`, and a hidden mode
-that runs one function on one input and prints the outcome.
+the phases, `ProbeModules` in the host, and a hidden mode that runs one function
+on one input and prints the outcome.
 _Tests:_ for every type of a fixture package (recursive types, maps, `Bytes`,
 generics, `Int64` limits, escapes), reading and writing give the text back;
 one function for each row of the table in 4.6; `inout` parameters; endless
@@ -723,3 +718,38 @@ Not questions, because the specification answers them: functions that take
 `Bytes` are run; the inputs of a function depend on its identity and the seed
 alone; a function without `ensures` that did not stop gets no line in `diff`;
 a defect rejects no patch; and `bone merge` runs nothing.
+
+## 13. Stage 1 as built
+
+`docs/wasm-backend.md` (Modules of probes) describes the module,
+`compiler/wasm_emit_probes.bone` and `compiler/wasm_emit_read.bone` write it, and
+`compiler/probes.bone` says which functions can be tried and what a call's end
+means (`verdict_of`, the table of 4.6). `tests/probes/probes.py` holds the
+table, the texts of every type there and back, 400 generated values, malformed
+texts, and the same outcomes when the same calls come in another order.
+
+Corrected above: the input names the parameters (4.2); `host.bone` in place of
+the `Directory` (4.4); limits while reading and checking, and where a failure
+with an error shows (4.6); what the memory limit is for (7).
+
+What the design did not foresee:
+
+- The readers need 1,000 lines of Bone, not the few hundred assumed: they are
+  written instruction by instruction, and refuse everything a program argument
+  would be refused for, a field or key given twice and an escape that is no
+  character among them.
+- A refined type with type parameters is checked in a module of probes, though
+  `bone run` takes none in an argument.
+- Checking a refined value counts toward the call depth in a module of probes,
+  so a predicate that recurses on a deeply nested value ends at that limit.
+
+Measured, Release, on the machine of section 9.1, the least of 7 runs:
+
+| Part | Estimated | Measured |
+| --- | ---: | ---: |
+| Loading `examples/expense_policy`, 15 KB | 4 ms | 3.9 ms |
+| Loading `examples/json`, 61 KB | 13 ms | 12.1 ms |
+| A call of a function of one `Int64`, thread and all | 5.6 µs | 8.0 µs |
+| Reading, checking and writing a record of 194 bytes | 7 to 9 µs | 3 µs more than that |
+| Reading and writing a text of 400 characters | | 5 µs more |
+| A call as the compiler sees it, those three | | 14, 21 and 22 µs |

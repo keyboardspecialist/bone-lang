@@ -537,7 +537,7 @@ static void *serve(void *context) {
  * The engine runs Wasm on the calling thread's stack, so the thread must
  * really have the stack the engine is told it may use. A dedicated thread
  * makes that independent of how the process was started. It is kept until the
- * run is closed: handing it a call costs a tenth of starting a thread.
+ * run is closed: handing it a call costs far less than starting one.
  */
 static bool start_thread(Run *run, size_t stack_bytes) {
     if (stack_bytes > SIZE_MAX - HOST_STACK_HEADROOM - STACK_GRANULARITY) {

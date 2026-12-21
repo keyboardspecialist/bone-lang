@@ -64,6 +64,8 @@ the ones after it.
   ([docs/wasm-backend.md](../docs/wasm-backend.md)), through
   `wasm_encode.bone`, which knows the binary format and nothing of Bone.
   `description.bone` encodes the program description a host reads.
+  `wasm_emit_probes.bone` writes a module of probes instead, and
+  `wasm_emit_read.bone` its readers of values.
 
 `run` in `main.bone` runs one mode, named by its first argument. The host
 gives it the sources, the prelude and the output as directories, some of
@@ -79,6 +81,12 @@ them in memory:
 - `--build-embedded`: `--build` for the module `bone` embeds, whose entry
   point takes a capability no other program is given. Only the build of
   `bone` uses it.
+- `--build-probes`: the module of probes of every function and refined type
+  that can be tried ([docs/wasm-backend.md](../docs/wasm-backend.md), Modules
+  of probes). No command of `bone` uses it yet.
+- `--probe`: runs functions on given inputs in such a module and prints what
+  came of each (`tools.bone`, over `probes.bone`), for
+  `tests/probes/probes.py`.
 - `--show`, `--contracts`, `--diff`, `--patch`, `--merge`, `--merge-file`:
   the contract tools (`tools.bone`, over `declarations.bone`,
   `contract_view.bone`, `contract_vacuity.bone`, `contract_diff.bone`,
@@ -97,9 +105,10 @@ There are two entry points
 ([docs/design/compiler-host.md](../docs/design/compiler-host.md)). The one of
 `compiler/`, in `main.bone`, makes the compiler an ordinary program, which
 `bone run` runs; its `PackagePaths` is `WrittenPaths`, written in Bone, which
-resolves a path as text. The one of `compiler/embedded/`, a package that
-depends on this one, takes its `PackagePaths` from the host, which gives one to
-the module `bone` embeds and to no other. A new parameter of `run` that the host
+resolves a path as text, and its `ProbeModules` is `NoProbeModules`, which runs
+nothing. The one of `compiler/embedded/`, a package that depends on this one,
+takes both from the host, which gives them to the module `bone` embeds and to no
+other. A new parameter of `run` that the host
 must supply is declared in `host.bone` and added to both.
 
 `examples/lexer` uses the lexer as a dependency.

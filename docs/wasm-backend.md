@@ -1047,6 +1047,55 @@ is the smaller limit; `instance.exports.bone_call_depth_limit` can be lowered.
 The `programs_js_host` test runs corpus programs through it under Node and
 compares them with `bone run`'s expected output.
 
+## Modules of probes
+
+To try a program's functions on inputs
+([design/probes.md](design/probes.md)) the compiler builds a _module of
+probes_ from the program's IR (`build_probes` in
+`compiler/wasm_emit_probes.bone`). It is internal, as a module of tests is:
+`bone build` never writes one, and its interface may change with the compiler.
+
+**Exports.** Besides the memory, the allocator and the failure globals of
+every module:
+
+| Export | Meaning |
+| --- | --- |
+| `probe:N`, function `() -> i64` | calls the callable N, a function that takes only data. The input is `name = value, name = value`, a value for each parameter in order; the outcome `returned V`, then `; name = V` for each `inout` parameter, or `failed with E`. Type parameters stand for `Int64` |
+| `holds:T`, function `() -> i64` | T is a refined type without type parameters. The input is a list of its values, `[a, b]`; the outcome the position of the first that satisfies the predicate, or their number. When the predicate stops, the outcome is the position it stopped at |
+| `bone_probe_text`, mutable `i64` global | the address of the outcome, a `Text`, or 0 |
+| `bone_call_depth`, mutable `i64` global | the call depth, which stays as it was where a call stopped |
+
+Both functions return 0. Values are written as diagnostics write them. The
+readers (`compiler/wasm_emit_read.bone`), one for each type an input holds,
+take what `bone run` takes inside a program argument, and a text that is no
+value of the type ends the call with code 1 and a message that says at which
+byte. Reading checks no predicate; what `bone run` checks of a refined
+argument is checked in a phase of its own.
+
+**Imports.** At most two, whatever the program does. A function that takes a
+capability is not run, so no operation of the host's can be reached, and the
+compiler emits none:
+
+- `bone:argument(0)` returns the input, a `Text`;
+- `bone:phase(n)` says that a phase begins: 1 checking the refined values, 2
+  running, 3 rendering the outcome. A call begins with reading. The host gives
+  each phase steps of its own, so what a function may take does not depend on
+  the size of its input.
+
+**Calls.** A module is instantiated once, on a thread the host keeps for it.
+Each call resets the heap, the call depth, the failure globals and the outcome,
+and before it the host makes the memory exactly as large as the call's limit,
+with a new instance where the memory is already larger. So a call's outcome
+depends on its input and its limits, not on the calls before it. A call that
+stops leaves its failure and its outcome in the memory, which the host copies
+into the compiler's.
+
+Only the module `bone` embeds can have a module of probes run
+([design/compiler-host.md](design/compiler-host.md)). `bone --probe PATH TARGET
+INPUT [TARGET INPUT ...]`, which no usage text names, prints what each function
+or refined type `module::name` does with its input; `tests/probes/probes.py`
+uses it.
+
 ## Commands
 
 - `bone build <file.bone|package-directory> -o <out.wasm>` checks the

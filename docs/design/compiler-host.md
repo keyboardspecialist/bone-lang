@@ -1,8 +1,8 @@
 # Design: host operations for the compiler alone
 
 Status: decided by the owner on 2026-12-21: all three recommendations of
-section 8 accepted. Stage 1 of section 7, `PackagePaths`, is built; what it
-found wrong in this design is corrected in place and listed in section 9. The owner turned down a `Directory`
+section 8 accepted. Both parts of section 7 are built; what they found wrong in
+this design is corrected in place and listed in sections 9 and 10. The owner turned down a `Directory`
 served from memory on 2026-12-20 ([probes.md](probes.md), question 7) and
 asked for a capability only the compiler gets. This replaces section 4.4 of
 that design and the `Configuration` parameter `resolution`. The host is
@@ -73,8 +73,7 @@ capabilities Console, ErrorConsole, Configuration, ReadDirectory and Directory
 
 ### 4.1 The declaration
 
-`compiler/host.bone`, in full, as it is after stage 2. It checks as written.
-Stage 1 has `Refused` and `PackagePaths` only, and `Refused` speaks of paths only:
+`compiler/host.bone`, in full:
 
 ```bone
 module host
@@ -122,10 +121,14 @@ public capability ProbeModules {
 
 /// A loaded module. It lasts until the compiler returns.
 public capability ProbeModule {
-    /// Calls the export name with input, in a reset heap.
+    /// Calls the export name with input, in a reset heap. The call depth is
+    /// at most what the stack of the module's thread is sized for.
     function call(name: Text, input: Text, limits: CallLimits) -> Called
     effects { probe_modules.call<Self>, fails<Refused> }
-    requires { limits.steps > 0 && limits.other_steps > 0 && limits.call_depth > 0 && limits.memory > 0 }
+    requires {
+        limits.steps > 0 && limits.other_steps > 0 && limits.memory > 0
+        limits.call_depth > 0 && limits.call_depth <= 10000
+    }
 }
 ```
 
@@ -216,6 +219,9 @@ These imports are defined only for the program `open_compiler` opened, the
 embedded module, which carries a mark no other program gets; for every other
 module the table lacks them.
 
+The host keeps one thread for each module it has loaded, the compiler's own
+included, since each needs a stack sized for its own frames.
+
 A correction to probes.md, 4.4: handing a call to a kept thread and back took
 5 µs in a small C test here, on top of the 0.6 µs of the call (a new thread:
 34 µs). For the 40,000 to 80,000 calls of the largest diffs that is 0.2 to 0.4 s.
@@ -248,8 +254,8 @@ not a secret:
 | writes `PackagePaths {}` | `BONE-TYPE-015`, an interface cannot be built |
 | is built with the hidden mode, or is a module written by hand | `bone run` stops before any code runs: ``unknown import: `bone::PackagePaths.resolve` has not been defined`` |
 
-`tests/bootstrap/package_paths.py` (`package_paths` in CTest) holds each row, a
-module written byte by byte included. `bone run` on E itself ends as in the
+`tests/bootstrap/host_capabilities.py` (`host_capabilities` in CTest) holds each
+row for both capabilities, a module written byte by byte included. `bone run` on E itself ends as in the
 last row. Code under a probe gets none either: a module of probes is given only
 `bone:argument` and the phase import.
 
@@ -275,8 +281,9 @@ symbolic link. With a seed from before, whose `resolution` nobody answers any
 more, `bone_seed` fails on every package with a dependency;
 `tests/seed-differs.txt` lists those until the next seed. From stage 2 on
 `bone_seed` can run no probe, whatever the seed's age, since the seed always has
-`NoProbeModules`; `scripts/update-seed.sh` empties that list, so stage 2 needs
-another way to leave the cases with probes out of `programs_seed`.
+`NoProbeModules`. `scripts/update-seed.sh` empties that list, so what runs
+probes is not a case of `tests/programs` but a script of its own, which CTest
+runs with `bone` and never with `bone_seed`: `tests/probes/probes.py`.
 
 The order:
 
@@ -299,8 +306,7 @@ once.
 
 1. **`PackagePaths` replaces `resolution`** (built): the counts are in
    section 9.
-2. **`ProbeModules`, in stage 1 of the probes:** 50 lines of Bone, 210 of C, within
-   the 250 that design counted. Medium risk: the thread and the limits.
+2. **`ProbeModules`, in stage 1 of the probes** (built): section 10.
 
 _Tests of stage 1:_ the existing cases of packages reached through symbolic links;
 each row of section 5; B = C. ROADMAP's known gap is then deleted, and
@@ -352,3 +358,27 @@ Where it differs from the design above, which is corrected:
 
 177 lines of Bone added and 112 removed, most of them the parameter's new name
 and type; 102 of C added and 98 removed; 55 of CMake added and 31 removed.
+
+## 10. ProbeModules as built
+
+Where it differs from the design above, which is corrected:
+
+- `call` also requires `limits.call_depth <= 10000`. The stack of a module's
+  thread is sized when the module is loaded, before any limit is known, so the
+  limit must have a greatest value; it is the one probes use.
+- There is one kept thread for each module, not one for all (4.5). `bone run`
+  and `bone test` use it too, and the code that started a thread for each call
+  is gone.
+- The memory is given its full size before the first call and is not grown in
+  one. So a machine that has no memory to give is a `Refused`, never a
+  "memory limit exceeded" that would be taken for the function's. A call with a
+  smaller limit than an earlier one gets a new instance.
+- Loading has its own limit of steps, though a module of probes has no start
+  function to use them.
+- Running out of steps is read from the engine before the failure globals,
+  which may still hold the failure of the call before when the steps end while
+  the input is being placed.
+
+Handles of loaded modules are numbers from 2^33 on, in a table of their own. A
+handle that is in neither range ends the compiler with
+failure code 5, as a wrong handle of a directory does.
