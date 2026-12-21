@@ -150,6 +150,7 @@ public enum Routine {
     bytes_at,
     byte_check,
     list_append,
+    list_reserve,
     list_concat,
     text_hash,
 }

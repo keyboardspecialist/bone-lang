@@ -86,7 +86,7 @@ function routine_type(e: inout Emitter, wanted: Routine) -> Int64 effects { pure
         text_to_int | utf8_valid | text_hash => function_type(inout e, [i64()], [i64()])
         byte_check => function_type(inout e, [i64(), i64(), i64()], [i64()])
         find | list_slot | bytes_at => function_type(inout e, [i64(), i64(), i64(), i64()], [i64()])
-        list_append | list_concat => function_type(inout e, [i64(), i64(), i64()], [i64()])
+        list_append | list_reserve | list_concat => function_type(inout e, [i64(), i64(), i64()], [i64()])
         index_failure | bytes_index_failure => function_type(inout e, [i64(), i64(), i64(), i64()], [])
         neg => function_type(inout e, [i64(), i32(), i32()], [i64()])
     }

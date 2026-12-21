@@ -1449,7 +1449,8 @@ function lower_assignment(ir: Ir, e: inout Emitter, b: inout Body, statement: Ir
 /// without building the literal. Otherwise the right-hand side is evaluated
 /// first, and the value is extended in place when the place holds it alone
 /// and its block has room, so building it piece by piece copies each piece
-/// a bounded number of times.
+/// a bounded number of times. `list += [a, b]` stores its elements without
+/// building the literal too.
 function lower_extend(ir: Ir, e: inout Emitter, b: inout Body, place: Place, keys: List<Int64>, ty: Int64, value: IrExpr) -> () effects { pure } {
     let list_place = is_list(ir, e, ty)
     let place_shape = shape(ir, inout e, ty)
@@ -1481,6 +1482,11 @@ function lower_extend(ir: Ir, e: inout Emitter, b: inout Body, place: Place, key
             return
         }
     }
+    if list_place && value.kind is collection(_, _) {
+        let collection(_, operands) = value.kind else { return }
+        extend_list(ir, inout e, inout b, place, keys, place_shape, operands)
+        return
+    }
     let held = lower_borrowed(ir, inout e, inout b, value, value)
     let more = stash(inout b)
     let address = walk_to_slot(ir, inout e, inout b, place, keys, false)
@@ -1495,6 +1501,36 @@ function lower_extend(ir: Ir, e: inout Emitter, b: inout Body, place: Place, key
     let extended = stash(inout b)
     set_slot(ir, inout e, inout b, place, address, extended)
     drop_borrowed(ir, inout e, inout b, held)
+}
+
+/// `list += [a, b]` on a place whose indexes are in keys: the elements are
+/// evaluated, then room is made after the old ones (list_reserve), and the
+/// list takes them over.
+function extend_list(ir: Ir, e: inout Emitter, b: inout Body, place: Place, keys: List<Int64>, place_shape: Int64, operands: List<Operand>) -> () effects { pure } {
+    let kept = lower_kept(ir, inout e, inout b, operands)
+    let count = length(kept)
+    let address = walk_to_slot(ir, inout e, inout b, place, keys, false)
+    slot_value(ir, inout e, inout b, place, address)
+    constant(inout b, count)
+    constant(inout b, place_shape)
+    call(inout b.code, routine(ir, inout e, Routine.list_reserve))
+    let extended = stash(inout b)
+    set_slot(ir, inout e, inout b, place, address, extended)
+    // The address of the first new element, less the header.
+    read_local(inout b, extended)
+    read_local(inout b, extended)
+    read_slot(inout b, 1)
+    constant(inout b, count)
+    i64_sub(inout b.code)
+    constant(inout b, 3)
+    i64_shl(inout b.code)
+    i64_add(inout b.code)
+    let end_address = stash(inout b)
+    for at in 0 .. count {
+        object_address(inout b, end_address)
+        give_kept(inout b, kept[at])
+        i64_store(inout b.code, 8 * (collection_header() + at))
+    }
 }
 
 /// `bytes += [a, b]` on a place whose indexes are in keys: each byte is
