@@ -176,7 +176,7 @@ effects { probe_modules.call<module_>, fails<Refused> }
         return (tally, if tally.unfinished != 0 { "it did not finish on any input" } else if tally.refused != 0 {
             "no generated input satisfied its requires"
         } else {
-            "no value of " + (if g.lacking == "" { "a refined type" } else { g.lacking }) + " could be generated"
+            "no value of " + (if g.lacking == "" { "a parameter" } else { g.lacking }) + " could be generated"
         })
     }
     if tally.example is some(example) {

@@ -851,24 +851,17 @@ function deepest_random() -> Int64 effects { pure } { return 24 }
 /// How deep a value is built at all.
 function deepest_built(m: Material) -> Int64 effects { pure } { return 2 * deepest_random() + length(m.shapes.list) }
 
-/// Notes that no value of a type could be built.
+/// Notes the name of the first type no value could be built of.
 function lack(g: inout Generator, name: Text) -> () effects { pure } {
     if g.lacking == "" { g.lacking = name }
 }
 
-/// The name of a type a value could not be built of.
+/// The name of a type that is declared, or empty: of another type, no value
+/// satisfies what the refined type around it states.
 function type_name(shapes: Shapes, ty: Int64) -> Text effects { pure } {
     return match shapes.list[ty] {
         record_(name, _, _) | enum_(name, _, _) | wrapper(name, _, _, _, _) => name
-        integer => "Int64"
-        boolean => "Bool"
-        text => "Text"
-        bytes => "Bytes"
-        unit => "()"
-        tuple(_) => "a tuple"
-        list(_) => "List"
-        map(_, _) => "Map"
-        opaque => { unreachable }
+        _ => ""
     }
 }
 
@@ -990,14 +983,17 @@ decreases { 4 * (deepest_built(m) - depth) + 2 }
             }
             return variant_of(module_, m, inout g, ty, index, depth)
         }
-        wrapper(_, inner, _, constrained, checked) => {
+        wrapper(name, inner, _, constrained, checked) => {
             let part = stated_of(stated, "value")
             let own = m.stated[ty]
             if constrained && checked >= 0 && !own.complete {
                 return refined_of(module_, m, inout g, ty, joined(own, part, true), !stated.any_, depth)
             }
             let within_both = if own.any_ { joined(own, part, true) } else { part }
-            let some(value) = value_of(module_, m, inout g, inner, within_both, depth + 1) else { return Option.none }
+            let some(value) = value_of(module_, m, inout g, inner, within_both, depth + 1) else {
+                lack(inout g, name)
+                return Option.none
+            }
             Value.wrapped(value)
         }
         _ => { unreachable }
@@ -1057,7 +1053,10 @@ decreases { 4 * (deepest_built(m) - depth) + 1 }
         for _ in 0 .. batch {
             g.nodes = nodes
             g.seen = seen
-            let some(value) = value_of(module_, m, inout g, inner, stated, depth + 1) else { return Option.none }
+            let some(value) = value_of(module_, m, inout g, inner, stated, depth + 1) else {
+                lack(inout g, name)
+                return Option.none
+            }
             candidates += [Value.wrapped(value)]
         }
         g.seen = seen
