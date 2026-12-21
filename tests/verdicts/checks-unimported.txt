@@ -4067,27 +4067,27 @@ wasm_emit_body.bone:3:5: BONE-PARSE-003: expected a declaration; found identifie
 202:9: BONE-MATCH-001: variant pattern requires an exact enum value
 213:57: BONE-TYPE-027: capabilities and function values have no equality, nor do values that hold one
 @ compiler/wasm_build.bone errors
-51:34: BONE-RESOLVE-002: unresolved name
-57:22: BONE-RESOLVE-002: unresolved name
-62:38: BONE-RESOLVE-002: unresolved name
-64:31: BONE-RESOLVE-002: unresolved name
-68:31: BONE-RESOLVE-002: unresolved name
-68:74: BONE-RESOLVE-002: unresolved name
-68:102: BONE-RESOLVE-002: unresolved name
-74:32: BONE-RESOLVE-002: unresolved name
-74:69: BONE-RESOLVE-002: unresolved name
-84:38: BONE-RESOLVE-002: unresolved name
-88:17: BONE-RESOLVE-002: unresolved name
-90:17: BONE-RESOLVE-002: unresolved name
-100:50: BONE-RESOLVE-002: unresolved name
-106:31: BONE-RESOLVE-002: unresolved name
-124:31: BONE-RESOLVE-002: unresolved name
-133:59: BONE-RESOLVE-002: unresolved name
-133:89: BONE-RESOLVE-002: unresolved name
-144:27: BONE-RESOLVE-002: unresolved name
-145:61: BONE-RESOLVE-002: unresolved name
-149:25: BONE-RESOLVE-002: unresolved name
-155:27: BONE-RESOLVE-002: unresolved name
+52:34: BONE-RESOLVE-002: unresolved name
+58:22: BONE-RESOLVE-002: unresolved name
+63:38: BONE-RESOLVE-002: unresolved name
+65:31: BONE-RESOLVE-002: unresolved name
+69:31: BONE-RESOLVE-002: unresolved name
+69:74: BONE-RESOLVE-002: unresolved name
+69:102: BONE-RESOLVE-002: unresolved name
+75:32: BONE-RESOLVE-002: unresolved name
+75:69: BONE-RESOLVE-002: unresolved name
+85:38: BONE-RESOLVE-002: unresolved name
+89:17: BONE-RESOLVE-002: unresolved name
+91:17: BONE-RESOLVE-002: unresolved name
+101:50: BONE-RESOLVE-002: unresolved name
+107:31: BONE-RESOLVE-002: unresolved name
+125:31: BONE-RESOLVE-002: unresolved name
+134:59: BONE-RESOLVE-002: unresolved name
+134:89: BONE-RESOLVE-002: unresolved name
+145:27: BONE-RESOLVE-002: unresolved name
+146:61: BONE-RESOLVE-002: unresolved name
+150:25: BONE-RESOLVE-002: unresolved name
+156:27: BONE-RESOLVE-002: unresolved name
 @ compiler/wasm_emit.bone errors
 239:5: BONE-RESOLVE-002: unresolved name
 244:5: BONE-RESOLVE-002: unresolved name
