@@ -99,7 +99,7 @@ function(make_patch name)
     configure_file("${FIXTURE_DIR}/patches/${name}.patch" "${WORK_DIR}/${name}.patch" @ONLY)
 endfunction()
 foreach(patch append in after after_in remove multi stale unknown failing identity
-    stable_identity duplicate broken_ensures)
+    stable_identity duplicate broken_ensures holding)
     make_patch(${patch})
 endforeach()
 
@@ -244,6 +244,36 @@ expect_file(remove "${package}/catalog.bone" catalog_removed.bone)
 if(NOT remove_output MATCHES "^removed  function shop.catalog::unused_helper  base fp:${UNUSED_FP}\nwrote [^\n]*/catalog.bone\n\nremoved function shop.catalog::unused_helper\n")
     message(FATAL_ERROR "remove report: ${remove_output}")
 endif()
+
+# ---- Held capabilities -------------------------------------------------------
+
+# The delta is that of `bone diff --no-source`, with what the declarations hold:
+# one changed to hold a capability and one added that holds one, then the
+# patch that takes both back.
+foreach(step holding holding_undo)
+    if(step STREQUAL "holding")
+        fresh_copy(holding)
+    else()
+        string(REGEX MATCH "replaced [^\n]*  new fp:([0-9a-f]+)\nadded [^\n]*  new fp:([0-9a-f]+)\n" ignored "${holding_output}")
+        set(HOLDING_FP "${CMAKE_MATCH_1}")
+        set(ANNOUNCE_FP "${CMAKE_MATCH_2}")
+        make_patch(holding_undo)
+    endif()
+    file(REMOVE_RECURSE "${WORK_DIR}/holding_before")
+    file(COPY "${package}/" DESTINATION "${WORK_DIR}/holding_before")
+    run_bone(${step} patch "${package}" "${WORK_DIR}/${step}.patch")
+    expect_success(${step})
+    string(REPLACE "${package}" "<package>" holding_report "${${step}_output}")
+    file(READ "${FIXTURE_DIR}/expected/${step}.txt" expected_holding)
+    if(NOT holding_report STREQUAL expected_holding)
+        message(FATAL_ERROR "${step} report differs:\n${holding_report}")
+    endif()
+    run_bone(holding_diff diff --no-source "${WORK_DIR}/holding_before" "${package}")
+    string(FIND "${${step}_output}" "\n\n${holding_diff_output}" holding_diff_at)
+    if(NOT holding_diff_result EQUAL 0 OR holding_diff_at EQUAL -1)
+        message(FATAL_ERROR "${step}: the delta is not that of bone diff:\n${${step}_output}${holding_diff_output}")
+    endif()
+endforeach()
 
 # ---- A multi-operation patch, read from stdin, and its dry run ---------------
 

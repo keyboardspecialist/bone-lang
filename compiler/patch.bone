@@ -1,6 +1,6 @@
 module patch
 
-use contract_diff.{DeltaOptions, SourceLines, delta}
+use contract_diff.{DeltaOptions, SourceLines, delta, held_names}
 use declarations.{Index, Indexed, ViewFile, candidates, index_build, index_files, kind_and_name, kind_word, name_of, path_of, resolve_target, stable_span, view_file}
 use format.format_source
 use load.{Build, Given, Naming, load}
@@ -8,7 +8,7 @@ use parser.parse
 use report.{check_files, escaped_field, human}
 use resolved.DeclarationKind
 use syntax.Declaration
-use tools.{Operand, err, exit, out}
+use tools.{Operand, Program, err, exit, out}
 
 // `bone patch`: reads a patch, resolves its operations
 // against the package, splices them into the files by declaration span,
@@ -666,14 +666,16 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
             return [err(message), exit(2)]
         }
     }
-    let (old_build, old) = match check_files(source, prelude, resolution, path, naming, Option.none) {
+    let old_program = match check_files(source, prelude, resolution, path, naming, Option.none) {
         unloadable(message) => { return [err("bone: " + message + "\n"), exit(1)] }
         rejected(diagnostics) => {
             return [err(failure("bone: '" + operand.shown + "' does not check; the patch was not applied\n",
                 human(diagnostics))), exit(1)]
         }
-        accepted(build, _, _, _) => (build, index_build(build))
+        accepted(build, ir, _, facts) => Program { build, ir, index = index_build(build), facts }
     }
+    let old_build = old_program.build
+    let old = old_program.index
     let package = Package { path = operand.shown, directory = old_build.packaged }
     var resolver = Resolver { index = old, package, name, errors = "" }
     resolve_all(inout resolver, inout operations)
@@ -704,11 +706,12 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
     }
     let heading = "bone: the patched package does not check; nothing was written\n"
         + "bone: positions below refer to the patched text\n"
-    let new = match check_files(source, prelude, resolution, path, naming, Option.some(given)) {
+    let new_program = match check_files(source, prelude, resolution, path, naming, Option.some(given)) {
         unloadable(message) => { return [err(heading + "bone: " + message + "\n"), exit(1)] }
         rejected(diagnostics) => { return [err(failure(heading, human(diagnostics))), exit(1)] }
-        accepted(build, _, _, _) => reindexed(old, changed, build)
+        accepted(build, ir, _, facts) => Program { build, ir, index = reindexed(old, changed, build), facts }
     }
+    let new = new_program.index
     var report = report_operations(package, operations, old, new)
     var records: List<Text> = []
     root = 0
@@ -730,8 +733,8 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
     if !dry_run { records += ["@@ commit\n"] }
     report += "\n" + delta(old, new, DeltaOptions {
         lines = SourceLines.none,
-        old_held = [],
-        new_held = [],
+        old_held = held_names(old_program),
+        new_held = held_names(new_program),
         manifest_entry = "",
         boundaries_summary = "",
     })
