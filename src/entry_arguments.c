@@ -1,5 +1,3 @@
-#include "bone/lexer.h"
-
 #include "program_description.h"
 
 #include <stdarg.h>
@@ -175,6 +173,73 @@ static BoneHostValue *set_aggregate(Reader *reader, BoneHostValue *value,
     return items;
 }
 
+/* Writes the UTF-8 encoding of a scalar value and returns its length. */
+static size_t utf8_encode(uint32_t code_point, char output[4]) {
+    if (code_point < 0x80) {
+        output[0] = (char)code_point;
+        return 1;
+    }
+    if (code_point < 0x800) {
+        output[0] = (char)(0xC0 | (code_point >> 6));
+        output[1] = (char)(0x80 | (code_point & 0x3F));
+        return 2;
+    }
+    if (code_point < 0x10000) {
+        output[0] = (char)(0xE0 | (code_point >> 12));
+        output[1] = (char)(0x80 | ((code_point >> 6) & 0x3F));
+        output[2] = (char)(0x80 | (code_point & 0x3F));
+        return 3;
+    }
+    output[0] = (char)(0xF0 | (code_point >> 18));
+    output[1] = (char)(0x80 | ((code_point >> 12) & 0x3F));
+    output[2] = (char)(0x80 | ((code_point >> 6) & 0x3F));
+    output[3] = (char)(0x80 | (code_point & 0x3F));
+    return 4;
+}
+
+typedef enum {
+    ESCAPE_VALID,
+    /* A backslash before a character that starts no escape. */
+    ESCAPE_UNKNOWN,
+    /* `\u` not followed by `{`, one to six hexadecimal digits naming a
+       Unicode scalar value, and `}`. */
+    ESCAPE_MALFORMED,
+} Escape;
+
+/* Reads the escape whose backslash is text[*index], within text[0, length),
+   as a text literal has them (compiler/lexer.bone reads those):
+   `\n \r \t \\ \" \'` or `\u{h}`. Stores its code point and moves *index
+   past it. */
+static Escape read_escape(const char *text, size_t length, size_t *index,
+    uint32_t *code_point) {
+    size_t at = *index + 1;
+    char escaped = at < length ? text[at] : '\0';
+    switch (escaped) {
+        case 'n': *code_point = '\n'; break;
+        case 'r': *code_point = '\r'; break;
+        case 't': *code_point = '\t'; break;
+        case '\\': case '"': case '\'': *code_point = (unsigned char)escaped; break;
+        case 'u': {
+            if (++at >= length || text[at] != '{') return ESCAPE_MALFORMED;
+            uint32_t value = 0;
+            size_t digits = 0;
+            for (++at; at < length && digits < 7 && digit_value(text[at], 16) >= 0; ++at) {
+                value = value * 16 + (uint32_t)digit_value(text[at], 16);
+                ++digits;
+            }
+            if (digits == 0 || digits > 6 || at >= length || text[at] != '}'
+                || value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF)) {
+                return ESCAPE_MALFORMED;
+            }
+            *code_point = value;
+            break;
+        }
+        default: return ESCAPE_UNKNOWN;
+    }
+    *index = at + 1;
+    return ESCAPE_VALID;
+}
+
 /* A text in double quotes, with the escapes of a text literal. */
 static bool read_text(Reader *reader, BoneHostValue *value) {
     skip_space(reader);
@@ -201,15 +266,15 @@ static bool read_text(Reader *reader, BoneHostValue *value) {
         }
         size_t escape = index;
         uint32_t code_point = 0;
-        BoneEscape read = bone_escape_read(reader->text + start, length, &index, &code_point);
-        if (read != BONE_ESCAPE_VALID) {
-            return read == BONE_ESCAPE_UNKNOWN
+        Escape read = read_escape(reader->text + start, length, &index, &code_point);
+        if (read != ESCAPE_VALID) {
+            return read == ESCAPE_UNKNOWN
                 ? reject(reader, "unknown escape '\\%c' at offset %zu",
                     reader->text[start + escape + 1], start + escape)
                 : reject(reader, "malformed '\\u' escape at offset %zu: write \\u{h} with "
                     "one to six hexadecimal digits naming a Unicode scalar value", start + escape);
         }
-        written += bone_utf8_encode(code_point, bytes + written);
+        written += utf8_encode(code_point, bytes + written);
     }
     reader->at = start + length + 1;
     value->kind = BONE_HOST_VALUE_TEXT;

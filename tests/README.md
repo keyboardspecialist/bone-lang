@@ -1,8 +1,9 @@
 # Tests
 
-Tests are plain CTest tests: C executables under `tests/*_tests.c` and CMake
-scripts that drive the `bone` binary. There is no wrapper or runner; `ctest`
-runs each test command directly and a test passes when it exits 0.
+Tests are plain CTest tests: CMake and Python scripts that drive the `bone`
+binary. There is no wrapper or runner; `ctest` runs each test command
+directly and a test passes when it exits 0. The compiler's own unit tests are
+the `test` blocks of `compiler/` (`compiler_tests`).
 
 ## Build
 
@@ -24,19 +25,11 @@ cmake --build build
 
 ```sh
 ctest --test-dir build -j 8                      # everyday run
-ctest --test-dir build -R '^ir$' --output-on-failure   # one test
-build/bone_ir_tests                              # or run the executable directly
+ctest --test-dir build -R '^programs_wasm$' --output-on-failure   # one test
 ```
 
-Every test has labels:
-
-| Label  | Meaning |
-|--------|---------|
-| `unit` | C tests of the compiler library (front end, IR, formatter, ...) |
-| `cli`  | CMake scripts that run `bone` and check exit codes and output |
-
 Tests time out after 120 s (180 s with sanitizers; 900 s for the corpus and
-the Bone-program scripts). `ctest -N -L <label>` lists what a label selects.
+the Bone-program scripts). `ctest -N` lists them.
 
 ## The bootstrap
 
@@ -72,11 +65,11 @@ python3 tests/programs/run.py --bone build/bone arith_add    # selected cases
 Each program is built once by the compiler `bone` embeds, and every `run`
 of it executes the module; `check`, `fmt` and `test` runs are made from the
 source. Every run must produce the expected outputs byte for byte. CTest
-runs the corpus as `programs_wasm` (label `cli`). It uses one worker per logical core (`BONE_TEST_JOBS`) and tells CTest so through
+runs the corpus as `programs_wasm`. It uses one worker per logical core (`BONE_TEST_JOBS`) and tells CTest so through
 the test's `PROCESSORS` property, so `ctest -j` does not oversubscribe the
 machine.
 
-`programs_js_host` (label `cli`, registered when CMake finds `node`)
+`programs_js_host` (registered when CMake finds `node`)
 runs some cases' built modules under Node through the JavaScript host
 `host/bone.mjs` and holds them to the same expectations
 (`tests/programs/js_host.py`, which lists the cases; `js_host.mjs` gives the
@@ -84,12 +77,9 @@ JavaScript values for runs whose arguments are written Bone values). It also
 runs `examples/wasm_account`. Node before 16 is given
 `--experimental-wasm-bigint`.
 
-`lexer_example` (label `cli`) lexes every `.bone` file of the corpus and
-the examples with `examples/lexer`, which counts tokens with the Bone lexer
-of `compiler/`, and with the C lexer (`tests/lexer_counts.c`), and requires
-the same number of tokens of each kind; it then lexes a 1 MB input and prints
-the time it takes (`tests/lexer_example.py`). The example is built once
-and its module does this. `lexer_example_tests` runs the
+`lexer_example` counts the tokens of a 1 MB input with `examples/lexer`,
+which uses the lexer of `compiler/`, and prints the time it takes
+(`tests/lexer_example.py`). `lexer_example_tests` runs the
 example's own tests.
 
 ### Recorded verdicts
@@ -145,7 +135,16 @@ same of the seed.
 
 `compiler_tests` runs the package's own tests.
 
-`json_example` (label `cli`) formats a generated 4 MB JSON document with
+### Fuzzing
+
+`tests/fuzz_compiler.py` makes broken programs out of the corpus and gives
+them to the compiler, which must reject or build each one, never fail on it.
+Input I of seed S is always the same, so a failure can be made again.
+`compiler_fuzz` runs 500 inputs; CI's `fuzz-smoke` runs more with the host
+under ASan and UBSan. A failing input is written to `fuzz-failures/`; keep it
+as a case of the program corpus once it is fixed.
+
+`json_example` formats a generated 4 MB JSON document with
 `examples/json`, a JSON reader and formatter written in Bone, and requires
 exactly the output of Python's `json.dumps(..., indent=2,
 ensure_ascii=False)` (`tests/json_example.py`). The corpus case
@@ -169,10 +168,6 @@ counterpart.
 
 All registration is in the top-level `CMakeLists.txt`.
 
-- **C test:** create `tests/<name>_tests.c` with an ordinary `main` that
-  returns non-zero on failure, then add `bone_add_c_test(<name> LABELS unit)`.
-  The executable is `bone_<name>_tests`; `BONE_TEST_SOURCE_DIR` is defined as
-  the repository root.
 - **CLI test:** write a CMake script that runs `${BONE_EXECUTABLE}` with
   `execute_process` and calls `message(FATAL_ERROR ...)` on a mismatch, then
   register it with `bone_add_test(<name> LABELS cli COMMAND ${CMAKE_COMMAND}
@@ -182,6 +177,4 @@ All registration is in the top-level `CMakeLists.txt`.
   once and reuses the module, and runs independent work in parallel
   (`tests/bone_runs.py`).
 
-C tests link `bone_compiler`, the same library the `bone` binary links; it has
-no test hooks. Stress baselines live in `tests/stress/` (see its README) and
-libFuzzer targets in `fuzz/`.
+Stress baselines live in `tests/stress/` (see its README).

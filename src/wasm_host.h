@@ -136,14 +136,11 @@ typedef struct {
 bool bone_wasm_host_serialize(const BoneWasmHostRequest *request, uint8_t **bytes,
     size_t *length, BoneWasmHostOutcome *outcome);
 
-/* Always fills outcome; returns false when the status is BONE_WASM_HOST_ERROR. */
-bool bone_wasm_host_run(const BoneWasmHostRequest *request, BoneWasmHostOutcome *outcome);
 void bone_wasm_host_outcome_free(BoneWasmHostOutcome *outcome);
 
 /*
- * A module compiled and instantiated once and then called repeatedly, as
- * bone_wasm_host_run would call it each time. Every exported call starts from
- * a reset heap and reset failure state, so calls are independent. Each call's
+ * A module compiled and instantiated once and then called repeatedly. Every
+ * exported call starts from a reset heap and reset failure state, so calls are independent. Each call's
  * request must have the bytes, import names and parameter counts, stack_bytes
  * and fuel metering (zero or not) of the request the instance was opened
  * with; its entry, arguments, import functions and contexts, call-depth limit,
@@ -154,7 +151,7 @@ typedef struct BoneWasmHostInstance BoneWasmHostInstance;
 /* On failure fills outcome with BONE_WASM_HOST_ERROR and returns false. */
 bool bone_wasm_host_open(const BoneWasmHostRequest *request,
     BoneWasmHostInstance **instance, BoneWasmHostOutcome *outcome);
-/* As bone_wasm_host_run, on an open instance. */
+/* Always fills outcome; returns false when the status is BONE_WASM_HOST_ERROR. */
 bool bone_wasm_host_call(BoneWasmHostInstance *instance,
     const BoneWasmHostRequest *request, BoneWasmHostOutcome *outcome);
 void bone_wasm_host_close(BoneWasmHostInstance *instance);

@@ -10,9 +10,9 @@ exit status, standard output, standard error or the files they write. The
 inputs are the packages of the corpus (tests/programs, examples, the CLI
 fixtures and compiler/) and altered copies of them, made in a scratch
 directory: declarations renamed, removed, reordered and edited, `@stable`
-tokens added and moved, and the boundary lines of manifests changed. It was
-written for stage 5 of docs/design/retire-c-front-end.md, to hold the
-contract tools ported to Bone to the C ones they replace.
+tokens added and moved, and the boundary lines of manifests changed. OLD
+can be build/bone_seed, `bone` with the compiler of the seed, to see what
+the changes since the seed do to the tools.
 
 With --every N it runs a deterministic sample: the cases are grouped by
 kind (the label without the unit, file and declaration it names), and of
