@@ -23,7 +23,6 @@ layer (attestations, evidence envelopes, `bone verify`; Appendix B).
 - No C is left but the host: stages 5 and 6 of
   [docs/design/retire-c-front-end.md](docs/design/retire-c-front-end.md).
 - Probes bring back `--evidence` and the behavior checks of `diff` and `patch`.
-- The compiler's own `bone.package` confines its capabilities with boundaries.
 - Each known gap below is fixed or moved after v0.1.
 
 ## Now: self-hosting
