@@ -184,3 +184,9 @@ All registration is in the top-level `CMakeLists.txt`.
   (`tests/bone_runs.py`).
 
 Stress baselines live in `tests/stress/` (see its README).
+
+`tests/diff_cli/selection.py` runs `bone diff` on the twenty recorded changes of
+`experiments/contract-review-3` with and without `--every-function`, which runs
+every function, and fails when a report differs: the functions `bone diff`
+leaves out must not change it. It takes minutes, so CI's Linux job runs it after
+the suite.
