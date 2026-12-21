@@ -1386,6 +1386,27 @@ static void writes_free(BoneWasmCliWrite *writes, size_t count) {
     free(writes);
 }
 
+/* Adds the file named (escaped) by a `@@ write`, `@@ create` or `@@ remove`
+   record to writes, with the bytes that follow it from at: original_length
+   bytes when it has an original, then rewritten_length bytes when it has
+   new bytes. False when they are missing or memory runs out. */
+static bool add_write(BoneWasmCliWrite **writes, size_t *count, char *name, const char **at,
+    const char *end, size_t original_length, size_t rewritten_length, bool has_original,
+    bool has_rewritten) {
+    BoneWasmCliWrite *grown = realloc(*writes, (*count + 1) * sizeof(**writes));
+    if (grown == NULL) return false;
+    *writes = grown;
+    BoneWasmCliWrite *write = &grown[(*count)++];
+    memset(write, 0, sizeof(*write));
+    unescape_field(name);
+    write->path = strdup(name);
+    write->original_length = original_length;
+    write->rewritten_length = rewritten_length;
+    return write->path != NULL
+        && (!has_original || (write->original = take_bytes(at, end, original_length)) != NULL)
+        && (!has_rewritten || (write->rewritten = take_bytes(at, end, rewritten_length)) != NULL);
+}
+
 /* Reads the records the tool printed (tool_main in compiler/tools.bone)
    from at to end and does what they say; the exit status, or -1 when they
    are malformed. */
@@ -1413,25 +1434,15 @@ static int tool_records(const char *at, const char *end, BoneWasmCliCommit commi
                 at += first;
             }
         } else if (sscanf(line, "@@ write %zu %zu %n", &first, &second, &name) == 2 && name > 0) {
-            BoneWasmCliWrite *grown = realloc(writes, (write_count + 1) * sizeof(*writes));
-            if (grown == NULL) {
-                read = false;
-            } else {
-                writes = grown;
-                BoneWasmCliWrite *write = &writes[write_count++];
-                memset(write, 0, sizeof(*write));
-                unescape_field(line + name);
-                write->path = strdup(line + name);
-                write->original_length = first;
-                write->rewritten_length = second;
-                read = write->path != NULL
-                    && (write->original = take_bytes(&at, end, first)) != NULL
-                    && (write->rewritten = take_bytes(&at, end, second)) != NULL;
-            }
-        } else if (strcmp(line, "@@ commit") == 0) {
+            read = add_write(&writes, &write_count, line + name, &at, end, first, second, true, true);
+        } else if (sscanf(line, "@@ create %zu %n", &second, &name) == 1 && name > 0) {
+            read = add_write(&writes, &write_count, line + name, &at, end, 0, second, false, true);
+        } else if (sscanf(line, "@@ remove %zu %n", &first, &name) == 1 && name > 0) {
+            read = add_write(&writes, &write_count, line + name, &at, end, first, 0, true, false);
+        } else if (strcmp(line, "@@ commit") == 0 || sscanf(line, "@@ commit %d", &exit_status) == 1) {
             if (!commit(context, writes, write_count)) {
                 free(line);
-                status = 1;
+                status = exit_status != 0 ? exit_status : 1;
                 break;
             }
         } else if (sscanf(line, "@@ exit %d", &exit_status) == 1) {

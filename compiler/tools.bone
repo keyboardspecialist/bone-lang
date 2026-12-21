@@ -6,6 +6,7 @@ use declarations.{Index, header_of, index_build, resolve_target, unresolved}
 use ir.Ir
 use load.{Build, Given, Naming}
 use patch.apply
+use merge.{merge_file, merge_packages}
 use report.{check_files, human}
 use typecheck.BoundaryFacts
 
@@ -101,6 +102,29 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
 ///   `where-needed` or `all` for `--no-source`, the default and `--source`.
 /// - `--contracts [--all] [--calls] [--targets] [--stats] [--json] PATH
 ///   RESOLVED [TARGET...]`: `bone contracts` (see contract_view.bone).
+/// - `--merge MODE OUTPUT BASE RESOLVED OURS RESOLVED THEIRS RESOLVED`:
+///   `bone merge` (merge.merge_packages; MODE is `dry`, `new` or `place`,
+///   OUTPUT empty when none is given).
+/// - `--merge-file BASE OURS THEIRS NAME`: `bone merge-file`
+///   (merge.merge_file); the host gives the three files' bytes in memory,
+///   beside the prelude, as `merge-base`, `merge-ours` and `merge-theirs`.
+///
+/// Besides `@@ out`, `@@ err` and `@@ exit`, a tool that writes files
+/// prints records the host collects, then `@@ commit` or `@@ commit S`:
+/// the host writes all the files collected so far, or none, and when it
+/// cannot, it has said why and the command exits with S (1 when not given)
+/// without reading further records. A record names its file NAME escaped
+/// as report.escaped_field escapes it:
+///
+/// - `@@ write L M NAME`, L bytes and M bytes: rewrite the file, read as
+///   the L bytes, with the M bytes, unless it changed since it was read.
+/// - `@@ create M NAME` and M bytes: create the file, and the directories
+///   above it, with the M bytes.
+/// - `@@ remove L NAME` and L bytes: remove the file, read as the L bytes,
+///   unless it changed since it was read.
+///
+/// What the host does with them is the command's: `bone merge` into a new
+/// directory creates it from its `@@ create` records with NAME below it.
 public function tool_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     resolution: borrow capability Configuration, console: borrow capability Console,
     errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
@@ -128,6 +152,25 @@ effects {
             arguments[4] == "--dry-run") {
             console.write(printed)
         }
+        return 0
+    }
+    if mode == "--merge" && length(arguments) == 9 {
+        let operands = [operand_at(arguments, 3), operand_at(arguments, 5), operand_at(arguments, 7)]
+        console.write(merge_packages(source, prelude, resolution, operands, arguments[2], arguments[1]))
+        return 0
+    }
+    if mode == "--merge-file" && length(arguments) == 5 {
+        var texts: List<Bytes> = []
+        for side in ["base", "ours", "theirs"] {
+            let text = try prelude.read_bytes("merge-" + side) recover {
+                _: FileError => {
+                    errors.write("compiler: --merge-file: the host gave no " + side + " version\n")
+                    return 2
+                }
+            }
+            texts += [text]
+        }
+        console.write(merge_file(slice(arguments, 1, 4), texts, arguments[4]))
         return 0
     }
     if mode == "--diff" && length(arguments) == 6 {

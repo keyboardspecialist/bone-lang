@@ -119,8 +119,9 @@ typedef struct {
     size_t length;
 } BoneWasmCliInput;
 
-/* A file a contract tool rewrites: its path, the bytes it read, and its
-   new bytes. */
+/* A file a contract tool rewrites (`@@ write`): its path, the bytes it
+   read, and its new bytes. original is NULL for a file the tool creates
+   (`@@ create`), and rewritten is NULL for one it removes (`@@ remove`). */
 typedef struct {
     char *path;
     char *original;
@@ -130,7 +131,9 @@ typedef struct {
 } BoneWasmCliWrite;
 
 /* Writes the files a contract tool rewrites, all or none; false when it
-   wrote none, having said why. */
+   wrote none, having said why. The tool's `@@ commit` record calls it with
+   the files collected so far; on false the command exits with the status
+   `@@ commit S` gives, or 1 (see tool_main in compiler/tools.bone). */
 typedef bool (*BoneWasmCliCommit)(void *context, const BoneWasmCliWrite *writes, size_t count);
 
 /*
