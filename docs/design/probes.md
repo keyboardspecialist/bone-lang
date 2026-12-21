@@ -243,6 +243,10 @@ and 34 µs when each gets a new thread, as `bone_wasm_host_call` does now. The
 seed is not affected. It runs with its own signature, and A, built from the
 new sources, is run by the new host.
 
+*Correction (2026-12-21):* the 0.6 µs leaves out handing the call to the thread
+and back, about 5 µs more, or 0.2 to 0.4 s on the largest diffs
+([compiler-host.md](compiler-host.md), 4.5).
+
 ### 4.5 Recording test calls
 
 In a module of probes the body of each top-level function of the root package

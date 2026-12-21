@@ -1,6 +1,7 @@
 # Design: host operations for the compiler alone
 
-Status: proposed, awaiting the owner. The owner turned down a `Directory`
+Status: decided by the owner on 2026-12-21: all three recommendations of
+section 8 accepted. The owner turned down a `Directory`
 served from memory on 2026-12-20 ([probes.md](probes.md), question 7) and
 asked for a capability only the compiler gets. This replaces section 4.4 of
 that design and the `Configuration` parameter `resolution`. The host is

@@ -982,9 +982,10 @@ counts corpus expected outputs.
 | 7 | Generic refined types | Implement in B's back end | ~40-60 lines | None | None; `interpreter_only` dropped |
 | 8 | Unnamed codes | A table of every code, meaning and phase | None | None | None |
 
-## 11. Found in stage 6, open
+## 11. Found in stage 6
 
-Nothing here is decided; the compiler does what is said below until it is.
+Every proposal below was accepted by the owner on 2026-12-21. Until each lands,
+the compiler does what is said here.
 
 **A file that is not UTF-8.** The specification says "A source file is UTF-8
 text with the extension `.bone`" and gives codes for a literal
