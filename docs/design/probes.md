@@ -1,0 +1,716 @@
+# Design: probes
+
+Status: draft for the owner's decision. No code depends on it. It is stage 7
+of [retire-c-front-end.md](retire-c-front-end.md) (section 4.4). The open
+questions are in section 12.
+
+A _probe_ is one call of one function of a package, on an input nobody wrote
+into the program for that purpose: a call a test makes, or a generated value.
+Probes bring back `bone contracts --evidence`, the `contract honored`,
+`contract broken` and `behavior:` lines of `bone diff` and `bone patch`, and
+the rejection of a patch that newly breaks a contract.
+
+## 1. Summary
+
+- **The compiler drives, the module runs.** The embedded compiler builds a
+  _module of probes_ from the IR it already has: one export for each function
+  to run and one for each test. It chooses the inputs, shrinks them, compares
+  the outcomes and writes the report, all in Bone. The host only loads the
+  module and makes the calls, about 250 lines of C.
+- **Inputs and results cross as Bone literal text**, the form diagnostics
+  show and entry arguments are read in. The writers exist
+  (`bone:render:<type>`). The readers are new, one per type, written by the
+  back end, and can later replace the argument reader in C
+  (`src/entry_arguments.c`).
+- **The specification already decides most of the feature** (section 2). This
+  design follows it, and departs from the old C code in three places where
+  that code did not: functions that take `Bytes` are run, an input on which
+  the new version does not finish is not a difference, and a function whose
+  result cannot be compared is not called the same.
+- **Not everything has to be run.** An unchanged function that reaches no
+  changed declaration cannot behave differently. Leaving those out cuts the
+  runs of the twenty recorded review changes from 130 to 150 functions to
+  between 6 and 74. Every function the C version reported on is among them.
+- **Cost, estimated from measured parts:** a small package's `bone diff` goes
+  from 0.08 s to about 0.2 s and `examples/json`'s from 0.18 s to about 0.4 s.
+  A 3,400-line package's goes from 0.6 s to between 1.2 and 2.3 s; the C
+  version took 6 to 10 s on it. `compiler/`'s gains about 3 to 4 s.
+- **Methods later; capabilities and function values not now.** In the
+  packages measured only entry points and a few helpers take a capability,
+  and only two functions take a function value.
+- Seven stages, about 3,000 lines of Bone and 250 of C in all.
+
+## 2. What the specification decides
+
+`@evidence-status`, `@bone-diff`, `@diff-inputs` and `@bone-patch` describe
+the feature and mark it "Not supported in this version". These are settled,
+and this design satisfies them:
+
+| Subject | Decided |
+| --- | --- |
+| Which functions | `--evidence`: each function that states a `requires`, `ensures` or `fails` clause. `diff`: each changed or added top-level function against its contract; every top-level function both versions have with the same signature, compared. `patch`: as `diff`, on the patched package |
+| Not run | A function that takes a capability or a function, one with a type parameter that has a trait bound, one for which no input satisfied `requires`; methods. A type parameter without a bound is given `Int64` |
+| Test calls | The tests of both versions run once; up to 40 distinct calls of each top-level function are kept, direct or not, also from a test that fails; the values inside them are kept by type |
+| Generated inputs | Up to 200, distinct. The first 40 from boundary values, among them those a refinement states; then random ones, from small values, literals of the function, its callees and both programs, and values the input already holds; records and enum values also from the tests or from calling a function that returns the type |
+| Refused inputs | One that `requires` refuses is discarded, by the old version's `requires` in the comparison; one that only the new version refuses is a difference |
+| Limits | "A call may take 1,600,000 steps (@execution-limits); an input on which the function does not finish is discarded" |
+| Outcomes | Broken: the run stopped on a contract (own `ensures` or `fails`, a refinement, the `requires` or `ensures` of something it calls, a loop clause). Defect: a stop no contract describes. An error the contract allows honors it |
+| Compared | The value returned with what each `inout` argument holds afterward, the error, or the defect |
+| As before | An input the new version stops on is given to the old one; a stop in the same way is `as before the change` and does not reject a patch |
+| Shrinking | Integers toward 0; texts, lists and maps shorter (keys kept); enum values to variants with fewer fields; kept only while it fails in the same way at the same place; at most 500 runs; counts are of the inputs generated |
+| Repeatable | Inputs drawn from the function's identity and `--seed N`, 0 without it; the report names another seed |
+| Report | Every line, the order of an entry, what settles a change, the summary, and "Anything the tool cannot decide is reported as unknown, never as compatible" |
+| Rejection | Only a newly broken contract rejects a patch; `--accept-broken` writes it; a difference, a defect or a function not run is only reported |
+
+Two consequences the C code missed:
+
+- **`Bytes`.** The list of functions not run does not name `Bytes`, so they
+  must be run. The C generator had no case for it. In `examples/json` it
+  reported `not run (takes a built-in type that cannot be generated)` for 18
+  of the 20 functions that state a contract.
+- **Not finishing.** The C code counted an input that the new version did not
+  finish and the old one did as a behavior difference `allowed by the
+  contract`. The specification discards it. In the third review experiment two
+  of the reviewers given the report read such a line (dispatch c10) as a
+  regression and rejected a good change. Discarding it in silence would hide a
+  new endless loop, so question 1 proposes a line of its own.
+
+The specification leaves open the call depth and memory of a probe, the steps
+a test may take while its calls are recorded, what "parameter types changed"
+means for a type declared elsewhere, and how a result of a changed type is
+compared. Sections 5 to 7 propose answers.
+
+## 3. What is run
+
+### 3.1 Functions
+
+For a report, the compiler takes the functions the specification names and
+sorts out, before anything is built:
+
+1. **Those it cannot run,** from their types alone, with the reason:
+   `takes a capability`, `takes a function`, `takes a type parameter with a
+   trait bound`. A capability or function inside a parameter's type (a record
+   with a callback) counts.
+2. **Those that cannot differ** (`diff` and `patch`): unchanged functions
+   that reach no changed declaration. A declaration reaches what its text
+   refers to: the functions it calls, in its body and its contracts, and the
+   types it names, with their predicates; every implementation, for a call
+   through a trait; every function used as a value, for a call through one.
+   The compiler has these edges for the recursion check
+   (`compiler/recursion.bone`) and in the resolved names. The declarations of
+   dependencies count, since a dependency may have changed. An unreached
+   function is the same code on the same inputs, so it is counted in `same`
+   without a run. This is the one claim made without running anything. It
+   holds for every input, not only those tried.
+3. **The rest,** in an order: changed and added functions first, then the
+   others by how many calls away from a change they are, ties in the order of
+   the report. At most 100 are run in one `diff` or `patch` (question 2).
+   `--evidence` has no such limit: the user asked for every function of the
+   view.
+
+How many functions reach a change, by a rough count on names, for the
+recorded changes of the third review experiment:
+
+| Package | Functions | Reach a change |
+| --- | ---: | --- |
+| `billing`, 10 changes | 133 to 136 | 11, 16, 21, 67, 68, 68, 70, 72, 73, 74 |
+| `dispatch`, 10 changes | 151 to 155 | 6, 8, 9, 12, 13, 15, 19, 31, 38, 73 |
+
+The large ones changed a type that much of the package names. In all twenty
+the functions the C version listed, which ran every function, are among those
+that reach a change. In `compiler/`, by the same count, a change to one
+function is reached by more than 1,400 of its functions in half of the cases.
+The count takes any use of a name for a reference, so it is too high, but
+there the limit of 100 will usually decide.
+
+### 3.2 Methods, capabilities and function values
+
+The old version ran none of these. What they are worth and cost, counted over
+the packages at hand:
+
+| Package | Top-level functions | Take a capability | Take a function | Take `Bytes` |
+| --- | ---: | ---: | ---: | ---: |
+| `billing` | 132 | 1 | 0 | 0 |
+| `dispatch` | 149 | 1 | 0 | 0 |
+| `examples/json` | 35 | 1 | 0 | 19 |
+| `examples/word_count` | 10 | 2 | 0 | 1 |
+| `compiler/` | 1,944 | 38 | 2 | 85 |
+
+None has a type parameter with a trait bound.
+
+- **Methods of implementations: yes, as the last stage** (question 6). To the
+  back end a method is a callable like a function, with `self` as its first
+  parameter, and a trait's clauses bind every implementation, so a broken one
+  matters to every generic caller. What costs is the report: an implementation
+  is one declaration with one entry, so its lines must name the method. About
+  200 lines and new specification text.
+- **Functions that take a capability: no.** The host would have to supply a
+  recording `Console` and an invented file tree, and the outcome would have to
+  include the operations performed. About 600 lines and a page of rules for
+  what is, in every package here, the entry point and its helpers. Bone's
+  own advice, a pure core under a thin entry point, keeps it so.
+- **Function values: no.** A generated function would be a named one of the
+  right type or a constant, the shown input would have to name it, and the
+  reader would have to accept it. Two functions of 2,270 would gain.
+
+## 4. How a module of probes works
+
+### 4.1 Where the work happens
+
+Three places could hold the generator, the shrinker and the comparison:
+
+1. **The compiler, in Bone, over the program's types (recommended).** One
+   generator, compiled once into the embedded compiler. It handles values as a
+   tree (`enum Value`: an integer, a text, a record of values, …) with the
+   type table beside it.
+2. **The module of probes.** The compiler would write a generator, a shrinker
+   and a copier per type and compile them with the package. Refinement
+   predicates would be plain calls. But a contract that stops ends the export
+   call and resets the heap, so the loop over inputs could not live there in
+   any case. Two versions are two modules, so values must cross as text
+   anyway. And every package would pay to compile the generator, at about
+   1 ms of processor time for each KiB of module, and nearly twice that when
+   the work is spread over many cores (section 9).
+3. **The host, in C.** This is what the owner is moving away from, and it
+   would be a second implementation of the language's values.
+
+The first keeps the design small: the module only reads an input, calls and
+writes the outcome.
+
+### 4.2 The exports
+
+`--build-probes`, beside `--build-tests`, builds a module from the IR with:
+
+- **`probe:N`** for each function to run, N its callable. It reads the
+  arguments, checks the refined values among them with the check entry
+  arguments use (`refinements_check`), calls the function as any caller would,
+  with cells for `inout` parameters, and writes the outcome as text:
+  `returned V`, then `; name = V` for each `inout` parameter. When the
+  function fails, it writes `failed with E`, with the rendering of unhandled
+  failures. A function without parameters is called once.
+- **`holds:T`** for each refined type T the generator needs. It reads a list
+  of candidates and returns the position of the first that satisfies the
+  predicate, or their number. One call for up to 20 candidates, since
+  crossing into the module costs more than most predicates.
+- **`test:N`** for each test, as in a module of tests, with recording on.
+- The failure globals every module has, and the call depth.
+
+The module is internal, like a module of tests: `bone build` never writes one,
+and the module interface keeps version 3. Private functions and types need no
+exception to the visibility rules, since the exports are made from the checked
+IR and not from source.
+
+### 4.3 Text in and text out
+
+An argument list is written as `bone run` arguments are read (`@entry`):
+`Order { id = 7, lines = [Line { sku = "a", quantity = 2 }] }`. The
+specification already says that this is the form of values in diagnostics,
+"so a value a diagnostic showed can be passed back as it was shown". Hence:
+
+- what the report shows is what was run, byte for byte;
+- a test can hold `render(read(x)) == x` for every type of the corpus;
+- a value of the old version is a value of the new one when the new reader
+  takes it;
+- one input, one text: inputs already tried are known by their text.
+
+A binary form would be faster to read, but reading is a small part of a probe
+(section 9), and it would be a second format to keep right.
+
+### 4.4 What the host does
+
+The compiler needs to load modules and call them. Its entry gets one more
+root, a `Directory` named `modules`, which the host serves from memory, as it
+serves the output directory and the prelude today:
+
+- `write_bytes("old", module)` compiles and instantiates a module under that
+  name; it fails with the engine's reason;
+- `write_bytes("old/probe:12", input)` calls the export with the input. The
+  first line of the input gives the limits: steps, call depth and memory;
+- `read_bytes("old/outcome")` returns how the last call ended: the phase it
+  reached, returned or stopped or out of steps, the failure's code, span, call
+  depth and message, and the outcome text.
+
+One file, `compiler/modules.bone`, wraps this in a capability `Modules` with
+the operations `load` and `call`, so that the rest of the compiler does not
+see the paths. Question 7 gives the alternative, an operation of its own.
+
+Calls run on one thread the host keeps for them: a call costs 0.6 µs there,
+and 34 µs when each gets a new thread, as `bone_wasm_host_call` does now. The
+seed is not affected. It runs with its own signature, and A, built from the
+new sources, is run by the new host.
+
+### 4.5 Recording test calls
+
+In a module of probes the body of each top-level function of the root package
+starts with a test of a global that only `test:N` sets. When it is set, the
+function renders its arguments as they are at the call, before `requires` is
+checked, and appends them to a list of its own unless the same text is there.
+At 40 distinct texts it stops for good. The list lives in the module's memory,
+which the host can still read after a test has stopped, as it reads
+`bone_test_explanation`. So "A test that fails or does not finish still shows
+the calls it made before that" costs nothing extra.
+
+Not kept, by the specification: calls of generic functions and calls that pass
+a capability or a function. Not kept, by this design (question 3): a call
+whose arguments take more than 64 KiB as text, and calls of a function after
+400 have been rendered in one test. Without the second a test that calls a
+helper a million times with the same few arguments would spend its time
+rendering.
+
+The compiler reads the texts back into values by the types, keeps the values
+inside them by type for the generator, and gives the texts to the function as
+its first inputs.
+
+### 4.6 How a call can end
+
+The wrapper tells the host, through one import, when it starts each phase:
+reading, checking the refined values, running, rendering. The host gives each
+phase its own steps, so the 1,600,000 steps are the function's alone, whatever
+the size of its input. (Checked: Wasmtime lets a host function set the fuel of
+the call it was called from, and the call goes on with the new amount.)
+
+| Phase | Ended with | Meaning |
+| --- | --- | --- |
+| Reading | anything but success | Stop the command: a bug in `bone` |
+| Refined values | a predicate that is false or stops | Not a valid input: discarded, or in the comparison `refused` by the new version |
+| Running | 18 `requires`, at call depth 1 | Refused by the function's own `requires`: discarded, or `refused` |
+| | 18 `requires` deeper, 17, 19, 20, 22, 26, 27 | A contract is broken; the function the span lies in is named when it is not the one called |
+| | 23 unhandled failure | Failed with an error its contract allows, as an error it does not allow is 22 |
+| | 7, 8, 15, 16, 24, 25, 28 | Stopped on a defect |
+| | Out of steps, 10 call depth, 11 memory | Did not finish: discarded |
+| | 4, 5, 6, 21, or an engine error | Stop the command: a bug in `bone`, or the machine is out of memory |
+| Rendering | a limit | The outcome is too large to show: discarded, counted as not finished |
+
+A `requires` of the function that itself stops, as `requires { x * 2 > 0 }`
+does on a large `x`, does not refuse the input. It is a defect at that clause
+and is reported as one.
+
+Two stops are the same when they have the same code, the same message and,
+within one version, the same span. Between versions, where spans move, the
+function the span lies in stands for the span.
+
+## 5. Inputs
+
+### 5.1 The generator
+
+It follows `@diff-inputs`, with the old code's proportions as a start (they
+are not specified and may be tuned). Four things are new:
+
+- **Bounds are used to build values, not only to try them.** Finding values of
+  refined types was the largest cost of the C version. For one change to
+  `dispatch` it evaluated 3,136,645 predicates, of which 3,039,736 were
+  false. That took 4.5 s of its 8 s, against 2.9 s for running the functions.
+  The new generator draws an integer inside the interval its predicate
+  states, and sends only the rest to `holds:T`.
+- **Bounds of fields.** The specification reads comparisons of `self` and
+  `length(self)`. The refined records of both packages state theirs on fields:
+  `self.x >= 0 && self.x <= 500`. Reading those too makes most of them
+  buildable (question 4).
+- **Giving up is counted per function.** When 400 candidates in a row for one
+  type fail while one function's inputs are built, the rest of that function
+  takes that type's values from the tests, as the specification allows. The
+  count starts again for each function, so a function's inputs do not depend
+  on which others are run.
+- **The first boundary inputs are aligned:** every part at its least stated
+  bound, then every part at its greatest, then every part 0 or empty. The
+  others mix bounds, as before. A product of two bounded values is largest
+  when both are, which independent draws rarely give. The defect of billing
+  c02 needs a list price and a quantity both near their bounds, and no input
+  of the C version reached it.
+
+`Bytes` are generated as texts are: empty, of the lengths a predicate states,
+the bytes of a text drawn as above, and short random ones.
+
+Random numbers come from a small generator within checked `Int64` arithmetic
+(a multiplicative step modulo 2^31 − 1, or shifts and `bit_xor`), started from
+the identity and the seed. Nothing in the specification fixes it. The inputs
+differ from the C version's, so the counts in the specification's two listings
+(@diff-honored, @diff-behavior) are recorded again.
+
+### 5.2 Shrinking
+
+As specified, on the value tree, with each candidate checked by the module:
+an input that is not valid or is refused is not kept. At most 500 runs. The
+text shown is the text run. An input or an outcome longer than 240 bytes is
+cut with `...`, as before; a cut input cannot be passed back.
+
+### 5.3 Values made by the program
+
+A function that returns a record, an enum or a distinct type and takes only
+data is also a way to get such values. It has a `probe:N` export for that
+even when it is not itself reported on. Its result comes back as text and is
+read into a value.
+
+## 6. Comparing two versions
+
+Each version is a module of its own, built by one compiler. An input is
+generated for the old version and given to both.
+
+- **The same input.** The text the old module took is given to the new one,
+  after the names of types renamed under one identity are replaced. The new
+  reader accepts it or not.
+- **A parameter's type changed.** "A function whose signature or parameter
+  types changed is checked against its contract and not compared." Proposed
+  reading (question 5): it changed when some value of the old type is not
+  written the same way in the new one: a field added, removed, renamed or
+  retyped, or a variant removed or changed. It did not change when a variant
+  was added, since every old value is still one, or when only the predicate
+  did, since the specification counts such inputs as `refused`.
+- **A result's type changed shape.** The texts then differ on every input,
+  which says nothing about behavior. Proposed: `not compared: the type of its
+  result changed (Invoice)` (question 5).
+- **Outcomes are compared as text.** Two results are the same when a caller
+  could not tell them apart: same fields, same items in the same order. For a
+  map this is stricter than `==`, which ignores insertion order. A caller sees
+  the order through `for` and `keys`, so a changed order is a difference. The
+  report shows it, since the two texts differ there.
+- **A result that holds a function or a capability** has no text that says
+  what it is. The C version rendered nothing and so could call two different
+  functions the same. Proposed: `not compared: its result holds a function`.
+  The check against the contract still runs.
+- **Steps are not compared.** A slower or faster version that finishes is the
+  same.
+
+`bone patch` compares the package on disk with the patched one, which it
+already holds checked in memory, by the same code.
+
+## 7. Safety and determinism
+
+- **No authority.** The host gives a module of probes no operation: its only
+  imports are those of this design. A module that needs another does not
+  instantiate. Functions that take a capability are not run, and tests receive
+  none, so no code under a probe can hold one from the host.
+- **Limits** (question 3). A call: 1,600,000 steps (specified), about 0.5 ms;
+  a call depth of 10,000, the default of `bone run`, so that a depth reached
+  in a probe is one reached in a run; 64 MiB of memory, since a text doubled
+  thirty times takes few steps. A test being recorded: 160,000,000 steps, the
+  same depth, 256 MiB. One function: 160,000,000 steps for all its inputs, and
+  40 inputs on which it did not finish, after which it is left with the inputs
+  it has.
+- **No clock decides anything.** All limits are counts, so a slow machine
+  takes longer and prints the same.
+- **The same report on every machine.** Steps are counted by the engine from
+  the WebAssembly instructions, so they do not depend on the processor.
+  Memory grows in pages, call depth is counted by the module, maps iterate in
+  insertion order, and generated values depend on the identity and the seed.
+  The native stack is sized so that the call depth is reached first. A report
+  can change when `bone` changes: other code takes other step counts, which
+  matters only near a limit.
+- **Calls are independent.** Every export resets the heap, the call depth and
+  the failure globals. Memory a call grew stays, but the next call starts at
+  the same place under the same limit.
+- **Running out of the machine's memory is not a finding.** The command stops
+  with a message and status 1. It never becomes `did not finish`.
+
+## 8. Honest reporting
+
+The rule: a line says what was run, and what was not run has a line or a
+count. Checked against each way a run can fall short:
+
+| What happened | What is printed |
+| --- | --- |
+| The function cannot be run | `not run:` with the reason, as specified; in `--evidence`, `not run (reason)` |
+| No input satisfied `requires` | `not run: no generated input satisfied its requires` |
+| No value of a type could be built | `not run: no value of Load could be generated`, the first such type |
+| Fewer than 200 distinct inputs exist | The count: `on 3 generated inputs` |
+| The function's step limit was reached | The count, then `(stopped at its step limit)` |
+| Some inputs did not finish, in either version | `did not finish: on 12 more inputs` (question 1) |
+| The new version did not finish where the old one did | `did not finish: the new version on 3 inputs the old one finished on`, with one (question 1) |
+| More than 100 functions reach a change | In an entry, `not run: past the limit of 100 functions`; in the summary's `behavior:` line, `, 214 not run` (question 2) |
+| Two versions cannot be compared | `not compared:` with the reason |
+| A test did not finish while its calls were recorded | The summary, or standard error for `--evidence`: `2 tests did not finish; calls they would have made are not among the inputs` |
+| Nothing was run | `behavior: unknown (not analyzed)`, as now |
+| The module could not be built or loaded | The command fails with the reason, exit status 1. It does not fall back to a report without runs |
+
+A function not run is never counted as `same`, never settles a change, and so
+keeps its entry and its source lines.
+
+Two lines should say more than they did, from the third review experiment:
+
+- When the input shown for a broken contract is one a test makes, the line is
+  `with (from a test):`. A reader then knows that the package itself produces
+  it. The others are inputs the signature admits. Reviewers rejected good
+  changes 12 times of 16 without that distinction. Saying that no caller can
+  produce an input needs the static checks (`docs/static-checks.md`) and is
+  not claimed here.
+- `contract honored` and `held` say how many inputs returned when not all did,
+  as `behavior: same` does: a function that failed on all 200 inputs honored
+  its contract and showed nothing about its `ensures`.
+
+These lines change the specification's text and are part of question 8.
+
+**The static checks** need one more thing from this design: to run one
+function on one given input and say whether it stops at one place. That is
+`Modules.call` with `probe:N`, so their confirmation runs need nothing new.
+
+## 9. Cost
+
+### 9.1 Measured today
+
+At `0bdad52d`, Release, macOS x86-64 with 16 cores, on a machine shared with
+other work. Times are the least of 7 or 9 runs, of two for `compiler/`.
+
+| | `examples/expense_policy` | `examples/json` | `billing` | `compiler/` |
+| --- | ---: | ---: | ---: | ---: |
+| Source | 7 KB | 28 KB | 129 KB, 3,400 lines | 42,000 lines |
+| `bone check` | 0.04 s | 0.07 s | 0.16 s | 3.1 s |
+| `bone test` | 0.05 s | 0.11 s | 0.30 s | |
+| `bone diff`, nothing run | 0.08 s | 0.18 s | 0.60 s | 10.2 s (8.8 s at stage 5) |
+| `bone contracts` | 0.05 s | | 0.32 s | |
+| Module of tests | 11 KB | 74 KB | 238 KB | 401 KB |
+| Wasmtime compiling it, with fuel, 16 cores | 4 ms | 13 ms | 59 ms | 57 ms |
+| … processor time on one thread | 14 ms | 77 ms | 269 ms | 355 ms |
+
+The whole compiler as a module (2.8 MB) takes Wasmtime 0.67 s with fuel, 6.7 s
+of processor time. Turning Cranelift's optimizations off saves less than a
+tenth, so it is not proposed.
+
+The parts of one probe, for an input of 189 bytes, `Order { id, customer,
+lines, status }` with up to four lines, measured on a prototype in Bone (its
+reader was written by hand for this one type and skips the field names, so a
+generated one will be somewhat slower):
+
+| Part | Time |
+| --- | ---: |
+| Generating the value tree | 5 µs |
+| Writing it as text | 4 µs |
+| Reading it into the program's types, per version | 3 to 5 µs |
+| Crossing into a module and back, per call | 0.6 µs |
+| Running code | 0.3 ns a step |
+
+All 44 tests of `billing` take 1.1 ms together, at 3.3 million steps. The
+functions themselves cost little; the work around them is what matters.
+
+What the C version did, measured on a build of it with counters added:
+
+| `bone diff` of | Runs | Time |
+| --- | ---: | ---: |
+| `billing`, 10 changes | 53,000 to 55,500 | 5.9 to 10.5 s |
+| `dispatch`, 9 changes | 57,700 to 59,400 | 8.1 to 10.7 s |
+| `dispatch` c10, where 1,156 runs did not finish | 64,330 | 21 s |
+
+For billing c01 that was 59,533 inputs of 418 bytes on average, half of them
+repeats, and 1,949,369 predicates. `--evidence` on `billing` took 4.7 s. The C
+version ran every function of the package for any change.
+
+### 9.2 Estimated
+
+From those parts: building the module takes the back end about 0.05 s for
+`billing` (`bone build` less `bone check`), once for each version. A function
+takes about 450 attempts at inputs and 400 calls, which at 418 bytes an input
+is 17 to 25 ms.
+
+| `bone diff` of | Today | Building and compiling two modules | Functions run | Runs | In all |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `examples/expense_policy` | 0.08 s | 0.03 s | 5 | 0.05 s | 0.2 s |
+| `examples/json` | 0.18 s | 0.05 s | 7 | 0.15 s | 0.4 s |
+| `billing` c01 | 0.6 s | 0.23 s | 16 | 0.4 s | 1.2 s |
+| `billing` c02 | 0.6 s | 0.23 s | 74 | 1.5 s | 2.3 s |
+| `compiler/` | 10.2 s | 1 s | 100 | 2 to 3 s | 13 to 14 s |
+
+`bone contracts --evidence` on `billing`: about 2 to 2.5 s for the 90
+functions of its view that state a clause.
+
+So packages of up to about a thousand lines stay well under a second, and one
+of 3,400 lines does not when a type at its center changes. What keeps the cost
+down, in order of effect:
+
+1. running only what reaches a change (3.1);
+2. building refined values from their bounds (5.1);
+3. the limit of 100 functions, which also keeps the module small: the compiler
+   builds only what the chosen functions and the tests need. For `compiler/`
+   that is nearer the 401 KB module than the 2.8 MB one;
+4. one thread for the calls (4.4);
+5. sending predicate candidates in batches (4.2).
+
+If stage 4 measures more than these estimates by half, the next steps are to
+compile the first module while the second is built, and to run functions on
+several threads, each with an instance of its own. Neither changes a report.
+
+On a machine with two cores, compiling the two modules of `billing` costs
+about 0.3 s instead of 0.12 s.
+
+## 10. Comparing two compilers
+
+Section 6.4 of the retirement design: every function of every corpus package,
+run on the same inputs in the module the seed builds and in the one B builds.
+
+- **How.** A hidden mode of `bone`, `--compare-compilers`, takes a package and
+  two modules of probes. The types are the same on both sides, so nothing is
+  translated. The seed builds its module with its own `--build-probes`, which
+  it has from the first seed update after stage 2.
+- **What must agree.** The outcome text, and for a stop its code, span,
+  message and call depth: more than `bone diff` compares, since the source is
+  the same. An input on which either side did not finish is left out, as the
+  two compilers' code takes different numbers of steps. The run prints how
+  many were left out.
+- **A disagreement** is a bug in one of the two, or an intended change, which
+  is named in the list section 6.2 of that design proposes
+  (`tests/seed-differs.txt`) and emptied at each seed update.
+- **What it does not find:** an error both compilers make, and anything in the
+  readers and writers that both use alike. `render(read(x)) == x` and the
+  corpus's expected outputs cover those.
+- **Cost.** About 500 packages, each two small modules and a few functions:
+  estimated at 0.1 s each, a minute in all, in CI and not in the fast suite.
+  With `--seed` set from the CI run's number, each run tries other inputs, and
+  a failure prints the seed.
+
+The same mode compares an optimizer with no optimizer when there is one.
+
+## 11. Stages
+
+Each stage leaves the fast suite green and nothing half on: until stage 4 the
+user sees no change, and each stage that turns a feature on removes the "Not
+supported in this version" sentences of that feature and records the approved
+answers of section 12. Sizes are of new code. The C half of stage 6 of the
+retirement must be merged first, because both change `src/main.c`.
+
+**Stage 1: call a function on a given input.** 900 lines of Bone, 250 of C;
+medium to high risk, as the readers are new code in the back end.
+`--build-probes` with `probe:N` and `holds:T`, readers for every data type,
+the phases, `modules` in the host, `compiler/modules.bone`, and a hidden mode
+that runs one function on one input and prints the outcome.
+_Tests:_ for every type of a fixture package (recursive types, maps, `Bytes`,
+generics, `Int64` limits, escapes), reading and writing give the text back;
+one function for each row of the table in 4.6; `inout` parameters; endless
+recursion, an endless loop and a doubling text end at their limits; the same
+function called again after each gives the same outcome.
+
+**Stage 2: record test calls.** 250 lines of Bone; medium risk.
+_Tests:_ direct and indirect calls, a repeated call, a 41st call, a test that
+fails after two calls, a generic callee, an argument over 64 KiB; the results
+of `bone test` are not affected, as its module has no recording.
+
+**Stage 3: the generator and the check of a contract; `--evidence` returns.**
+1,000 lines of Bone; medium risk. Boundary values, random values, the
+functions that make values, `requires`, counting, shrinking, the `evidence:`
+lines and the counts of `--stats`, and `--seed`.
+_Tests:_ `tests/contracts_cli/generated` and the evidence cases of
+`tests/contracts_cli` as they were before `474b1f06`, with counts left open;
+the postcondition that only a name of exactly 12 characters breaks; `with x =
+500`; the same report twice and another with another seed; `examples/json` with
+no function `not run` for `Bytes`; the report compared between the Linux and
+macOS jobs, byte for byte.
+
+**Stage 4: compare two versions; `bone diff` returns to running.** 600 lines
+of Bone; medium risk. What reaches a change, the comparison, changed types,
+the entry lines, what settles a change, the summary.
+_Tests:_ `tests/diff_cli/shrink`, `tested`, `behavior` and `documented` as
+before the deletion; one case for each row of section 8 that concerns `diff`;
+on the twenty recorded changes, the report with only the functions that reach
+a change equals the report with all of them, byte for byte (a hidden option,
+used by this test, turns the selection and its limit off). By hand on the same
+changes: that dispatch c10 no longer reads as a regression, and whether
+billing c02 is now found. The times of 9.2 are measured and this document is
+corrected.
+
+**Stage 5: `bone patch` rejects again.** 100 lines of Bone; low risk.
+_Tests:_ `broken_ensures.patch`: rejected with nothing written, written with
+`--accept-broken`, the same with `--dry-run`; a contract that was already
+broken does not reject; a function that did not finish does not reject.
+
+**Stage 6: compare two compilers.** 100 lines of Bone, 150 of Python, a CI
+job; low risk. _Tests:_ the job itself, and once by hand that it finds a
+fault put into the emitter on purpose.
+
+**Stage 7: methods** (question 6). 200 lines of Bone; low risk, specification
+text. _Tests:_ an implementation that breaks a trait's `ensures`, in
+`--evidence`, `diff` and `patch`; a method called by tests; an implementation
+for a generic type.
+
+**After that, not part of this:** `bone run` reads its arguments with the
+readers of stage 1, and `src/entry_arguments.c` goes (660 lines of C; question
+7 of the retirement design). The static checks can start their confirmation
+runs from stage 1.
+
+The largest risks: the readers (stage 1), wrong selection of what reaches a
+change, which would report `same` for something that differs (stage 4, held by
+the comparison with the selection off), and the cost for packages with large
+types (measured in stage 4, before `diff` is turned on).
+
+## 12. Open questions
+
+1. **What is said when a function does not finish?** The specification says
+   "an input on which the function does not finish is discarded", and nothing
+   about the report. A change that makes a function loop forever would then
+   show as `behavior: same` on the inputs that are left.
+   _Recommended:_ keep the rule that it is no difference, breaks no contract
+   and rejects no patch, and add a line: `did not finish: on 12 more inputs`,
+   and, where only the new version did not finish, `did not finish: the new
+   version on 3 inputs the old one finished on` with one of them. Such a
+   function's change is not settled, so its source is shown.
+
+2. **May a report leave functions out?** "So every top-level function that
+   both versions have with the same signature is also run in both versions on
+   the same inputs". Leaving out functions that reach no change alters no
+   report, so the sentence can say it plainly. The limit does alter one.
+   _Recommended:_ at most 100 functions in one `diff` or `patch`, changed and
+   added ones first, then those nearest a change; the rest are `not run` and
+   counted in the summary. A patch is not rejected for a function that was not
+   run, so there the summary matters most. All twenty recorded changes stay
+   below it. Without a limit, `bone diff` of `compiler/` would run more than a
+   thousand functions for most changes, for half a minute or more. `--evidence`
+   has no limit.
+
+3. **The other limits.** The specification sets only "A call may take
+   1,600,000 steps". _Recommended_, to be stated beside it: a call may be
+   10,000 calls deep and use 64 MiB; a test whose calls are recorded may take
+   160,000,000 steps and 256 MiB; the inputs of one function may take
+   160,000,000 steps together, or 40 inputs that do not finish; a call with
+   arguments over 64 KiB as text, or after the 400th of a function in one
+   test, is not kept.
+
+4. **Are bounds read from the fields of a refined record?** "a comparison of
+   `self` with an integer literal gives that integer and the integers one less
+   and one more, and a comparison of `length(self)` gives texts, lists and
+   maps of those lengths."
+   _Recommended:_ yes, also `self.f`, `self.f.value` and `length(self.f)` to
+   any depth. Nearly every refined record in the experiments' packages states
+   its bounds so. It makes their values buildable without the tests, removes
+   most of the failed predicates (97 percent of them in `dispatch`), and is
+   needed to reach the defect of billing c02. About 40 lines.
+
+5. **When has a type changed?** "A function whose signature or parameter types
+   changed is checked against its contract and not compared", and what is
+   compared is "the value it returned".
+   _Recommended:_ a parameter's type changed when some old value is not
+   written the same in the new version, so an added variant or another
+   predicate still compares. A result whose type changed shape is `not
+   compared: the type of its result changed (T)`. The alternative for results,
+   comparing the fields both versions have and naming those left out, says
+   more after the common change of adding a field, and can be added later. Now
+   it would be one more thing for a reader to weigh.
+
+6. **Are methods run?** "Methods of implementations are not run".
+   _Recommended:_ yes, as stage 7, after the rest is in use, with the lines
+   naming the method (`contract broken in area: …`). Functions that take a
+   capability or a function stay not run (3.2). ROADMAP lists both as later
+   work; this would drop the second from it.
+
+7. **How does the compiler call a module?** "The host recognizes an entry
+   point's capability parameter by its type, which MUST be one of those five
+   prelude capabilities." (`@host`)
+   _Recommended:_ a `Directory` the host serves from memory, behind one Bone
+   file (4.4). It needs no change to the language, and the compiler already
+   gets its resolved paths through a `Configuration` in the same way. The
+   alternative is a sixth prelude capability for loading and calling modules.
+   It is cleaner, but every program could then name it, and it belongs with
+   the host design for tools that ROADMAP puts after v0.1. Both workarounds
+   would be replaced together then.
+
+8. **Smaller additions to the report's text.** The specification gives every
+   line; these are new or longer. _Recommended:_ all of them.
+   - `with (from a test):` when the input shown is a call a test makes;
+   - `contract honored` and `held` say how many inputs returned when not all
+     did;
+   - `not compared: its result holds a function` (or a capability);
+   - `not run: no value of T could be generated`;
+   - `(stopped at its step limit)` after a count, and the line about tests
+     that did not finish;
+   - an input or outcome over 240 bytes is cut with `...`, which the
+     specification says only of two long outcomes that differ.
+
+Not questions, because the specification answers them: functions that take
+`Bytes` are run; the inputs of a function depend on its identity and the seed
+alone; a function without `ensures` that did not stop gets no line in `diff`;
+a defect rejects no patch; and `bone merge` runs nothing.
