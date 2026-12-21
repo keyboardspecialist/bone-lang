@@ -273,33 +273,6 @@ function lower_declaration(c: Checker, w: inout Lowering, declaration: Declarati
     }
 }
 
-// The entry.
-
-/// Checks the types and the effects of a build that resolved without
-/// errors and, when they check, what `bone_ir_lower_scoped` checks: the
-/// dropped values, then ownership, whose first error ends it.
-public function check_lowering(build: Build, resolution: Resolution) -> (Typed, Effected, List<Located>) effects { pure } {
-    var c = checked_build(build, resolution)
-    if length(c.diagnostics) != 0 || length(c.boundaries) != 0 { return (typed_of(c), Effected { diagnostics = [], rows = [], listed = [], contracts = [] }, []) }
-    var e = effect_state(inout c)
-    let effected = effected_of(inout c, inout e)
-    if length(e.diagnostics) != 0 || length(effected.contracts) != 0 { return (typed_of(c), effected, []) }
-    let rows = Rows { functions = e.functions, members = e.members }
-    var w = Lowering { dropped = [], invalid = [], rows, source = 0 }
-    for index in 0 .. length(c.entries) {
-        let entry = c.entries[index]
-        if entry.declared.lambda || entry.declared.source == c.prelude { continue }
-        c.source = entry.declared.source
-        w.source = c.source
-        lower_declaration(c, inout w, entry.tree)
-    }
-    var found = w.dropped
-    if length(w.invalid) != 0 { return (typed_of(c), effected, found + w.invalid) }
-    found += analyze_ownership(inout c, rows)
-    if length(found) == 0 { found = check_recursion(inout c, rows) }
-    return (typed_of(c), effected, found)
-}
-
 /// How many locals each declaration owns, as the C compiler counts them:
 /// a capability's also one for each operation with a body.
 function owned_counts(c: Checker) -> List<Int64> effects { pure } {

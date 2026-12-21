@@ -510,16 +510,11 @@ function spell_function(c: Checker, ty: Ty, depth: Int64) -> Text effects { pure
                 }]
             }
             spelled = sort_by(spelled, function(a: Text, b: Text) -> Bool effects { pure } { a < b })
-            var row_parameter = ""
-            if tail >= 0 {
-                for generic in generics_of(c.entries[tail].tree) {
-                    if generic.row && row_parameter == "" { row_parameter = declared_text(c, tail, generic.name) }
-                }
-            }
-            let written = if row_parameter != "" && length(spelled) == 0 {
-                row_parameter
-            } else if row_parameter != "" {
-                "{ " + join(spelled + [row_parameter], ", ") + " }"
+            let parameter = row_parameter(c, tail)
+            let written = if parameter != "" && length(spelled) == 0 {
+                parameter
+            } else if parameter != "" {
+                "{ " + join(spelled + [parameter], ", ") + " }"
             } else if length(spelled) == 0 {
                 "{ pure }"
             } else {
@@ -529,6 +524,16 @@ function spell_function(c: Checker, ty: Ty, depth: Int64) -> Text effects { pure
         }
         _ => ""
     }
+}
+
+/// The name of the effect parameter that is the tail of a row, tail being
+/// the declaration it belongs to, or -1 and "" for none.
+function row_parameter(c: Checker, tail: Int64) -> Text effects { pure } {
+    if tail < 0 { return "" }
+    for generic in generics_of(c.entries[tail].tree) {
+        if generic.row { return declared_text(c, tail, generic.name) }
+    }
+    return ""
 }
 
 function spell_list(c: Checker, types: List<Ty>, depth: Int64) -> Text effects { pure } {

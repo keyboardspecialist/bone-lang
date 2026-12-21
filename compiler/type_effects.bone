@@ -32,11 +32,9 @@ public record EffectAtom {
 /// effect parameter is its tail, or -1.
 public record EffectRow { atoms: List<EffectAtom>, inferred: Bool, tail: Int64 }
 
-/// What the effect checker found: its errors, in the order the C checker
-/// reports them, and the row of each function, test and lambda, by
-/// declaration; then, when it found no errors, those of the contract checks
-/// (type_contracts.bone).
-public record Effected { diagnostics: List<Located>, rows: List<EffectRow>, listed: List<Bool>, contracts: List<Located> }
+/// What the effect checker found: its errors and, when there are none,
+/// those of the contract checks (type_contracts.bone).
+record Effected { diagnostics: List<Located>, contracts: List<Located> }
 
 /// The state of the effect checker. A walk is in one of four modes: 0
 /// finds the calls between functions, 1 infers rows, 2 checks calls
@@ -1126,22 +1124,14 @@ function effect_coercions(c: Checker, e: inout EffectState) -> () effects { pure
 
 // The entry.
 
-/// Checks the effects of a build whose types check (`bone_effect_check`),
-/// given the type checker that checked it.
-function check_effects_of(c: inout Checker) -> Effected effects { pure } {
-    var e = effect_state(inout c)
-    return effected_of(inout c, inout e)
-}
-
-/// What the effect checker found, as check_effects returns it: its
-/// errors, the guards' and, when there are none, the contracts' errors.
+/// Checks the guards and the contracts of a build whose effects e has
+/// checked: the errors found so far, the guards' and, when there are none,
+/// the contracts'.
 function effected_of(c: inout Checker, e: inout EffectState) -> Effected effects { pure } {
     let (gathered, conditions) = gather(c)
     e.diagnostics += validate_guards(inout c, e, gathered)
     let contracts = if length(e.diagnostics) == 0 { check_contracts(inout c, e, gathered, conditions) } else { [] }
-    var listed: List<Bool> = []
-    for index in 0 .. length(c.entries) { listed += [has_row(c, index)] }
-    return Effected { diagnostics = e.diagnostics, rows = e.functions, listed, contracts }
+    return Effected { diagnostics = e.diagnostics, contracts }
 }
 
 /// Runs the effect checker; its state at the end holds the rows of

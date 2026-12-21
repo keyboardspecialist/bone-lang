@@ -1,12 +1,13 @@
 module report
 
 use format.format_parsed
-use ir.Ir
+use inspect.inspection_json
+use ir.{Ir, ir_text}
 use lexer.Diagnostic
 use load.{Build, Given, Located, Naming, Read, load, load_files, located_in_source_order, plain_naming}
 use resolver.resolve
 use syntax.Span
-use typecheck.{BoundaryFacts, Bounded, lower_build}
+use typecheck.{BoundaryFacts, Bounded, inspect_build, lower_build}
 
 /// A diagnostic as `bone check` reports it: the file it is in, named as
 /// diagnostics name it, that file's bytes, the diagnostic, and the second
@@ -239,7 +240,10 @@ public function json_string(text: Text) -> Text effects { pure } {
 /// or with `--json` as JSON (json); or `@@ path checked N` and the N lines
 /// `bone check` prints of a program without errors: `checked SHOWN: F
 /// file(s), D declaration(s)` for a package, `checked SHOWN: D
-/// declaration(s)` for a file, or `[]` with `--json`. Exits with 3 when a
+/// declaration(s)` for a file, or `[]` with `--json`. With `--ir` first
+/// instead, for looking into the compiler, a program without errors gives
+/// `@@ path ir N` and the N lines of its IR (ir_text), the prelude's left
+/// out, and with `--ir-all` with them. Exits with 3 when a
 /// path is not below the directory, and with 2 when an option is unknown.
 public function check_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     resolution: borrow capability Configuration, console: borrow capability Console,
@@ -272,7 +276,12 @@ effects {
                 console.write(section(path, "errors", lines))
                 continue
             }
-            accepted(build, _, declarations, _) => {
+            accepted(build, ir, declarations, _) => {
+                if arguments[0] != "--check" {
+                    let text = ir_text(ir, path, arguments[0] == "--ir-all")
+                    console.write("@@ " + path + " ir " + to_text(length(split(text, "\n")) - 1) + "\n" + text)
+                    continue
+                }
                 if options.json {
                     ["[]"]
                 } else {
@@ -289,6 +298,59 @@ effects {
             }
         }
         console.write(section(path, "checked", lines))
+    }
+    return 0
+}
+
+/// Checks each package directory or file named after `--inspect`, the
+/// first of arguments, as `bone inspect` does, after the options options_of
+/// reads. For each it prints `@@ path load 1` and why it cannot be loaded,
+/// `@@ path errors 1` and its diagnostics in JSON, or `@@ path checked 1`
+/// and the names, types and effect rows of its files in JSON (see
+/// inspection_json). Exits with 3 when a path is not below the directory,
+/// and with 2 when an option is unknown.
+public function inspect_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    resolution: borrow capability Configuration, console: borrow capability Console,
+    errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    configuration.read<resolution>,
+    console.write<console>,
+    error_console.write<errors>,
+}
+{
+    let some((options, paths)) = options_of(arguments) else {
+        errors.write("compiler: unknown option\n")
+        return 2
+    }
+    for path in paths {
+        let naming = naming_of(options, path)
+        if !valid_path(path) || (path == "" && !naming.rooted) {
+            errors.write("compiler: " + path + ": not a path below the directory\n")
+            return 3
+        }
+        let build = match load(source, prelude, resolution, path, naming) {
+            unreadable(message) => {
+                console.write("@@ " + path + " load 1\n" + message + "\n")
+                continue
+            }
+            rejected(reads, diagnostics) => {
+                console.write(section(path, "errors", [json(reported_reads(reads, diagnostics, naming.shown))]))
+                continue
+            }
+            built(found) => found
+        }
+        let resolved = resolve(build)
+        if length(resolved.diagnostics) != 0 {
+            console.write(section(path, "errors", [json(reported_sources(build, resolved.diagnostics))]))
+            continue
+        }
+        console.write(match inspect_build(build, resolved) {
+            rejected(diagnostics, boundaries) => section(path, "errors",
+                [json(reported_sources(build, diagnostics) + reported_boundaries(boundaries))])
+            accepted(inspection) => section(path, "checked", [inspection_json(build, resolved, inspection, naming.shown)])
+        })
     }
     return 0
 }

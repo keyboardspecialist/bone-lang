@@ -34,6 +34,9 @@ typedef enum {
     BONE_WASM_CLI_RUN,
     /* Build the module of its tests and open it, for `bone test`. */
     BONE_WASM_CLI_TESTS,
+    /* Check it and print its names, types and effect rows, as `bone
+       inspect`: BONE_WASM_CLI_CHECKED with the JSON as text. */
+    BONE_WASM_CLI_INSPECT,
     /* Format the files of its root package, as `bone fmt`. */
     BONE_WASM_CLI_FORMAT,
 } BoneWasmCliMode;

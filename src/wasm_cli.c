@@ -1246,6 +1246,7 @@ void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool jso
         };
         const char *arguments[4] = {
             mode == BONE_WASM_CLI_CHECK ? "--check"
+                : mode == BONE_WASM_CLI_INSPECT ? "--inspect"
                 : mode == BONE_WASM_CLI_FORMAT ? "--format"
                 : mode == BONE_WASM_CLI_TESTS ? "--build-tests" : "--build",
             shown,

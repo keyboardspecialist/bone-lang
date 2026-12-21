@@ -3672,7 +3672,7 @@ The merged package is checked with ours' manifest, so a declaration that breaks 
 
 == Inspection and diagnostics <inspection>
 
-`bone inspect` prints the checked program as JSON: syntax, resolved names, types, effects and contract obligations. It is a debugging aid, not an interface: its shape follows the compiler and may change in any version.
+`bone inspect` prints what the compiler found out about a program that checks, as one JSON object: its files, those of its dependencies included; its declarations and lambdas, with the effect row of each function, lambda, test, capability operation and method, declared or inferred; its locals, with their types; every reference, with what it refers to; and the type of every expression, written as source writes types. The prelude's own are left out. A place is a file and byte offsets into it. For a program that does not check, it prints the diagnostics as JSON, as `bone check --diagnostic-format=json` does. It is a debugging aid, not an interface: its shape follows the compiler and may change in any version.
 
 Diagnostics have a stable code, a severity, a message and source locations, in human form or as JSON with `--diagnostic-format=json` (@diagnostics).
 

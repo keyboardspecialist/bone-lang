@@ -23,7 +23,7 @@ public record Bounded { path: Text, bytes: Bytes, diagnostic: Diagnostic, second
 /// files and locations, with those at one location ordered as comes_before
 /// orders them, of those with the same code, location and message only the
 /// first.
-public function boundaries_in_source_order(boundaries: List<Bounded>) -> List<Bounded> effects { pure } {
+function boundaries_in_source_order(boundaries: List<Bounded>) -> List<Bounded> effects { pure } {
     let before = function(first: Bounded, second: Bounded) -> Bool { comes_before(first.diagnostic, second.diagnostic) }
     var ordered: List<Bounded> = []
     var group: List<Bounded> = []

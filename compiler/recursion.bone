@@ -1658,12 +1658,6 @@ record Recursion {
     reenters: List<Bool>,
 }
 
-/// The recursion errors (`bone_ir_check_recursion`), by cycle in the order
-/// the components are numbered, and by callable in order inside one.
-function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects { pure } {
-    return recursion_of(inout c, rows).0
-}
-
 /// For each lambda on a cycle, the lambdas of its cycle from which a path of
 /// edges from a lambda to a lambda reaches it, found by a walk back.
 function predecessors_of(g: Graph, cycles: List<Int64>) -> List<List<Int64>> effects { pure } {

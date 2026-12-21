@@ -61,33 +61,28 @@ record IrBuilder {
     snapshots: List<Snapshot>,
 }
 
-/// The IR of a build that resolved without errors, or none when a check
-/// reports an error. path is what the build was named by.
-public function build_ir(build: Build, resolution: Resolution, path: Text) -> Option<Ir> effects { pure } {
-    return match lower_build(build, resolution, path) {
-        lowered(ir, _) => Option.some(ir)
-        rejected(_, _) => Option.none
-    }
-}
-
 /// What checking and lowering a build gives: the errors of the first check
 /// that reports any, in the source files (diagnostics) or, for the boundary
 /// check, in the files and manifests (boundaries); or the IR and what the
 /// contract tools need of the boundaries.
 public enum Lowered { rejected(diagnostics: List<Located>, boundaries: List<Bounded>), lowered(ir: Ir, facts: BoundaryFacts) }
 
-/// Checks a build that resolved without errors as `bone check` does, its
-/// types, then its boundaries, its effects, its contracts, and as it is
-/// lowered, its ownership and its recursion (check_lowering), and lowers
-/// it. path is what the build was named by.
-public function lower_build(build: Build, resolution: Resolution, path: Text) -> Lowered effects { pure } {
-    var c = checked_build(build, resolution)
-    if length(c.diagnostics) != 0 || length(c.boundaries) != 0 { return Lowered.rejected(c.diagnostics, c.boundaries) }
-    let facts = boundary_facts(c)
+/// What the checks of a build that resolved without errors give
+/// (check_phases): the errors of the first that reports any, or the state of
+/// the effect checker and the call graph.
+enum Phases {
+    failed(diagnostics: List<Located>),
+    passed(state: EffectState, recursion: Recursion),
+}
+
+/// Runs the checks `bone check` runs on a build once its types and its
+/// boundaries check, as c did: its effects, its contracts, then dropped
+/// values, ownership and recursion.
+function check_phases(c: inout Checker) -> Phases effects { pure } {
     var e = effect_state(inout c)
     let effected = effected_of(inout c, inout e)
-    if length(effected.diagnostics) != 0 { return Lowered.rejected(effected.diagnostics, []) }
-    if length(effected.contracts) != 0 { return Lowered.rejected(effected.contracts, []) }
+    if length(effected.diagnostics) != 0 { return Phases.failed(effected.diagnostics) }
+    if length(effected.contracts) != 0 { return Phases.failed(effected.contracts) }
     let rows = Rows { functions = e.functions, members = e.members }
     var w = Lowering { dropped = [], invalid = [], rows, source = 0 }
     for index in 0 .. length(c.entries) {
@@ -97,12 +92,28 @@ public function lower_build(build: Build, resolution: Resolution, path: Text) ->
         w.source = c.source
         lower_declaration(c, inout w, entry.tree)
     }
-    if length(w.invalid) != 0 { return Lowered.rejected(w.dropped + w.invalid, []) }
+    if length(w.invalid) != 0 { return Phases.failed(w.dropped + w.invalid) }
     let owned = w.dropped + analyze_ownership(inout c, rows)
-    if length(owned) != 0 { return Lowered.rejected(owned, []) }
+    if length(owned) != 0 { return Phases.failed(owned) }
     let (found, recursion) = recursion_of(inout c, rows)
-    if length(found) != 0 { return Lowered.rejected(found, []) }
-    return Lowered.lowered(lowered_ir(inout c, rows, e.instantiations, recursion, path), facts)
+    if length(found) != 0 { return Phases.failed(found) }
+    return Phases.passed(e, recursion)
+}
+
+/// Checks a build that resolved without errors as `bone check` does (its
+/// types and its boundaries, then check_phases), and lowers it. path is what the build was
+/// named by.
+public function lower_build(build: Build, resolution: Resolution, path: Text) -> Lowered effects { pure } {
+    var c = checked_build(build, resolution)
+    if length(c.diagnostics) != 0 || length(c.boundaries) != 0 { return Lowered.rejected(c.diagnostics, c.boundaries) }
+    let facts = boundary_facts(c)
+    return match check_phases(inout c) {
+        failed(diagnostics) => Lowered.rejected(diagnostics, [])
+        passed(e, recursion) => {
+            let rows = Rows { functions = e.functions, members = e.members }
+            Lowered.lowered(lowered_ir(inout c, rows, e.instantiations, recursion, path), facts)
+        }
+    }
 }
 
 function lowered_ir(c: inout Checker, rows: Rows, instantiations: Map<(Int64, Int64, Int64), (Int64, EffectRow)>,

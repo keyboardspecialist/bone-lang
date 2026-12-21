@@ -432,34 +432,6 @@ function in_prelude(c: Checker, declaration: Int64) -> Bool effects { pure } {
 
 // The entry.
 
-/// Checks the types of a build that resolved without errors, as `bone
-/// check` does after resolution; the diagnostics in the C checker's order,
-/// and the checker's tables.
-public function check_types(build: Build, resolution: Resolution) -> Typed effects { pure } {
-    return typed_of(checked_build(build, resolution))
-}
-
-/// Checks the types of a build that resolved without errors and, when they
-/// check, its effects (`bone_effect_check`), as `bone check` does.
-public function check_effects(build: Build, resolution: Resolution) -> (Typed, Effected) effects { pure } {
-    var c = checked_build(build, resolution)
-    if length(c.diagnostics) != 0 || length(c.boundaries) != 0 {
-        return (typed_of(c), Effected { diagnostics = [], rows = [], listed = [], contracts = [] })
-    }
-    let effected = check_effects_of(inout c)
-    return (typed_of(c), effected)
-}
-
-function typed_of(c: Checker) -> Typed effects { pure } {
-    return Typed {
-        diagnostics = c.diagnostics,
-        boundaries = boundaries_in_source_order(c.boundaries),
-        expressions = c.expressions,
-        locals = c.locals,
-        definitions = c.definitions,
-    }
-}
-
 /// The checker once it has checked the types of a build.
 function checked_build(build: Build, resolution: Resolution) -> Checker effects { pure } {
     var c = new_checker(build, resolution)
@@ -479,19 +451,11 @@ function checked_build(build: Build, resolution: Resolution) -> Checker effects 
     reject_recursive_generics(inout c)
     after_bodies(inout c)
     entrypoints(inout c)
-    if length(c.diagnostics) == 0 { check_boundaries(inout c) }
+    if length(c.diagnostics) == 0 {
+        check_boundaries(inout c)
+        c.boundaries = boundaries_in_source_order(c.boundaries)
+    }
     return c
-}
-
-/// What checking a build found: its errors, those of its boundaries, and
-/// the types of its expressions, by (source, start, end), of its locals and
-/// of its declarations.
-public record Typed {
-    diagnostics: List<Located>,
-    boundaries: List<Bounded>,
-    expressions: Map<(Int64, Int64, Int64), (Int64, Ty)>,
-    locals: List<Ty>,
-    definitions: List<Ty>,
 }
 
 /// Sorts the diagnostics from index start on by where they are, as the C
