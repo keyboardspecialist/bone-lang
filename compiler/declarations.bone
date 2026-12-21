@@ -3,7 +3,7 @@ module declarations
 use digest.{Identity, fingerprint, identity_byte, identity_start, identity_target, identity_text}
 use format.format_tree
 use lexer.{Kind, Token, lex}
-use load.{Build, Source}
+use load.{BoundaryLine, Build, Manifest, Source}
 use resolved.DeclarationKind
 use syntax.{Declaration, File, Function, Item, Span, Visibility, type_span}
 
@@ -552,6 +552,24 @@ public function unresolved(index: Index, written: Text, matches: List<Int64>) ->
         let entry = index.declarations[position]
         out += "  " + kind_word(entry.kind) + " " + path_of(entry) + "  " + identity_target(entry.identity) + "\n"
         shown += 1
+    }
+    return out
+}
+
+/// A boundary line of a manifest in canonical form: `confine` or `deny`,
+/// the capabilities separated by `, `, `to` or `in`, and the places
+/// separated by `, `, each as written.
+public function boundary_line_text(manifest: Manifest, line: BoundaryLine) -> Text effects { pure } {
+    var out = if line.confine { "confine " } else { "deny " }
+    var index = 0
+    for item in line.capabilities + line.places {
+        if index == length(line.capabilities) {
+            out += if line.confine { " to " } else { " in " }
+        } else if index != 0 {
+            out += ", "
+        }
+        out += bytes_text(slice(manifest.bytes, item.span.start, item.span.end))
+        index += 1
     }
     return out
 }
