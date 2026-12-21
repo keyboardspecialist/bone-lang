@@ -1,0 +1,13 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "json",
+      "command": "check",
+      "json": true,
+      "status": 1,
+      "stderr": "",
+      "stdout": "[{\"schema\":\"bone.diagnostic/1\",\"code\":\"BONE-BOUNDARY-004\",\"severity\":\"error\",\"message\":\"no source file of the package is under \\\"caf\\u00e9\\\"\",\"locations\":[{\"file\":\"manifest_utf8_rejected/bone.package\",\"start\":{\"line\":1,\"column\":20},\"end\":{\"line\":1,\"column\":26},\"role\":\"primary\"}]}]\n"
+    }
+  ]
+}

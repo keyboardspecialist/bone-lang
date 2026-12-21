@@ -987,13 +987,17 @@ counts corpus expected outputs.
 Every proposal below was accepted by the owner on 2026-12-21. Until each lands,
 the compiler does what is said here.
 
-**A file that is not UTF-8.** The specification says "A source file is UTF-8
-text with the extension `.bone`" and gives codes for a literal
-(`BONE-LEX-007`) and for a byte that begins no token, "outside a literal or
-comment" (`BONE-LEX-001`). It does not say what ill-formed UTF-8 in a comment
-is. No error is reported, and then loading stops the compiler on an
-`unreachable` (`compiler/load.bone`). Proposed: `BONE-LEX-001` at the first
-ill-formed byte of a comment, as for a NUL byte, which is an error anywhere.
+**A file that is not UTF-8.** Landed on 2026-12-21. The specification gave
+codes for a literal (`BONE-LEX-007`) and for a byte that begins no token,
+"outside a literal or comment" (`BONE-LEX-001`), and did not say what
+ill-formed UTF-8 in a comment is, so loading stopped the compiler on an
+`unreachable`. It is now `BONE-LEX-001` at the first ill-formed byte of the
+comment, and the only error reported in it (@lexical). Every byte of a source
+file is in a token, so no other ill-formed file reached that `unreachable`:
+bytes outside literals and comments were reported already. A `bone.package`
+whose bytes are not UTF-8 loads, or is malformed, as any other; naming its
+bytes in JSON stopped the compiler as well, and they are now written `\u00XX`,
+as the host writes them.
 
 **The other arguments of a call with an erroneous one.** The rule of 3.3 says
 that "an operator, call, `return` or condition with such an operand reports

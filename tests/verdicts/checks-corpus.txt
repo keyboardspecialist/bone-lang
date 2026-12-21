@@ -2122,13 +2122,17 @@ literals.bone:13:10: BONE-RESOLVE-001: duplicate declaration in module
 7:10: BONE-RESOLVE-001: duplicate declaration in module
 10:10: BONE-RESOLVE-001: duplicate declaration in module
 13:10: BONE-RESOLVE-001: duplicate declaration in module
-@ tests/programs/lexer_rejected errors
+@corpus tests/programs/lexer_rejected errors
 carriage_return.bone:2:1: BONE-PARSE-003: expected a declaration; found }
 characters.bone:4:32: BONE-LEX-005: a character literal holds one character; write a text in double quotes
 characters.bone:7:32: BONE-LEX-005: a character literal holds one character; write a text in double quotes
 characters.bone:10:32: BONE-LEX-005: a character literal holds one character; write a text in double quotes
 characters.bone:13:32: BONE-LEX-005: unterminated character literal
 comment.bone:4:1: BONE-LEX-003: unterminated block comment
+comment_utf8.bone:5:45: BONE-LEX-001: invalid source byte 0xe9
+comment_utf8.bone:8:50: BONE-LEX-001: invalid source byte 0xed
+comment_utf8.bone:13:26: BONE-LEX-001: invalid source byte 0xc3
+comment_utf8.bone:14:41: BONE-LEX-001: invalid source byte 0xe2
 hexadecimal.bone:4:32: BONE-LEX-004: malformed hexadecimal literal
 hexadecimal.bone:7:32: BONE-LEX-004: malformed hexadecimal literal
 hexadecimal.bone:10:32: BONE-LEX-004: malformed hexadecimal literal
@@ -2152,6 +2156,11 @@ utf8.bone:22:35: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xff is
 13:32: BONE-LEX-005: unterminated character literal
 @ tests/programs/lexer_rejected/comment.bone errors
 4:1: BONE-LEX-003: unterminated block comment
+@corpus tests/programs/lexer_rejected/comment_utf8.bone errors
+5:45: BONE-LEX-001: invalid source byte 0xe9
+8:50: BONE-LEX-001: invalid source byte 0xed
+13:26: BONE-LEX-001: invalid source byte 0xc3
+14:41: BONE-LEX-001: invalid source byte 0xe2
 @ tests/programs/lexer_rejected/hexadecimal.bone errors
 4:32: BONE-LEX-004: malformed hexadecimal literal
 7:32: BONE-LEX-004: malformed hexadecimal literal
@@ -2418,6 +2427,9 @@ ambiguous.bone:7:45: BONE-TYPE-016: cannot infer the type arguments of this gene
 9:8: BONE-OWNERSHIP-001: 'value' is used after it was moved
 @ tests/programs/lowering_rejected/tuple_partial.bone errors
 7:8: BONE-OWNERSHIP-001: 'value' is used after it was moved
+@corpus tests/programs/manifest_utf8_rejected errors
+bone.package:1:20: BONE-BOUNDARY-004: no source file of the package is under "café"
+@corpus tests/programs/manifest_utf8_rejected/main.bone ok
 @ tests/programs/map_assignment_evaluation_order ok
 @ tests/programs/map_assignment_evaluation_order/main.bone ok
 @ tests/programs/map_duplicate_keys_in_literal ok

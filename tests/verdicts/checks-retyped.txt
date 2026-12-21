@@ -3861,13 +3861,17 @@ literals.bone:13:10: BONE-RESOLVE-001: duplicate declaration in module
 7:10: BONE-RESOLVE-001: duplicate declaration in module
 10:10: BONE-RESOLVE-001: duplicate declaration in module
 13:10: BONE-RESOLVE-001: duplicate declaration in module
-@ tests/programs/lexer_rejected errors
+@corpus tests/programs/lexer_rejected errors
 carriage_return.bone:2:1: BONE-PARSE-003: expected a declaration; found }
 characters.bone:4:31: BONE-LEX-005: a character literal holds one character; write a text in double quotes
 characters.bone:7:32: BONE-LEX-005: a character literal holds one character; write a text in double quotes
 characters.bone:10:32: BONE-LEX-005: a character literal holds one character; write a text in double quotes
 characters.bone:13:32: BONE-LEX-005: unterminated character literal
 comment.bone:4:1: BONE-LEX-003: unterminated block comment
+comment_utf8.bone:5:44: BONE-LEX-001: invalid source byte 0xe9
+comment_utf8.bone:8:50: BONE-LEX-001: invalid source byte 0xed
+comment_utf8.bone:13:26: BONE-LEX-001: invalid source byte 0xc3
+comment_utf8.bone:14:41: BONE-LEX-001: invalid source byte 0xe2
 hexadecimal.bone:4:31: BONE-LEX-004: malformed hexadecimal literal
 hexadecimal.bone:7:32: BONE-LEX-004: malformed hexadecimal literal
 hexadecimal.bone:10:32: BONE-LEX-004: malformed hexadecimal literal
@@ -3887,6 +3891,11 @@ utf8.bone:22:35: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xff is
 7:32: BONE-LEX-005: a character literal holds one character; write a text in double quotes
 10:32: BONE-LEX-005: a character literal holds one character; write a text in double quotes
 13:32: BONE-LEX-005: unterminated character literal
+@corpus tests/programs/lexer_rejected/comment_utf8.bone errors
+5:44: BONE-LEX-001: invalid source byte 0xe9
+8:50: BONE-LEX-001: invalid source byte 0xed
+13:26: BONE-LEX-001: invalid source byte 0xc3
+14:41: BONE-LEX-001: invalid source byte 0xe2
 @ tests/programs/lexer_rejected/hexadecimal.bone errors
 4:31: BONE-LEX-004: malformed hexadecimal literal
 7:32: BONE-LEX-004: malformed hexadecimal literal
@@ -4503,6 +4512,10 @@ tuple_partial.bone:7:1: BONE-TYPE-004: return type mismatch: expected Int64, fou
 9:12: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/lowering_rejected/tuple_partial.bone errors
 7:1: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+@corpus tests/programs/manifest_utf8_rejected errors
+main.bone:5:51: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+@corpus tests/programs/manifest_utf8_rejected/main.bone errors
+5:51: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @ tests/programs/map_assignment_evaluation_order errors
 main.bone:7:29: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 main.bone:24:24: BONE-TYPE-005: function argument type does not match parameter type

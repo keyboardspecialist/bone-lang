@@ -572,27 +572,42 @@ requires { byte >= 0 && byte <= 0xFF }
     return if byte < 0x10 { "0" + digits } else { digits }
 }
 
+/// The error for a byte that begins no token, or that a literal or a
+/// comment cannot hold.
+function invalid_byte(source: Bytes, at: Int64) -> Diagnostic effects { pure }
+requires { at >= 0 && at < length(source) }
+{
+    return Diagnostic {
+        code = "BONE-LEX-001",
+        start = at,
+        end = at + 1,
+        message = "invalid source byte 0x" + hex_byte(source[at]),
+    }
+}
+
 /// The errors in a token.
 function token_errors(source: Bytes, token: Token) -> List<Diagnostic> effects { pure }
 requires { token.start >= 0 && token.start < token.end && token.end <= length(source) }
 {
     let Token { kind, start, end } = token
     // A NUL byte is an error in a literal or a comment as well, and the
-    // only one reported in its token.
+    // only one reported in its token; so is a byte of a comment that is not
+    // part of a UTF-8 sequence.
     if kind is text | character | line_comment | block_comment {
         for at in start .. end {
-            if source[at] == 0 {
-                return [Diagnostic { code = "BONE-LEX-001", start = at, end = at + 1, message = "invalid source byte 0x00" }]
-            }
+            if source[at] == 0 { return [invalid_byte(source, at)] }
+        }
+    }
+    if kind is line_comment | block_comment {
+        var at = start
+        while at < end decreases { end - at } {
+            let size = if source[at] < 0x80 { 1 } else { utf8_length(source, at, end) }
+            if size == 0 { return [invalid_byte(source, at)] }
+            at += size
         }
     }
     return match kind {
-        invalid => [Diagnostic {
-            code = "BONE-LEX-001",
-            start = start,
-            end,
-            message = "invalid source byte 0x" + hex_byte(source[start]),
-        }]
+        invalid => [invalid_byte(source, start)]
         text => if source[start] == 'R' { raw_errors(source, start, end) } else { text_errors(source, start, end) }
         character => character_errors(source, start, end)
         block_comment => {

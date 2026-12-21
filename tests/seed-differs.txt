@@ -1,2 +1,4 @@
 # Where the seed and the current compiler differ on purpose, as
 # seed_differs.py describes. scripts/update-seed.sh empties this list.
+programs lexer_rejected: the seed stops on a comment whose bytes are not UTF-8
+programs manifest_utf8_rejected: the seed stops on a manifest whose bytes are not UTF-8, with JSON

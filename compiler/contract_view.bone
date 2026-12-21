@@ -4,7 +4,7 @@ use declarations.{Index, Indexed, ViewFile, boundary_line_text, declaration_of, 
     resolve_target, token_at, unresolved}
 use lexer.{Kind, Token}
 use load.{Build, Naming}
-use report.{check_files, human, json}
+use report.{check_files, human, json, json_string}
 use resolved.DeclarationKind
 use syntax.{Clause, Declaration, Item, Mode, Span, Type, Visibility}
 use tools.{Operand, err, exit, operand_at, out}
@@ -100,36 +100,10 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
 /// `load` on standard output.
 function load_failure(shown: Text, message: Text, json: Bool) -> Text effects { pure } {
     if json {
-        return out("{\"schema\":\"bone.cli-error/1\",\"kind\":\"load\",\"message\":" + cli_string(message) + ",\"path\":"
-            + cli_string(shown) + "}\n") + exit(1)
+        return out("{\"schema\":\"bone.cli-error/1\",\"kind\":\"load\",\"message\":" + json_string(message) + ",\"path\":"
+            + json_string(shown) + "}\n") + exit(1)
     }
     return err("bone: " + message + "\n") + exit(1)
-}
-
-/// text as a JSON string, as `bone` writes one in a `bone.cli-error/1`
-/// object: `"` and `\` escaped, a line feed, a carriage return and a tab
-/// written `\n`, `\r` and `\t`, the other control characters `\u00XX`.
-function cli_string(text: Text) -> Text effects { pure } {
-    let digits = "0123456789abcdef"
-    var escaped: Bytes = ['"']
-    for byte in to_bytes(text) {
-        if byte == '"' || byte == '\\' {
-            escaped += ['\\', byte]
-        } else if byte == '\n' {
-            escaped += ['\\', 'n']
-        } else if byte == '\r' {
-            escaped += ['\\', 'r']
-        } else if byte == '\t' {
-            escaped += ['\\', 't']
-        } else if byte < 32 {
-            escaped += to_bytes("\\u00" + slice(digits, byte / 16, byte / 16 + 1) + slice(digits, byte % 16, byte % 16 + 1))
-        } else {
-            escaped += [byte]
-        }
-    }
-    escaped += ['"']
-    let some(written) = to_text(escaped) else { unreachable }
-    return written
 }
 
 /// `100 * view / source` with one decimal, as C's `printf("%.1f")` prints

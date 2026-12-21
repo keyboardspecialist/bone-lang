@@ -3,7 +3,7 @@ module report
 use format.format_parsed
 use inspect.inspection_json
 use ir.{Ir, ir_text}
-use lexer.Diagnostic
+use lexer.{Diagnostic, utf8_length}
 use load.{Build, Given, Located, Naming, Read, load, load_files, located_in_source_order, plain_naming}
 use resolver.resolve
 use syntax.Span
@@ -211,11 +211,23 @@ function location(path: Text, bytes: Bytes, start: Int64, end: Int64, role: Text
 }
 
 /// text as a JSON string: `"`, `\` and the control characters with a short
-/// escape are escaped so, the other control characters as `\u00XX`.
+/// escape are escaped so, the other control characters as `\u00XX`, and so
+/// is a byte that is not part of a UTF-8 sequence, as the host writes one: a
+/// text of the host, such as a path or a line of a manifest, may hold it.
 public function json_string(text: Text) -> Text effects { pure } {
     let digits = "0123456789abcdef"
+    let bytes = to_bytes(text)
     var out: Bytes = ['"']
-    for byte in to_bytes(text) {
+    var at = 0
+    while at < length(bytes) decreases { length(bytes) - at } {
+        let byte = bytes[at]
+        let size = if byte < 0x80 { 1 } else { utf8_length(bytes, at, length(bytes)) }
+        if size > 1 {
+            out += slice(bytes, at, at + size)
+            at += size
+            continue
+        }
+        at += 1
         if byte == '"' || byte == '\\' {
             out += ['\\', byte]
         } else if byte == 8 {
@@ -228,7 +240,7 @@ public function json_string(text: Text) -> Text effects { pure } {
             out += ['\\', 'r']
         } else if byte == '\t' {
             out += ['\\', 't']
-        } else if byte < 32 {
+        } else if byte < 32 || size == 0 {
             out += to_bytes("\\u00" + slice(digits, byte / 16, byte / 16 + 1) + slice(digits, byte % 16, byte % 16 + 1))
         } else {
             out += [byte]
@@ -374,12 +386,7 @@ public function section(path: Text, kind: Text, lines: List<Text>) -> Text effec
 
 /// text with `\`, a tab and a line feed written `\\`, `\t` and `\n`.
 public function escaped_field(text: Text) -> Text effects { pure } {
-    var out: Bytes = []
-    for byte in to_bytes(text) {
-        out += if byte == '\\' { ['\\', '\\'] } else if byte == '\t' { ['\\', 't'] } else if byte == '\n' { ['\\', 'n'] } else { [byte] }
-    }
-    let some(escaped) = to_text(out) else { unreachable }
-    return escaped
+    return replace(replace(replace(text, "\\", "\\\\"), "\t", "\\t"), "\n", "\\n")
 }
 
 /// Formats the package or file named after `--format`, the first of
