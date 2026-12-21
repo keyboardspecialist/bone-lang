@@ -1,21 +1,2 @@
 # Where the seed and the current compiler differ on purpose, as
 # seed_differs.py describes. scripts/update-seed.sh empties this list.
-programs ownership_rejected: every ownership error is reported, not only the first (each_error)
-programs runtime_data_and_dispatch: every ownership error is reported, not only the first (guard_moves)
-programs follow_on_errors_rejected: an expression without a type reports nothing more
-programs generic_inference_rejected: an expression without a type reports nothing more
-programs lowering_rejected: an expression without a type reports nothing more
-programs map_rejected: an expression without a type reports nothing more
-programs prelude_local_names_shadow: an expression without a type reports nothing more
-programs types_capabilities_rejected: an expression without a type reports nothing more
-programs types_collections_rejected: an expression without a type reports nothing more
-programs types_generics_rejected: an expression without a type reports nothing more
-programs types_statements_rejected: an expression without a type reports nothing more
-corpus compiler/types.bone: an expression without a type reports nothing more
-unimported compiler/types.bone: an expression without a type reports nothing more
-retyped compiler: an expression without a type reports nothing more
-retyped compiler/types.bone: an expression without a type reports nothing more
-retyped examples/lexer: an expression without a type reports nothing more
-quoted compiler/types.bone: an expression without a type reports nothing more
-armless compiler: an expression without a type reports nothing more
-armless compiler/types.bone: an expression without a type reports nothing more
