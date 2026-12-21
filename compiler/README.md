@@ -66,6 +66,12 @@ the ones after it.
   `description.bone` encodes the program description a host reads.
   `wasm_emit_probes.bone` writes a module of probes instead, and
   `wasm_emit_read.bone` its readers of values.
+- **Evidence.** `evidence.bone` runs functions in a module of probes, on the
+  calls the tests make and on generated inputs, shrinks an input that breaks a
+  contract and writes the lines of `bone contracts --evidence`.
+  `probe_inputs.bone` generates the inputs, `probe_values.bone` has them as
+  values and reads and writes them as text, and `probes.bone` says which
+  functions can be run and what the end of a call means.
 
 `run` in `main.bone` runs one mode, named by its first argument. The host
 gives it the sources, the prelude and the output as directories, some of
@@ -83,13 +89,15 @@ them in memory:
   `bone` uses it.
 - `--build-probes`: the module of probes of every function and refined type
   that can be tried ([docs/wasm-backend.md](../docs/wasm-backend.md), Modules
-  of probes). No command of `bone` uses it yet.
+  of probes), for `tests/probes/probes.py`, which looks at the module.
 - `--probe`: runs functions on given inputs in such a module and prints what
   came of each (`tools.bone`, over `probes.bone`), for
-  `tests/probes/probes.py`.
+  `tests/probes/probes.py`: no command of `bone` can be given an input, a
+  text that is no value or other limits.
 - `--show`, `--contracts`, `--diff`, `--patch`, `--merge`, `--merge-file`:
   the contract tools (`tools.bone`, over `declarations.bone`,
-  `contract_view.bone`, `contract_vacuity.bone`, `contract_diff.bone`,
+  `contract_view.bone`, `contract_vacuity.bone`, `evidence.bone`,
+  `contract_diff.bone`,
   `patch.bone`, `merge.bone` and `digest.bone`).
 - None: each file named is formatted, one report after another.
 

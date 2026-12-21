@@ -218,12 +218,11 @@ Programs to read:
 | Contract tools | `bone contracts`, `bone diff`, `bone show`, `bone patch`, `bone merge`, `bone merge-file` |
 | WebAssembly | the whole language above: `bone run` and `bone test` build a module and run it, freeing memory by reference counting as they run, `bone build` writes one, and `host/bone.mjs` runs it in Node.js and browsers |
 
-Not implemented yet: text interpolation, and lambdas that use capabilities. Not
-supported until functions can be run as WebAssembly: `bone contracts
---evidence`, and the runs of `bone diff` and `bone patch` that check contracts
-and compare behavior on generated inputs. Contracts
-are checked at run time, so they establish a property for the executions that
-ran, not for all executions; static proof is not planned.
+Not implemented yet: text interpolation, lambdas that use capabilities, and
+the runs of `bone diff` and `bone patch` that check contracts and compare
+behavior on generated inputs, as `bone contracts --evidence` checks contracts.
+Contracts are checked at run time, so they establish a property for the
+executions that ran, not for all executions; static proof is not planned.
 
 ## Documentation
 

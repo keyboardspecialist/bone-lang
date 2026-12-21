@@ -269,7 +269,7 @@ on the measurements below.
   only with a measured need.
 - **Wasm parity.** The checker runs in the front end on the validated IR, after
   type and effect checking; the back end does not see it. Its confirmation runs need functions to run, and the
-interpreter they were to use is deleted: they wait for probes, functions run
+interpreter they were to use is deleted: they use probes, functions run
 as WebAssembly under fuel ([retire-c-front-end.md](design/retire-c-front-end.md),
 section 4.4 and stage 7).
 - **Refined `fails`.** `try T(e)` is not an obligation. A later warning could

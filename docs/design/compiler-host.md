@@ -106,9 +106,10 @@ public enum Ending {
     out_of_steps,
 }
 
-/// What came of a call: the phase it reached, how it ended, and the text the
-/// module left, which is there also when the call stopped.
-public record Called { phase: Phase, ending: Ending, text: Text }
+/// What came of a call: the phase it reached, how it ended, the text the
+/// module left, which is there also when the call stopped, and the steps the
+/// running phase took.
+public record Called { phase: Phase, ending: Ending, text: Text, steps: Int64 }
 
 /// Runs the modules of probes the compiler builds.
 public capability ProbeModules {
@@ -232,11 +233,11 @@ A correction to probes.md, 4.4: handing a call to a kept thread and back took
 confine Directory to main, wasm_build
 confine Console, ErrorConsole to main, report, tools, wasm_build
 confine ReadDirectory, host::PackagePaths to main, load, report, tools, contract_view, patch, merge, wasm_build
-confine host::ProbeModules, host::ProbeModule to main, tools
+confine host::ProbeModules to main, tools, contract_view, evidence
+confine host::ProbeModule to main, tools, evidence, probe_inputs
 ```
 
-The last line comes with stage 2, and the module that generates probes joins it
-when it exists. `Configuration` is gone, since nothing in the compiler takes it
+The last two came with the stages of the probes that need them. `Configuration` is gone, since nothing in the compiler takes it
 any more. Tried: with the
 new lines `compiler/`, `compiler/embedded/` and `examples/lexer` check, and a
 function in `digest` that takes a `ProbeModules` is `BONE-BOUNDARY-001`.
@@ -378,6 +379,9 @@ Where it differs from the design above, which is corrected:
 - Running out of steps is read from the engine before the failure globals,
   which may still hold the failure of the call before when the steps end while
   the input is being placed.
+
+- `Called.steps`, the steps the running phase took, came with stage 3 of the
+  probes: the inputs of one function have a limit together.
 
 Handles of loaded modules are numbers from 2^33 on, in a table of their own. A
 handle that is in neither range ends the compiler with
