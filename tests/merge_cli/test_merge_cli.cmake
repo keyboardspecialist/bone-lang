@@ -261,6 +261,26 @@ if(NOT boundary_semantic_error MATCHES "error\\[BONE-BOUNDARY-001\\]: function s
 endif()
 expect_nothing_written(boundary_semantic "${dir}/merged")
 
+# ---- Package mode: held capabilities --------------------------------------------
+
+# Each side's contract delta in a conflict says how what the declaration
+# holds changed: against base, and for a declaration both sides added, theirs
+# against ours.
+prepare(holding holding)
+run_bone(holding merge "${dir}/base" "${dir}/ours" "${dir}/theirs" -o "${dir}/merged")
+expect_result(holding 1)
+expect_text(holding "${holding_output}" holding.txt)
+expect_nothing_written(holding "${dir}/merged")
+
+# So do the deltas of a semantic conflict: theirs' function comes to hold a
+# Console, which ours denies there.
+prepare(holding_semantic holding_semantic)
+run_bone(holding_semantic merge "${dir}/base" "${dir}/ours" "${dir}/theirs" -o "${dir}/merged")
+expect_result(holding_semantic 1)
+if(NOT holding_semantic_error MATCHES "\n      authority added: console: borrow capability Console\n      holds added: Console\n      changed: body\n")
+    message(FATAL_ERROR "holding_semantic:\n${holding_semantic_output}${holding_semantic_error}")
+endif()
+
 # ---- Package mode: usage --------------------------------------------------------
 
 run_bone(no_output merge "${WORK_DIR}/clean/base" "${WORK_DIR}/clean/ours" "${WORK_DIR}/clean/theirs")

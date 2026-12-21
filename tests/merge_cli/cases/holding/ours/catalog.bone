@@ -1,0 +1,35 @@
+// The catalog of the shop.
+module shop.catalog
+
+public record Item {
+    price: Int64,
+    quantity: Int64,
+}
+
+/// The price of one item.
+public function price_of(item: Item) -> Int64
+effects { pure }
+requires { item.price >= 0 }
+ensures { result >= 0 }
+{
+    return item.price
+}
+
+function unused_helper(value: Int64) -> Int64 effects { pure } {
+    return value
+}
+
+// ---- discounts ----
+
+@stable("shop.discount.v1")
+public function discount(console: borrow capability Console, amount: Int64) -> Int64
+effects { console.write<console> }
+requires { amount >= 0 }
+{
+    console.write("discount\n")
+    return amount / 10
+}
+
+public function report(console: borrow capability Console) -> () effects { console.write<console> } {
+    console.write("report\n")
+}
