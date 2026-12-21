@@ -636,6 +636,10 @@ main.bone:9:12: BONE-MATCH-001: match expression is not exhaustive
 main.bone:25:20: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
 @ tests/programs/memory_binding_tests/main.bone errors
 25:20: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@corpus tests/programs/memory_borrowed_names errors
+main.bone:34:48: BONE-MATCH-001: match expression is not exhaustive
+@corpus tests/programs/memory_borrowed_names/main.bone errors
+34:48: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/memory_deep_release errors
 main.bone:25:18: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/memory_deep_release/main.bone errors

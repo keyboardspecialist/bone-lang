@@ -112,6 +112,10 @@ record Body {
     labels: List<Int64>,
     next_label: Int64,
     slots: Map<Int64, Int64>,
+    /// The names that hold their value without a reference of their own
+    /// (`stays`), and whether the pattern being lowered binds such names.
+    borrowed: Map<Int64, ()>,
+    borrowing: Bool,
     snapshots: Map<(Int64, Int64), Int64>,
     owned: List<Int64>,
     live: List<Int64>,
@@ -343,11 +347,12 @@ function release_owned(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { 
     }
 }
 
-/// Whether a Bone local owns the value it holds: one bound in the body.
+/// Whether a Bone local owns the value it holds: one bound in the body, but
+/// for a name that borrows it (`stays`).
 function local_owned(ir: Ir, e: inout Emitter, b: Body, local: Int64) -> Bool effects { pure } {
     let entry = ir.locals[local]
     // A lambda's captured value is borrowed from its environment.
-    if entry.kind == IrLocalKind.parameter || entry.kind == IrLocalKind.capture { return false }
+    if entry.kind == IrLocalKind.parameter || entry.kind == IrLocalKind.capture || get(b.borrowed, local) is some(_) { return false }
     return type_counted(ir, inout e, b, entry.ty, Span { start = 0, end = 0 })
 }
 
@@ -464,6 +469,34 @@ function lower_borrowed(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr, scop
     let temporary = hold(inout b)
     read_local(inout b, temporary)
     return temporary
+}
+
+/// Whether what x reads stays where it is for as long as a name for it, or
+/// for a part of it, can be in scope. The name then borrows its value. It
+/// does when x is a place in a local that can never be assigned and that no
+/// other read takes the reference of, since the local is in scope wherever
+/// the name is and holds everything on the way to the value.
+function stays(ir: Ir, e: inout Emitter, b: Body, x: IrExpr) -> Bool effects { pure } {
+    let place(place) = x.kind else { return false }
+    let local(id) = place.root else { return false }
+    if get(b.borrowed, id) is some(_) { return true }
+    if ir.locals[id].mutable || ir.locals[id].mode == Mode.exclusive { return false }
+    return b.unit.kind != UnitKind.body || !moved_elsewhere(ir, inout e, b.unit.callable, id, x.span)
+}
+
+/// Whether what the arms of the match x look at stays where it is until the
+/// arm that matches is done (`stays`). A place in a local does when nothing
+/// in the match assigns to the local. No read in an arm takes the local's
+/// reference, as it is not the only mention of the local in the match. The
+/// names of a binding test outlive the test, so that is not enough for them.
+function stays_in_arms(ir: Ir, e: inout Emitter, b: Body, x: IrExpr) -> Bool effects { pure } {
+    let match_(scrutinee, _, testing) = x.kind else { return false }
+    if !testing && scrutinee.kind is place(place) {
+        if place.root is local(id) {
+            if !assigns(x, id) { return true }
+        }
+    }
+    return stays(ir, inout e, b, scrutinee)
 }
 
 /// Drops what lower_borrowed held, if anything.
@@ -654,6 +687,13 @@ function moves_local(ir: Ir, e: inout Emitter, b: Body, local: Int64, span: Span
     return false
 }
 
+/// Whether x is the last use of a local, whose reference it takes.
+function takes(ir: Ir, e: inout Emitter, b: Body, x: IrExpr) -> Bool effects { pure } {
+    let place(place) = x.kind else { return false }
+    let local(id) = place.root else { return false }
+    return length(place.projections) == 0 && moves_local(ir, inout e, b, id, x.span)
+}
+
 /// Reads a place as an owned value: one more reference to what it holds, or
 /// the local's own on its last use, which leaves 0 in the local. A
 /// temporary root that is counted is held while the place is read, and
@@ -661,7 +701,7 @@ function moves_local(ir: Ir, e: inout Emitter, b: Body, local: Int64, span: Span
 function lower_place(ir: Ir, e: inout Emitter, b: inout Body, place: Place, x: IrExpr) -> () effects { pure } {
     let counted_value = expression_counted(ir, inout e, b, x)
     if place.root is local(id) {
-        if length(place.projections) == 0 && moves_local(ir, inout e, b, id, x.span) {
+        if takes(ir, inout e, b, x) {
             // Still live for a `break` on a path that did not move it.
             let slot = local_slot(ir, inout e, inout b, id)
             read_local(inout b, slot)
@@ -1099,7 +1139,10 @@ function lower_pattern(ir: Ir, e: inout Emitter, b: inout Body, pattern: IrPatte
 {
     match pattern.kind {
         wildcard => ()
-        binding(local, _) => { bindings += [(subject, local)] }
+        binding(local, _) => {
+            if b.borrowing && !ir.locals[local].mutable { b.borrowed[local] = () }
+            bindings += [(subject, local)]
+        }
         boolean(value) => {
             read_local(inout b, subject)
             constant(inout b, if value { 1 } else { 0 })
@@ -1191,18 +1234,21 @@ function bind_all(ir: Ir, e: inout Emitter, b: inout Body, bindings: List<(Int64
 /// Arms are tried in order: pattern, then bindings, then guard. A false
 /// guard gives the names back and falls through to the next arm; no arm at
 /// all is a failure. The scrutinee is borrowed; held, it is dropped before
-/// the body of the arm that matches.
+/// the body of the arm that matches, whose names then own what they hold.
 function lower_match(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) -> () effects { pure } {
     let match_(scrutinee, arms, _) = x.kind else { return }
     let ty = x.ty
     let done = open_block(inout b, i64())
     let held = lower_borrowed(ir, inout e, inout b, scrutinee, x)
+    let borrowing = stays_in_arms(ir, inout e, b, x)
     let subject = new_local(inout b)
     write_local(inout b, subject)
     for arm in arms {
         let miss = open_block(inout b, empty())
         var bindings: List<(Int64, Int64)> = []
+        b.borrowing = borrowing
         lower_pattern(ir, inout e, inout b, arm.pattern, subject, miss, inout bindings)
+        b.borrowing = false
         bind_all(ir, inout e, inout b, bindings)
         if arm.guard is some(guard) {
             lower_expression(ir, inout e, inout b, guard)
@@ -1289,6 +1335,8 @@ function lower_iteration(ir: Ir, e: inout Emitter, b: inout Body, iteration: Ite
         entry_slot(inout b, source, position, if map { 4 } else { 3 }, 0)
         write_local(inout b, element)
     }
+    // The list or map holds its elements for as long as the loop runs.
+    b.borrowing = true
     if map {
         // `(key, value)` names the two parts; no tuple is built.
         let value = new_local(inout b)
@@ -1306,6 +1354,7 @@ function lower_iteration(ir: Ir, e: inout Emitter, b: inout Body, iteration: Ite
     } else {
         lower_pattern(ir, inout e, inout b, iteration.pattern, element, finished, inout bindings)
     }
+    b.borrowing = false
     bind_all(ir, inout e, inout b, bindings)
     let outer_loops = b.loops
     if iteration.kind == Iterating.for_ {
@@ -1380,7 +1429,12 @@ function lower_statement(ir: Ir, e: inout Emitter, b: inout Body, statement: IrS
             if pattern is some(destructured) {
                 lower_let_pattern(ir, inout e, inout b, statement)
             } else {
-                lower_expression(ir, inout e, inout b, value)
+                if !ir.locals[local].mutable && !takes(ir, inout e, b, value) && stays(ir, inout e, b, value) {
+                    b.borrowed[local] = ()
+                    let _ = lower_borrowed(ir, inout e, inout b, value, value)
+                } else {
+                    lower_expression(ir, inout e, inout b, value)
+                }
                 bind(ir, inout e, inout b, local)
             }
         }
@@ -1604,7 +1658,9 @@ function lower_let_pattern(ir: Ir, e: inout Emitter, b: inout Body, statement: I
     let held = lower_borrowed(ir, inout e, inout b, value, value)
     write_local(inout b, subject)
     var bindings: List<(Int64, Int64)> = []
+    b.borrowing = stays(ir, inout e, b, value)
     lower_pattern(ir, inout e, inout b, pattern, subject, miss, inout bindings)
+    b.borrowing = false
     bind_all(ir, inout e, inout b, bindings)
     drop_borrowed(ir, inout e, inout b, held)
     branch(inout b, done)
@@ -2256,6 +2312,8 @@ public function emit_unit(ir: Ir, e: inout Emitter, index: Int64) -> () effects 
         labels = [],
         next_label = 0,
         slots = [:],
+        borrowed = [:],
+        borrowing = false,
         snapshots = [:],
         owned = [],
         live = [],

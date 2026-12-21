@@ -1,0 +1,20 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "small",
+      "args": ["1"],
+      "status": 0,
+      "stderr": "",
+      "stdout": "given0/stepped 0/title given0\nparameter-1/title parameter0/stepped 0\ntitle arm0/stepped 0\ntitle test0/title replaced0/stepped 0/stepped 0\nloop0/loop-1/a0=one 0/b=two 0/\nblock-1/var0/changed 0\nx0title x0;x-1title x0;y0title y0;y-1title y0;\n232\n"
+    },
+    {
+      "name": "reused_memory",
+      "args": ["20000"],
+      "status": 0,
+      "stderr": "",
+      "stdout": "given0/stepped 0/title given0\nparameter-1/title parameter0/stepped 0\ntitle arm0/stepped 0\ntitle test0/title replaced0/stepped 0/stepped 0\nloop0/loop-1/a0=one 0/b=two 0/\nblock-1/var0/changed 0\nx0title x0;x-1title x0;y0title y0;y-1title y0;\n6568940\n",
+      "max_memory": 2
+    }
+  ]
+}

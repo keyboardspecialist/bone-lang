@@ -2540,6 +2540,8 @@ list_element_then_entry.bone:5:18: BONE-PARSE-029: a list element cannot be foll
 @ tests/programs/match_wildcard_and_binding/main.bone ok
 @ tests/programs/memory_binding_tests ok
 @ tests/programs/memory_binding_tests/main.bone ok
+@corpus tests/programs/memory_borrowed_names ok
+@corpus tests/programs/memory_borrowed_names/main.bone ok
 @ tests/programs/memory_deep_release ok
 @ tests/programs/memory_deep_release/main.bone ok
 @ tests/programs/memory_growth ok

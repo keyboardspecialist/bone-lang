@@ -805,6 +805,7 @@
 @ tests/programs/match_scrutinee_evaluated_once/main.bone ok ba6339cd5f293788
 @ tests/programs/match_wildcard_and_binding/main.bone ok de8a0cca3df7c402
 @ tests/programs/memory_binding_tests/main.bone ok d3094f64cff7c332
+@corpus tests/programs/memory_borrowed_names/main.bone ok 5d29b6422739239b
 @ tests/programs/memory_deep_release/main.bone ok 1ce35607f41fedbd
 @ tests/programs/memory_growth/main.bone ok 719e7ad4b1f51ce4
 @ tests/programs/memory_inout_append/main.bone ok f4de8357c50c1802
