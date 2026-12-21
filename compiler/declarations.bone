@@ -48,10 +48,14 @@ public record Indexed {
     code_start: Int64,
     /// The spans of its implementation bodies.
     holes: List<Span>,
-    /// Its text, the bytes from start to end and a line feed, and the
-    /// fingerprint of that text.
+    /// Its text, the bytes from start to end and a line feed.
     text: Text,
-    fingerprint: Text,
+}
+
+/// The fingerprint of the declaration's text (specification, Targets and
+/// fingerprints).
+public function fingerprint_of(entry: Indexed) -> Text effects { pure } {
+    return fingerprint(entry.text)
 }
 
 /// The top-level declarations of a checked root package, in package order
@@ -388,7 +392,6 @@ function indexed(file: ViewFile, file_index: Int64, item: Int64, declaration: De
         code_start = declaration.span.start,
         holes = holes_of(declaration),
         text,
-        fingerprint = fingerprint(text),
     }
 }
 
@@ -410,7 +413,7 @@ public function path_of(entry: Indexed) -> Text effects { pure } {
 /// The line a declaration's target is given by: `// KIND module::name  sem:1:…  base fp:…`.
 public function header_of(entry: Indexed) -> Text effects { pure } {
     return "// " + kind_word(entry.kind) + " " + path_of(entry) + "  " + identity_target(entry.identity) + "  base fp:"
-        + entry.fingerprint + "\n"
+        + fingerprint_of(entry) + "\n"
 }
 
 /// What a target names: a declaration by path (with its kind, or with
