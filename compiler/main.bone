@@ -1,7 +1,7 @@
 module main
 
 use format.format_source
-use host.PackagePaths
+use host.{PackagePaths, ProbeModule, ProbeModules, Refused}
 use lexer.{Diagnostic, in_source_order}
 use load.normalized
 use report.{check_main, format_main, inspect_main}
@@ -35,28 +35,31 @@ public function describe(source: Bytes, diagnostic: Diagnostic) -> Text effects 
         + diagnostic.message
 }
 
-/// Formats each file at paths below source as `bone fmt` would. For each
-/// file it prints `@@ path ok N` and the N bytes of the formatted source, or
-/// `@@ path error N` and the N errors in the file, one on each line. Exits
-/// with 3 when a file cannot be read. prelude is the directory of the
-/// standard prelude, `prelude.bone`. With `--build`
-/// first, it compiles each package or file to a WebAssembly module in out
-/// instead (see wasm_build.bone), with `--build-tests` its module of
-/// tests, and with `--build-embedded` the module `bone` embeds. With
-/// `--check` first, it checks each package or file as `bone
-/// check` does (see report.bone), with `--inspect` it prints it as `bone
-/// inspect` does (see inspect.bone), and with `--format` it formats each as
-/// `bone fmt` does (see format_main). With `--show`, `--contracts`,
-/// `--diff`, `--patch`, `--merge` or `--merge-file` first, it runs that
-/// contract tool (see tools.bone). package_paths resolves the paths of
-/// packages when source is `/` (see load.bone).
+/// Formats each file at paths below source as `bone fmt` would. For each file
+/// it prints `@@ path ok N` and the N bytes of the formatted source, or `@@
+/// path error N` and the N errors in the file, one on each line. Exits with 3
+/// when a file cannot be read. prelude is the directory of the standard
+/// prelude, `prelude.bone`. With `--build` first, it compiles each package or
+/// file to a WebAssembly module in out instead (see wasm_build.bone), with
+/// `--build-tests` its module of tests, with `--build-probes` its module of
+/// probes, and with `--build-embedded` the module `bone` embeds. With
+/// `--check` first, it checks each package or file as `bone check` does (see
+/// report.bone), with `--inspect` it prints it as `bone inspect` does (see
+/// inspect.bone), and with `--format` it formats each as `bone fmt` does (see
+/// format_main). With `--show`, `--contracts`, `--diff`, `--patch`, `--merge`
+/// or `--merge-file` first, it runs that contract tool (see tools.bone), and
+/// with `--probe` functions on given inputs. package_paths resolves the paths
+/// of packages when source is `/` (see load.bone), and probe_modules runs the
+/// modules of probes.
 public function run(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     out: borrow capability Directory, console: borrow capability Console, errors: borrow capability ErrorConsole,
-    package_paths: borrow capability PackagePaths, paths: List<Text>) -> Int64
+    package_paths: borrow capability PackagePaths, probe_modules: borrow capability ProbeModules, paths: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
     package_paths.resolve<package_paths>,
+    probe_modules.load<probe_modules>,
+    probe_modules.call<probe_modules>,
     filesystem.write<out>,
     console.write<console>,
     error_console.write<errors>,
@@ -66,11 +69,11 @@ effects {
         return check_main(source, prelude, package_paths, console, errors, paths)
     }
     if length(paths) > 0 && paths[0] == "--inspect" { return inspect_main(source, prelude, package_paths, console, errors, paths) }
-    if length(paths) > 0 && paths[0] is "--show" | "--contracts" | "--diff" | "--patch" | "--merge" | "--merge-file" {
-        return tool_main(source, prelude, package_paths, console, errors, paths)
+    if length(paths) > 0 && paths[0] is "--show" | "--contracts" | "--diff" | "--patch" | "--merge" | "--merge-file" | "--probe" {
+        return tool_main(source, prelude, package_paths, probe_modules, console, errors, paths)
     }
     if length(paths) > 0 && paths[0] == "--format" { return format_main(source, prelude, package_paths, console, errors, paths) }
-    if length(paths) > 0 && paths[0] is "--build" | "--build-tests" | "--build-embedded" { return build_paths(source, prelude, package_paths, out, console, errors, paths) }
+    if length(paths) > 0 && paths[0] is "--build" | "--build-tests" | "--build-probes" | "--build-embedded" { return build_paths(source, prelude, package_paths, out, console, errors, paths) }
     for path in paths {
         if !valid_path(path) || path == "" {
             errors.write("compiler: " + path + ": not a path to a file below the directory\n")
@@ -103,9 +106,19 @@ capability WrittenPaths: PackagePaths {
     function resolve(path: Text) -> Text effects { pure } { return normalized(path) }
 }
 
+/// Runs nothing: the compiler run as a program.
+capability NoProbeModules: ProbeModules {
+    function load(contents: Bytes) -> capability ProbeModule
+    authority { result derives_from Self }
+    effects { fails<Refused> }
+    {
+        fail Refused { reason = "only the compiler in bone can run probes" }
+    }
+}
+
 /// The compiler as a program, which the build's stages and the tests run:
-/// run, with package paths joined as written. The module `bone` embeds has an
-/// entry point of its own (compiler/embedded/).
+/// run, with package paths joined as written and no probes. The module `bone`
+/// embeds has an entry point of its own (compiler/embedded/).
 @entry
 public function main(source: capability ReadDirectory, prelude: capability ReadDirectory, out: capability Directory,
     console: capability Console, errors: capability ErrorConsole, paths: List<Text>) -> Int64
@@ -117,5 +130,5 @@ effects {
     error_console.write<errors>,
 }
 {
-    return run(source, prelude, out, console, errors, WrittenPaths {}, paths)
+    return run(source, prelude, out, console, errors, WrittenPaths {}, NoProbeModules {}, paths)
 }

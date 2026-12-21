@@ -2139,7 +2139,7 @@ function span_parameters(b: inout Body) -> () effects { pure } {
 /// Dispatch of a capability operation. An interface's operation runs the
 /// operation of the capability the receiver is, or calls the host's import
 /// when the host supplied the receiver; any other operation's body runs as an
-/// ordinary call.
+/// ordinary call. In a module of probes no receiver is the host's.
 function lower_operation(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
     let operation = b.unit.callable
     let callable = ir.callables[operation]
@@ -2164,7 +2164,7 @@ function lower_operation(ir: Ir, e: inout Emitter, b: inout Body) -> () effects 
     // An operation with a body binds its own frame.
     bind_frame(ir, inout e, inout b)
     if callable.body is none {
-        if host_supplies(ir, callable.owner) {
+        if !e.probes.active && host_supplies(ir, callable.owner) {
             lower_host_operation(ir, inout e, inout b)
         } else {
             unreachable_(inout b.code)

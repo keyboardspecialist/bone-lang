@@ -1010,10 +1010,11 @@ function define_unhandled(ir: Ir, e: inout Emitter) -> () effects { pure } {
 
 /// Writes what failure needs once every unit is written, before the
 /// routines and static data are final: `bone:unhandled` when any code
-/// raises or tests a failure, every render helper requested, and the walk
+/// raises or tests a failure, except in a module of probes, whose entries
+/// render the failure themselves; every render helper requested; and the walk
 /// that runs those of recursive types. Rendering requests no more units.
 public function define_failure_helpers(ir: Ir, e: inout Emitter) -> () effects { pure } {
-    if e.failures.used { define_unhandled(ir, inout e) }
+    if e.failures.used && !e.probes.active { define_unhandled(ir, inout e) }
     let _ = define_renderers(ir, inout e)
     define_render_walk(ir, inout e)
 }

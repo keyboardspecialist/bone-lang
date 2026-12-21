@@ -173,10 +173,11 @@ function helper_type(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pur
 }
 
 /// A refined type whose values are checked: one that is not generic, since
-/// no argument can give a value of a generic one.
+/// no argument can give a value of a generic one; in a module of probes any,
+/// since its input can.
 function checked_refined(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure } {
     if e.types[ty] is nominal(definition, arguments) {
-        return length(arguments) == 0 && ir.definitions[definition].kind == DefinitionKind.refined_
+        return (length(arguments) == 0 || e.probes.active) && ir.definitions[definition].kind == DefinitionKind.refined_
     }
     return false
 }
@@ -1434,9 +1435,13 @@ function check_slots(ir: Ir, e: inout Emitter, c: inout Code, parts: List<Int64>
     }
 }
 
+/// The check calls the checks of the value's parts. In a module of probes it
+/// counts toward the call depth, as the reader of the value did; a check that
+/// found something leaves the depth as it is, and the call ends.
 function define_refinements_check(ir: Ir, e: inout Emitter, ty: Int64, target: Int64) -> () effects { pure } {
     let parts = type_parts(ir, inout e, ty, false)
     var c = code()
+    if e.probes.active { enter_helper(ir, inout e, inout c) }
     let held = e.types[ty]
     if is_list(ir, e, ty) || is_map(ir, e, ty) {
         // Each element of a list, or entry of a map, in order.
@@ -1457,7 +1462,7 @@ function define_refinements_check(ir: Ir, e: inout Emitter, ty: Int64, target: I
         br(inout c, 0)
         end(inout c)
         end(inout c)
-    } else if held is nominal(definition, _) {
+    } else if held is nominal(definition, arguments) {
         let declared = ir.definitions[definition]
         if declared.kind == DefinitionKind.enum_ {
             // `[tag][payload...]`: the payload of the value's variant.
@@ -1480,7 +1485,7 @@ function define_refinements_check(ir: Ir, e: inout Emitter, ty: Int64, target: I
             if length(parts) != 0 { check_part(ir, inout e, inout c, parts[0], local_code(checked())) }
             if checked_refined(ir, e, ty) {
                 local_get(inout c, checked())
-                call(inout c, refinement_function(ir, inout e, definition, []))
+                call(inout c, refinement_function(ir, inout e, definition, arguments))
                 i64_const(inout c, 0)
                 i64_ne(inout c)
                 if_(inout c, empty())
@@ -1496,6 +1501,7 @@ function define_refinements_check(ir: Ir, e: inout Emitter, ty: Int64, target: I
         // A tuple: one slot per element.
         check_slots(ir, inout e, inout c, parts, 0, length(parts), 0)
     }
+    if e.probes.active { leave_helper(inout e, inout c) }
     i64_const(inout c, 0)
     define_function(inout e, target, 3, c)
 }

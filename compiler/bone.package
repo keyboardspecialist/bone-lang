@@ -1,3 +1,4 @@
 confine Directory to main, wasm_build
 confine Console, ErrorConsole to main, report, tools, wasm_build
 confine ReadDirectory, host::PackagePaths to main, load, report, tools, contract_view, patch, merge, wasm_build
+confine host::ProbeModules, host::ProbeModule to main, tools

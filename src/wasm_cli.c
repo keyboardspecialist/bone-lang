@@ -36,7 +36,7 @@ struct BoneWasmCliProgram {
     const uint8_t *serialized;
     size_t serialized_length;
     /* Whether this is the compiler `bone` embeds: only it is served
-       PackagePaths, and only open_compiler sets this. */
+       PackagePaths and ProbeModules, and only open_compiler sets this. */
     bool embedded;
     BoneProgramDescription description;
     /* A module of tests: the export of each test, in the order of the tests. */
@@ -180,6 +180,9 @@ typedef struct {
     const BoneHostValue *arguments;
     /* Whether the module is the compiler `bone` embeds. */
     bool embedded;
+    /* The modules of probes it loaded, by handle from PROBE_HANDLE on. */
+    BoneWasmCliProgram **probes;
+    size_t probe_count;
 } HostState;
 
 static bool host_fail(BoneWasmHostCall *call, BoneRuntimeCode code, const char *message) {
@@ -549,6 +552,20 @@ static bool argument_import(void *context, BoneWasmHostCall *call, const int64_t
     return true;
 }
 
+/* The outcome `[0][value]` of a host operation that can fail, or, when
+   refused is not NULL, `[1][error]` with the record Refused, whose one field
+   is the reason. */
+static bool host_outcome(BoneWasmHostCall *call, const char *refused, int64_t value,
+    int64_t *result) {
+    int64_t reason = 0;
+    int64_t slots[2] = {refused == NULL ? 0 : 1, value};
+    bool placed = refused == NULL || (guest_text(refused, strlen(refused), call, &reason)
+        && guest_object(call, &reason, 1, &slots[1]));
+    return (placed && guest_object(call, slots, 2, result))
+        || host_fail(call, BONE_RUNTIME_VALUE_LIMIT,
+            "cannot place the host operation's result in the module's memory");
+}
+
 /*
  * PackagePaths.resolve(package_paths, path) -> Text, fails<Refused>
  * (compiler/host.bone): the path that path, which is absolute, resolves to,
@@ -577,64 +594,12 @@ static bool package_paths_resolve(void *context, BoneWasmHostCall *call,
     if (resolved == NULL && error == ENOMEM) {
         return host_fail(call, BONE_RUNTIME_HOST_ERROR, "the host ran out of memory");
     }
-    /* The outcome `[0][path]`, or `[1][error]` with the record Refused, whose
-       one field is the reason. */
-    const char *text = resolved != NULL ? resolved : strerror(error);
-    int64_t slots[2] = {resolved != NULL ? 0 : 1, 0};
     int64_t value = 0;
-    bool placed = guest_text(text, strlen(text), call, &value);
-    slots[1] = value;
-    if (placed && resolved == NULL) placed = guest_object(call, &value, 1, &slots[1]);
-    placed = placed && guest_object(call, slots, 2, result);
+    bool placed = resolved == NULL || guest_text(resolved, strlen(resolved), call, &value);
     free(resolved);
-    return placed || host_fail(call, BONE_RUNTIME_VALUE_LIMIT,
-        "cannot place the host operation's result in the module's memory");
-}
-
-/* Execution */
-
-/* The imports a module can have; a module imports only those it uses. */
-#define FILE_IMPORT_LIMIT 32
-#define IMPORT_COUNT (5 + FILE_IMPORT_LIMIT)
-
-static size_t host_imports(HostState *state, BoneWasmHostImport imports[IMPORT_COUNT],
-    FileImport files[FILE_IMPORT_LIMIT]) {
-    imports[0] = (BoneWasmHostImport){
-        .name = BONE_WASM_IMPORT_ARGUMENT, .parameter_count = 1,
-        .function = argument_import, .context = state,
-    };
-    imports[1] = (BoneWasmHostImport){
-        .name = BONE_WASM_IMPORT_CONSOLE_WRITE, .parameter_count = 2,
-        .function = console_write, .context = state,
-    };
-    imports[2] = (BoneWasmHostImport){
-        .name = BONE_WASM_IMPORT_CONFIGURATION_READ, .parameter_count = 2,
-        .function = configuration_read, .context = state,
-    };
-    imports[3] = (BoneWasmHostImport){
-        .name = BONE_WASM_IMPORT_ERROR_CONSOLE_WRITE, .parameter_count = 2,
-        .function = error_console_write, .context = state,
-    };
-    size_t count = 4;
-    if (state->embedded) {
-        imports[count++] = (BoneWasmHostImport){
-            .name = BONE_WASM_IMPORT_PACKAGE_PATHS_RESOLVE, .parameter_count = 2,
-            .function = package_paths_resolve, .context = state,
-        };
-    }
-    size_t operation_count = 0;
-    const BoneHostFileOperation *operations = bone_host_file_operations(&operation_count);
-    for (size_t index = 0; index < operation_count && index < FILE_IMPORT_LIMIT; ++index) {
-        files[index] = (FileImport){.state = state, .operation = &operations[index]};
-        (void)snprintf(files[index].name, sizeof(files[index].name), "%s.%s",
-            operations[index].capability, operations[index].operation);
-        imports[count++] = (BoneWasmHostImport){
-            .name = files[index].name,
-            .parameter_count = operations[index].parameter_count + 1,
-            .function = file_operation, .context = &files[index],
-        };
-    }
-    return count;
+    return placed ? host_outcome(call, resolved == NULL ? strerror(error) : NULL, value, result)
+        : host_fail(call, BONE_RUNTIME_VALUE_LIMIT,
+            "cannot place the host operation's result in the module's memory");
 }
 
 /*
@@ -666,6 +631,255 @@ static BoneWasmHostRequest host_request(const BoneWasmCliProgram *program,
         .stack_bytes = frames > (SIZE_MAX - 65536) / frame_bytes
             ? SIZE_MAX : frames * frame_bytes + 65536,
     };
+}
+
+/*
+ * Modules of probes (docs/design/compiler-host.md): ProbeModules.load and
+ * ProbeModule.call, which host_imports gives to the embedded compiler alone.
+ * A module of probes runs a program's code on inputs, so it gets no operation
+ * of a capability, only the two imports below, and every call is bounded by
+ * steps, call depth and memory. It runs in an engine, on a thread and in a
+ * memory of its own.
+ */
+
+/* A loaded module's handle is this plus its position: no parameter position,
+   and no handle of host_files.h, which count from 2^32. */
+#define PROBE_HANDLE ((uint64_t)1 << 33)
+/* The greatest call depth a call may ask for (compiler/host.bone), which the
+   stack of a module's thread is sized for. */
+#define PROBE_CALL_DEPTH 10000
+
+enum { PHASE_READING, PHASE_CHECKING, PHASE_RUNNING, PHASE_RENDERING };
+
+typedef struct {
+    /* In the compiler's memory, which nothing changes during the call. */
+    BoneHostValue input;
+    uint64_t steps;
+    uint64_t other_steps;
+    int64_t phase;
+} ProbeCall;
+
+/* `bone:argument(0)`: the input. */
+static bool probe_input(void *context, BoneWasmHostCall *call, const int64_t *arguments,
+    size_t argument_count, int64_t *result) {
+    const ProbeCall *probe = context;
+    if (argument_count != 1 || arguments[0] != 0) return host_invalid_value(call);
+    return guest_text(probe->input.as.text.bytes, probe->input.as.text.length, call, result)
+        || host_fail(call, BONE_RUNTIME_VALUE_LIMIT, "memory limit exceeded");
+}
+
+/* `bone:phase(phase)`: a phase begins, with steps of its own. Phases only go
+   forward, so a call has at most one budget for each. */
+static bool probe_phase(void *context, BoneWasmHostCall *call, const int64_t *arguments,
+    size_t argument_count, int64_t *result) {
+    ProbeCall *probe = context;
+    if (argument_count != 1 || arguments[0] <= probe->phase || arguments[0] > PHASE_RENDERING
+        || !bone_wasm_host_set_fuel(call,
+            arguments[0] == PHASE_RUNNING ? probe->steps : probe->other_steps)) {
+        return host_invalid_value(call);
+    }
+    probe->phase = arguments[0];
+    *result = 0;
+    return true;
+}
+
+/* The request for a call of a module of probes, its limits and input to be
+   filled in. */
+static BoneWasmHostRequest probe_request(const BoneWasmCliProgram *program, ProbeCall *probe,
+    BoneWasmHostImport imports[2]) {
+    imports[0] = (BoneWasmHostImport){.name = BONE_WASM_IMPORT_ARGUMENT, .parameter_count = 1,
+        .function = probe_input, .context = probe};
+    imports[1] = (BoneWasmHostImport){.name = BONE_WASM_IMPORT_PHASE, .parameter_count = 1,
+        .function = probe_phase, .context = probe};
+    const BoneWasmCliLimits limits = {.steps = probe->other_steps,
+        .call_depth = PROBE_CALL_DEPTH};
+    return host_request(program, &limits, imports, 2);
+}
+
+/* ProbeModules.load(probe_modules, contents) -> capability ProbeModule. */
+static bool probe_modules_load(void *context, BoneWasmHostCall *call,
+    const int64_t *arguments, size_t argument_count, int64_t *result) {
+    HostState *state = context;
+    if (!host_receiver(state, argument_count == 2 ? arguments[0] : 0, "ProbeModules")) {
+        return host_unbound(call, "load");
+    }
+    /* Bytes lie in memory as a Text does. */
+    BoneHostValue contents;
+    if (!host_text(call, arguments[1], &contents)) return host_invalid_value(call);
+    size_t length = contents.as.text.length;
+    uint8_t *bytes = malloc(length == 0 ? 1 : length);
+    BoneWasmCliProgram **probes = realloc(state->probes,
+        (state->probe_count + 1) * sizeof(*probes));
+    if (probes != NULL) state->probes = probes;
+    if (bytes == NULL || probes == NULL) {
+        free(bytes);
+        return host_outcome(call, "out of memory", 0, result);
+    }
+    memcpy(bytes, contents.as.text.bytes, length);
+    BoneWasmCliProgram *program = NULL;
+    const char *failure = open_bytes(bytes, length, true, &program);
+    if (failure != NULL) {
+        free(bytes);
+        return host_outcome(call, failure, 0, result);
+    }
+    ProbeCall probe = {.other_steps = 1};
+    BoneWasmHostImport imports[2];
+    BoneWasmHostRequest request = probe_request(program, &probe, imports);
+    request.entry = "";
+    BoneWasmHostOutcome ran;
+    if (!bone_wasm_host_open(&request, &program->instance, &ran)) {
+        bone_wasm_cli_program_free(program);
+        return host_outcome(call, ran.error, 0, result);
+    }
+    probes[state->probe_count] = program;
+    return host_outcome(call, NULL, (int64_t)(PROBE_HANDLE + state->probe_count++), result);
+}
+
+/* The Text an exported global of the module holds, or an empty one. */
+static bool probe_text(const BoneWasmCliProgram *program, BoneHostValue *text) {
+    const uint8_t *memory;
+    size_t size;
+    int64_t address = 0;
+    int64_t length = 0;
+    text->as.text.bytes = "";
+    text->as.text.length = 0;
+    if (!bone_wasm_host_global(program->instance, BONE_WASM_EXPORT_PROBE_TEXT, &address)
+        || !bone_wasm_host_instance_memory(program->instance, &memory, &size)) return false;
+    if (address == 0) return true;
+    if (!guest_slot(memory, size, address, 0, &length)
+        || (uint64_t)length > size - (uint64_t)address - 8) return false;
+    text->as.text.bytes = (const char *)memory + address + 8;
+    text->as.text.length = (size_t)length;
+    return true;
+}
+
+/* The Called of a call that ended as ran says (compiler/host.bone):
+   `[phase][ending][text]`, with an enum's value `[tag][payload...]`. */
+static bool probe_called(BoneWasmHostCall *call, const ProbeCall *probe,
+    const BoneWasmHostOutcome *ran, int64_t call_depth, const BoneHostValue *text,
+    int64_t *result) {
+    int64_t ending[6] = {ran->status == BONE_WASM_HOST_RETURNED ? 0
+        : ran->status == BONE_WASM_HOST_FAILED ? 1 : 2};
+    int64_t slots[3] = {0};
+    if (ran->status == BONE_WASM_HOST_FAILED) {
+        ending[1] = ran->failure_code;
+        ending[2] = (int64_t)ran->failure_span_start;
+        ending[3] = (int64_t)ran->failure_span_end;
+        ending[4] = call_depth;
+        if (!guest_text(ran->failure_message == NULL ? "" : ran->failure_message,
+                ran->failure_message_length, call, &ending[5])) return false;
+    }
+    return guest_object(call, &probe->phase, 1, &slots[0])
+        && guest_object(call, ending, ran->status == BONE_WASM_HOST_FAILED ? 6 : 1, &slots[1])
+        && guest_text(text->as.text.bytes, text->as.text.length, call, &slots[2])
+        && guest_object(call, slots, 3, result);
+}
+
+/* ProbeModule.call(probe_module, name, input, limits) -> Called. */
+static bool probe_module_call(void *context, BoneWasmHostCall *call,
+    const int64_t *arguments, size_t argument_count, int64_t *result) {
+    HostState *state = context;
+    uint64_t handle = argument_count == 4 ? (uint64_t)arguments[0] : 0;
+    if (handle < PROBE_HANDLE || handle - PROBE_HANDLE >= state->probe_count) {
+        return host_unbound(call, "call");
+    }
+    BoneWasmCliProgram *program = state->probes[handle - PROBE_HANDLE];
+    BoneHostValue name;
+    ProbeCall probe = {.phase = PHASE_READING};
+    uint8_t *memory;
+    size_t size;
+    /* A CallLimits: steps, other_steps, call_depth and memory. */
+    int64_t limits[4];
+    bool valid = host_text(call, arguments[1], &name)
+        && memchr(name.as.text.bytes, '\0', name.as.text.length) == NULL
+        && host_text(call, arguments[2], &probe.input)
+        && bone_wasm_host_memory(call, &memory, &size);
+    for (size_t slot = 0; valid && slot < 4; ++slot) {
+        valid = guest_slot(memory, size, arguments[3], slot, &limits[slot]) && limits[slot] > 0;
+    }
+    if (!valid || limits[2] > PROBE_CALL_DEPTH) return host_invalid_value(call);
+    probe.steps = (uint64_t)limits[0];
+    probe.other_steps = (uint64_t)limits[1];
+    char *entry = copy_text(name.as.text.bytes, name.as.text.bytes + name.as.text.length);
+    if (entry == NULL) return host_outcome(call, "out of memory", 0, result);
+    BoneWasmHostImport imports[2];
+    BoneWasmHostRequest request = probe_request(program, &probe, imports);
+    request.entry = entry;
+    request.call_depth_limit = (size_t)limits[2];
+    request.memory_bytes = (uint64_t)limits[3];
+    BoneWasmHostOutcome ran;
+    BoneHostValue text;
+    int64_t call_depth = 0;
+    const char *refused = NULL;
+    if (!bone_wasm_host_set_memory(program->instance, &request, &ran)
+        || !bone_wasm_host_call(program->instance, &request, &ran)) {
+        refused = ran.error;
+    } else if (!bone_wasm_host_global(program->instance, BONE_WASM_EXPORT_CALL_DEPTH,
+            &call_depth) || !probe_text(program, &text)) {
+        refused = "the module is not one of probes";
+    }
+    free(entry);
+    int64_t called = 0;
+    bool placed = refused != NULL || probe_called(call, &probe, &ran, call_depth, &text, &called);
+    bool given = placed ? host_outcome(call, refused, called, result)
+        : host_fail(call, BONE_RUNTIME_VALUE_LIMIT,
+            "cannot place the host operation's result in the module's memory");
+    bone_wasm_host_outcome_free(&ran);
+    return given;
+}
+
+/* Execution */
+
+/* The imports a module can have; a module imports only those it uses. */
+#define FILE_IMPORT_LIMIT 32
+#define IMPORT_COUNT (7 + FILE_IMPORT_LIMIT)
+
+static size_t host_imports(HostState *state, BoneWasmHostImport imports[IMPORT_COUNT],
+    FileImport files[FILE_IMPORT_LIMIT]) {
+    imports[0] = (BoneWasmHostImport){
+        .name = BONE_WASM_IMPORT_ARGUMENT, .parameter_count = 1,
+        .function = argument_import, .context = state,
+    };
+    imports[1] = (BoneWasmHostImport){
+        .name = BONE_WASM_IMPORT_CONSOLE_WRITE, .parameter_count = 2,
+        .function = console_write, .context = state,
+    };
+    imports[2] = (BoneWasmHostImport){
+        .name = BONE_WASM_IMPORT_CONFIGURATION_READ, .parameter_count = 2,
+        .function = configuration_read, .context = state,
+    };
+    imports[3] = (BoneWasmHostImport){
+        .name = BONE_WASM_IMPORT_ERROR_CONSOLE_WRITE, .parameter_count = 2,
+        .function = error_console_write, .context = state,
+    };
+    size_t count = 4;
+    if (state->embedded) {
+        imports[count++] = (BoneWasmHostImport){
+            .name = BONE_WASM_IMPORT_PACKAGE_PATHS_RESOLVE, .parameter_count = 2,
+            .function = package_paths_resolve, .context = state,
+        };
+        imports[count++] = (BoneWasmHostImport){
+            .name = BONE_WASM_IMPORT_PROBE_MODULES_LOAD, .parameter_count = 2,
+            .function = probe_modules_load, .context = state,
+        };
+        imports[count++] = (BoneWasmHostImport){
+            .name = BONE_WASM_IMPORT_PROBE_MODULE_CALL, .parameter_count = 4,
+            .function = probe_module_call, .context = state,
+        };
+    }
+    size_t operation_count = 0;
+    const BoneHostFileOperation *operations = bone_host_file_operations(&operation_count);
+    for (size_t index = 0; index < operation_count && index < FILE_IMPORT_LIMIT; ++index) {
+        files[index] = (FileImport){.state = state, .operation = &operations[index]};
+        (void)snprintf(files[index].name, sizeof(files[index].name), "%s.%s",
+            operations[index].capability, operations[index].operation);
+        imports[count++] = (BoneWasmHostImport){
+            .name = files[index].name,
+            .parameter_count = operations[index].parameter_count + 1,
+            .function = file_operation, .context = &files[index],
+        };
+    }
+    return count;
 }
 
 /*
@@ -744,6 +958,10 @@ BoneArgumentsOutcome bone_wasm_cli_run_entrypoint(const BoneWasmCliProgram *prog
         }
     }
     bone_wasm_host_close(instance);
+    for (size_t index = 0; index < state.probe_count; ++index) {
+        bone_wasm_cli_program_free(state.probes[index]);
+    }
+    free(state.probes);
     bone_program_arguments_free(values);
     free(handles);
     return bound;
@@ -1228,7 +1446,7 @@ void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool jso
         strcat(module_name, ".wasm");
     }
     /* The compiler's entry: main(source, prelude, out, console, errors,
-       package_paths, paths) (compiler/embedded/main.bone). */
+       package_paths, probe_modules, paths) (compiler/embedded/main.bone). */
     const char *const prelude_path[] = {"prelude.bone"};
     const uint8_t *const prelude_bytes[] = {(const uint8_t *)bone_prelude_source};
     const size_t prelude_length[] = {bone_prelude_source_length};
