@@ -3695,7 +3695,7 @@ reordered.bone:13:17: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:14:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/ownership_deep_tuple/main.bone errors
 14:17: BONE-RESOLVE-001: duplicate declaration in module
-@ tests/programs/ownership_rejected errors
+@corpus tests/programs/ownership_rejected errors
 argument_assigns_loaned.bone:17:17: BONE-RESOLVE-001: duplicate declaration in module
 borrow_as_inout.bone:10:1: BONE-ENTRY-002: a package may declare at most one @entry function
 borrow_as_inout.bone:17:17: BONE-RESOLVE-001: duplicate declaration in module
@@ -3703,6 +3703,7 @@ capture_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @en
 capture_as_inout.bone:15:17: BONE-RESOLVE-001: duplicate declaration in module
 dropped_values.bone:17:1: BONE-ENTRY-002: a package may declare at most one @entry function
 dropped_values.bone:48:17: BONE-RESOLVE-001: duplicate declaration in module
+each_error.bone:55:10: BONE-RESOLVE-001: duplicate declaration in module
 holder_moved.bone:8:1: BONE-ENTRY-002: a package may declare at most one @entry function
 holder_moved.bone:17:17: BONE-RESOLVE-001: duplicate declaration in module
 inout_and_borrow.bone:8:1: BONE-ENTRY-002: a package may declare at most one @entry function
@@ -3747,6 +3748,8 @@ pattern_as_inout.bone:17:17: BONE-RESOLVE-001: duplicate declaration in module
 15:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/ownership_rejected/dropped_values.bone errors
 48:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/ownership_rejected/each_error.bone errors
+55:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/ownership_rejected/holder_moved.bone errors
 17:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/ownership_rejected/inout_and_borrow.bone errors

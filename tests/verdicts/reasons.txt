@@ -1,1 +1,2 @@
 corpus: A program was added to the corpus or changed after the C front end was deleted; its verdict was reviewed with it.
+ownership: "Each error is reported, except that a moved local is reported once, at its first use after the move" (@diagnostics); C stopped at the first ownership error of a package.

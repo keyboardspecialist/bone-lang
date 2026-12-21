@@ -2750,6 +2750,17 @@ pattern_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @en
 29:16: BONE-TYPE-043: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it
 39:9: BONE-TYPE-043: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it
 42:5: BONE-TYPE-043: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it
+@corpus tests/programs/ownership_rejected/each_error.bone errors
+18:15: BONE-OWNERSHIP-001: 'clock' is used after it was moved
+18:30: BONE-OWNERSHIP-001: 'again' is used after it was moved
+23:17: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a borrow or inout parameter
+24:18: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a borrow or inout parameter
+29:14: BONE-OWNERSHIP-005: a capability or bound operation cannot be moved in a guard
+40:25: BONE-OWNERSHIP-001: 'other' is used after it was moved
+43:16: BONE-OWNERSHIP-001: 'clock' is used after it was moved
+51:27: BONE-OWNERSHIP-002: borrow conflicts with an overlapping loan
+52:18: BONE-OWNERSHIP-004: an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards
+52:31: BONE-OWNERSHIP-001: 'clock' is used after it was moved
 @ tests/programs/ownership_rejected/holder_moved.bone errors
 12:10: BONE-OWNERSHIP-001: 'holder' is used after it was moved
 @ tests/programs/ownership_rejected/inout_and_borrow.bone errors
@@ -3477,10 +3488,12 @@ main.bone:124:1: BONE-ENTRY-002: a package may declare at most one @entry functi
 @ tests/programs/runtime_contracts_and_guards/generic_refined.bone ok
 @ tests/programs/runtime_contracts_and_guards/generic_refined_fails.bone ok
 @ tests/programs/runtime_contracts_and_guards/main.bone ok
-@ tests/programs/runtime_data_and_dispatch errors
+@ownership tests/programs/runtime_data_and_dispatch errors
 guard_moves.bone:9:33: BONE-OWNERSHIP-005: a capability or bound operation cannot be moved in a guard
-@ tests/programs/runtime_data_and_dispatch/guard_moves.bone errors
+guard_moves.bone:12:33: BONE-OWNERSHIP-005: a capability or bound operation cannot be moved in a guard
+@ownership tests/programs/runtime_data_and_dispatch/guard_moves.bone errors
 9:33: BONE-OWNERSHIP-005: a capability or bound operation cannot be moved in a guard
+12:33: BONE-OWNERSHIP-005: a capability or bound operation cannot be moved in a guard
 @ tests/programs/runtime_data_and_dispatch/main.bone ok
 @ tests/programs/runtime_inout_and_projections ok
 @ tests/programs/runtime_inout_and_projections/main.bone ok
@@ -3609,8 +3622,13 @@ parse_errors.bone:17:68: BONE-PARSE-019: only a declaration with a body can decl
 17:68: BONE-PARSE-019: only a declaration with a body can declare decreases; found decreases
 @ tests/programs/session_method_contracts/unknown_method.bone errors
 5:68: BONE-TYPE-021: no trait method candidate for receiver type
-@ tests/programs/session_places_a_call_takes errors
+@ownership tests/programs/session_places_a_call_takes errors
 assigned_in_argument.bone:14:9: BONE-OWNERSHIP-003: an argument assigns to a place its call takes as inout or borrow
+borrowed_beside.bone:12:82: BONE-OWNERSHIP-002: borrow conflicts with an overlapping loan
+changed_after.bone:12:90: BONE-OWNERSHIP-002: borrow conflicts with an overlapping loan
+changed_before.bone:12:84: BONE-OWNERSHIP-002: borrow conflicts with an overlapping loan
+moved_in_argument.bone:8:22: BONE-OWNERSHIP-003: a capability is moved out of a place its call takes as inout or borrow
+overlapping.bone:12:84: BONE-OWNERSHIP-002: borrow conflicts with an overlapping loan
 @ tests/programs/session_places_a_call_takes/accepted.bone ok
 @ tests/programs/session_places_a_call_takes/assigned_in_argument.bone errors
 14:9: BONE-OWNERSHIP-003: an argument assigns to a place its call takes as inout or borrow

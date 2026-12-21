@@ -683,6 +683,8 @@ moved_while_borrowed.bone:6:1: BONE-ENTRY-002: a package may declare at most one
 overlapping_inout.bone:8:1: BONE-ENTRY-002: a package may declare at most one @entry function
 parameter_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
 pattern_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@corpus tests/programs/ownership_rejected/each_error.bone errors
+9:50: BONE-TYPE-004: return type mismatch: expected Bool, found Text
 @ tests/programs/ownership_rejected/moved_in_binding_test.bone errors
 3:1: BONE-TYPE-004: function body type mismatch: expected Bool, found Text
 @ tests/programs/ownership_rejected/moved_in_condition.bone errors

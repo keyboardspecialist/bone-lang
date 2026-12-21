@@ -5393,6 +5393,12 @@ pattern_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @en
 20:12: BONE-TYPE-005: function argument type does not match parameter type
 24:16: BONE-TYPE-005: function argument type does not match parameter type
 29:23: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/ownership_rejected/each_error.bone errors
+18:15: BONE-TYPE-002: invalid operand types for binary operator
+19:12: BONE-TYPE-002: invalid operand types for binary operator
+28:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+43:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+45:12: BONE-TYPE-002: invalid operand types for binary operator
 @ tests/programs/ownership_rejected/holder_moved.bone errors
 8:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
 13:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64

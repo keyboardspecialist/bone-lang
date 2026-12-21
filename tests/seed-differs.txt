@@ -1,2 +1,4 @@
 # Where the seed and the current compiler differ on purpose, as
 # seed_differs.py describes. scripts/update-seed.sh empties this list.
+programs ownership_rejected: every ownership error is reported, not only the first (each_error)
+programs runtime_data_and_dispatch: every ownership error is reported, not only the first (guard_moves)

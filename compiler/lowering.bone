@@ -291,8 +291,7 @@ function owned_counts(c: Checker) -> List<Int64> effects { pure } {
 }
 
 /// Analyzes the body of each function, lambda and test, then of each
-/// capability operation, then of each trait and implementation method, as
-/// the C compiler numbers its callables, until one has an error.
+/// capability operation, then of each trait and implementation method.
 function analyze_ownership(c: inout Checker, rows: Rows) -> List<Located> effects { pure } {
     let move_only = move_only_declarations(inout c)
     let counts = owned_counts(c)
@@ -304,8 +303,7 @@ function analyze_ownership(c: inout Checker, rows: Rows) -> List<Located> effect
         loans = [],
         call_loans = 0,
         exits = [],
-        quiet = false,
-        failed = false,
+        reported = [:],
         found = [],
         move_only,
         rows,
@@ -320,7 +318,6 @@ function analyze_ownership(c: inout Checker, rows: Rows) -> List<Located> effect
         } else if function_of(c, index).body is some(body) {
             own_block_value(c, inout o, body)
         }
-        if o.failed { return o.found }
     }
     for capabilities in [true, false] {
         for index in 0 .. length(c.entries) {
@@ -334,7 +331,6 @@ function analyze_ownership(c: inout Checker, rows: Rows) -> List<Located> effect
                 let some(body) = member.body else { continue }
                 begin_body(inout c, inout o, index, counts)
                 own_block_value(c, inout o, body)
-                if o.failed { return o.found }
             }
         }
     }

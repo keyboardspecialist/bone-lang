@@ -868,6 +868,7 @@
 @ tests/programs/ownership_rejected/borrow_as_inout.bone ok df6bc9fb1be81075
 @ tests/programs/ownership_rejected/capture_as_inout.bone ok ec5675e91eb2385d
 @ tests/programs/ownership_rejected/dropped_values.bone ok 52df128bc14a7bef
+@corpus tests/programs/ownership_rejected/each_error.bone ok a962a60bddd70789
 @ tests/programs/ownership_rejected/holder_moved.bone ok b5b3f8a36afa5b93
 @ tests/programs/ownership_rejected/inout_and_borrow.bone ok a0cda273cabc81f1
 @ tests/programs/ownership_rejected/inout_receiver_temporary.bone ok 4f900a2d3b59dfc6

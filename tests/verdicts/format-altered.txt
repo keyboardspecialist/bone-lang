@@ -2437,6 +2437,10 @@
 @ tests__programs__ownership_rejected__dropped_values.cut.bone error
 30:16: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__ownership_rejected__dropped_values.dropped.bone ok 7299b053ba92f9fd
+@corpus tests__programs__ownership_rejected__each_error.cut.bone error
+36:94: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__ownership_rejected__each_error.dropped.bone error
+28:26: error[BONE-PARSE-001]: expected a block; found =>
 @ tests__programs__ownership_rejected__holder_moved.cut.bone error
 10:36: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__ownership_rejected__holder_moved.dropped.bone ok 215b323836a1903c

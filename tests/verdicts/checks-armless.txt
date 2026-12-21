@@ -718,6 +718,8 @@ parameter_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @
 pattern_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
 @ tests/programs/ownership_rejected/dropped_values.bone errors
 28:5: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@corpus tests/programs/ownership_rejected/each_error.bone errors
+28:12: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/ownership_rejected/moved_in_arm.bone errors
 8:5: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
 @ tests/programs/ownership_rejected/moved_in_guard.bone errors
