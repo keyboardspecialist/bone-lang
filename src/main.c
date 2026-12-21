@@ -5,7 +5,6 @@
 #include "bone/contract_view.h"
 #include "bone/diagnostic.h"
 #include "bone/formatter.h"
-#include "bone/merge.h"
 #include "bone/package.h"
 #include "bone/patch.h"
 #include "bone/source.h"
