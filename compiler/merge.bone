@@ -1143,7 +1143,7 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
     // dependencies and boundaries of ours' manifest.
     let shown = if directory { ours_operand.shown } else if length(written) != 0 { written[0].label } else { label_root }
     let manifest = if directory { child(ours_operand.shown, "bone.package") } else { "" }
-    let merged = match check_files(source, prelude, package_paths, ours_path, Naming { shown, rooted = true }, Option.some(given)) {
+    let merged = match check_files(source, prelude, package_paths, ours_path, Naming { shown, rooted = true }, Option.some(given), false) {
         unloadable(message) => { return err(semantic_report(m, written, manifest, "bone: " + message + "\n", [])) + exit(1) }
         rejected(diagnostics) => {
             var failure = ""
