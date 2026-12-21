@@ -7,8 +7,9 @@ gets a capability of its own that no other program is given, designed in
 [compiler-host.md](compiler-host.md). Stage 1 is built; what it found wrong in
 this design is corrected in place and listed in section 13. Stage 2 is built
 too (section 14), stage 3, with which `bone contracts --evidence` is back
-(section 15), and stage 4, with which `bone diff` runs functions again
-(section 16). Probes are stage 7
+(section 15), stage 4, with which `bone diff` runs functions again
+(section 16), and stage 5, with which `bone patch` rejects again (section
+17). Probes are stage 7
 of [retire-c-front-end.md](retire-c-front-end.md) (section 4.4).
 
 A _probe_ is one call of one function of a package, on an input nobody wrote
@@ -629,7 +630,8 @@ changes: that dispatch c10 no longer reads as a regression, and whether
 billing c02 is now found. The times of 9.2 are measured and this document is
 corrected.
 
-**Stage 5: `bone patch` rejects again.** 100 lines of Bone; low risk.
+**Stage 5: `bone patch` rejects again** (built; section 17). 100 lines of
+Bone; low risk.
 _Tests:_ `broken_ensures.patch`: rejected with nothing written, written with
 `--accept-broken`, the same with `--dry-run`; a contract that was already
 broken does not reject; a function that did not finish does not reject.
@@ -988,7 +990,62 @@ changes a report.
   stopped, which points at the widened type. Checking unchanged functions that
   take a type whose values widened is a question for the owner.
 
-What stage 5 needs: `behavior_of` gives the lines and counts, not which
-functions newly broke a contract; `bone patch` must return those for the
-rejection, and run as `bone diff` does with the package on disk as the old
-version.
+What stage 5 needed: `behavior_of` gave the lines and counts, not which
+functions newly broke a contract, and `bone patch` did not run. Section 17.
+
+## 17. Stage 5 as built
+
+`bone patch` lowers both versions unless given `--no-behavior` and calls
+`behavior_of` as `bone diff` does, with the package on disk as the old version
+and the patched files, held in memory, as the new; the report after the
+operations is the one `bone diff --no-source` prints for the same two
+versions and seed, byte for byte. Each `Finding` says whether the function
+newly broke a contract: its check broke one on more inputs than as before the
+change, or its comparison counted an input on which the new version broke one
+and the old one did not stop in the same way. The specification's "`bone
+patch`" says what a user sees; section 12's answer 2 is in it: a function
+past the limit of 100 is not run and does not reject a patch.
+
+A rejected patch prints the report on standard output without the lines of
+files written, since none is, then on standard error `bone: patch rejected:
+it breaks the contract of F (--accept-broken writes it anyway); nothing was
+written`, where F names each function that newly broke a contract, in the
+order of the report and separated by commas, and exits with status 1. The
+compiler then gives the host no file records at all, so nothing can be
+written. The host now flushes standard output before it writes a record for
+standard error, so that the rejection follows its report on one terminal.
+When the functions cannot be run at all, `bone patch` prints the reason, as
+`bone diff` does, with `; nothing was written`, and exits with status 1.
+
+`tests/patch_cli` rejects `broken_ensures.patch` with and without `--dry-run`,
+writes it with `--accept-broken`, does not reject the same contract broken as
+before, nor a defect, nor a function that does not finish where the old one
+did, nor anything with `--no-behavior`; it rejects an added function that
+breaks its contract and an unchanged function that a changed `requires`
+breaks, without naming the changed function, which honors its contract; and
+it compares `--seed 7` with `bone diff --no-source --seed 7`. After each
+rejection every file of the package is the same byte for byte and there is no
+other. The reports of the two rejections are recorded, so CI's Linux and macOS
+jobs compare them.
+
+About 60 lines of Bone net, 95 added, and 30 of C: the estimate held.
+
+**Cost**, Release, the least of 5 runs, `--dry-run` on one changed function
+body (a cap of `examples/expense_policy`, an escape of `examples/json`, and
+`days_overdue` as `billing` c01 changes it):
+
+| `bone patch` | Before stage 5 | `--no-behavior` | With the runs |
+| --- | ---: | ---: | ---: |
+| `examples/expense_policy` | 0.047 s | 0.048 s | 0.11 s |
+| `examples/json` | 0.089 s | 0.088 s | 0.36 s |
+| `billing` | 0.27 s | 0.27 s | 1.5 s |
+
+`bone check` takes the time it took before (0.03, 0.05 and 0.11 s).
+
+What stage 6 should know: a module of probes is built from the IR alone, so
+the same `Probed` can be given to two compilers; `trials.tried` already runs
+one function in two modules. Its comparison is that of two versions: a
+result by its text, and a stop by its code and the text it shows, as spans
+move between versions. Two compilers of the same source need more (section
+10: the span, the message and the call depth too), and an input on which
+either did not finish left out, where `bone diff` reports one.

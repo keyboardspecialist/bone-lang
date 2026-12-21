@@ -1658,6 +1658,9 @@ static int tool_records(const char *at, const char *end, BoneWasmCliCommit commi
             if ((size_t)(end - at) < first) {
                 read = false;
             } else {
+                /* Standard output first, so that what is printed reads in the
+                   order of the records where both go to one terminal. */
+                if (line[3] == 'e') (void)fflush(stdout);
                 (void)fwrite(at, 1, first, line[3] == 'o' ? stdout : stderr);
                 at += first;
             }

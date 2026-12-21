@@ -1,15 +1,17 @@
 module patch
 
-use contract_diff.{DeltaOptions, SourceLines, delta, held_names}
+use behavior.{Choice, behavior_of}
+use contract_diff.{DeltaOptions, Findings, SourceLines, delta, held_names, pairs_of}
 use declarations.{Index, Indexed, ViewFile, candidates, fingerprint_of, index_build, index_files, kind_and_name, kind_word, name_of, path_of, resolve_target, stable_span, view_file}
 use format.format_source
-use host.PackagePaths
+use host.{PackagePaths, ProbeModules, Refused}
 use load.{Build, Given, Naming, load}
 use parser.parse
 use report.{check_files, escaped_field, human}
 use resolved.DeclarationKind
 use syntax.Declaration
 use tools.{Operand, Program, err, exit, out}
+use trials.Version
 
 // `bone patch`: reads a patch, resolves its operations
 // against the package, splices them into the files by declaration span,
@@ -648,14 +650,26 @@ function failure(heading: Text, diagnostics: List<Text>) -> Text effects { pure 
     return report
 }
 
+/// What `bone patch` is asked to do besides applying the patch: write nothing,
+/// run the functions, write a patch that newly breaks a contract, and the seed.
+public record Asked { dry_run: Bool, runs: Bool, accept_broken: Bool, seed: Text }
+
 /// `bone patch`: applies the patch named name, read from patch, to the
 /// package or file of operand, and prints the records tool_main prints:
-/// the files it rewrites, a commit, and the report, unless dry_run, when it
-/// writes nothing.
+/// the files it rewrites, a commit, and the report, unless asked.dry_run, when
+/// it writes nothing, or the patch is rejected.
 public function apply(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    package_paths: borrow capability PackagePaths, operand: Operand, patch: Text, name: Text, dry_run: Bool) -> List<Text>
-effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
+    package_paths: borrow capability PackagePaths, probe_modules: borrow capability ProbeModules, operand: Operand, patch: Text,
+    name: Text, asked: Asked) -> List<Text>
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    package_paths.resolve<package_paths>,
+    probe_modules.load<probe_modules>,
+    probe_modules.call<probe_modules>,
+}
 {
+    let dry_run = asked.dry_run
     let some(path) = operand.path else { return [err("bone: " + operand.failure + "\n"), exit(1)] }
     let naming = Naming { shown = operand.shown, rooted = true }
     var operations = try parse_patch(patch, name) recover {
@@ -667,13 +681,13 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
             return [err(message), exit(2)]
         }
     }
-    let old_program = match check_files(source, prelude, package_paths, path, naming, Option.none) {
+    let (old_program, old_ir) = match check_files(source, prelude, package_paths, path, naming, Option.none, asked.runs) {
         unloadable(message) => { return [err("bone: " + message + "\n"), exit(1)] }
         rejected(diagnostics) => {
             return [err(failure("bone: '" + operand.shown + "' does not check; the patch was not applied\n",
                 human(diagnostics))), exit(1)]
         }
-        accepted(build, _, _, facts) => Program { build, index = index_build(build), facts }
+        accepted(build, ir, _, facts) => (Program { build, index = index_build(build), facts }, ir)
     }
     let old_build = old_program.build
     let old = old_program.index
@@ -707,13 +721,38 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
     }
     let heading = "bone: the patched package does not check; nothing was written\n"
         + "bone: positions below refer to the patched text\n"
-    let new_program = match check_files(source, prelude, package_paths, path, naming, Option.some(given)) {
+    let (new_program, new_ir) = match check_files(source, prelude, package_paths, path, naming, Option.some(given), asked.runs) {
         unloadable(message) => { return [err(heading + "bone: " + message + "\n"), exit(1)] }
         rejected(diagnostics) => { return [err(failure(heading, human(diagnostics))), exit(1)] }
-        accepted(build, _, _, facts) => Program { build, index = reindexed(old, changed, build), facts }
+        accepted(build, ir, _, facts) => (Program { build, index = reindexed(old, changed, build), facts }, ir)
     }
     let new = new_program.index
+    // The runs, as `bone diff` makes them with the package on disk as the old
+    // version and the patched text as the new.
+    var findings: Option<Findings> = Option.none
+    if old_ir is some(before) && new_ir is some(after) {
+        let was = Version { ir = before, build = old_build }
+        let now = Version { ir = after, build = new_program.build }
+        findings = Option.some(try behavior_of(probe_modules, was, old, now, new, asked.seed, Choice.reached) recover {
+            Refused { reason } => {
+                return [err("bone: the functions of the two versions cannot be run: " + reason + "; nothing was written\n"), exit(1)]
+            }
+        })
+    }
+    let delta_text = delta(old, new, DeltaOptions {
+        lines = SourceLines.none,
+        old_held = held_names(old_program),
+        new_held = held_names(new_program),
+        manifest_entry = "",
+        boundaries_summary = "",
+        findings,
+    })
     var report = report_operations(package, operations, old, new)
+    let broken = newly_broken(old, new, findings)
+    if broken != [] && !asked.accept_broken {
+        return [out(report + "\n" + delta_text), err("bone: patch rejected: it breaks the contract of " + join(broken, ", ")
+            + " (--accept-broken writes it anyway); nothing was written\n"), exit(1)]
+    }
     var records: List<Text> = []
     root = 0
     for file in old_build.sources {
@@ -732,13 +771,17 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
         if !dry_run { records += [written_record] }
     }
     if !dry_run { records += ["@@ commit\n"] }
-    report += "\n" + delta(old, new, DeltaOptions {
-        lines = SourceLines.none,
-        old_held = held_names(old_program),
-        new_held = held_names(new_program),
-        manifest_entry = "",
-        boundaries_summary = "",
-        findings = Option.none,
-    })
-    return records + [out(report), exit(0)]
+    return records + [out(report + "\n" + delta_text), exit(0)]
+}
+
+/// The functions that newly break a contract, in the order of the report.
+function newly_broken(old: Index, new: Index, findings: Option<Findings>) -> List<Text> effects { pure } {
+    let some(found) = findings else { return [] }
+    var names: List<Text> = []
+    for pair in pairs_of(old, new) {
+        if get(found.by_position, pair.new_position) is some(finding) && finding.breaks {
+            names += [path_of(new.declarations[pair.new_position])]
+        }
+    }
+    return names
 }

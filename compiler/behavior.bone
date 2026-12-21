@@ -417,7 +417,7 @@ function count_unrun(one: Compared, choice: Choice, counts: inout Counts) -> Opt
             if one.uncompared != reason { lines += line("not compared:", one.uncompared) }
         }
     }
-    return Option.some(Finding { lines, settled = false, clean = false })
+    return Option.some(Finding { lines, settled = false, clean = false, breaks = false })
 }
 
 /// Runs a function and says what came of it; none when nothing is to be said of
@@ -518,7 +518,11 @@ function finding(t: Trial, one: Compared, check: Tally, unchecked: Text, compari
         }
     }
     let settled = comparison is some(_) && !differs && kept && finished
-    return Finding { lines, settled, clean = settled && check.broken == 0 }
+    // Newly broken: in the check, on more inputs than as before the change, or
+    // in the comparison, where the old version did not stop in the same way.
+    var breaks = check.broken > check.broken_before
+    if comparison is some(tally) && tally.broken != 0 { breaks = true }
+    return Finding { lines, settled, clean = settled && check.broken == 0, breaks }
 }
 
 function unfinished_line(count: Int64) -> Text effects { pure } {

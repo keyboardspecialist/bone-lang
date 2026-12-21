@@ -153,7 +153,7 @@ embeds it in `bone`; see [docs/wasm-toolchain.md](docs/wasm-toolchain.md).
 ./build/bone contracts --calls examples/expense_policy expense_policy.policy::decide  # and the contracts of what its body calls
 ./build/bone diff old-package new-package         # how the contracts changed, what running both versions showed, and the changed source
 ./build/bone show examples/expense_policy expense_policy.policy::decide  # one declaration
-./build/bone patch --dry-run <package> change.patch      # apply a patch addressed to declarations; reports the contract delta
+./build/bone patch --dry-run <package> change.patch      # apply a patch addressed to declarations; reports the contract delta and rejects a newly broken contract
 ./build/bone merge <base> <ours> <theirs> -o merged      # three-way merge by declaration
 ./build/bone inspect tests/valid.bone              # JSON view of the checked program (debugging aid)
 ```
@@ -218,9 +218,7 @@ Programs to read:
 | Contract tools | `bone contracts`, `bone diff`, `bone show`, `bone patch`, `bone merge`, `bone merge-file` |
 | WebAssembly | the whole language above: `bone run` and `bone test` build a module and run it, freeing memory by reference counting as they run, `bone build` writes one, and `host/bone.mjs` runs it in Node.js and browsers |
 
-Not implemented yet: text interpolation, lambdas that use capabilities, and
-the runs of `bone patch` that check contracts and compare behavior on
-generated inputs, as `bone diff` does.
+Not implemented yet: text interpolation and lambdas that use capabilities.
 Contracts are checked at run time, so they establish a property for the
 executions that ran, not for all executions; static proof is not planned.
 

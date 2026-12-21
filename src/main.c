@@ -1456,8 +1456,10 @@ static int bone_contracts_command(const char *path, const char *const *targets,
 }
 
 /* `bone patch`, on the embedded compiler (compiler/patch.bone): the host
-   refuses a symbolic link, reads the patch and writes the files. */
-static int bone_patch_command(const char *path, const char *patch_path, bool dry_run) {
+   refuses a symbolic link, reads the patch and writes the files. runs is
+   false for `--no-behavior`. */
+static int bone_patch_command(const char *path, const char *patch_path, bool dry_run, bool runs,
+    bool accept_broken, uint64_t seed) {
     struct stat operand_status;
     if (lstat(path, &operand_status) == 0 && S_ISLNK(operand_status.st_mode)) {
         fprintf(stderr, "bone: refusing to patch symbolic link '%s'\n", path);
@@ -1477,11 +1479,14 @@ static int bone_patch_command(const char *path, const char *patch_path, bool dry
         fprintf(stderr, "bone: cannot read patch '%s'\n", patch_path);
         return 1;
     }
+    char seed_text[24];
+    snprintf(seed_text, sizeof(seed_text), "%" PRIu64, seed);
     const char *arguments[] = {"--patch", path, from_stdin ? "<stdin>" : patch_path,
-        dry_run ? "--dry-run" : "-"};
-    const bool operands[] = {false, true, false, false};
+        dry_run ? "--dry-run" : "-", runs ? "reached" : "none", seed_text,
+        accept_broken ? "--accept-broken" : "-"};
+    const bool operands[] = {false, true, false, false, false, false, false};
     const BoneWasmCliInput input = {"patch", (const uint8_t *)patch, patch_length};
-    int result = bone_wasm_cli_tool(arguments, operands, 4, &input, 1, bone_commit_patch, NULL);
+    int result = bone_wasm_cli_tool(arguments, operands, 7, &input, 1, bone_commit_patch, NULL);
     free(patch);
     return result;
 }
@@ -2133,9 +2138,8 @@ static int bone_main(int argc, char **argv) {
 
     if (strcmp(argv[1], "patch") == 0) {
         bool dry_run = false;
-        /* --no-behavior, --accept-broken and --seed are about the runs a
-           patch is checked with, which are not supported yet: they are
-           accepted and have no effect. */
+        bool runs = true;
+        bool accept_broken = false;
         uint64_t seed = 0;
         int operand = 2;
         for (; operand < argc; ++operand) {
@@ -2143,8 +2147,9 @@ static int bone_main(int argc, char **argv) {
             if (seed_status == 2) return 2;
             if (seed_status == 1) continue;
             if (strcmp(argv[operand], "--dry-run") == 0) dry_run = true;
-            else if (strcmp(argv[operand], "--no-behavior") != 0
-                && strcmp(argv[operand], "--accept-broken") != 0) break;
+            else if (strcmp(argv[operand], "--no-behavior") == 0) runs = false;
+            else if (strcmp(argv[operand], "--accept-broken") == 0) accept_broken = true;
+            else break;
         }
         if (argc != operand + 2 || argv[operand][0] == '-'
             || (argv[operand + 1][0] == '-' && argv[operand + 1][1] != '\0')) {
@@ -2152,7 +2157,7 @@ static int bone_main(int argc, char **argv) {
                 "source file or package directory, and one patch file or '-'\n", stderr);
             return 2;
         }
-        return bone_patch_command(argv[operand], argv[operand + 1], dry_run);
+        return bone_patch_command(argv[operand], argv[operand + 1], dry_run, runs, accept_broken, seed);
     }
 
     if (strcmp(argv[1], "merge") == 0) return bone_merge_command(argc, argv);

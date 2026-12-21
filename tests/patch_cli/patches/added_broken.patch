@@ -1,0 +1,13 @@
+bone-patch 1
+
+add shop.catalog
+<<<
+/// Half of an amount.
+public function half(amount: Int64) -> Int64
+effects { pure }
+requires { amount >= 0 }
+ensures { result * 2 == amount }
+{
+    return amount / 2
+}
+>>>

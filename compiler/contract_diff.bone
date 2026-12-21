@@ -38,8 +38,10 @@ public record DeltaOptions {
 /// What running showed of a changed or an added function, or of one whose text
 /// is the same and that behaved differently (behavior.bone): its lines; whether
 /// they settle a change to its body, as it behaved as before and broke no contract
-/// that it did not break before; and whether, besides, it broke none at all.
-public record Finding { lines: Text, settled: Bool, clean: Bool }
+/// that it did not break before; whether, besides, it broke none at all; and
+/// whether it stopped on a contract on an input on which the old version did not
+/// stop in the same way, which rejects a patch.
+public record Finding { lines: Text, settled: Bool, clean: Bool, breaks: Bool }
 
 /// The findings by the function's position in the new index, the lines of the
 /// summary that count them, those that end it, and whether any declaration changed,

@@ -16,9 +16,9 @@ interpolation, sets and other library algorithms beyond `map`, `filter`,
 
 `bone contracts --evidence` runs functions on the calls their tests make and on
 generated inputs (specification, "Evidence status"), and `bone diff` runs those
-a change reaches in both versions ("`bone diff`"). The contract check and
-behavior comparison of `bone patch`, which is to do the same, are not supported
-yet ("`bone patch`").
+a change reaches in both versions ("`bone diff`"). `bone patch` runs them as
+`bone diff` does and rejects a patch that newly breaks a contract ("`bone
+patch`").
 
 A run is bounded by a step limit (`--max-steps`, a step being one unit of
 Wasmtime fuel), a call-depth limit (`--max-depth`) and a memory limit

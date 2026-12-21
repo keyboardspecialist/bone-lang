@@ -132,13 +132,13 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
     return check_loaded(source, prelude, package_paths, path, naming, Option.none, lowered)
 }
 
-/// Checks as check_program does, without lowering; when files are given,
-/// they are the files of the root package (see load_files).
+/// Checks as check_program does; when files are given, they are the files of
+/// the root package (see load_files).
 public function check_files(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    package_paths: borrow capability PackagePaths, path: Text, naming: Naming, files: Option<List<Given>>) -> Checked
+    package_paths: borrow capability PackagePaths, path: Text, naming: Naming, files: Option<List<Given>>, lowered: Bool) -> Checked
 effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
 {
-    return check_loaded(source, prelude, package_paths, path, naming, files, false)
+    return check_loaded(source, prelude, package_paths, path, naming, files, lowered)
 }
 
 function check_loaded(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
