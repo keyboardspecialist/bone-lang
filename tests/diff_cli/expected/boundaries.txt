@@ -21,6 +21,7 @@ changed public function tools::greet
   name was: app::greet
   holds: Console
 added public function tools::shout
+  holds: Console
 +public function shout(console: borrow capability Console, value: Int64) -> () effects { console.write<console> } {
 +    console.write(to_text(double(console, value)) + "!\n")
 +}

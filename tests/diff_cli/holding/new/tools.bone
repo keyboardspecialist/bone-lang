@@ -1,0 +1,38 @@
+module tools
+
+/// Renamed in the new version, where it holds the same.
+@stable("holding.greet.v1")
+public function welcome(console: borrow capability Console) -> () effects { console.write<console> } {
+    console.write("hello\n")
+}
+
+/// Added; it holds its source.
+public capability Log from console: capability Console {
+    function note(message: Text) -> () effects { console.write<Self> } {
+        console.write("log: " + message + "\n")
+    }
+}
+
+/// Added; its parameter is a Console, and its body builds a Log.
+public function log_twice(console: capability Console, message: Text) -> () effects { console.write<console> } {
+    let log = Log { console }
+    log.note(message)
+    log.note(message)
+}
+
+/// Added; it holds nothing.
+public function thrice(value: Int64) -> Int64 effects { pure } {
+    return 3 * value
+}
+
+/// The same in both versions, so not reported.
+capability Counter {
+    function next(value: Int64) -> Int64 effects { pure } {
+        return value + 1
+    }
+}
+
+test "a test holds the capability it builds" {
+    let counter = Counter {}
+    counter.next(1) == 2
+}

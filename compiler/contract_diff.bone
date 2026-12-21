@@ -550,6 +550,12 @@ function held_by(held: Map<Identity, List<Text>>, entry: Indexed) -> List<Text> 
     }
 }
 
+/// The line of all that a declaration holds, or nothing when it holds
+/// nothing.
+function holds_line(names: List<Text>) -> Text effects { pure } {
+    return if length(names) == 0 { "" } else { line("holds:", join(names, ", ")) }
+}
+
 /// The holds facets: what the declaration holds only now and only before,
 /// and for one that moved, all it holds; and the number of lines of the
 /// first two.
@@ -559,7 +565,7 @@ function holds_lines(r: inout Report, was: Indexed, now: Indexed, moved: Bool) -
     let (added_lines, added) = set_lines("holds added:", after, before)
     let (removed_lines, removed) = set_lines("holds removed:", before, after)
     var out = added_lines + removed_lines
-    if moved && length(after) != 0 { out += line("holds:", join(after, ", ")) }
+    if moved { out += holds_line(after) }
     r.holds_added += added
     r.holds_removed += removed
     return (out, added + removed)
@@ -883,6 +889,7 @@ function pair_lines(r: inout Report, old: Index, new: Index, pair: Pair) -> Text
         let added = pair.old_position < 0
         let entry = pair.key
         var out = entry_header(if added { "added" } else { "removed" }, entry, "")
+            + holds_line(held_by(if added { r.new_held } else { r.old_held }, entry))
         if added && r.lines != SourceLines.none { out += source_added(entry) }
         r.entries += 1
         if entry.kind != DeclarationKind.test_ && entry.exported {
