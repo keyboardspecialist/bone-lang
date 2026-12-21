@@ -793,6 +793,7 @@ function lower_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call, x: Ir
                 not_supported(inout e, inout b, span, "a call to a bodyless callable")
                 return
             }
+            if lower_inline_intrinsic(ir, inout e, inout b, called, x) { return }
             let saved = begin_call(ir, inout e, inout b, called.callable, span)
             let arguments = lower_owned_arguments(ir, inout e, inout b, called, x)
             let target = callee_function(ir, inout e, b, called, span)
@@ -841,6 +842,32 @@ function lower_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call, x: Ir
         callback => lower_value_call(ir, inout e, inout b, called, x)
         capability_ => lower_operation_call(ir, inout e, inout b, called, x)
     }
+}
+
+/// A call of an intrinsic of a few instructions, written in place of the
+/// call; whether it is one. The call still counts toward the call depth, so
+/// it fails where the depth check would, but as it calls nothing, nothing
+/// can see it counted. Its contracts hold: a length is never negative, and
+/// a shift by an amount that is not a literal from 0 to 63 is a call.
+function lower_inline_intrinsic(ir: Ir, e: inout Emitter, b: inout Body, called: Call, x: IrExpr) -> Bool effects { pure } {
+    let intrinsic = ir.definitions[ir.callables[called.callable].owner].intrinsic
+    if intrinsic is int_shift_left | int_shift_right | int_shift_right_logical {
+        let integer(amount) = called.operands[1].value.kind else { return false }
+        if amount < 0 || amount > 63 { return false }
+    } else if !simple_intrinsic(intrinsic) {
+        return false
+    }
+    let arguments = lower_arguments(ir, inout e, inout b, called, 0, x)
+    global_get(inout b.code, depth_global(inout e))
+    global_get(inout b.code, depth_limit_global(inout e))
+    i64_ge_u(inout b.code)
+    let _ = open(inout b, 0x04, empty())
+    span_operands(inout b, x.span)
+    call(inout b.code, routine(ir, inout e, Routine.enter))
+    close(inout b)
+    apply_intrinsic(ir, inout e, inout b, intrinsic)
+    finish_call(ir, inout e, inout b, called, arguments, -1, x.span)
+    return true
 }
 
 /// The operands of a call, in order, onto the stack, each borrowed for the
@@ -1968,20 +1995,33 @@ function lower_intrinsic(ir: Ir, e: inout Emitter, b: inout Body) -> () effects 
         return
     }
     if lower_data_intrinsic(ir, inout e, inout b, intrinsic, first) { return }
-    read_local(inout b, first)
-    if intrinsic == Intrinsic.text_byte_length {
-        // The length slot of the text.
-        i32_wrap_i64(inout b.code)
-        i64_load(inout b.code, 0)
+    if simple_intrinsic(intrinsic) || intrinsic is int_shift_left | int_shift_right | int_shift_right_logical {
+        for index in 0 .. length(callable.parameters) { read_local(inout b, first + index) }
+        apply_intrinsic(ir, inout e, inout b, intrinsic)
         return
     }
-    if intrinsic == Intrinsic.int_bit_not {
-        constant(inout b, -1)
-        i64_xor(inout b.code)
-        return
-    }
-    read_local(inout b, first + 1)
+    not_supported(inout e, inout b, callable.span, "this intrinsic")
+}
+
+/// Whether apply_intrinsic is the intrinsic's whole body, for any operands:
+/// the shifts are left out, whose amount is bounded.
+function simple_intrinsic(intrinsic: Intrinsic) -> Bool effects { pure } {
+    return intrinsic is text_byte_length | bytes_length | list_length | map_length | text_to_bytes | int_bit_not | int_bit_and | int_bit_or
+        | int_bit_xor
+}
+
+/// Replaces the operands of a simple intrinsic or a shift, on the stack, by
+/// its result.
+function apply_intrinsic(ir: Ir, e: inout Emitter, b: inout Body, intrinsic: Intrinsic) -> () effects { pure } {
     match intrinsic {
+        text_byte_length | bytes_length => read_slot(inout b, 0)
+        list_length | map_length => read_slot(inout b, 1)
+        // The same bytes, one more reference to them.
+        text_to_bytes => retain_value(ir, inout e, inout b)
+        int_bit_not => {
+            constant(inout b, -1)
+            i64_xor(inout b.code)
+        }
         int_bit_and => i64_and(inout b.code)
         int_bit_or => i64_or(inout b.code)
         int_bit_xor => i64_xor(inout b.code)
@@ -1989,7 +2029,7 @@ function lower_intrinsic(ir: Ir, e: inout Emitter, b: inout Body) -> () effects 
         int_shift_left => i64_shl(inout b.code)
         int_shift_right => i64_shr_s(inout b.code)
         int_shift_right_logical => i64_shr_u(inout b.code)
-        _ => not_supported(inout e, inout b, callable.span, "this intrinsic")
+        _ => ()
     }
 }
 
