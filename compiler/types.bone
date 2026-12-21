@@ -127,7 +127,12 @@ public function replace_self(ty: Ty, target: Ty) -> Ty effects { pure } {
         signature(parameters, modes, result, row, tail) => {
             var replaced: List<Ty> = []
             for item in parameters { replaced += [replace_self(item, target)] }
-            Ty.signature(replaced, modes, replace_self(result, target), row, tail)
+            let replaced_result = replace_self(result, target)
+            if any item in replaced + [replaced_result] { item == Ty.error } {
+                Ty.error
+            } else {
+                Ty.signature(replaced, modes, replaced_result, row, tail)
+            }
         }
         _ => ty
     }

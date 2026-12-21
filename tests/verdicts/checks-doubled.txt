@@ -1852,9 +1852,15 @@ main.bone:28:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/files_write_read_back/main.bone errors
 28:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/follow_on_errors_rejected errors
+calls.bone:54:10: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:78:10: BONE-RESOLVE-001: duplicate declaration in module
+types.bone:91:10: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/follow_on_errors_rejected/calls.bone errors
+54:10: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/follow_on_errors_rejected/main.bone errors
 78:10: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/follow_on_errors_rejected/types.bone errors
+91:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/for_break_continue errors
 main.bone:63:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/for_break_continue/main.bone errors
@@ -2449,6 +2455,10 @@ main.bone:18:17: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:29:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/hex_literals/main.bone errors
 29:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/independent_errors_rejected errors
+main.bone:59:10: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/independent_errors_rejected/main.bone errors
+59:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/index_bracket_on_new_line errors
 main.bone:23:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/index_bracket_on_new_line/main.bone errors
@@ -2729,7 +2739,7 @@ literals.bone:15:10: BONE-RESOLVE-001: duplicate declaration in module
 10:10: BONE-RESOLVE-001: duplicate declaration in module
 13:10: BONE-RESOLVE-001: duplicate declaration in module
 15:10: BONE-RESOLVE-001: duplicate declaration in module
-@ tests/programs/lexer_rejected errors
+@corpus tests/programs/lexer_rejected errors
 carriage_return.bone:2:1: BONE-PARSE-003: expected a declaration; found }
 characters.bone:4:32: BONE-LEX-005: a character literal holds one character; write a text in double quotes
 characters.bone:7:32: BONE-LEX-005: a character literal holds one character; write a text in double quotes
@@ -2737,6 +2747,11 @@ characters.bone:10:32: BONE-LEX-005: a character literal holds one character; wr
 characters.bone:13:32: BONE-LEX-005: unterminated character literal
 characters.bone:15:32: BONE-LEX-005: unterminated character literal
 comment.bone:4:1: BONE-LEX-003: unterminated block comment
+comment_utf8.bone:5:45: BONE-LEX-001: invalid source byte 0xe9
+comment_utf8.bone:8:50: BONE-LEX-001: invalid source byte 0xed
+comment_utf8.bone:13:26: BONE-LEX-001: invalid source byte 0xc3
+comment_utf8.bone:14:41: BONE-LEX-001: invalid source byte 0xe2
+comment_utf8.bone:15:41: BONE-LEX-001: invalid source byte 0xe2
 hexadecimal.bone:4:32: BONE-LEX-004: malformed hexadecimal literal
 hexadecimal.bone:7:32: BONE-LEX-004: malformed hexadecimal literal
 hexadecimal.bone:10:32: BONE-LEX-004: malformed hexadecimal literal
@@ -2759,6 +2774,12 @@ utf8.bone:24:35: BONE-LEX-007: a literal must be well-formed UTF-8; byte 0xff is
 10:32: BONE-LEX-005: a character literal holds one character; write a text in double quotes
 13:32: BONE-LEX-005: unterminated character literal
 15:32: BONE-LEX-005: unterminated character literal
+@corpus tests/programs/lexer_rejected/comment_utf8.bone errors
+5:45: BONE-LEX-001: invalid source byte 0xe9
+8:50: BONE-LEX-001: invalid source byte 0xed
+13:26: BONE-LEX-001: invalid source byte 0xc3
+14:41: BONE-LEX-001: invalid source byte 0xe2
+15:41: BONE-LEX-001: invalid source byte 0xe2
 @ tests/programs/lexer_rejected/hexadecimal.bone errors
 4:32: BONE-LEX-004: malformed hexadecimal literal
 7:32: BONE-LEX-004: malformed hexadecimal literal
@@ -3209,6 +3230,10 @@ tuple_partial.bone:10:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/lowering_rejected/tuple_partial.bone errors
 9:12: BONE-RESOLVE-001: duplicate declaration in module
 10:10: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/manifest_utf8_rejected errors
+main.bone:7:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/manifest_utf8_rejected/main.bone errors
+7:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/map_assignment_evaluation_order errors
 main.bone:53:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/map_assignment_evaluation_order/main.bone errors

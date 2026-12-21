@@ -1,0 +1,15 @@
+follow_on_errors_rejected/types.bone:13:37: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+follow_on_errors_rejected/types.bone:13:75: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+follow_on_errors_rejected/types.bone:13:100: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+follow_on_errors_rejected/types.bone:17:40: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+follow_on_errors_rejected/types.bone:21:36: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+follow_on_errors_rejected/types.bone:22:27: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+follow_on_errors_rejected/types.bone:31:23: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+follow_on_errors_rejected/types.bone:40:26: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+follow_on_errors_rejected/types.bone:44:26: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+follow_on_errors_rejected/types.bone:55:27: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+follow_on_errors_rejected/types.bone:61:22: error[BONE-TYPE-024]: type representations cannot contain capabilities
+follow_on_errors_rejected/types.bone:68:23: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+follow_on_errors_rejected/types.bone:73:57: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+follow_on_errors_rejected/types.bone:80:77: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+follow_on_errors_rejected/types.bone:87:68: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type

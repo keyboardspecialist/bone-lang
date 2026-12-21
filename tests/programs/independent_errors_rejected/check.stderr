@@ -1,0 +1,28 @@
+independent_errors_rejected/main.bone:11:1: error[BONE-ENTRY-003]: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+independent_errors_rejected/main.bone:12:37: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+independent_errors_rejected/main.bone:15:37: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+independent_errors_rejected/main.bone:16:5: error[BONE-TYPE-021]: trait methods require first parameter 'self: Self'
+independent_errors_rejected/main.bone:16:28: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+independent_errors_rejected/main.bone:17:38: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+independent_errors_rejected/main.bone:22:1: error[BONE-TYPE-023]: implementation is missing a required trait method
+independent_errors_rejected/main.bone:23:5: error[BONE-TYPE-023]: implementation method signature does not match its requirement
+independent_errors_rejected/main.bone:24:5: error[BONE-TYPE-023]: implementation method signature does not match its requirement
+independent_errors_rejected/main.bone:28:5: error[BONE-TYPE-023]: operation signature does not match the interface's operation
+independent_errors_rejected/main.bone:28:23: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+independent_errors_rejected/main.bone:31:1: error[BONE-TYPE-023]: implementation is missing a required trait method
+independent_errors_rejected/main.bone:31:27: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+independent_errors_rejected/main.bone:32:14: error[BONE-TYPE-023]: implementation declares a method not present in the trait
+independent_errors_rejected/main.bone:35:57: error[BONE-TYPE-021]: no trait method candidate for receiver type
+independent_errors_rejected/main.bone:37:35: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+independent_errors_rejected/main.bone:40:17: error[BONE-MATCH-001]: match expression is not exhaustive
+independent_errors_rejected/main.bone:41:12: error[BONE-MATCH-001]: match expression is not exhaustive
+independent_errors_rejected/main.bone:44:26: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+independent_errors_rejected/main.bone:44:31: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+independent_errors_rejected/main.bone:44:53: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+independent_errors_rejected/main.bone:46:33: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+independent_errors_rejected/main.bone:46:55: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+independent_errors_rejected/main.bone:46:78: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+independent_errors_rejected/main.bone:49:73: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+independent_errors_rejected/main.bone:51:68: error[BONE-FAIL-001]: this call can fail with Problem: mark it with 'try'
+independent_errors_rejected/main.bone:53:70: error[BONE-FAIL-003]: this call's error propagates, but the enclosing function does not declare it: add fails<Problem> to its effects, or recover from it
+independent_errors_rejected/main.bone:56:12: error[BONE-FAIL-005]: recover arms are not exhaustive for the error type Problem

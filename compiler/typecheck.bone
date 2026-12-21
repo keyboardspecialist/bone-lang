@@ -763,9 +763,10 @@ function declarations(c: inout Checker) -> () effects { pure } {
             implementation_item(_, written_target, _) => {
                 let target = written_type(inout c, written_target)
                 c.targets[index] = target
-                if !closed_target(c, target, 0) {
+                if target != Ty.error && !closed_target(c, target, 0) {
                     report(inout c, item_span(c, index), "BONE-TYPE-023",
                         "implementation target must be one concrete type: Int64, Bool, Text, (), a tuple of concrete types, or a record, enum, distinct or refined type whose type arguments are concrete")
+                    c.targets[index] = Ty.error
                 }
             }
             trait_item(_, _) => ()
@@ -820,8 +821,10 @@ function closed_target(c: Checker, ty: Ty, depth: Int64) -> Bool effects { pure 
 }
 
 /// Reports a distinct or refined type whose representation holds itself,
-/// or a capability.
+/// or a capability. The type written for the latter is wrong, so the
+/// representation has the error type from here on.
 function representation_cycles(c: inout Checker) -> () effects { pure } {
+    var wrong: List<Int64> = []
     for index in 0 .. length(c.entries) {
         if c.entries[index].declared.lambda || kind_of(c, index) != DeclarationKind.type_ { continue }
         if is_intrinsic(c, index) { continue }
@@ -832,8 +835,10 @@ function representation_cycles(c: inout Checker) -> () effects { pure } {
         } else if has_capability(c, representation, false, true) {
             let some(written) = representation_written(c, index) else { continue }
             report(inout c, types_span(written), "BONE-TYPE-024", "type representations cannot contain capabilities")
+            wrong += [index]
         }
     }
+    for index in wrong { c.representations[index] = Ty.error }
 }
 
 function types_span(written: Type) -> Span effects { pure } {
@@ -1106,6 +1111,15 @@ function function_order(c: Checker) -> List<Int64> effects { pure } {
 
 // The checks after the bodies.
 
+/// Whether a written type has an argument that is not data, which
+/// written_arguments_are_data reports.
+function argument_not_data(c: Checker, ty: Ty) -> Bool effects { pure } {
+    return match ty {
+        applied(_, arguments) => any argument in arguments { !is_data(c, argument) }
+        _ => false
+    }
+}
+
 /// Every written type argument, of a type or of a call, that was resolved:
 /// it must be data (BONE-TYPE-032).
 function written_arguments_are_data(c: inout Checker) -> () effects { pure } {
@@ -1230,24 +1244,26 @@ function reject_recursive_generics(c: inout Checker) -> () effects { pure } {
 }
 
 /// An entrypoint returns () or Int64 and takes owned parameters: root
-/// capabilities and data.
+/// capabilities and data. A type written with an error may be any of these.
 function entrypoints(c: inout Checker) -> () effects { pure } {
     for index in 0 .. length(c.entries) {
         if c.entries[index].declared.lambda || annotated(c, index, "entry") is none { continue }
         let some(declared) = c.entries[index].routine else { continue }
         c.source = c.entries[index].declared.source
-        var valid = c.definitions[index] is unit | int64
+        var valid = c.definitions[index] is unit | int64 | error
         for parameter in declared.parameters {
             let ty = written_type(inout c, parameter.written)
-            if parameter.mode != Mode.owned || ty == Ty.error {
+            if parameter.mode != Mode.owned {
                 valid = false
+            } else if ty == Ty.error {
+                continue
             } else if parameter.written is named(_, true, _, arguments) {
                 valid = valid && length(arguments) == 0 && match ty {
                     nominal(capability_id) => kind_of(c, capability_id) == DeclarationKind.capability_
                         && capability_source(c, capability_id) is none
                     _ => false
                 }
-            } else if !is_data(c, ty) {
+            } else if !is_data(c, ty) && !argument_not_data(c, ty) {
                 valid = false
             }
         }

@@ -862,6 +862,7 @@ function is_definition_head(c: Checker, expression: Expr, definition: Int64) -> 
 function method_or_error(c: inout Checker, receiver: Ty, name: Span, at: Span) -> Ty effects { pure } {
     let (trait_id, implementation_id, method) = resolve_method(inout c, receiver, name)
     if method < 0 {
+        if method_in_doubt(c, name) { return Ty.error }
         report(inout c, at, "BONE-TYPE-021", "no trait method candidate for receiver type")
         return Ty.error
     }
@@ -882,6 +883,7 @@ effects { pure }
             if method >= 0 {
                 return Ty.method(if implementation_id >= 0 { implementation_id } else { trait_id }, method)
             }
+            if method_in_doubt(c, name) { return Ty.error }
             report(inout c, name, "BONE-TYPE-021", "tuple fields require a canonical numeric index")
             return Ty.error
         }
@@ -938,6 +940,7 @@ effects { pure }
         if kind_of(c, capability_id) == DeclarationKind.capability_ {
             let member = member_named(c, capability_id, text_of(c, name))
             if member < 0 {
+                if method_in_doubt(c, name) { return Ty.error }
                 report(inout c, name, "BONE-TYPE-015", "capability has no operation with this name")
                 return Ty.error
             }
@@ -946,6 +949,7 @@ effects { pure }
     }
     if base == Ty.error { return base }
     let (trait_id, implementation_id, method) = resolve_method(inout c, base, name)
+    if method < 0 && method_in_doubt(c, name) { return Ty.error }
     if method < 0 && definition >= 0 && kind_of(c, definition) == DeclarationKind.type_ && text_of(c, name) == "value" {
         c.value_reads[key] = false
         return member_template(base, c.representations[definition])

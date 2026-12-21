@@ -1,0 +1,9 @@
+module shop.report
+
+public function report(console: borrow capability Console) -> () effects { console.write<console> } {
+    console.write("report of the shop\n")
+}
+
+public function rate() -> Int64 effects { pure } {
+    return 20
+}

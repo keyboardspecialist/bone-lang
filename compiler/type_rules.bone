@@ -46,24 +46,17 @@ function written_type(c: inout Checker, written: Type) -> Ty effects { pure } {
             }
             var resolved: List<Ty> = []
             var modes: List<Mode> = []
-            var valid = true
             for (mode, parameter) in parameters {
-                if !valid { break }
-                let parameter_type = written_type(inout c, parameter)
-                resolved += [parameter_type]
+                resolved += [written_type(inout c, parameter)]
                 modes += [mode]
-                valid = parameter_type != Ty.error
             }
-            var result_type = Ty.error
-            if valid {
-                result_type = written_type(inout c, result)
-                valid = result_type != Ty.error
-            }
-            if valid {
-                let atoms = normalize_effects(inout c, type_span(written), row)
-                Ty.signature(resolved, modes, result_type, sorted_atoms(atoms), tail)
-            } else {
+            let result_type = written_type(inout c, result)
+            let atoms = normalize_effects(inout c, type_span(written), row)
+            // A type with an error in a part of it is not known.
+            if any ty in resolved + [result_type] { ty == Ty.error } || any atom in atoms { atom == Atom.failing(Ty.error) } {
                 Ty.error
+            } else {
+                Ty.signature(resolved, modes, result_type, sorted_atoms(atoms), tail)
             }
         }
         named(span, capability_id, path, arguments) => named_type(inout c, span, capability_id, path, arguments)
@@ -97,16 +90,13 @@ effects { pure }
     }
     if length(arguments) != 0 {
         let parameter_target = target is type_parameter(_, _)
-        var valid = expected_count != 0 && !parameter_target
         var resolved: List<Ty> = []
         for argument in arguments {
-            let argument_type = written_type(inout c, argument)
-            valid = valid && argument_type != Ty.error
-            resolved += [argument_type]
+            resolved += [written_type(inout c, argument)]
             let argument_span = type_span(argument)
             c.argument_keys[(c.source, argument_span.start, argument_span.end)] = ()
         }
-        if !valid || length(arguments) != expected_count {
+        if parameter_target || length(arguments) != expected_count {
             report(inout c, span, "BONE-TYPE-009", if parameter_target {
                 "type parameters cannot be applied"
             } else {
@@ -178,7 +168,8 @@ function compact(c: Checker, span: Span) -> Text effects { pure } {
     return join(kept, "")
 }
 
-/// The effects of a function type's row.
+/// The effects of a function type's row; an error type that is wrong, which
+/// is reported, is one that fails with the error type.
 function normalize_effects(c: inout Checker, owner: Span, row: Row) -> List<Atom> effects { pure } {
     var atoms: List<Atom> = []
     var saw_pure = false
@@ -195,9 +186,11 @@ function normalize_effects(c: inout Checker, owner: Span, row: Row) -> List<Atom
                     }
                     fails_effect(_, failure) => {
                         let error_type = written_type(inout c, failure)
-                        if error_type == Ty.error { continue }
-                        if !valid_error_type(c, error_type) {
-                            report(inout c, type_span(failure), "BONE-FAIL-009", invalid_error_type())
+                        if error_type == Ty.error || !valid_error_type(c, error_type) {
+                            if error_type != Ty.error {
+                                report(inout c, type_span(failure), "BONE-FAIL-009", invalid_error_type())
+                            }
+                            atoms += [Atom.failing(Ty.error)]
                             continue
                         }
                         let atom = Atom.failing(error_type)
@@ -778,14 +771,24 @@ function resolve_method(c: inout Checker, receiver: Ty, name: Span) -> (Int64, I
     return found
 }
 
-/// Whether the trait is implemented for target, or bounds it.
+/// Whether an implementation for a type written with an error has a method
+/// of this name: which type has the method is then not known.
+function method_in_doubt(c: Checker, name: Span) -> Bool effects { pure } {
+    let spelled = text_of(c, name)
+    return any item in 0 .. length(c.entries) {
+        c.targets[item] == Ty.error && trait_method_named(c, item, spelled) >= 0
+    }
+}
+
+/// Whether the trait is implemented for target, or bounds it, or is
+/// implemented for a type written with an error.
 function has_implementation(c: Checker, trait_id: Int64, target: Ty) -> Bool effects { pure } {
     if target is parameter(declaration, index) { return bound_of(c, declaration, index) == trait_id }
     // `Self` in a trait's clauses.
     if target is self_type(declaration) { return declaration == trait_id }
     for item in 0 .. length(c.entries) {
         if c.entries[item].declared.lambda || kind_of(c, item) != DeclarationKind.implementation_ { continue }
-        if trait_of(c, item) == trait_id && c.targets[item] == target { return true }
+        if trait_of(c, item) == trait_id && (c.targets[item] == target || c.targets[item] == Ty.error) { return true }
     }
     return false
 }
@@ -956,7 +959,7 @@ function validate_traits(c: inout Checker) -> () effects { pure } {
         var seen: List<Text> = []
         for method in methods {
             let valid_receiver = length(method.parameters) > 0 && text_of(c, method.parameters[0].name) == "self"
-                && written_type(inout c, method.parameters[0].written) is self_type(_)
+                && written_type(inout c, method.parameters[0].written) is self_type(_) | error
             if !valid_receiver {
                 report(inout c, method.span, "BONE-TYPE-021", "trait methods require first parameter 'self: Self'")
             }
@@ -979,7 +982,7 @@ function validate_traits(c: inout Checker) -> () effects { pure } {
             }
         for previous in 0 .. item {
             if c.entries[previous].declared.lambda || kind_of(c, previous) != DeclarationKind.implementation_ { continue }
-            if trait_of(c, previous) == trait_id && c.targets[previous] == target {
+            if trait_of(c, previous) == trait_id && c.targets[previous] == target && target != Ty.error {
                 report(inout c, item_span(c, item), "BONE-TYPE-023",
                     "duplicate coherent implementation for trait and target")
             }
@@ -1015,6 +1018,8 @@ function package_of_item(c: Checker, declaration: Int64) -> Int64 effects { pure
     return package_of(c, declaration)
 }
 
+/// Whether an implementation's method has the signature its trait requires,
+/// of a type written with an error taken to be the right one.
 function method_signature_equal(c: inout Checker, trait_id: Int64, requirement: Function, item: Int64, method: Function,
     target: Ty) -> Bool
 effects { pure }
@@ -1031,7 +1036,7 @@ effects { pure }
         for index in 0 .. shorter {
             let left = replace_self(written_in(inout c, trait_source, requirement.parameters[index].written), target)
             let right = replace_self(written_in(inout c, source, method.parameters[index].written), target)
-            if requirement.parameters[index].mode != method.parameters[index].mode || left != right { return false }
+            if requirement.parameters[index].mode != method.parameters[index].mode || !loosely_equal(left, right) { return false }
         }
         let _ = replace_self(written_in(inout c, trait_source, requirement.result), target)
         let _ = replace_self(written_in(inout c, source, method.result), target)
@@ -1040,11 +1045,11 @@ effects { pure }
     for index in 0 .. length(requirement.parameters) {
         let left = replace_self(written_in(inout c, trait_source, requirement.parameters[index].written), target)
         let right = replace_self(written_in(inout c, source, method.parameters[index].written), target)
-        if requirement.parameters[index].mode != method.parameters[index].mode || left != right { return false }
+        if requirement.parameters[index].mode != method.parameters[index].mode || !loosely_equal(left, right) { return false }
     }
     let left_result = replace_self(written_in(inout c, trait_source, requirement.result), target)
     let right_result = replace_self(written_in(inout c, source, method.result), target)
-    return left_result == right_result
+    return loosely_equal(left_result, right_result)
 }
 
 /// A capability that names an interface provides each of its operations.
@@ -1070,6 +1075,8 @@ function validate_interface(c: inout Checker, item: Int64) -> () effects { pure 
     }
 }
 
+/// Whether an operation has the signature its interface requires, a type
+/// written with an error taken to be the right one.
 function operation_signature_equal(c: inout Checker, interface: Int64, required: Function, item: Int64,
     provided: Function) -> Bool
 effects { pure }
@@ -1085,13 +1092,14 @@ effects { pure }
         let expected = required.parameters[index]
         let actual = provided.parameters[index]
         if expected.mode != actual.mode
-            || written_in(inout c, required_source, expected.written) != written_in(inout c, source, actual.written) {
-                return false
-            }
+            || !loosely_equal(written_in(inout c, required_source, expected.written),
+                written_in(inout c, source, actual.written)) {
+            return false
+        }
     }
     if length(required.parameters) != length(provided.parameters) { return false }
     return result_from_self(c, interface, required) == result_from_self(c, item, provided)
-        && written_in(inout c, required_source, required.result) == written_in(inout c, source, provided.result)
+        && loosely_equal(written_in(inout c, required_source, required.result), written_in(inout c, source, provided.result))
 }
 
 /// Whether an operation's result derives from its capability's source.
@@ -1104,19 +1112,19 @@ function result_from_self(c: Checker, declaration: Int64, operation: Function) -
 
 // Failure.
 
-/// The error types a row of effects declares that are valid.
+/// The error types a row of effects declares, and the error type when one of
+/// them is wrong: what the row's function can fail with is then not known.
 function declared_errors(c: inout Checker, source: Int64, entries: List<Effect>) -> List<Ty> effects { pure } {
     var errors: List<Ty> = []
     for entry in entries {
         if entry is fails_effect(_, failure) {
             let ty = written_in(inout c, source, failure)
-            if ty == Ty.error {
-                // Reported where the type was resolved.
-            } else if !valid_error_type(c, ty) {
+            if ty != Ty.error && !valid_error_type(c, ty) {
                 c.source = source
                 report(inout c, type_span(failure), "BONE-FAIL-009", invalid_error_type())
-            } else if !(any other in errors { other == ty }) {
-                errors += [ty]
+                errors = add_error(errors, Ty.error)
+            } else {
+                errors = add_error(errors, ty)
             }
         }
     }

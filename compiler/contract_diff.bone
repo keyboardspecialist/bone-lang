@@ -546,7 +546,7 @@ function shape_lines(noun: Text, was: Surface, now: Surface) -> Text effects { p
 }
 
 /// The names a declaration holds, of one version's.
-function held_by(held: Map<Identity, List<Text>>, entry: Indexed) -> List<Text> effects { pure } {
+public function held_by(held: Map<Identity, List<Text>>, entry: Indexed) -> List<Text> effects { pure } {
     return match get(held, entry.identity) {
         some(names) => names
         none => []
@@ -555,7 +555,7 @@ function held_by(held: Map<Identity, List<Text>>, entry: Indexed) -> List<Text> 
 
 /// The line of all that a declaration holds, or nothing when it holds
 /// nothing.
-function holds_line(names: List<Text>) -> Text effects { pure } {
+public function holds_line(names: List<Text>) -> Text effects { pure } {
     return if length(names) == 0 { "" } else { line("holds:", join(names, ", ")) }
 }
 

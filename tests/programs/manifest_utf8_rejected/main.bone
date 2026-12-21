@@ -1,0 +1,5 @@
+module programs.manifest_utf8_rejected
+
+// The manifest names a directory whose bytes are not UTF-8. JSON is, so the
+// message there writes such a byte as an escape.
+public function main() -> Int64 effects { pure } { return 1 }

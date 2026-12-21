@@ -1098,9 +1098,16 @@
 @ tests__programs__files_write_read_back__main.cut.bone error
 17:73: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__files_write_read_back__main.dropped.bone ok 3205d9c69a5b79ba
+@corpus tests__programs__follow_on_errors_rejected__calls.cut.bone error
+35:44: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__follow_on_errors_rejected__calls.dropped.bone error
+27:5: error[BONE-PARSE-003]: expected a declaration; found return
 @corpus tests__programs__follow_on_errors_rejected__main.cut.bone ok a5da88c45f857fcd
 @corpus tests__programs__follow_on_errors_rejected__main.dropped.bone error
 39:5: error[BONE-PARSE-003]: expected a declaration; found return
+@corpus tests__programs__follow_on_errors_rejected__types.cut.bone ok 7ad4de2a7b341542
+@corpus tests__programs__follow_on_errors_rejected__types.dropped.bone error
+47:14: error[BONE-PARSE-018]: an implementation method has no type parameters and no effect-row parameter; found <
 @ tests__programs__for_break_continue__main.cut.bone error
 40:6: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__for_break_continue__main.dropped.bone ok d532a70ea8491ce1
@@ -1441,6 +1448,8 @@
 18:37: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__hex_literals__main.dropped.bone error
 15:1: error[BONE-PARSE-011]: expected an expression; found @
+@corpus tests__programs__independent_errors_rejected__main.cut.bone ok 90bbfafd7bf58f20
+@corpus tests__programs__independent_errors_rejected__main.dropped.bone ok c49ddbbbd2aa017c
 @ tests__programs__index_bracket_on_new_line__main.cut.bone ok 7750e6b7a9292ccc
 @ tests__programs__index_bracket_on_new_line__main.dropped.bone ok 19ca9a2fb3a89b07
 @ tests__programs__index_evaluation_order__main.cut.bone error
@@ -1689,6 +1698,14 @@
 @ tests__programs__lexer_rejected__comment.cut.bone ok 665aa0c63229c0d2
 @ tests__programs__lexer_rejected__comment.dropped.bone error
 3:1: error[BONE-LEX-003]: unterminated block comment
+@corpus tests__programs__lexer_rejected__comment_utf8.cut.bone error
+5:45: error[BONE-LEX-001]: invalid source byte 0xe9
+8:50: error[BONE-LEX-001]: invalid source byte 0xed
+@corpus tests__programs__lexer_rejected__comment_utf8.dropped.bone error
+5:45: error[BONE-LEX-001]: invalid source byte 0xe9
+9:41: error[BONE-PARSE-003]: expected a declaration; found *
+12:26: error[BONE-LEX-001]: invalid source byte 0xc3
+13:41: error[BONE-LEX-001]: invalid source byte 0xe2
 @ tests__programs__lexer_rejected__hexadecimal.cut.bone error
 4:32: error[BONE-LEX-004]: malformed hexadecimal literal
 7:32: error[BONE-LEX-004]: malformed hexadecimal literal
@@ -2044,6 +2061,8 @@
 5:58: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__lowering_rejected__tuple_partial.dropped.bone error
 5:1: error[BONE-PARSE-003]: expected a declaration; found let
+@corpus tests__programs__manifest_utf8_rejected__main.cut.bone ok 2d1c66e071880f73
+@corpus tests__programs__manifest_utf8_rejected__main.dropped.bone ok 8acc487b975c6ae0
 @ tests__programs__map_assignment_evaluation_order__main.cut.bone error
 34:32: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__map_assignment_evaluation_order__main.dropped.bone ok 5a298451b000212e

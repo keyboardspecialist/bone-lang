@@ -14,9 +14,7 @@ types_basic_rejected/main.bone:58:12: error[BONE-TYPE-006]: function call has th
 types_basic_rejected/main.bone:58:19: error[BONE-TYPE-012]: named argument does not match a parameter
 types_basic_rejected/main.bone:62:12: error[BONE-TYPE-006]: function call has the wrong number of arguments
 types_basic_rejected/main.bone:62:29: error[BONE-TYPE-012]: parameter is supplied more than once
-types_basic_rejected/main.bone:65:35: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
 types_basic_rejected/main.bone:65:42: error[BONE-TYPE-009]: unresolved declared type
-types_basic_rejected/main.bone:65:55: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
 types_basic_rejected/main.bone:65:62: error[BONE-TYPE-009]: unresolved declared type
 types_basic_rejected/main.bone:69:23: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
 types_basic_rejected/main.bone:69:47: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type

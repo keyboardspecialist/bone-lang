@@ -1,6 +1,6 @@
 # Design: what the specification leaves open before B is the only front end
 
-Status: decided by the owner on 2026-12-20: every recommendation accepted, the variant constructor as a value made an error (section 6) included. Landed on 2026-12-20, after stage 2: the specification states the rules of sections 3.1 to 3.4, 3.6, 4, 5 and 6; both front ends, the recordings and the corpus follow them; B's back end runs generic refined types (7); and the code table (8) lists every code, the runtime codes included. Two follow-ups landed with them: a syntax-error region begins only at a declaration word in column 1 (decided by the owner on 2026-12-20), and `BONE-FMT-002` and the `break` case of `BONE-RESOLVE-012`, which nothing reached, are gone. The items marked for stage 6 (ownership, follow-on type errors) landed with it, in B only; section 11 lists what it turned up and leaves to the owner.
+Status: decided by the owner on 2026-12-20: every recommendation accepted, the variant constructor as a value made an error (section 6) included. Landed on 2026-12-20, after stage 2: the specification states the rules of sections 3.1 to 3.4, 3.6, 4, 5 and 6; both front ends, the recordings and the corpus follow them; B's back end runs generic refined types (7); and the code table (8) lists every code, the runtime codes included. Two follow-ups landed with them: a syntax-error region begins only at a declaration word in column 1 (decided by the owner on 2026-12-20), and `BONE-FMT-002` and the `break` case of `BONE-RESOLVE-012`, which nothing reached, are gone. The items marked for stage 6 (ownership, follow-on type errors) landed with it, in B only; section 11 lists what it turned up, decided and landed on 2026-12-21.
 
 Stage 1 of [retire-c-front-end.md](retire-c-front-end.md) recorded the C
 front end's diagnostics in `tests/verdicts/`, and the compiler in
@@ -984,28 +984,59 @@ counts corpus expected outputs.
 
 ## 11. Found in stage 6
 
-Every proposal below was accepted by the owner on 2026-12-21. Until each lands,
-the compiler does what is said here.
+Every proposal below was accepted by the owner on 2026-12-21 and has landed.
 
-**A file that is not UTF-8.** The specification says "A source file is UTF-8
-text with the extension `.bone`" and gives codes for a literal
-(`BONE-LEX-007`) and for a byte that begins no token, "outside a literal or
-comment" (`BONE-LEX-001`). It does not say what ill-formed UTF-8 in a comment
-is. No error is reported, and then loading stops the compiler on an
-`unreachable` (`compiler/load.bone`). Proposed: `BONE-LEX-001` at the first
-ill-formed byte of a comment, as for a NUL byte, which is an error anywhere.
+**A file that is not UTF-8.** Landed on 2026-12-21. The specification gave
+codes for a literal (`BONE-LEX-007`) and for a byte that begins no token,
+"outside a literal or comment" (`BONE-LEX-001`), and did not say what
+ill-formed UTF-8 in a comment is, so loading stopped the compiler on an
+`unreachable`. It is now `BONE-LEX-001` at the first ill-formed byte of the
+comment, and the only error reported in it (@lexical). Every byte of a source
+file is in a token, so no other ill-formed file reached that `unreachable`:
+bytes outside literals and comments were reported already. A `bone.package`
+whose bytes are not UTF-8 loads, or is malformed, as any other; naming its
+bytes in JSON stopped the compiler as well, and they are now written `\u00XX`,
+as the host writes them.
 
-**The other arguments of a call with an erroneous one.** The rule of 3.3 says
-that "an operator, call, `return` or condition with such an operand reports
-nothing more". Read literally, `f(missing, "x")` would say nothing of a wrong
-second argument. The compiler still reports it: an argument without a type
-fits its parameter, and each other argument is checked for itself. Only a
-call whose callee has no type reports nothing. Operators follow the text:
-`missing && 5` reports `missing` alone. Proposed: say so in the text.
+**The other arguments of a call with an erroneous one.** Landed on 2026-12-21.
+The rule of 3.3 said that "an operator, call, `return` or condition with such
+an operand reports nothing more". Read literally, `f(e, "x")` would say nothing
+of a wrong second argument. The compiler always reported it, and the text now
+says so: an argument without a type fits its parameter, and the rest of the
+call is checked. Only a call whose callee has no type reports nothing of its
+own. Operators follow the text as it was: with such an `e`, `e && 5` reports
+nothing more.
 
-**Declarations with a wrong written type.** The rule speaks of expressions, so
-these still follow an error in a written type: `BONE-ENTRY-003` for an entry
-point's parameter or result, `BONE-TYPE-021` and `-023` for a method's
-signature against its trait's, and a `match` without arms on a type whose
-declaration is wrong, which is reported as not exhaustive. Proposed: the same
-rule for written types.
+**Written types with an error.** Landed on 2026-12-21. The rule spoke of
+expressions, so other errors still followed an error in a written type. A
+written type with an error in it now takes any type as well. The proposal named
+`BONE-ENTRY-003` for an entry point's parameter or result, `BONE-TYPE-021` and
+`-023` for a method's signature against its trait's or interface's, and a
+`match` without arms on a type whose declaration is wrong. Writing a wrong type
+in place of each type of the corpus found more of the same kind, which are gone
+too:
+
+- a second `BONE-TYPE-009` at a type for an argument that is wrong;
+- `BONE-TYPE-023` for a wrong target of an implementation (not one concrete
+  type, a duplicate), and `BONE-TYPE-021`, `-022` and `-015` where a method of
+  that implementation is called or its trait is a bound;
+- `BONE-FAIL-002` to `-007` for a function whose row has a wrong `fails<E>`;
+- `BONE-TYPE-011` for `with` on a `distinct` or `refined` type whose
+  representation is wrong, and `BONE-TYPE-027`, `-032` and `BONE-ENTRY-003` for
+  one whose representation holds a capability (`BONE-TYPE-024`).
+
+An error that no right type would avoid is still reported
+(`tests/programs/independent_errors_rejected`). A `match` with arms that misses
+a value is one, although the value may be of a wrong type: a part that is wrong
+counts as having values there. Every part of a function type is now looked at,
+where the first wrong one hid the others.
+
+**What an added or removed declaration holds, in a merge conflict.** Landed on
+2026-12-21. `bone diff` lists what a declaration that is only in one version
+holds; a conflict of `bone merge` said only `ours added it` or `ours removed
+it`. The line `holds:` now stands under both, with what the declaration holds in
+that side, or held in base. It is there too when theirs' version of a
+declaration both sides added is compared with ours'.
+
+The compiler's hidden modes `--ir` and `--ir-all`, which printed the IR and
+which the specification never mentioned, are gone as well.

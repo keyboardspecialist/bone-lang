@@ -2,9 +2,23 @@
   "program": ".",
   "runs": [
     {
+      "name": "calls",
+      "command": "check",
+      "program": "calls.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
       "name": "check",
       "command": "check",
       "program": "main.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "types",
+      "command": "check",
+      "program": "types.bone",
       "status": 1,
       "stdout": ""
     }

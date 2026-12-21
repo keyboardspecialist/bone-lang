@@ -25,6 +25,13 @@
       "stderr": "lexer_rejected/comment.bone:4:1: error[BONE-LEX-003]: unterminated block comment\n"
     },
     {
+      "name": "comment_utf8",
+      "command": "check",
+      "program": "comment_utf8.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
       "name": "hexadecimal",
       "command": "check",
       "program": "hexadecimal.bone",

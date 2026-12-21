@@ -98,7 +98,9 @@ call that uses the old one.
 Conflicts are reported on standard output, one block per conflicting
 declaration: its kind and `module::name`, what each side did, and each side's
 contract delta against base in the wording of `bone diff` (for a declaration
-both sides added, theirs is compared with ours). A summary count ends the
+both sides added, theirs is compared with ours). Under a declaration a side
+added or removed, a line `holds:` lists the capabilities it holds in that side,
+or held in base, when there are any. A summary count ends the
 report and nothing is written.
 
 Exit status: 0 merged (and written unless `--dry-run`); 1 conflicts, a merged

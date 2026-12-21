@@ -46,7 +46,7 @@ LONGEST = 16384
 # much as a thousand other files.
 SEARCH_LIMIT = "tests/programs/recursion_graph_rejected/search_limit.bone"
 TOKEN = re.compile(rb'[A-Za-z_][A-Za-z0-9_]*|0x[0-9a-fA-F]+|[0-9]+|"(?:[^"\\\n]|\\.)*"|//[^\n]*|\s+|.', re.DOTALL)
-ODD_BYTES = [b"\0", b"\x01", b"\xc3\xa9", b"\xe2\x80\xa8", b'"', b"\\", b"\r", b"'"]
+ODD_BYTES = [b"\0", b"\x01", b"\xff", b"\xc3\xa9", b"\xe2\x80\xa8", b'"', b"\\", b"\r", b"'"]
 ODD_TOKENS = [b"9223372036854775807", b"9223372036854775808", b"0", b"-", b"_", b"Self", b"result", b"never", b"()"]
 
 
