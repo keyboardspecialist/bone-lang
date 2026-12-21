@@ -1,0 +1,37 @@
+module reach.shapes
+
+// Declarations the functions of reach.main reach. Each changes in the new
+// version; the functions that reach it do not.
+
+/// Its predicate changes.
+public type Small = refined Int64 where self >= 0 && self < 50
+
+/// A function without parameters that stands for a constant.
+public function limit() -> Int64 effects { pure } { return 11 }
+
+public trait Shape {
+    function area(self: Self) -> Int64 effects { pure }
+}
+
+public record Square { side: Int64 }
+
+implementation Shape for Square {
+    function area(self: Self) -> Int64 effects { pure } {
+        return self.side * self.side + 1
+    }
+}
+
+public capability Ticker {
+    function tick() -> Int64 effects { ticker.tick<Self> }
+}
+
+public capability Clock: Ticker {
+    function tick() -> Int64 effects { pure } { return 2 }
+}
+
+public function double(x: Int64) -> Int64 effects { pure } { return x * 3 }
+
+public function bump(n: inout Int64) -> () effects { pure } { n += 2 }
+
+public function first(x: Int64) -> Int64 effects { pure } { return x + 1 }
+

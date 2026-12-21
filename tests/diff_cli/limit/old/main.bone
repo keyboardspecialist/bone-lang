@@ -1,0 +1,420 @@
+module limit.main
+
+// A change to more than 100 functions: those past the limit are not run, and
+// are counted.
+
+public function base(value: Int64) -> Int64 effects { pure } {
+    return value + 1
+}
+
+public function caller_001(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 1
+}
+
+public function caller_002(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 2
+}
+
+public function caller_003(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 3
+}
+
+public function caller_004(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 4
+}
+
+public function caller_005(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 5
+}
+
+public function caller_006(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 6
+}
+
+public function caller_007(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 7
+}
+
+public function caller_008(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 8
+}
+
+public function caller_009(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 9
+}
+
+public function caller_010(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 10
+}
+
+public function caller_011(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 11
+}
+
+public function caller_012(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 12
+}
+
+public function caller_013(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 13
+}
+
+public function caller_014(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 14
+}
+
+public function caller_015(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 15
+}
+
+public function caller_016(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 16
+}
+
+public function caller_017(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 17
+}
+
+public function caller_018(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 18
+}
+
+public function caller_019(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 19
+}
+
+public function caller_020(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 20
+}
+
+public function caller_021(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 21
+}
+
+public function caller_022(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 22
+}
+
+public function caller_023(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 23
+}
+
+public function caller_024(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 24
+}
+
+public function caller_025(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 25
+}
+
+public function caller_026(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 26
+}
+
+public function caller_027(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 27
+}
+
+public function caller_028(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 28
+}
+
+public function caller_029(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 29
+}
+
+public function caller_030(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 30
+}
+
+public function caller_031(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 31
+}
+
+public function caller_032(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 32
+}
+
+public function caller_033(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 33
+}
+
+public function caller_034(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 34
+}
+
+public function caller_035(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 35
+}
+
+public function caller_036(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 36
+}
+
+public function caller_037(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 37
+}
+
+public function caller_038(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 38
+}
+
+public function caller_039(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 39
+}
+
+public function caller_040(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 40
+}
+
+public function caller_041(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 41
+}
+
+public function caller_042(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 42
+}
+
+public function caller_043(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 43
+}
+
+public function caller_044(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 44
+}
+
+public function caller_045(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 45
+}
+
+public function caller_046(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 46
+}
+
+public function caller_047(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 47
+}
+
+public function caller_048(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 48
+}
+
+public function caller_049(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 49
+}
+
+public function caller_050(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 50
+}
+
+public function caller_051(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 51
+}
+
+public function caller_052(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 52
+}
+
+public function caller_053(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 53
+}
+
+public function caller_054(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 54
+}
+
+public function caller_055(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 55
+}
+
+public function caller_056(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 56
+}
+
+public function caller_057(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 57
+}
+
+public function caller_058(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 58
+}
+
+public function caller_059(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 59
+}
+
+public function caller_060(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 60
+}
+
+public function caller_061(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 61
+}
+
+public function caller_062(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 62
+}
+
+public function caller_063(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 63
+}
+
+public function caller_064(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 64
+}
+
+public function caller_065(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 65
+}
+
+public function caller_066(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 66
+}
+
+public function caller_067(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 67
+}
+
+public function caller_068(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 68
+}
+
+public function caller_069(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 69
+}
+
+public function caller_070(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 70
+}
+
+public function caller_071(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 71
+}
+
+public function caller_072(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 72
+}
+
+public function caller_073(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 73
+}
+
+public function caller_074(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 74
+}
+
+public function caller_075(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 75
+}
+
+public function caller_076(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 76
+}
+
+public function caller_077(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 77
+}
+
+public function caller_078(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 78
+}
+
+public function caller_079(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 79
+}
+
+public function caller_080(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 80
+}
+
+public function caller_081(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 81
+}
+
+public function caller_082(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 82
+}
+
+public function caller_083(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 83
+}
+
+public function caller_084(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 84
+}
+
+public function caller_085(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 85
+}
+
+public function caller_086(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 86
+}
+
+public function caller_087(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 87
+}
+
+public function caller_088(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 88
+}
+
+public function caller_089(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 89
+}
+
+public function caller_090(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 90
+}
+
+public function caller_091(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 91
+}
+
+public function caller_092(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 92
+}
+
+public function caller_093(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 93
+}
+
+public function caller_094(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 94
+}
+
+public function caller_095(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 95
+}
+
+public function caller_096(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 96
+}
+
+public function caller_097(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 97
+}
+
+public function caller_098(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 98
+}
+
+public function caller_099(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 99
+}
+
+public function caller_100(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 100
+}
+
+public function caller_101(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 101
+}
+
+public function caller_102(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 102
+}
+
+public function caller_103(value: Int64) -> Int64 effects { pure } {
+    return base(value) * 103
+}

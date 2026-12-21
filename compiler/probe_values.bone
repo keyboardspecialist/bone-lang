@@ -95,10 +95,15 @@ function position_of(ir: inout Ir, found: inout List<Int64>, positions: inout Ma
     generics: List<Int64>, arguments: List<Int64>) -> Int64 effects { pure }
 {
     let concrete = instance(inout ir, ty, generics, arguments)
-    if get(positions, concrete) is some(position) { return position }
-    positions[concrete] = length(found)
+    let known = get(positions, concrete)
+    let position = match known {
+        some(position) => position
+        none => length(found)
+    }
     // A type with a type parameter is found by its own index too.
-    positions[ty] = length(found)
+    positions[concrete] = position
+    positions[ty] = position
+    if known is some(_) { return position }
     found += [concrete]
     return length(found) - 1
 }

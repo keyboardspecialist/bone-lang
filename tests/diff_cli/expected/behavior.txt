@@ -1,0 +1,74 @@
+changed public function behavior.rules::announce (body)
+  not run: takes a capability
+added public function behavior.rules::bonus
+  contract honored: on 92 generated inputs
+affected public function behavior.rules::checkout
+  contract broken: on 117 of 127 generated inputs
+  behavior: differs on 117 of 127 generated inputs; 117 break a contract
+    with: price = 10
+    was: returned 10
+    now: stopped: ensures contract was not satisfied (in discount)
+changed public function behavior.rules::discount (body)
+  contract broken: on 146 of 156 generated inputs
+  behavior: differs on 146 of 156 generated inputs; 146 break a contract
+    with: price = 10
+    was: returned 9
+    now: stopped: ensures contract was not satisfied
+changed public function behavior.rules::limit (body)
+  behavior: differs (it takes no arguments); no ensures to tell them apart
+    was: returned 10
+    now: returned 12
+changed public function behavior.rules::overtime (body)
+  behavior: differs on 1 of 191 generated inputs; no ensures to tell them apart
+    with: hours = 40
+    was: returned 0
+    now: returned 40
+affected public function behavior.rules::overtime_pay
+  stopped on a defect: on 3 of 200 generated inputs
+  behavior: differs on 16 of 200 generated inputs; no ensures to tell them apart
+    with: hours = 40, rate = 1
+    was: returned 0
+    now: returned 40
+changed public function behavior.rules::parse (body)
+  behavior: differs on 1 of 151 generated inputs; no ensures to tell them apart
+    with: text = ""
+    was: failed with ParseError.not_a_number("")
+    now: failed with ParseError.empty
+changed public function behavior.rules::particular (body)
+  not run: no generated input satisfied its requires
+added public function behavior.rules::penalty
+  contract broken: on 4 of 100 generated inputs
+    with: hours = 0
+    result: stopped: ensures contract was not satisfied
+changed public function behavior.rules::ratio (body)
+  contract broken: on 74 of 200 generated inputs, as before the change
+  behavior: same on 200 generated inputs, 126 of which returned
+changed public function behavior.rules::rounded (body)
+  contract honored: on 141 generated inputs
+  behavior: differs on 63 of 141 generated inputs; all allowed by the contract
+    with: amount = 5
+    was: returned 0
+    now: returned 10
+changed public function behavior.rules::scale (body)
+  behavior: differs on 106 of 200 generated inputs; no ensures to tell them apart
+    with: share = Percent(2), amount = 50
+    was: returned 1
+    now: returned 0
+changed public function behavior.rules::take (body)
+  behavior: differs on 34 of 200 generated inputs; no ensures to tell them apart
+    with: shelf = Shelf { stock = ["\n": 2], taken = 0 }, sku = "\n"
+    was: ...shelf = Shelf { stock = ["\n": 1], taken = 1 }
+    now: ...shelf = Shelf { stock = ["\n": 1], taken = 2 }
+changed public function behavior.rules::widened (body)
+  signature was: (amount: Int64) -> Int64
+  signature now: (amount: Int64, extra: Int64) -> Int64
+  stopped on a defect: on 7 of 200 generated inputs
+    with: amount = 1, extra = 9223372036854775807
+    result: stopped: checked Int64 arithmetic overflow
+  not compared: its signature changed
+
+summary
+  public API: 2 added, 0 removed, 1 changed in signature or shape
+  honored: 3 functions honor their contracts, 3 break one, 1 breaks one as before, 6 state no ensures, 3 stop on a defect, 2 not checked
+  behavior: 9 functions differ (7 only where the contract is silent), 4 same, 3 not compared
+  same behavior, contract kept, not listed: behavior.rules::clamp, behavior.rules::half, behavior.rules::total

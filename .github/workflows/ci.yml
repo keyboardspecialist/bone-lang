@@ -17,9 +17,12 @@ concurrency:
 # E; A also builds B from compiler/. The Linux and macOS
 # jobs run the bootstrap checks first, the fixed point (E builds C, B = C)
 # and the seed reproducing itself (A = seed when seed/source.sha256 matches
-# the sources; skipped otherwise), then the rest of the suite. Its test
-# contracts_cli compares two reports of `bone contracts --evidence` with
-# recorded ones, so both jobs must print the same report, byte for byte.
+# the sources; skipped otherwise), then the rest of the suite. Its tests
+# contracts_cli and diff_cli compare reports of `bone contracts --evidence` and
+# of `bone diff` with recorded ones, so both jobs must print the same reports,
+# byte for byte. The Linux job then checks, on twenty recorded changes, that
+# `bone diff` runs every function that could behave differently
+# (tests/diff_cli/selection.py), which is too slow for the suite.
 jobs:
   linux:
     runs-on: ubuntu-latest
@@ -36,6 +39,7 @@ jobs:
       - run: ctest --test-dir build -R '^bootstrap_' --output-on-failure
       - run: ctest --test-dir build -E '^bootstrap_' --output-on-failure -j 2
       - run: python3 tests/stress/run_stress.py --bone build/bone --baseline tests/stress/baselines.json --work-dir build/stress
+      - run: python3 tests/diff_cli/selection.py --bone build/bone --jobs 2
 
   macos:
     runs-on: macos-latest

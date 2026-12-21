@@ -15,9 +15,10 @@ interpolation, sets and other library algorithms beyond `map`, `filter`,
 `fold` and `sort_by`, methods called with a dot, floating point.
 
 `bone contracts --evidence` runs functions on the calls their tests make and on
-generated inputs (specification, "Evidence status"). The contract check and
-behavior comparison of `bone diff` and `bone patch`, which are to do the same,
-are not supported yet ("`bone diff`").
+generated inputs (specification, "Evidence status"), and `bone diff` runs those
+a change reaches in both versions ("`bone diff`"). The contract check and
+behavior comparison of `bone patch`, which is to do the same, are not supported
+yet ("`bone patch`").
 
 A run is bounded by a step limit (`--max-steps`, a step being one unit of
 Wasmtime fuel), a call-depth limit (`--max-depth`) and a memory limit

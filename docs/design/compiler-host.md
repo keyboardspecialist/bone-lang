@@ -233,8 +233,8 @@ A correction to probes.md, 4.4: handing a call to a kept thread and back took
 confine Directory to main, wasm_build
 confine Console, ErrorConsole to main, report, tools, wasm_build
 confine ReadDirectory, host::PackagePaths to main, load, report, tools, contract_view, patch, merge, wasm_build
-confine host::ProbeModules to main, tools, contract_view, evidence
-confine host::ProbeModule to main, tools, evidence, probe_inputs
+confine host::ProbeModules to main, tools, contract_view, evidence, behavior
+confine host::ProbeModule to main, tools, evidence, behavior, trials, probe_inputs
 ```
 
 The last two came with the stages of the probes that need them. `Configuration` is gone, since nothing in the compiler takes it

@@ -738,6 +738,7 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
         new_held = held_names(new_program),
         manifest_entry = "",
         boundaries_summary = "",
+        findings = Option.none,
     })
     return records + [out(report), exit(0)]
 }

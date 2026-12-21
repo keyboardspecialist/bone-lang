@@ -6,8 +6,9 @@ The compiler does not call modules through a `Directory` (question 7): it
 gets a capability of its own that no other program is given, designed in
 [compiler-host.md](compiler-host.md). Stage 1 is built; what it found wrong in
 this design is corrected in place and listed in section 13. Stage 2 is built
-too (section 14), and stage 3, with which `bone contracts --evidence` is back
-(section 15). Probes are stage 7
+too (section 14), stage 3, with which `bone contracts --evidence` is back
+(section 15), and stage 4, with which `bone diff` runs functions again
+(section 16). Probes are stage 7
 of [retire-c-front-end.md](retire-c-front-end.md) (section 4.4).
 
 A _probe_ is one call of one function of a package, on an input nobody wrote
@@ -102,14 +103,14 @@ sorts out, before anything is built:
    refers to: the functions it calls, in its body and its contracts, and the
    types it names, with their predicates; every implementation, for a call
    through a trait; every function used as a value, for a call through one.
-   The compiler has these edges for the recursion check
-   (`compiler/recursion.bone`) and in the resolved names. The declarations of
-   dependencies count, since a dependency may have changed. An unreached
-   function is the same code on the same inputs, so it is counted in `same`
-   without a run. This is the one claim made without running anything. It
-   holds for every input, not only those tried.
+   `compiler/reach.bone` finds these edges in the IR (section 16). The
+   declarations of dependencies count, since a dependency may have changed.
+   An unreached function is the same code on the same inputs, so it is
+   counted in `same` without a run, also when it could not be run. This is the
+   one claim made without running anything. It holds for every input, not
+   only those tried.
 3. **The rest,** in an order: changed and added functions first, then the
-   others by how many calls away from a change they are, ties in the order of
+   others by how many references away from a change they are, ties in the order of
    the report. At most 100 are run in one `diff` or `patch` (question 2).
    `--evidence` has no such limit: the user asked for every function of the
    view.
@@ -293,8 +294,12 @@ and is reported as one.
 Two stops are the same when they have the same code and, within one version, the
 same span. Their messages may differ in the values they name: `index 57 is out
 of range` and `index 0 is out of range` are one defect, and an input could not
-be shrunk from the first to the second otherwise. Between versions, where spans move, the
-function the span lies in stands for the span.
+be shrunk from the first to the second otherwise. Between versions, where spans move, two
+stops are the same when they have the same code and show the same text: the
+message and the function named. A broken contract is `as before` only when the
+clause has the same text in both versions too. (Corrected in stage 4: the
+function alone would call `self < 100` broken as before where the new predicate
+is `self < 50`.)
 
 ## 5. Inputs
 
@@ -360,9 +365,9 @@ read into a value.
 Each version is a module of its own, built by one compiler. An input is
 generated for the old version and given to both.
 
-- **The same input.** The text the old module took is given to the new one,
-  after the names of types renamed under one identity are replaced. The new
-  reader accepts it or not.
+- **The same input.** The text the old module took is given to the new one.
+  The new reader accepts it or not. A type renamed under one identity counts
+  as changed (corrected in stage 4: no names are replaced).
 - **A parameter's type changed.** "A function whose signature or parameter
   types changed is checked against its contract and not compared." Proposed
   reading (question 5): it changed when some value of the old type is not
@@ -428,15 +433,15 @@ count. Checked against each way a run can fall short:
 | The function cannot be run | `not run:` with the reason, as specified; in `--evidence`, `not run (reason)` |
 | No input satisfied `requires` | `not run: no generated input satisfied its requires` |
 | No value of a type could be built | `not run: no value of Load could be generated`, the first such type |
-| No input was finished on | `not run (it did not finish on any input)` |
+| No input was finished on | `not run: it did not finish on any input`; in `--evidence`, `not run (it did not finish on any input)` |
 | Fewer than 200 distinct inputs exist, or 800 attempts found no more | The count: `on 3 generated inputs` |
 | The function's step limit was reached | The count, then `(stopped at its step limit)` |
 | Some inputs did not finish, in either version | `did not finish: on 12 more inputs` (question 1) |
-| The new version did not finish where the old one did | `did not finish: the new version on 3 inputs the old one finished on`, with one (question 1) |
+| The new version did not finish where the old one did | `did not finish: the new version on 3 inputs the old one finished on`, with one (question 1); in the summary, `1 finishes on fewer inputs` instead of `same` |
 | More than 100 functions reach a change | In an entry, `not run: past the limit of 100 functions`; in the summary's `behavior:` line, `, 214 not run` (question 2) |
 | Two versions cannot be compared | `not compared:` with the reason |
 | A test did not finish while its calls were recorded | The summary, or standard error for `--evidence`: `recording the calls of 2 tests did not finish; calls they would have made are not among the inputs`. Recording takes steps, so the test itself may well finish |
-| Nothing was run | `behavior: unknown (not analyzed)`, as now |
+| Nothing was run | `behavior: unknown (not analyzed)`, with `--no-behavior` |
 | The module could not be built or loaded | The command fails with the reason, exit status 1. It does not fall back to a report without runs |
 
 A function not run is never counted as `same`, never settles a change, and so
@@ -517,13 +522,16 @@ From those parts: building the module takes the back end about 0.05 s for
 takes about 450 attempts at inputs and 400 calls, which at 418 bytes an input
 is 17 to 25 ms.
 
-| `bone diff` of | Today | Building and compiling two modules | Functions run | Runs | In all |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `examples/expense_policy` | 0.08 s | 0.03 s | 5 | 0.05 s | 0.2 s |
-| `examples/json` | 0.18 s | 0.05 s | 7 | 0.15 s | 0.4 s |
-| `billing` c01 | 0.6 s | 0.23 s | 16 | 0.4 s | 1.2 s |
-| `billing` c02 | 0.6 s | 0.23 s | 74 | 1.5 s | 2.3 s |
-| `compiler/` | 10.2 s | 1 s | 100 | 2 to 3 s | 13 to 14 s |
+| `bone diff` of | Today | Building and compiling two modules | Functions run | Runs | In all | Measured in stage 4 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `examples/expense_policy` | 0.08 s | 0.03 s | 5 | 0.05 s | 0.2 s | 0.10 s |
+| `examples/json` | 0.18 s | 0.05 s | 7 | 0.15 s | 0.4 s | 0.35 s |
+| `billing` c01 | 0.6 s | 0.23 s | 16 | 0.4 s | 1.2 s | 1.8 s |
+| `billing` c02 | 0.6 s | 0.23 s | 74 | 1.5 s | 2.3 s | 4.0 s |
+| `compiler/` | 10.2 s | 1 s | 100 | 2 to 3 s | 13 to 14 s | 8.6 s |
+
+The last column is section 16's: each a change to one function body, but for
+the two of `billing`, with "Today" then at 0.05, 0.09, 0.30, 0.30 and 4.5 s.
 
 `bone contracts --evidence` on `billing`: about 2 to 2.5 s for the 90
 functions of its view that state a clause.
@@ -608,7 +616,8 @@ the postcondition that only a name of exactly 12 characters breaks; `with x =
 no function `not run` for `Bytes`; the report compared between the Linux and
 macOS jobs, byte for byte.
 
-**Stage 4: compare two versions; `bone diff` returns to running.** 600 lines
+**Stage 4: compare two versions; `bone diff` returns to running** (built;
+section 16). 600 lines
 of Bone; medium risk. What reaches a change, the comparison, changed types,
 the entry lines, what settles a change, the summary.
 _Tests:_ `tests/diff_cli/shrink`, `tested`, `behavior` and `documented` as
@@ -872,3 +881,114 @@ so its estimate for `billing` c02 is likely 1 to 2 s too low.
 The defect of `billing` c02 is found: `extended_price` is `broken on 14 inputs`,
 `with … list_cents = Cents(1000011) …, quantity = Quantity(99999)`. The C
 version reached no such input.
+
+## 16. Stage 4 as built
+
+`compiler/behavior.bone` decides what is run, runs it and writes the lines and
+counts of `bone diff`; `compiler/reach.bone` finds what a change reaches;
+`compiler/trials.bone`, split out of `evidence.bone`, tries one function on its
+inputs, against its contract or against the same function of another version,
+each in its own module of probes; and `compiler/mentions.bone` is the walk over
+the IR that both the generator and `reach.bone` take what they need from.
+`contract_diff.bone` places the lines in the entries and the summary and leaves
+out settled entries; it stays pure, given what was run. The specification's
+"`bone diff`" says what a user sees; section 12's answers 1, 2, 5 and 8 are in
+it.
+
+**What a change reaches.** Every top-level declaration outside the prelude,
+dependencies included, gets a key that is the same in both versions: the
+dependency names on the way to its package, its module and its name (with a
+`'` for each earlier declaration of that key, as implementations and tests may
+share one). What it refers to comes from the IR: the functions and lambdas its
+body and contracts call, the operations and methods, the definitions it names,
+its evidence for trait bounds, and the declarations of every type it mentions,
+through type arguments and function types. A trait or an interface refers to
+each of its implementations, so a call through one reaches them all. A
+declaration is the same when its text without comments is, when it refers to
+declarations of the same keys in the same order, and when what the recursion
+check holds of its functions is the same. Distances are found from the changed
+declarations backwards. Tested: `tests/diff_cli/reach` has one function for
+each way to reach a change (a refined type, a function that stands for a
+constant, an implementation called as a method and through a bound, an
+interface, a function value, a lambda, `inout`, a function of another package,
+another `use` line), and the report equals the one with `--every-function`.
+On 58 recorded changes (the twenty of the third review experiment, the twenty
+of the first, and eighteen of the pilot) the two reports are equal byte for
+byte; `tests/diff_cli/selection.py` repeats it for the twenty in CI's Linux job.
+The language has no constants of types, so a function without parameters
+stands in for one.
+
+**Corrected above:** unreached functions are counted `same` even when they
+could not be run (3.1); a stop is the same between versions by code and the
+text it shows, and a broken contract `as before` needs the same clause text
+(4.6); a renamed type counts as changed, as no names are replaced (6); three
+rows of the table in section 8.
+
+What the design did not foresee:
+
+- **1,350 lines of Bone, not 600**, net, after about 500 moved from
+  `evidence.bone` and `probe_inputs.bone` into `trials.bone` and
+  `mentions.bone`. `reach.bone` is 270 of them; when a type changed (question
+  5), with its own walk over two sets of shapes, 150; the lines and counts of
+  the report, with the summary's new parts, 300; and running each function in
+  two modules, which `trials.bone` now takes as two capabilities, 150.
+- **A map in a record taken `inout` by a call that can fail is copied when it
+  changes**, as the old value is kept for the failure. The first version of
+  the loop over inputs did that on every input, which made `--evidence` on
+  `billing` 2.2 s slower. The function that gives the next input now cannot
+  fail.
+- **The check and the comparison each have the limits of one function**
+  (160,000,000 steps, 40 inputs that did not finish), as both may run the same
+  function. The specification says so.
+- **Unfinished tests are counted by name**, so a test both versions have and
+  that did not finish in either is counted once in the summary.
+- **`not run: it did not finish on any input`** has no `did not finish: on 40
+  more inputs` beside it, which would say the same twice.
+- **A function past the limit whose text is the same has no entry**; the
+  summary counts it (`4 not run`). A changed one has its entry and the line.
+- **When only a declaration of a dependency changed**, the report gives the
+  summary with the counts, not `no declaration changes`, which now means that
+  no declaration of either program, dependencies included, changed.
+
+**Cost**, measured as in section 15 (the least of 3 to 5 runs, of 2 for
+`compiler/`), each the change to one function body but for `billing`:
+
+| | `--no-behavior` | `bone diff` | `bone diff --every-function` |
+| --- | ---: | ---: | ---: |
+| `examples/expense_policy` | 0.05 s | 0.10 s | |
+| `examples/json` | 0.09 s | 0.35 s | |
+| `billing` c01 | 0.30 s | 1.8 s | 8.2 s |
+| `billing` c02 | 0.30 s | 4.0 s | 8.2 s |
+| `dispatch` c10 | 0.25 s | 1.6 s | 10.6 s |
+| `compiler/` | 4.5 s | 8.6 s | |
+
+`--no-behavior`, `bone check`, `bone merge` and `--evidence` take the time they
+took before. Of the 4.1 s `compiler/` adds, about 1 s is lowering both versions,
+0.8 s building the two modules of probes and 0.6 s compiling them in Wasmtime:
+the tests of `compiler/` reach most of it, and every test is run to record its
+calls. Most of `billing` c02's time goes into values of refined types that the
+predicate refuses, built and released in the compiler, and into the calls that
+make values. Section 9.2's next steps, compiling one module while the other is
+built and running functions on several threads, would help both; neither
+changes a report.
+
+**By hand, on the third review experiment:**
+
+- `dispatch` c10 no longer reads as a regression: no contract is broken, 15
+  functions differ, all where their contracts allow it, and three say `did not
+  finish: the new version on 5 to 12 inputs the old one finished on`, as the
+  longer routes over the bridge take more steps. The C version showed those
+  runs as `step limit exceeded`.
+- `billing` c02 is still not found by `bone diff`. `extended_price` did not
+  change, so it is compared, on inputs generated from the old `Quantity` (at
+  most 10,000), where it does the same; only changed and added functions are
+  checked against their contracts, on inputs of the new types. `bone contracts
+  --evidence` on the new version finds it (section 15). The report shows
+  `billing.tests::line` returning `Quantity(10001)` where the old version
+  stopped, which points at the widened type. Checking unchanged functions that
+  take a type whose values widened is a question for the owner.
+
+What stage 5 needs: `behavior_of` gives the lines and counts, not which
+functions newly broke a contract; `bone patch` must return those for the
+rejection, and run as `bone diff` does with the package on disk as the old
+version.
