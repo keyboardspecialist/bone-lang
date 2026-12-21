@@ -19,8 +19,8 @@ static void bone_print_usage(FILE *stream) {
     fputs(
         "usage: bone check [--diagnostic-format=human|json] <file.bone|package-directory>\n"
         "       bone inspect <file.bone|package-directory>\n"
-        "       bone contracts [--all] [--stats] [--targets] [--seed N] [--diagnostic-format=human|json] <file.bone|package-directory>\n"
-        "       bone contracts [--calls] [--stats] [--targets] [--seed N] [--diagnostic-format=human|json] <file.bone|package-directory> <target>...\n"
+        "       bone contracts [--all] [--stats] [--targets] [--evidence] [--seed N] [--diagnostic-format=human|json] <file.bone|package-directory>\n"
+        "       bone contracts [--calls] [--stats] [--targets] [--evidence] [--seed N] [--diagnostic-format=human|json] <file.bone|package-directory> <target>...\n"
         "       bone diff [--source|--no-source] [--no-behavior] [--seed N] <old-file.bone|old-package> <new-file.bone|new-package>\n"
         "       bone show <file.bone|package-directory> <target>\n"
         "       bone patch [--dry-run] [--no-behavior] [--accept-broken] [--seed N] <file.bone|package-directory> <patch-file|->\n"
@@ -1418,8 +1418,9 @@ static bool bone_commit_patch(void *context, const BoneWasmCliWrite *writes, siz
 /* `bone contracts`, on the embedded compiler (compiler/contract_view.bone):
    the options as tool_main reads them, the operand, then the targets. */
 static int bone_contracts_command(const char *path, const char *const *targets,
-    size_t target_count, bool all, bool calls, bool headers, bool stats, bool json) {
-    size_t capacity = 7 + target_count;
+    size_t target_count, bool all, bool calls, bool headers, bool stats, bool json,
+    const uint64_t *evidence_seed) {
+    size_t capacity = 9 + target_count;
     const char **arguments = calloc(capacity, sizeof(*arguments));
     bool *operands = calloc(capacity, sizeof(*operands));
     if (arguments == NULL || operands == NULL) {
@@ -1435,6 +1436,12 @@ static int bone_contracts_command(const char *path, const char *const *targets,
     if (headers) arguments[count++] = "--targets";
     if (stats) arguments[count++] = "--stats";
     if (json) arguments[count++] = "--json";
+    char seed[32];
+    if (evidence_seed != NULL) {
+        snprintf(seed, sizeof(seed), "%" PRIu64, *evidence_seed);
+        arguments[count++] = "--evidence";
+        arguments[count++] = seed;
+    }
     operands[count] = true;
     arguments[count++] = path;
     for (size_t index = 0; index < target_count; ++index) arguments[count++] = targets[index];
@@ -2071,9 +2078,10 @@ static int bone_main(int argc, char **argv) {
     }
 
     if (strcmp(argv[1], "contracts") == 0) {
-        /* --seed tunes the runs --evidence makes, which are not supported
-           yet; it is accepted and has no effect. */
+        /* --seed draws the inputs of the runs --evidence makes; without
+           --evidence it has no effect. */
         uint64_t seed = 0;
+        bool evidence = false;
         const char *path = NULL;
         bool all = false;
         bool calls = false;
@@ -2091,10 +2099,7 @@ static int bone_main(int argc, char **argv) {
             else if (strcmp(argv[index], "--calls") == 0) calls = true;
             else if (strcmp(argv[index], "--stats") == 0) stats = true;
             else if (strcmp(argv[index], "--targets") == 0) headers = true;
-            else if (strcmp(argv[index], "--evidence") == 0) {
-                fputs("bone: --evidence is not supported yet\n", stderr);
-                return 2;
-            }
+            else if (strcmp(argv[index], "--evidence") == 0) evidence = true;
             else if (strcmp(argv[index], "--diagnostic-format=json") == 0) json = true;
             else if (strcmp(argv[index], "--diagnostic-format=human") == 0) json = false;
             else if (argv[index][0] == '-') {
@@ -2119,7 +2124,7 @@ static int bone_main(int argc, char **argv) {
             return 2;
         }
         return bone_contracts_command(path, (const char *const *)argv + 2, (size_t)target_count,
-            all, calls, headers, stats, json);
+            all, calls, headers, stats, json, evidence ? &seed : NULL);
     }
 
     if (strcmp(argv[1], "patch") == 0) {

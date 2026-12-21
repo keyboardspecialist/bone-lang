@@ -1,0 +1,577 @@
+module evidence
+
+use declarations.{Index, declaration_of}
+use digest.identity_target
+use host.{ProbeModule, ProbeModules, Refused}
+use ir.{CallableKind, ClauseKind, Ir, ObligationOwner}
+use load.Build
+use probe_inputs.{Generator, Material, combination, combinations, few, generated_input, generator, material_of,
+    parameters_of, part_type, smallest_variant}
+use probe_values.{Parameters, Shape, Value, part_at, read_arguments, with_part, write_arguments}
+use probes.{Stop, TestCalls, add_calls, definition_of, not_run, predicate_type, probe_limits, recording_of, test_limits, verdict_of}
+use syntax.Span
+use wasm.{Probed, build_probes}
+use wasm_build.located
+
+// What running a program's functions shows of their contracts (specification,
+// Evidence status): each is run, in a module of probes, on the calls the tests
+// make to it and on generated inputs.
+
+/// The module of probes of what is asked for. Fails when it cannot be built.
+public function probes_module(ir: Ir, build: Build, probed: Probed) -> Bytes effects { fails<Refused> } {
+    match build_probes(ir, probed) {
+        module_(bytes) => { return bytes }
+        rejected(_, reason) => { fail Refused { reason } }
+        unsupported(found) => { fail Refused { reason = located(ir, build, found[0].span.start) + ": " + found[0].what } }
+        internal(message) => { fail Refused { reason = "the back end failed: " + message } }
+    }
+}
+
+/// Runs the tests, each once, in a module of probes that has them, and gives
+/// the calls they made. Fails when a test cannot be run or the module is wrong.
+/// Tests may use more memory than other calls, and a module that once had more
+/// is made anew to have less, so tests are best run before anything else.
+public function test_calls(module_: borrow capability ProbeModule, tests: List<Int64>) -> TestCalls
+effects { probe_modules.call<module_>, fails<Refused> }
+{
+    var found = TestCalls { calls = [:], unfinished = 0 }
+    for test_ in tests {
+        let called = try module_.call("test:" + to_text(test_), "", test_limits())
+        match verdict_of(called) {
+            unfinished(_, _) => { found.unfinished += 1 }
+            impossible(stop) => { fail Refused { reason = stop.message } }
+            _ => {}
+        }
+        add_calls(inout found, called.text)
+    }
+    return found
+}
+
+/// An input that broke a contract or stopped the function on a defect, as text
+/// and as values when they could be read; how it stopped.
+record Example { input: Text, arguments: Option<List<Value>>, contract: Bool, stop: Stop }
+
+/// What came of running a function on its inputs, each counted once.
+record Tally {
+    /// Inputs that requires admits and the function finished on, how many of
+    /// them are calls the tests make, and what it did on them: on the others
+    /// it failed with an error its contract allows.
+    inputs: Int64,
+    from_tests: Int64,
+    returned: Int64,
+    broken: Int64,
+    stopped: Int64,
+    /// Inputs left out: requires refuses them, or the function did not finish.
+    refused: Int64,
+    unfinished: Int64,
+    /// The steps of all inputs together, and whether that ended the runs.
+    steps: Int64,
+    exhausted: Bool,
+    example: Option<Example>,
+}
+
+/// The steps the inputs of one function may take together, and the inputs it may
+/// fail to finish on, before it is left with those it has.
+function most_steps() -> Int64 effects { pure } { return 160000000 }
+function most_unfinished() -> Int64 effects { pure } { return 40 }
+
+/// How many inputs are generated for one function to find distinct ones that
+/// requires admits.
+function most_attempts() -> Int64 effects { pure } { return 800 }
+
+/// Runs the function on an input and counts what it did. Whether it goes on.
+function try_input(module_: borrow capability ProbeModule, callable: Int64, input: Text, arguments: Option<List<Value>>,
+    from_test: Bool, tally: inout Tally) -> Bool
+effects { probe_modules.call<module_>, fails<Refused> }
+{
+    let called = try module_.call("probe:" + to_text(callable), input, probe_limits())
+    tally.steps += called.steps
+    match verdict_of(called) {
+        finished(outcome) => {
+            if starts_with(outcome, "returned ") { tally.returned += 1 }
+        }
+        invalid(_) => { return true }
+        refused(_) => {
+            tally.refused += 1
+            return true
+        }
+        unfinished(_, _) => {
+            tally.unfinished += 1
+            return true
+        }
+        broken(stop) => {
+            tally.broken += 1
+            tally.example = Option.some(chosen(tally.example, Example { input, arguments, contract = true, stop }))
+        }
+        defect(stop) => {
+            tally.stopped += 1
+            tally.example = Option.some(chosen(tally.example, Example { input, arguments, contract = false, stop }))
+        }
+        impossible(stop) => { fail Refused { reason = stop.message } }
+    }
+    tally.inputs += 1
+    if from_test { tally.from_tests += 1 }
+    if tally.steps >= most_steps() {
+        tally.exhausted = true
+        return false
+    }
+    return tally.unfinished < most_unfinished()
+}
+
+/// The example to show: a broken contract rather than a defect, then the
+/// shortest, then the first.
+function chosen(known: Option<Example>, other: Example) -> Example effects { pure } {
+    let some(best) = known else { return other }
+    if best.contract != other.contract { return if best.contract { best } else { other } }
+    return if byte_length(other.input) < byte_length(best.input) { other } else { best }
+}
+
+/// Runs a function on the calls the tests make to it, then on generated inputs,
+/// and shrinks the example. The second value says why it could not be run on
+/// any input.
+function tried(module_: borrow capability ProbeModule, ir: Ir, m: Material, callable: Int64, identity: Text, seed: Text,
+    calls: Map<Text, ()>) -> (Tally, Text)
+effects { probe_modules.call<module_>, fails<Refused> }
+{
+    let parameters = parameters_of(ir, m.shapes, callable)
+    var tally = Tally {
+        inputs = 0,
+        from_tests = 0,
+        returned = 0,
+        broken = 0,
+        stopped = 0,
+        refused = 0,
+        unfinished = 0,
+        steps = 0,
+        exhausted = false,
+        example = Option.none,
+    }
+    var g = generator(ir, callable, identity, seed)
+    var known: Map<Text, ()> = [:]
+    var going = true
+    for input in keys(calls) {
+        if !going { break }
+        known[input] = ()
+        going = try try_input(module_, callable, input, Option.none, true, inout tally)
+    }
+    // Every value of types with few, or generated ones.
+    let whole = combinations(m, parameters.types)
+    for number in 0 .. if whole > 0 { whole } else { most_attempts() } {
+        if !going || tally.inputs - tally.from_tests >= few() { break }
+        let arguments = if whole > 0 { combination(m, parameters.types, number) } else {
+            let some(generated) = generated_input(module_, m, inout g, parameters, number) else {
+                if g.refusal != "" { fail Refused { reason = g.refusal } }
+                continue
+            }
+            generated
+        }
+        let input = write_arguments(m.shapes, parameters, arguments)
+        if get(known, input) is some(_) { continue }
+        known[input] = ()
+        tally.steps += g.steps
+        g.steps = 0
+        going = try try_input(module_, callable, input, Option.some(arguments), false, inout tally)
+    }
+    if tally.inputs == 0 {
+        return (tally, if tally.unfinished != 0 { "it did not finish on any input" } else if tally.refused != 0 {
+            "no generated input satisfied its requires"
+        } else {
+            "no value of " + (if g.lacking == "" { "a refined type" } else { g.lacking }) + " could be generated"
+        })
+    }
+    if tally.example is some(example) {
+        tally.example = Option.some(try shrunk(module_, m, callable, parameters, g, example))
+    }
+    return (tally, "")
+}
+
+// Shrinking.
+
+/// An input made smaller while the function still stops on it in the same way.
+record Shrinking {
+    callable: Int64,
+    parameters: Parameters,
+    arguments: List<Value>,
+    example: Example,
+    /// The inputs run already, and how many of them were smaller ones kept.
+    known: Map<Text, ()>,
+    kept: Int64,
+    g: Generator,
+    refusal: Text,
+}
+
+function most_shrinking() -> Int64 effects { pure } { return 500 }
+
+function shrunk(module_: borrow capability ProbeModule, m: Material, callable: Int64, parameters: Parameters, g: Generator,
+    example: Example) -> Example
+effects { probe_modules.call<module_>, fails<Refused> }
+{
+    // An input from a test that is nested too deeply to read is shown as it is.
+    let some(arguments) = (match example.arguments {
+        some(values) => Option.some(values)
+        none => read_arguments(m.shapes, parameters, example.input)
+    }) else { return example }
+    var s = Shrinking { callable, parameters, arguments, example, known = [example.input: ()], kept = 0, g, refusal = "" }
+    // Pass after pass while one still makes progress.
+    for _ in 0 .. most_shrinking() {
+        let kept = s.kept
+        for at in 0 .. length(arguments) { shrink_part(module_, m, inout s, [at], parameters.types[at]) }
+        if s.kept == kept { break }
+    }
+    if s.refusal != "" { fail Refused { reason = s.refusal } }
+    return s.example
+}
+
+function finished_shrinking(s: Shrinking) -> Bool effects { pure } {
+    return s.refusal != "" || length(s.known) > most_shrinking()
+}
+
+function part_of(s: Shrinking, path: List<Int64>) -> Value effects { pure } {
+    return part_at(s.arguments[path[0]], path, 1)
+}
+
+/// Keeps the input with another value at the path when the function stops on
+/// it with the same error at the same place. Whether it was kept.
+function shrink_to(module_: borrow capability ProbeModule, m: Material, s: inout Shrinking, path: List<Int64>, value: Value) -> Bool
+effects { probe_modules.call<module_> }
+{
+    if finished_shrinking(s) { return false }
+    var arguments = s.arguments
+    arguments[path[0]] = with_part(arguments[path[0]], path, 1, value)
+    let input = write_arguments(m.shapes, s.parameters, arguments)
+    if get(s.known, input) is some(_) { return false }
+    s.known[input] = ()
+    let called = try module_.call("probe:" + to_text(s.callable), input, probe_limits()) recover {
+        Refused { reason } => {
+            s.refusal = reason
+            return false
+        }
+    }
+    let stop = match verdict_of(called) {
+        broken(stop) | defect(stop) => stop
+        _ => { return false }
+    }
+    let was = s.example.stop
+    if stop.code != was.code || stop.start != was.start || stop.end != was.end { return false }
+    s.arguments = arguments
+    s.example = s.example with { input = input, stop = stop }
+    s.kept += 1
+    return true
+}
+
+/// Makes the value at the path, and then the values in it, smaller.
+function shrink_part(module_: borrow capability ProbeModule, m: Material, s: inout Shrinking, path: List<Int64>, ty: Int64) -> ()
+effects { probe_modules.call<module_> }
+decreases { 1000 - length(path) }
+{
+    if finished_shrinking(s) || length(path) > 900 { return }
+    let value = part_of(s, path)
+    let parts = match value {
+        integer(number) => {
+            shrink_integer(module_, m, inout s, path, number)
+            return
+        }
+        boolean(truth) => {
+            if truth { let _ = shrink_to(module_, m, inout s, path, Value.boolean(false)) }
+            return
+        }
+        text(text) => {
+            shrink_length(module_, m, inout s, path, length(text))
+            return
+        }
+        bytes(bytes) => {
+            shrink_length(module_, m, inout s, path, length(bytes))
+            return
+        }
+        unit => { return }
+        entries(_, values) => {
+            shrink_length(module_, m, inout s, path, length(values))
+            values
+        }
+        variant(index, _) => {
+            shrink_variant(module_, m, inout s, path, ty, index)
+            let variant(_, fields) = part_of(s, path) else { unreachable }
+            fields
+        }
+        parts(values) => {
+            if m.shapes.list[ty] is list(_) { shrink_length(module_, m, inout s, path, length(values)) }
+            values
+        }
+        wrapped(inner) => [inner]
+    }
+    for at in 0 .. length(parts) {
+        let whole = part_of(s, path)
+        if at >= part_count(whole) { break }
+        shrink_part(module_, m, inout s, path + [at], part_type(m.shapes, ty, whole, at))
+    }
+}
+
+/// How many values lie right in a value.
+function part_count(value: Value) -> Int64 effects { pure } {
+    return match value {
+        parts(values) | variant(_, values) | entries(_, values) => length(values)
+        wrapped(_) => 1
+        _ => 0
+    }
+}
+
+/// Moves an integer toward 0.
+function shrink_integer(module_: borrow capability ProbeModule, m: Material, s: inout Shrinking, path: List<Int64>, number: Int64) -> ()
+effects { probe_modules.call<module_> }
+{
+    if number == 0 || shrink_to(module_, m, inout s, path, Value.integer(0)) { return }
+    // The integer nearest to 0 known to make a difference. It has the sign of
+    // the one that is kept, so their difference does not overflow.
+    var closest = 0
+    var current = number
+    for _ in 0 .. 64 {
+        let step = (current - closest) / 2
+        if step == 0 { return }
+        if shrink_to(module_, m, inout s, path, Value.integer(closest + step)) { current = closest + step } else { closest += step }
+    }
+}
+
+/// Leaves out ever smaller runs of the characters, bytes, items or entries of
+/// a value, first all of them.
+function shrink_length(module_: borrow capability ProbeModule, m: Material, s: inout Shrinking, path: List<Int64>, count: Int64) -> ()
+effects { probe_modules.call<module_> }
+{
+    var left = count
+    var run = count
+    while run > 0 decreases { run } {
+        var from = 0
+        while from + run <= left decreases { left - from } {
+            if finished_shrinking(s) { return }
+            if shrink_to(module_, m, inout s, path, without(part_of(s, path), from, run)) { left -= run } else { from += run }
+        }
+        run = run / 2
+    }
+}
+
+/// A text, bytes, a list or a map without count of its characters, bytes, items
+/// or entries, the first of them at from.
+function without(value: Value, from: Int64, count: Int64) -> Value effects { pure } {
+    match value {
+        text(text) => {
+            var start = 0
+            for _ in 0 .. from { start = next_boundary(text, start) }
+            var end = start
+            for _ in 0 .. count { end = next_boundary(text, end) }
+            return Value.text(slice(text, 0, start) + slice(text, end, byte_length(text)))
+        }
+        bytes(bytes) => { return Value.bytes(slice(bytes, 0, from) + slice(bytes, from + count, length(bytes))) }
+        parts(values) => { return Value.parts(items_without(values, from, count)) }
+        entries(keys, values) => { return Value.entries(items_without(keys, from, count), items_without(values, from, count)) }
+        _ => { unreachable }
+    }
+}
+
+function items_without(values: List<Value>, from: Int64, count: Int64) -> List<Value> effects { pure } {
+    return slice(values, 0, from) + slice(values, from + count, length(values))
+}
+
+/// Tries the variants with fewer fields.
+function shrink_variant(module_: borrow capability ProbeModule, m: Material, s: inout Shrinking, path: List<Int64>, ty: Int64, index: Int64) -> ()
+effects { probe_modules.call<module_> }
+{
+    let enum_(_, _, fields) = m.shapes.list[ty] else { unreachable }
+    var current = index
+    for other in 0 .. length(fields) {
+        if length(fields[other]) >= length(fields[current]) { continue }
+        var g = s.g
+        let smallest = smallest_variant(module_, m, inout g, ty, other)
+        if g.refusal != "" { s.refusal = g.refusal }
+        let some(value) = smallest else { continue }
+        if shrink_to(module_, m, inout s, path, value) { current = other }
+    }
+}
+
+// The report.
+
+/// What `--evidence` adds to a view: a line for each function run or not run,
+/// by its place in the index; the line of `--stats`; and what is said of tests
+/// whose calls are not all known, or empty.
+public record Evidence { lines: Map<Int64, Text>, counts: Text, recording: Text }
+
+/// Runs the functions at these places in the index, which state a contract.
+/// Fails when they cannot be run at all.
+public function evidence_of(probe_modules: borrow capability ProbeModules, ir: Ir, build: Build, index: Index, places: List<Int64>,
+    seed: Text) -> Evidence
+effects { probe_modules.load<probe_modules>, probe_modules.call<probe_modules>, fails<Refused> }
+{
+    var callables: Map<Int64, Int64> = [:]
+    var functions: List<Int64> = []
+    for place in places {
+        let some(definition) = definition_of(ir, build, index, index.declarations[place]) else { unreachable }
+        callables[place] = ir.definitions[definition].callable
+        if not_run(ir, callables[place]) is none { functions += [callables[place]] }
+    }
+    var evidence = Evidence { lines = [:], counts = "", recording = "" }
+    // Held, without ensures, broken, stopped on a defect, not run, not called
+    // by a test.
+    var counts = [0, 0, 0, 0, 0, 0]
+    if length(functions) == 0 {
+        for place in places { evidence.lines[place] = "not run (" + obstacle(ir, callables[place]) + ")" }
+        counts[4] = length(places)
+        evidence.counts = counted(counts)
+        return evidence
+    }
+    let (tests, recorded) = recording_of(ir)
+    // The functions called for values are known before any call the tests make.
+    let (planned, makers) = material_of(ir, functions, TestCalls { calls = [:], unfinished = 0 })
+    var predicated: Map<Int64, ()> = [:]
+    for shape in planned.shapes.list {
+        if shape is wrapper(_, _, _, _, checked) && checked >= 0 { predicated[checked] = () }
+    }
+    var run: Map<Int64, ()> = [:]
+    for callable in functions + makers { run[callable] = () }
+    let probed = Probed { functions = keys(run), predicated = keys(predicated), tests, recorded }
+    let module_ = try probe_modules.load(try probes_module(ir, build, probed))
+    let made = try test_calls(module_, tests)
+    evidence.recording = unfinished_recordings(made.unfinished)
+    let (material, _) = material_of(ir, functions, made)
+    for place in places {
+        let callable = callables[place]
+        let called = match get(made.calls, callable) {
+            some(calls) => calls
+            none => [:]
+        }
+        let takes_none = length(ir.callables[callable].parameters) == 0
+        // The calls of a generic function are not recorded.
+        let untested = length(called) == 0 && length(ir.callables[callable].generics) == 0
+        var line = ""
+        if not_run(ir, callable) is some(reason) {
+            line = "not run (" + reason + ")"
+            counts[4] += 1
+        } else {
+            let identity = identity_target(index.declarations[place].identity)
+            let (tally, reason) = try tried(module_, ir, material, callable, identity, seed, if takes_none { [:] } else { called })
+            if untested { counts[5] += 1 }
+            if reason != "" {
+                line = "not run (" + reason + ")"
+                counts[4] += 1
+            } else {
+                let ensures_ = states_ensures(ir, callable)
+                let kind = if tally.broken != 0 { 2 } else if tally.stopped != 0 { 3 } else { 0 }
+                counts[kind] += 1
+                if kind == 0 && !ensures_ { counts[1] += 1 }
+                line = shown(ir, build, callable, tally, ensures_, takes_none, called, untested)
+            }
+        }
+        evidence.lines[place] = line
+    }
+    evidence.counts = counted(counts)
+    return evidence
+}
+
+function obstacle(ir: Ir, callable: Int64) -> Text effects { pure } {
+    return match not_run(ir, callable) {
+        some(reason) => reason
+        none => ""
+    }
+}
+
+function counted(counts: List<Int64>) -> Text effects { pure } {
+    return plural(counts[0] + counts[2] + counts[3] + counts[4], "function") + " with a contract: " + to_text(counts[0]) + " held ("
+        + to_text(counts[1]) + " without ensures), " + to_text(counts[2]) + " broken, " + to_text(counts[3])
+        + " stopped on a defect, " + to_text(counts[4]) + " not run; " + to_text(counts[5]) + " not called by a test"
+}
+
+function unfinished_recordings(count: Int64) -> Text effects { pure } {
+    if count == 0 { return "" }
+    return "recording the calls of " + plural(count, "test") + " did not finish; calls " + (if count == 1 { "it" } else { "they" })
+        + " would have made are not among the inputs"
+}
+
+function states_ensures(ir: Ir, callable: Int64) -> Bool effects { pure } {
+    return any clause in ir.callables[callable].contracts { ir.obligations[clause].kind == ClauseKind.ensures_ }
+}
+
+function plural(count: Int64, noun: Text) -> Text effects { pure } {
+    return to_text(count) + " " + noun + (if count == 1 { "" } else { "s" })
+}
+
+/// A function's line, for the calls the tests make to it.
+function shown(ir: Ir, build: Build, callable: Int64, tally: Tally, ensures_: Bool, takes_none: Bool, calls: Map<Text, ()>, untested: Bool) -> Text effects { pure } {
+    var inputs = "when run (it takes no arguments)"
+    if !takes_none {
+        let generated = tally.inputs - tally.from_tests
+        var kinds: List<Text> = []
+        if tally.from_tests != 0 { kinds += [plural(tally.from_tests, "test call")] }
+        if generated != 0 { kinds += [plural(generated, "generated input")] }
+        inputs = "on " + join(kinds, " and ")
+        if tally.exhausted { inputs += " (stopped at its step limit)" }
+    }
+    var line = ""
+    if tally.example is some(example) {
+        let what = if example.contract { "broken" } else { "stopped on a defect" }
+        let count = if example.contract { tally.broken } else { tally.stopped }
+        line = what + (if takes_none { " " } else { " on " + plural(count, "input") + ", tried " }) + inputs
+    } else {
+        line = "held " + inputs
+        if tally.returned != tally.inputs {
+            line += if takes_none { ", but failed" } else { ", " + to_text(tally.returned) + " of which returned" }
+        }
+        if !ensures_ { line += " (it states no ensures)" }
+    }
+    if tally.unfinished != 0 { line += "; did not finish on " + plural(tally.unfinished, "more input") }
+    if untested && !takes_none { line += "; no test calls it" }
+    if tally.example is some(example) {
+        if !takes_none {
+            line += "; with " + (if get(calls, example.input) is some(_) { "(from a test) " } else { "" }) + cut(example.input)
+        }
+        line += ": " + cut("stopped: " + example.stop.message + place_of(ir, build, callable, example))
+    }
+    return line
+}
+
+/// ` (in NAME)` for the function whose contract was broken, or in which a
+/// refinement or a loop clause was, when it is not the one that was run.
+function place_of(ir: Ir, build: Build, called: Int64, example: Example) -> Text effects { pure } {
+    let stop = example.stop
+    if !example.contract || stop.end == 0 { return "" }
+    // A `requires` of a function of the prelude is reported at the call.
+    if stop.code == 18 && !(any clause in ir.obligations { clause.span == Span { start = stop.start, end = stop.end } }) {
+        let name = name_at(ir, build, stop.start)
+        if name != "" { return " (in " + name + ")" }
+    }
+    var name = ""
+    for at in 0 .. length(ir.callables) {
+        let callable = ir.callables[at]
+        if callable.kind is lambda | test_ || stop.start < callable.span.start || stop.end > callable.span.end { continue }
+        if at == called { return "" }
+        name = callable.name
+    }
+    return if name == "" { "" } else { " (in " + name + ")" }
+}
+
+/// The name of the function called at an offset, or empty.
+function name_at(ir: Ir, build: Build, offset: Int64) -> Text effects { pure } {
+    for file in ir.files {
+        if offset < file.start || offset >= file.end { continue }
+        for read in build.sources {
+            if read.path != file.path { continue }
+            let start = offset - file.start
+            var end = start
+            while end < length(read.bytes) && read.bytes[end] is 'a' ..= 'z' | 'A' ..= 'Z' | '0' ..= '9' | '_'
+            decreases { length(read.bytes) - end } {
+                end += 1
+            }
+            if end == length(read.bytes) || read.bytes[end] != '(' { return "" }
+            let some(name) = to_text(slice(read.bytes, start, end)) else { return "" }
+            return name
+        }
+    }
+    return ""
+}
+
+/// A text on one line, its first 240 bytes and `...` when it is longer.
+function cut(text: Text) -> Text effects { pure }
+ensures { byte_length(result) <= 243 }
+{
+    let line = replace(replace(text, "\n", " "), "\r", " ")
+    if byte_length(line) <= 240 { return line }
+    var end = 240
+    while !is_boundary(line, end) decreases { end } { end -= 1 }
+    return slice(line, 0, end) + "..."
+}

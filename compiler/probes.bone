@@ -1,8 +1,8 @@
 module probes
 
 use declarations.{Index, Indexed}
-use host.{Called, Ending, Phase}
-use ir.{DefinitionKind, Ir, IrType}
+use host.{CallLimits, Called, Ending, Phase}
+use ir.{CallableKind, DefinitionKind, Ir, IrDefinition, IrType}
 use load.Build
 use wasm.calls_kept
 
@@ -48,6 +48,12 @@ public function not_run(ir: Ir, callable: Int64) -> Option<Text> effects { pure 
     return Option.none
 }
 
+/// Whether the definition is a function declared by name: a lambda is a
+/// function definition too, but takes what it captures besides.
+public function names_function(ir: Ir, definition: IrDefinition) -> Bool effects { pure } {
+    return definition.kind == DefinitionKind.function_ && ir.callables[definition.callable].kind == CallableKind.function_
+}
+
 /// The tests of the root package, in the order they are run, and the callables
 /// whose calls by tests are recorded: its functions that take only data and
 /// are not generic.
@@ -57,7 +63,7 @@ public function recording_of(ir: Ir) -> (List<Int64>, List<Int64>) effects { pur
     for definition in ir.definitions {
         if definition.in_dependency || definition.span.start >= ir.prelude_start { continue }
         if definition.kind == DefinitionKind.test_ { tests += [definition.callable] }
-        if definition.kind == DefinitionKind.function_ && length(ir.callables[definition.callable].generics) == 0
+        if names_function(ir, definition) && length(ir.callables[definition.callable].generics) == 0
             && not_run(ir, definition.callable) is none {
                 recorded += [definition.callable]
             }
@@ -103,6 +109,18 @@ public function predicate_type(ir: Ir, definition: Int64) -> Option<Int64> effec
     let declared = ir.definitions[definition]
     if declared.kind != DefinitionKind.refined_ || length(declared.generics) != 0 { return Option.none }
     return get(ir.type_ids, IrType.nominal(definition, []))
+}
+
+/// The limits of a call of a module of probes (specification, Where inputs
+/// come from).
+public function probe_limits() -> CallLimits effects { pure } {
+    return CallLimits { steps = 1600000, other_steps = 16000000, call_depth = 10000, memory = 67108864 }
+}
+
+/// The limits of a test whose calls are recorded (the same section). Recording
+/// takes steps of them.
+public function test_limits() -> CallLimits effects { pure } {
+    return CallLimits { steps = 160000000, other_steps = 16000000, call_depth = 10000, memory = 268435456 }
 }
 
 /// A runtime error a call stopped with.
