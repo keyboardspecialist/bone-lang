@@ -507,7 +507,7 @@ function finding(t: Trial, one: Compared, check: Tally, unchecked: Text, compari
     let kept = check.inputs != 0 && check.broken == check.broken_before && check.stopped == check.stopped_before
     var finished = check.unfinished == 0 && !check.exhausted
     if comparison is some(tally) {
-        lines += behavior_lines(t, tally, unchecked, takes_none, ensures_, tests, inout counts)
+        lines += behavior_lines(t, tally, unchecked, uncompared, takes_none, ensures_, tests, inout counts)
         if tally.unfinished + tally.lost != 0 || tally.exhausted || tally.inputs == 0 { finished = false }
         if tally.unfinished == 0 && check.unfinished != 0 && tally.lost == 0 && check.inputs != 0 { lines += unfinished_line(check.unfinished) }
     } else {
@@ -559,9 +559,9 @@ function contract_lines(check: Tally, unchecked: Text, takes_none: Bool, ensures
     return line("contract honored:", text)
 }
 
-/// What the comparison of the two versions says. t runs the new version, the
-/// comparison the old one first.
-function behavior_lines(t: Trial, tally: Tally, unchecked: Text, takes_none: Bool, ensures_: Bool, tests: Calls, counts: inout Counts) -> Text effects { pure } {
+/// What the comparison of the two versions says, and why there was nothing to
+/// compare. t runs the new version, the comparison the old one first.
+function behavior_lines(t: Trial, tally: Tally, unchecked: Text, uncompared: Text, takes_none: Bool, ensures_: Bool, tests: Calls, counts: inout Counts) -> Text effects { pure } {
     var lines = ""
     if tally.differing != 0 {
         counts.differing += 1
@@ -575,8 +575,7 @@ function behavior_lines(t: Trial, tally: Tally, unchecked: Text, takes_none: Boo
         lines += detail("was:", was_text) + detail("now:", now_text)
     } else if tally.inputs == 0 {
         counts.uncompared += 1
-        let reason = if tally.unfinished + tally.lost != 0 { "it did not finish on any input" } else { "" }
-        if reason != "" && reason != unchecked { lines = line("not compared:", reason) }
+        if uncompared != unchecked { lines = line("not compared:", uncompared) }
     } else {
         if tally.lost != 0 { counts.lost += 1 } else { counts.same += 1 }
         lines = line("behavior:", if takes_none { "same (it takes no arguments)" } else {

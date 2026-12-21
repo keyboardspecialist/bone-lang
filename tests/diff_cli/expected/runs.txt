@@ -35,6 +35,12 @@ changed public function runs.main::next (body)
     now: returned Light.green
 changed public function runs.main::odd (body)
   not run: no value of Odd could be generated
+changed public function runs.main::opened
+  requires added: x > 0 && x < 1000
+  requires removed: x > 10 && x < 5
+  contract: changed (unknown)
+  contract honored: on 109 generated inputs
+  not compared: no generated input satisfied its requires
 changed public function runs.main::refused (body)
   not run: no generated input satisfied its requires
 changed public function runs.main::rings (body)
@@ -50,6 +56,7 @@ changed public function runs.main::slow (body)
 
 summary
   public API: 0 added, 0 removed, 2 changed in signature or shape
-  honored: 2 functions honor their contracts, 1 breaks one, 5 state no ensures, 1 stops on a defect, 4 not checked
-  behavior: 3 functions differ (2 only where the contract is silent), 1 same, 1 finishes on fewer inputs, 8 not compared
+  contracts: 0 compatible, 0 may break callers, 1 unknown
+  honored: 3 functions honor their contracts, 1 breaks one, 5 state no ensures, 1 stops on a defect, 4 not checked
+  behavior: 3 functions differ (2 only where the contract is silent), 1 same, 1 finishes on fewer inputs, 9 not compared
   recording the calls of 1 test did not finish; calls it would have made are not among the inputs

@@ -131,3 +131,12 @@ test "scaled triples" {
 test "counting up does not finish" {
     count_up(9000000000000) > 0
 }
+
+/// The old version admits no input, the new one some.
+public function opened(x: Int64) -> Int64
+effects { pure }
+requires { x > 10 && x < 5 }
+ensures { result > 0 }
+{
+    return x
+}

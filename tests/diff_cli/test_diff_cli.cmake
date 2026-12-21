@@ -240,11 +240,13 @@ foreach(line
     "runs.main::boxed \\(body\\)\n  not compared: the type of its result changed \\(Box\\)\n"
     "runs.main::find \\(body\\)\n  not compared: the type of its error changed \\(Fault\\)\n"
     "runs.main::adder \\(body\\)\n  not compared: its result holds a function\n"
+    # Checked, and not compared, as no input of the old version was admitted.
+    "runs.main::opened\n(  [^\n]*\n)*  contract honored: on [0-9]+ generated inputs\n  not compared: no generated input satisfied its requires\n"
     # An input a test makes is marked so.
     "runs.main::scaled \\(body\\)\n  contract broken: on 1 of [0-9]+ inputs \\(1 from the tests\\)\n  behavior: differs on 1 of [0-9]+ inputs \\(1 from the tests\\); 1 break a contract\n    with \\(from a test\\): x = 77\n"
     # A function that finished on fewer inputs is not counted as the same, and
     # a test counted once, though both versions have it.
-    ", 1 finishes on fewer inputs, 8 not compared\n  recording the calls of 1 test did not finish; calls it would have made are not among the inputs\n$")
+    ", 1 finishes on fewer inputs, 9 not compared\n  recording the calls of 1 test did not finish; calls it would have made are not among the inputs\n$")
     if(NOT last_report MATCHES "${line}")
         message(FATAL_ERROR "runs report lacks: ${line}\n${last_report}")
     endif()
