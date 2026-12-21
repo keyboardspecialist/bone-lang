@@ -123,6 +123,23 @@ accept the same files and report the same errors.
   errors that stop the formatter, after which it stops. The host prints the
   file of `bone fmt --stdout`, names the files `--check` finds not
   formatted, and writes those that change all or none.
+- `digest.bone` (`digest`): SHA-256, for fingerprints, and the semantic
+  identities of declarations (`bone.semantic-id/1`, 64-bit products taken
+  with their overflow discarded, as C's unsigned arithmetic does).
+- `declarations.bone` (`declarations`): the declaration index the contract
+  tools share (`src/declaration_index.c`): each file of the root package as
+  `format.bone` formats it (the author's text when the formatter declines),
+  and each top-level declaration's kind, name, `@stable` token, identity,
+  span with the `///` lines above it, implementation bodies, text and
+  fingerprint; the targets of `bone show` and their candidates.
+- `tools.bone` (`tools`): `tool_main`, the contract tools as modes of the
+  entry: `--show`, `--contracts`, `--diff`, `--patch`, `--merge` and
+  `--merge-file`. The host gives each package or file the user names as two
+  arguments, the path written and the path it resolves to (or why it does
+  not resolve), and files it reads itself, such as a patch, in memory beside
+  the prelude. A tool prints records the host carries out in order: text
+  for standard output and standard error, files to rewrite, which the host
+  writes all or none, and the exit status.
 - `main.bone` (`main`): the entry. It reads each file named on the command
   line below the directory `source` and prints `@@ path ok N` and the N
   bytes of the formatted file, or `@@ path error N` and N lines
