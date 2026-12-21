@@ -1,10 +1,10 @@
 module merge
 
 use contract_diff.{DeltaOptions, Meaning, SourceLines, compare_boundaries, declaration_delta, delta, held_names, meaning}
-use declarations.{Index, Indexed, index_build, index_files, kind_and_name, kind_word, name_of, path_of, stable_span, token_at, view_file}
+use declarations.{Index, Indexed, ViewFile, index_files, kind_and_name, kind_word, name_of, path_of, stable_span, token_at, view_file}
 use format.format_source
-use lexer.{Diagnostic, Kind, in_source_order}
-use load.{Given, Naming, Source, child}
+use lexer.{Diagnostic, Kind, in_source_order, lex}
+use load.{Build, Given, Naming, Source, child}
 use parser.parse
 use report.{Checked, Reported, check_files, escaped_field, human}
 use resolved.DeclarationKind
@@ -979,8 +979,8 @@ function judge_boundaries(m: inout Merge, programs: List<Program>) -> () effects
 }
 
 /// A merged file to be checked and written: its file of the result, the
-/// path it is named by, and its formatted text.
-record Written { file: Int64, label: Text, text: Text }
+/// path it is named by, its text, and whether the formatter formatted it.
+record Written { file: Int64, label: Text, text: Text, formatted: Bool }
 
 /// The entry of the declaration of a merged file a diagnostic at offset is
 /// in, or -1.
@@ -1110,8 +1110,8 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
         let label = if directory { joined(label_root, relative) } else if output != "" { joined(label_root, single) } else {
             ours_operand.shown
         }
-        let (text, _) = formatted(render_file(m, m.files[index], false))
-        written += [Written { file = index, label, text }]
+        let (text, formatted_text) = formatted(render_file(m, m.files[index], false))
+        written += [Written { file = index, label, text, formatted = formatted_text }]
         given += [Given { path = if directory { child(ours_path, relative) } else { ours_path }, shown = label, bytes = to_bytes(text) }]
     }
     // The manifest is not merged: a package is checked with the
@@ -1124,7 +1124,7 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
             for line in human(diagnostics) { failure += line + "\n" }
             return err(semantic_report(m, written, failure, diagnostics)) + exit(1)
         }
-        accepted(build, ir, _) => Program { build, ir, index = index_build(build) }
+        accepted(build, ir, _) => Program { build, ir, index = merged_index(build, written) }
     }
     var report = success_lines(m)
     for side in [ours(), theirs()] {
@@ -1187,4 +1187,34 @@ effects { filesystem.read<source> }
         _: FileError => { return Option.none }
     }
     return Option.some(bytes)
+}
+
+/// The index of the merged package: a file the formatter formatted is its
+/// own view, as declarations.view_file would find it again.
+function merged_index(build: Build, written: List<Written>) -> Index effects { pure } {
+    var files: List<ViewFile> = []
+    var position = 0
+    for source in build.sources {
+        if source.package != 0 { continue }
+        if position < length(written) && written[position].formatted {
+            let module_name = if length(source.file.module_path) == 0 { "" } else {
+                compact(source.bytes, source.file.module_path[0].start,
+                    source.file.module_path[length(source.file.module_path) - 1].end)
+            }
+            files += [ViewFile {
+                path = source.shown,
+                source,
+                bytes = source.bytes,
+                text = source.text,
+                tokens = lex(source.bytes).tokens,
+                tree = source.file,
+                formatted = true,
+                module_name,
+            }]
+        } else {
+            files += [view_file(source)]
+        }
+        position += 1
+    }
+    return index_files(files)
 }
