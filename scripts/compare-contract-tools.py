@@ -234,6 +234,11 @@ def merge_files(unit):
     if os.path.exists(os.path.join(unit, "bone.package")):
         with open(os.path.join(unit, "bone.package"), encoding="utf-8") as handle:
             manifest = handle.read()
+        # The copies are made elsewhere: a dependency is named by its
+        # absolute path.
+        manifest = re.sub(r'^(\s*dependency\s+\w+\s*=\s*")([^"/][^"]*)"',
+            lambda found: found.group(1) + os.path.normpath(os.path.join(unit, found.group(2))) + '"',
+            manifest, flags=re.MULTILINE)
     return files, manifest
 
 
@@ -416,7 +421,8 @@ def merge_variants(unit_list, limit):
     root = tempfile.mkdtemp(prefix="bone-merge-variants-")
     MERGE_VARIANTS.append(root)
     made = []
-    for number, unit in enumerate(unit_list):
+    extra = [os.path.join(REPO, "tests", "packages", name) for name in ("boundaries/patched", "valid")]
+    for number, unit in enumerate(unit_list + extra):
         files, manifest = merge_files(unit)
         scenarios = merge_scenarios(files, manifest)
         if os.path.basename(unit) == "compiler":
