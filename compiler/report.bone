@@ -2,7 +2,7 @@ module report
 
 use format.format_parsed
 use inspect.inspection_json
-use ir.{Ir, ir_text}
+use ir.Ir
 use lexer.{Diagnostic, utf8_length}
 use load.{Build, Given, Located, Naming, Read, load, load_files, located_in_source_order, plain_naming}
 use resolver.resolve
@@ -258,11 +258,8 @@ public function json_string(text: Text) -> Text effects { pure } {
 /// or with `--json` as JSON (json); or `@@ path checked N` and the N lines
 /// `bone check` prints of a program without errors: `checked SHOWN: F
 /// file(s), D declaration(s)` for a package, `checked SHOWN: D
-/// declaration(s)` for a file, or `[]` with `--json`. With `--ir` first
-/// instead, for looking into the compiler, a program without errors gives
-/// `@@ path ir N` and the N lines of its IR (ir_text), the prelude's left
-/// out, and with `--ir-all` with them. Exits with 3 when a
-/// path is not below the directory, and with 2 when an option is unknown.
+/// declaration(s)` for a file, or `[]` with `--json`. Exits with 3 when a path
+/// is not below the directory, and with 2 when an option is unknown.
 public function check_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     resolution: borrow capability Configuration, console: borrow capability Console,
     errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
@@ -284,7 +281,7 @@ effects {
             errors.write("compiler: " + path + ": not a path below the directory\n")
             return 3
         }
-        let lines = match check_program(source, prelude, resolution, path, naming, arguments[0] != "--check") {
+        let lines = match check_program(source, prelude, resolution, path, naming, false) {
             unloadable(message) => {
                 console.write("@@ " + path + " load 1\n" + message + "\n")
                 continue
@@ -294,12 +291,7 @@ effects {
                 console.write(section(path, "errors", lines))
                 continue
             }
-            accepted(build, ir, declarations, _) => {
-                if ir is some(built) {
-                    let text = ir_text(built, path, arguments[0] == "--ir-all")
-                    console.write("@@ " + path + " ir " + to_text(length(split(text, "\n")) - 1) + "\n" + text)
-                    continue
-                }
+            accepted(build, _, declarations, _) => {
                 if options.json {
                     ["[]"]
                 } else {

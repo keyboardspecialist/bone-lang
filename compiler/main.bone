@@ -42,9 +42,8 @@ public function describe(source: Bytes, diagnostic: Diagnostic) -> Text effects 
 /// instead (see wasm_build.bone), and with `--build-tests` its module of
 /// tests. With `--check` first, it checks each package or file as `bone
 /// check` does (see report.bone), with `--inspect` it prints it as `bone
-/// inspect` does (see inspect.bone), with `--ir` or `--ir-all` its IR as text
-/// (see ir_text.bone), and with `--format` it formats each as `bone fmt`
-/// does (see format_main). With `--show`, `--contracts`,
+/// inspect` does (see inspect.bone), and with `--format` it formats each as
+/// `bone fmt` does (see format_main). With `--show`, `--contracts`,
 /// `--diff`, `--patch`, `--merge` or `--merge-file` first, it runs that
 /// contract tool (see tools.bone). resolution is the host's resolution of
 /// package paths, when it grants `/` as source (see load.bone).
@@ -61,7 +60,7 @@ effects {
     error_console.write<errors>,
 }
 {
-    if length(paths) > 0 && paths[0] is "--check" | "--ir" | "--ir-all" {
+    if length(paths) > 0 && paths[0] == "--check" {
         return check_main(source, prelude, resolution, console, errors, paths)
     }
     if length(paths) > 0 && paths[0] == "--inspect" { return inspect_main(source, prelude, resolution, console, errors, paths) }

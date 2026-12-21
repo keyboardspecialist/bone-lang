@@ -349,11 +349,10 @@ decreases { depth }
     }
     return match target {
         local(id) => {
-            let root_span = at(l, c_span(c, expression))
             var lowered = made(c, inout l, expression,
-                ExprKind.place(Place { root = Root.local(id), ty = -1, projections = [], root_span }))
+                ExprKind.place(Place { root = Root.local(id), ty = -1, projections = [] }))
             if lowered.ty < 0 { lowered.ty = l.ir.locals[id].ty }
-            lowered.kind = ExprKind.place(Place { root = Root.local(id), ty = lowered.ty, projections = [], root_span })
+            lowered.kind = ExprKind.place(Place { root = Root.local(id), ty = lowered.ty, projections = [] })
             lowered
         }
         refinement_self(declaration) => made(c, inout l, expression, ExprKind.refinement_self(declaration))
@@ -506,34 +505,34 @@ function is_projection(c: Checker, expression: Expr) -> Bool effects { pure } {
 function lower_place(c: Checker, l: inout IrBuilder, expression: Expr, depth: Int64) -> IrExpr effects { pure }
 decreases { depth }
 {
-    let (root, root_span, projections) = ir_place_of(c, inout l, expression, depth - 1)
+    let (root, projections) = ir_place_of(c, inout l, expression, depth - 1)
     var lowered = made(c, inout l, expression, ExprKind.unit)
-    lowered.kind = ExprKind.place(Place { root, ty = lowered.ty, projections, root_span })
+    lowered.kind = ExprKind.place(Place { root, ty = lowered.ty, projections })
     return lowered
 }
 
 /// The root of a chain of projections and its projections, outermost last.
-function ir_place_of(c: Checker, l: inout IrBuilder, expression: Expr, depth: Int64) -> (Root, Span, List<Projection>) effects { pure }
+function ir_place_of(c: Checker, l: inout IrBuilder, expression: Expr, depth: Int64) -> (Root, List<Projection>) effects { pure }
 decreases { depth }
 {
     if !is_projection(c, expression) {
         if bare(expression) is name(span) {
             if get(c.refs, (c.source, span.start)) is some(local(id)) {
-                return (Root.local(id), at(l, c_span(c, expression)), [])
+                return (Root.local(id), [])
             }
         }
-        return (Root.temporary(lower(c, inout l, expression, depth - 1)), at(l, c_span(c, expression)), [])
+        return (Root.temporary(lower(c, inout l, expression, depth - 1)), [])
     }
     return match expression {
         parenthesized(_, inner) => ir_place_of(c, inout l, inner, depth - 1)
         index(_, base, position) => {
-            let (root, root_span, projections) = ir_place_of(c, inout l, base, depth - 1)
+            let (root, projections) = ir_place_of(c, inout l, base, depth - 1)
             let value = lower(c, inout l, position, depth - 1)
             let ty = exact_type(c, inout l, fact_type(c, key_of(c, expression)))
-            (root, root_span, projections + [Projection { kind = ProjectionKind.index(value), ty, span = at(l, c_span(c, expression)) }])
+            (root, projections + [Projection { kind = ProjectionKind.index(value), ty, span = at(l, c_span(c, expression)) }])
         }
         field(_, base, name) => {
-            let (root, root_span, projections) = ir_place_of(c, inout l, base, depth - 1)
+            let (root, projections) = ir_place_of(c, inout l, base, depth - 1)
             let ty = exact_type(c, inout l, fact_type(c, key_of(c, expression)))
             let base_type = fact_type(c, key_of(c, base))
             let kind = if get(c.value_reads, key_of(c, expression)) is some(false) {
@@ -546,9 +545,9 @@ decreases { depth }
             } else {
                 ProjectionKind.field(ir_field_named(c, l, nominal_declaration(base_type), text_of(c, name)))
             }
-            (root, root_span, projections + [Projection { kind, ty, span = at(l, c_span(c, expression)) }])
+            (root, projections + [Projection { kind, ty, span = at(l, c_span(c, expression)) }])
         }
-        _ => (Root.temporary(lower(c, inout l, expression, depth - 1)), at(l, c_span(c, expression)), [])
+        _ => (Root.temporary(lower(c, inout l, expression, depth - 1)), [])
     }
 }
 

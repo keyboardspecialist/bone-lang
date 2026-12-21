@@ -59,7 +59,7 @@ the ones after it.
   an input that every call of a cycle passes a part of.
 - **The IR.** `ir.bone` declares it, as trees over interned types;
   `lower.bone` and `lower_body.bone` build it from a program that checks and
-  report nothing. `ir_text.bone` prints it, to read or to compare.
+  report nothing.
 - **The back end.** `wasm_emit*.bone` write the module
   ([docs/wasm-backend.md](../docs/wasm-backend.md)), through
   `wasm_encode.bone`, which knows the binary format and nothing of Bone.
@@ -80,7 +80,6 @@ them in memory:
   the contract tools (`tools.bone`, over `declarations.bone`,
   `contract_view.bone`, `contract_vacuity.bone`, `contract_diff.bone`,
   `patch.bone`, `merge.bone` and `digest.bone`).
-- `--ir`, `--ir-all`: the IR as text, with the prelude's for `--ir-all`.
 - None: each file named is formatted, one report after another.
 
 The compiler prints sections, each a line `@@ PATH KIND N` followed by what

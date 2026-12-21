@@ -757,7 +757,6 @@ function callable_table(c: inout Checker, l: inout IrBuilder, recursion: Recursi
             result_authority = authority,
             requirement = callable.requirement,
             contracts = [],
-            lambda_owner = if callable.kind == 2 { lambda_function(c, l.graph, l.items, id) } else { -1 },
             captures,
             cycle = recursion.cycles[id],
             lambda_predecessors = recursion.predecessors[id],

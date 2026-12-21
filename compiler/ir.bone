@@ -128,9 +128,7 @@ public record IrCallable {
     requirement: Int64,
     /// The obligations a call checks, in the order they are checked.
     contracts: List<Int64>,
-    /// For a lambda: the callable whose body or contracts contain it, and
-    /// the locals its body reads its captured values from.
-    lambda_owner: Int64,
+    /// For a lambda: the locals its body reads its captured values from.
     captures: List<Int64>,
     /// Nonzero when the callable lies on a cycle of calls; the callables of
     /// one cycle have the same number.
@@ -206,7 +204,7 @@ public enum ProjectionKind { field(id: Int64), element(ordinal: Int64), index(va
 public record Projection { kind: ProjectionKind, ty: Int64, span: Span }
 
 /// A place: a root and the projections from it, outermost last.
-public record Place { root: Root, ty: Int64, projections: List<Projection>, root_span: Span }
+public record Place { root: Root, ty: Int64, projections: List<Projection> }
 
 public enum Iterating { for_, all, any, count, sum }
 
