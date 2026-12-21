@@ -1,0 +1,2 @@
+# Where the seed and the current compiler differ on purpose, as
+# seed_differs.py describes. scripts/update-seed.sh empties this list.

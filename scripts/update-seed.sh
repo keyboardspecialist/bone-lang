@@ -4,7 +4,9 @@
 # compiler/ (A), A builds it (B) and B builds it (C); B must equal C byte for
 # byte. B becomes the seed and the digest of the current sources
 # (scripts/source-digest.sh) its digest. Commit the two files on their own,
-# stating the seed's size.
+# stating the seed's size. It also empties tests/seed-differs.txt, the list
+# of the differences between the seed and the sources, which now agree;
+# commit that next.
 #
 #   scripts/update-seed.sh [BONE]      (default: <repo>/build/bone)
 #
@@ -42,5 +44,7 @@ if ! cmp -s "$work/b.wasm" "$work/c.wasm"; then
 fi
 cp "$work/b.wasm" "$repo/seed/compiler.wasm"
 "$repo/scripts/source-digest.sh" > "$repo/seed/source.sha256"
+grep '^#' "$repo/tests/seed-differs.txt" > "$work/differs"
+cp "$work/differs" "$repo/tests/seed-differs.txt"
 echo "update-seed: seed/compiler.wasm is $(wc -c < "$repo/seed/compiler.wasm" | tr -d ' ') bytes," \
     "$(gzip -9 < "$repo/seed/compiler.wasm" | wc -c | tr -d ' ') under gzip -9"

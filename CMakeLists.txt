@@ -177,7 +177,6 @@ set(BONE_SEED ${CMAKE_CURRENT_SOURCE_DIR}/seed/compiler.wasm)
 set(BONE_STAGES ${CMAKE_CURRENT_BINARY_DIR}/bootstrap)
 set(BONE_STAGE_A ${BONE_STAGES}/a.wasm)
 set(BONE_STAGE_B ${BONE_STAGES}/b.wasm)
-set(BONE_STAGE_B_COMPILED ${BONE_STAGES}/b.cwasm)
 foreach(stage A B)
     if(stage STREQUAL "A")
         set(stage_compiler ${BONE_SEED})
@@ -199,20 +198,26 @@ foreach(stage A B)
         COMMENT "${stage_comment}"
         VERBATIM)
 endforeach()
-add_custom_command(OUTPUT ${BONE_STAGE_B_COMPILED}
-    COMMAND bone_serialize_compiler ${BONE_STAGE_B} ${BONE_STAGE_B_COMPILED}
-    DEPENDS bone_serialize_compiler ${BONE_STAGE_B}
-    COMMENT "Compiling B with Wasmtime"
-    VERBATIM)
-set(BONE_EMBEDDED_SOURCE ${CMAKE_CURRENT_BINARY_DIR}/generated/bone_embedded_compiler.c)
-file(WRITE ${BONE_EMBEDDED_SOURCE}.in
-    "#define BONE_EMBEDDED_COMPILER_MODULE \"${BONE_STAGE_B}\"\n"
-    "#define BONE_EMBEDDED_COMPILER_SERIALIZED \"${BONE_STAGE_B_COMPILED}\"\n"
-    "#include \"${CMAKE_CURRENT_SOURCE_DIR}/src/embedded_compiler.c\"\n")
-configure_file(${BONE_EMBEDDED_SOURCE}.in ${BONE_EMBEDDED_SOURCE} COPYONLY)
-set_source_files_properties(${BONE_EMBEDDED_SOURCE} PROPERTIES
-    OBJECT_DEPENDS "${BONE_STAGE_B};${BONE_STAGE_B_COMPILED}")
-target_sources(bone PRIVATE ${BONE_EMBEDDED_SOURCE})
+# bone_embed_compiler(<target> <module>): <target> embeds the compiler module
+# and Wasmtime's compilation of it, made beside the stages.
+function(bone_embed_compiler target module)
+    set(compiled ${BONE_STAGES}/${target}.cwasm)
+    add_custom_command(OUTPUT ${compiled}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${BONE_STAGES}
+        COMMAND bone_serialize_compiler ${module} ${compiled}
+        DEPENDS bone_serialize_compiler ${module}
+        COMMENT "Compiling the compiler of ${target} with Wasmtime"
+        VERBATIM)
+    set(source ${CMAKE_CURRENT_BINARY_DIR}/generated/${target}_embedded_compiler.c)
+    file(WRITE ${source}.in
+        "#define BONE_EMBEDDED_COMPILER_MODULE \"${module}\"\n"
+        "#define BONE_EMBEDDED_COMPILER_SERIALIZED \"${compiled}\"\n"
+        "#include \"${CMAKE_CURRENT_SOURCE_DIR}/src/embedded_compiler.c\"\n")
+    configure_file(${source}.in ${source} COPYONLY)
+    set_source_files_properties(${source} PROPERTIES OBJECT_DEPENDS "${module};${compiled}")
+    target_sources(${target} PRIVATE ${source})
+endfunction()
+bone_embed_compiler(bone ${BONE_STAGE_B})
 
 if(BONE_BUILD_FUZZERS)
     add_subdirectory(fuzz)
@@ -457,6 +462,21 @@ if(BUILD_TESTING)
     bone_add_test(programs_wasm LABELS cli
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/run.py
             --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS})
+    # The seed is a second opinion (tests/seed_differs.py): bone_seed is bone
+    # with the seed embedded instead of B. programs_seed holds its runs of the
+    # corpus to the same expected outputs, and seed_diagnostics compares what
+    # the two say of compiler/, but for the differences
+    # tests/seed-differs.txt lists.
+    add_executable(bone_seed src/main.c)
+    target_link_libraries(bone_seed PRIVATE bone_cli)
+    bone_configure_target(bone_seed)
+    bone_embed_compiler(bone_seed ${BONE_SEED})
+    bone_add_test(programs_seed LABELS cli
+        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/run.py
+            --bone $<TARGET_FILE:bone_seed> --seed --jobs ${BONE_TEST_JOBS})
+    bone_add_test(seed_diagnostics LABELS cli
+        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/seed_diagnostics.py
+            --bone $<TARGET_FILE:bone> --seed $<TARGET_FILE:bone_seed> --jobs ${BONE_TEST_JOBS})
     # The bootstrap's checks (docs/design/bone-wasm-backend.md, section 7):
     # the fixed point, B builds C and B = C; and the seed reproduces
     # itself, A = seed, when seed/source.sha256 matches the sources.
@@ -500,27 +520,15 @@ if(BUILD_TESTING)
             --jobs ${BONE_TEST_JOBS})
     bone_add_test(compiler_tests LABELS cli
         COMMAND bone test ${CMAKE_CURRENT_SOURCE_DIR}/compiler)
-    # The comparisons run compiler/ built as a module. compiler_front_end compares
-    # its formatter and parser diagnostics, and compiler_checks the rest of
-    # its diagnostics, on every corpus file and package and altered copies,
-    # with the C compiler's recorded in tests/verdicts by
-    # tests/record_verdicts.py.
+    # The recorded verdicts (tests/recorded.py): what the parser and the
+    # formatter (compiler_front_end) and every check (compiler_checks) must
+    # say of the corpus and of altered copies of it. The C front end recorded
+    # them, and tests/amend_verdicts.py amends them; no test writes one.
     bone_add_test(compiler_front_end LABELS cli
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/compiler_front_end.py
             --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} ${BONE_COMPILER_MODULE})
     bone_add_test(compiler_checks LABELS cli
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/compiler_checks.py
-            --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} ${BONE_COMPILER_MODULE})
-    # The recordings are what the C front end says now: a change to its
-    # messages, or a file added to the corpus, is recorded with
-    # tests/record_verdicts.py. Until stage 6 of
-    # docs/design/retire-c-front-end.md.
-    bone_add_test(recorded_verdicts LABELS cli
-        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/record_verdicts.py
-            --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} --check)
-    # The IR of compiler/ against `bone inspect --ir`, live, until stage 6.
-    bone_add_test(compiler_ir LABELS cli
-        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/compiler_ir.py
             --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} ${BONE_COMPILER_MODULE})
     # examples/json, a JSON formatter in Bone, against Python's json module on
     # a 4 MB generated document.
@@ -529,8 +537,8 @@ if(BUILD_TESTING)
             --bone $<TARGET_FILE:bone>)
     # They run in BONE_TEST_JOBS processes; fast on an idle machine, but give
     # a loaded one room.
-    set_tests_properties(programs_wasm lexer_example compiler_front_end compiler_checks compiler_ir
-        recorded_verdicts PROPERTIES PROCESSORS ${BONE_TEST_JOBS})
-    set_tests_properties(programs_wasm lexer_example compiler_front_end compiler_checks compiler_ir
-        recorded_verdicts json_example PROPERTIES TIMEOUT 900)
+    set_tests_properties(programs_wasm programs_seed seed_diagnostics lexer_example
+        compiler_front_end compiler_checks PROPERTIES PROCESSORS ${BONE_TEST_JOBS})
+    set_tests_properties(programs_wasm programs_seed seed_diagnostics lexer_example
+        compiler_front_end compiler_checks json_example PROPERTIES TIMEOUT 900)
 endif()

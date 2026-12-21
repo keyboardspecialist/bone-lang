@@ -92,35 +92,58 @@ the time it takes (`tests/lexer_example.py`). The example is built once
 and its module does this. `lexer_example_tests` runs the
 example's own tests.
 
-`compiler_front_end` runs the Bone front end of `compiler/` over every
-`.bone` file of the corpus, the examples, the prelude and `compiler/` itself,
-and over two altered copies of each (its middle line dropped; cut after two
-thirds of its lines). Where `bone fmt` formats a file, the Bone parser's
-tree, printed back as source, must be exactly what `bone fmt` prints; where
-it rejects one, the errors must agree in code, line, column and message
-(`tests/compiler_front_end.py`). `compiler_checks` compares the rest of the
-Bone compiler's diagnostics, from loading to ownership, with the C
-compiler's, on every file and package of the corpus and on altered copies
-(`tests/compiler_checks.py`, with the rules of each comparison in
-`tests/compiler_resolver.py` and `tests/compiler_typecheck.py`). Neither runs
-the C compiler: they compare with its verdicts recorded in `tests/verdicts/`
-(the format is described in `tests/recorded.py`), so that they still hold
-now that `bone check` and `bone fmt` run the Bone compiler
-(`docs/design/retire-c-front-end.md`). `recorded_verdicts` runs
-`tests/record_verdicts.py --check`, which runs the C front end's check
-through the hidden `bone inspect --diagnostics` and its formatter through
-the hidden `bone inspect --format`, and fails when a recording
-is not what the C front end says now; after changing a message of either
-front end, changing `compiler/`, or adding files to the corpus, run
+### Recorded verdicts
+
+`compiler_front_end` and `compiler_checks` hold the front end of `compiler/`
+to verdicts recorded in `tests/verdicts/`: what `bone fmt` makes of every
+file of the corpus, the examples and the prelude and of two cut copies of
+each, and every error `bone check` reports on every file and package of the
+corpus and of five altered copies of it (`tests/corpus.py` makes the
+copies; `tests/recorded.py` describes the format).
+
+The C front end recorded them before it was deleted, so they are a second
+implementation's opinion, and the only one left. They stay so by three
+rules:
+
+- A line `@ UNIT …` is C's word. A verdict that is no longer C's is written
+  `@REASON UNIT …`, and `tests/verdicts/reasons.txt` explains the reason,
+  one line each. The tests print how many verdicts are C's and how many are
+  amended for each reason.
+- Only `tests/amend_verdicts.py` writes a verdict, and only for a reason that
+  `reasons.txt` already explains. No test and no build runs it: a
+  difference fails.
+- What it writes is what the compiler says, which proves nothing until
+  someone has read it. Review the change to `tests/verdicts/` line by line
+  against the specification, and commit it with the change that caused it
+  and nothing else.
+
+So to change what the front end says, change the specification and the
+compiler, write the reason's line, and run
 
 ```sh
-python3 tests/record_verdicts.py --bone build/bone    # rewrites tests/verdicts/
+python3 tests/amend_verdicts.py --bone build/bone --reason NAME
 ```
 
-and review the change. `compiler_ir` compares the IR the Bone compiler
-lowers each file and package of the corpus to with `bone inspect --ir`,
-live (`tests/compiler_ir.py`). All of them run B, the compiler module the
-build bootstraps. `compiler_tests` runs the package's own tests.
+A program added to the corpus, or changed, takes the reason `corpus`.
+
+`compiler/` has no recorded verdicts: its files change with every change to
+the compiler, so a recording of them would be written anew by the compiler
+each time and check nothing. The seed is their second opinion.
+
+### The seed as a second opinion
+
+`build/bone_seed` is `bone` with the seed embedded in place of the current
+compiler: an older build of the same compiler, from older sources.
+`programs_seed` runs the program corpus with it against the same expected
+outputs as `programs_wasm`, and `seed_diagnostics` compares what the two
+say of `compiler/`, as it is and altered. Where a change since the last seed
+is meant to make them differ, `tests/seed-differs.txt` names the case or the
+unit and says why (`tests/seed_differs.py` describes it);
+`scripts/update-seed.sh` empties the list. A change to what `bone` asks of
+the compiler it embeds needs a new seed at once, since `bone_seed` asks the
+same of the seed.
+
+`compiler_tests` runs the package's own tests.
 
 `json_example` (label `cli`) formats a generated 4 MB JSON document with
 `examples/json`, a JSON reader and formatter written in Bone, and requires
@@ -136,8 +159,8 @@ processes, which they tell CTest through `PROCESSORS`.
 
 To add a case, create the directory with its `.bone` files and a `case.json`
 naming the runs (the format is described at the top of `run.py`), run
-`run.py --update <case>` and `tests/record_verdicts.py`, and review the
-recorded expectations. A run with `"command": "check"` or `"fmt"` runs
+`run.py --update <case>` and `tests/amend_verdicts.py --reason corpus`, and
+review the recorded expectations. A run with `"command": "check"` or `"fmt"` runs
 `bone check` or `bone fmt --stdout` instead of `bone run`, for a program
 that is rejected or a layout that is formatted; it has no WebAssembly
 counterpart.
