@@ -1,9 +1,10 @@
-module wasm
+module wasm_build
 
 use ir.{DefinitionKind, Ir, IrFile}
 use load.{Build, Source, normalized, prelude_path}
 use main.line_and_column
 use report.{Options, check_program, escaped_field, human, json, naming_of, options_of, section}
+use wasm.{build_module, build_tests}
 
 /// The file of the module built from path: path with each `/` made `_`,
 /// then `.wasm`.

@@ -23,7 +23,6 @@ layer (attestations, evidence envelopes, `bone verify`; Appendix B).
 - No C is left but the host: stages 5 and 6 of
   [docs/design/retire-c-front-end.md](docs/design/retire-c-front-end.md).
 - Probes bring back `--evidence` and the behavior checks of `diff` and `patch`.
-- The compiler's own `bone.package` confines its capabilities with boundaries.
 - Each known gap below is fixed or moved after v0.1.
 
 ## Now: self-hosting
@@ -45,6 +44,9 @@ built with programs in `tests/programs`.
    (decided 2026-12-20; `run` and `test` are WebAssembly only since stage 4);
    the language is frozen until stage 6 is done. Then probes (stage 7) bring
    back `--evidence` and the runs of `bone diff` and `bone patch`.
+   Right after stage 6, a speed pass on the compiler: `bone merge` takes 18 s
+   on `compiler/`. Cheaper reference counting, `has_capability` remembered
+   per type, fingerprints without reformatting (owner, 2026-12-20).
 
 ## Proposals waiting on the owner
 
