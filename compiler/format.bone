@@ -899,6 +899,9 @@ public function format_tree(source: Bytes, file: File) -> (Bytes, List<Token>, F
     }
     let input_facts = facts(tokens, tree)
     let first = render(input, tokens, input_facts)
+    // Source that is formatted already has passed the checks below: its
+    // tokens and tree are what they would find.
+    if sorted == source && first == source { return (source, original_tokens, file) }
     let lexed = lex(first)
     if length(lexed.errors) != 0 { fail fault("formatter produced source that does not lex") }
     let reparsed = try parse(first) recover {
