@@ -1444,66 +1444,6 @@ static int bone_seed_option(int argc, char **argv, int *index, uint64_t *seed) {
     return 1;
 }
 
-static int bone_contracts_path(const char *path, bool json, BoneContractViewOptions options,
-    bool stats) {
-    BoneCompilationSession *session = bone_compilation_create();
-    if (session == NULL) return bone_cli_infrastructure_failure(path, json,
-        "compilation stopped because the compiler ran out of memory");
-    BoneCompilationOutcome outcome = bone_compilation_compile_path(session, path);
-    BoneCompilationSummary summary;
-    if (!bone_compilation_summary(session, &summary)) {
-        bone_compilation_free(session);
-        return bone_cli_infrastructure_failure(path, json, "compilation result is unavailable");
-    }
-    if (outcome != BONE_COMPILATION_SUCCEEDED) {
-        if (json && outcome == BONE_COMPILATION_LOAD_FAILED) {
-            bone_render_cli_error(stdout, "load", bone_compilation_error(session), path);
-        } else if (json && summary.diagnostic_count == 0) {
-            bone_render_resource_failure(session, path, true);
-        } else if (json) {
-            bone_render_failure_diagnostics_json(session, path);
-        } else if (outcome == BONE_COMPILATION_LOAD_FAILED) {
-            fprintf(stderr, "bone: %s\n", bone_compilation_error(session));
-        } else if (summary.diagnostic_count != 0) {
-            bone_render_failure_diagnostics_human(session, path);
-        } else {
-            bone_render_resource_failure(session, path, false);
-        }
-        bone_compilation_free(session);
-        return 1;
-    }
-    if (!json && summary.diagnostic_count != 0) {
-        (void)bone_compilation_diagnostics_render_human(stderr, session);
-    }
-    BoneContractView view;
-    bone_contract_view_init(&view);
-    bool rendered = bone_compilation_contract_view_render(session, &options, &view);
-    bone_compilation_free(session);
-    if (!rendered) return bone_cli_infrastructure_failure(path, json,
-        "cannot construct contract view");
-    if (view.unresolved != NULL) {
-        fputs(view.unresolved, stderr);
-        bone_contract_view_free(&view);
-        return 1;
-    }
-    (void)fwrite(view.text, 1, view.length, stdout);
-    if (stats) {
-        double percent = view.source_bytes == 0 ? 0.0
-            : 100.0 * (double)view.length / (double)view.source_bytes;
-        fprintf(stderr,
-            "contracts: source %zu bytes, view %zu bytes (%.1f%%)\n"
-            "contracts: %zu public function%s, %zu with requires, %zu with ensures, "
-            "%zu with fails\n",
-            view.source_bytes, view.length, percent, view.public_functions,
-            view.public_functions == 1 ? "" : "s",
-            view.public_functions_with_requires, view.public_functions_with_ensures,
-            view.public_functions_with_fails);
-        fputs(view.findings, stderr);
-    }
-    bone_contract_view_free(&view);
-    return 0;
-}
-
 /* Compiles path like `bone check`; on failure renders why (naming side when
    given) and returns NULL. */
 static BoneCompilationSession *bone_compile_checked(const char *path, const char *side) {
@@ -1564,6 +1504,35 @@ static int bone_show_command(const char *path, const char *target) {
     const char *arguments[] = {"--show", path, target};
     const bool operands[] = {false, true, false};
     return bone_wasm_cli_tool(arguments, operands, 3, NULL, 0, bone_commit_nothing, NULL);
+}
+
+/* `bone contracts`, on the embedded compiler (compiler/contract_view.bone):
+   the options as tool_main reads them, the operand, then the targets. */
+static int bone_contracts_command(const char *path, const char *const *targets,
+    size_t target_count, bool all, bool calls, bool headers, bool stats, bool json) {
+    size_t capacity = 7 + target_count;
+    const char **arguments = calloc(capacity, sizeof(*arguments));
+    bool *operands = calloc(capacity, sizeof(*operands));
+    if (arguments == NULL || operands == NULL) {
+        free(arguments);
+        free(operands);
+        fputs("bone: out of memory\n", stderr);
+        return 1;
+    }
+    size_t count = 0;
+    arguments[count++] = "--contracts";
+    if (all) arguments[count++] = "--all";
+    if (calls) arguments[count++] = "--calls";
+    if (headers) arguments[count++] = "--targets";
+    if (stats) arguments[count++] = "--stats";
+    if (json) arguments[count++] = "--json";
+    operands[count] = true;
+    arguments[count++] = path;
+    for (size_t index = 0; index < target_count; ++index) arguments[count++] = targets[index];
+    int status = bone_wasm_cli_tool(arguments, operands, count, NULL, 0, bone_commit_nothing, NULL);
+    free(arguments);
+    free(operands);
+    return status;
 }
 
 static int bone_patch_command(const char *path, const char *patch_path, bool dry_run) {
@@ -1853,23 +1822,26 @@ static int bone_main(int argc, char **argv) {
     }
 
     if (strcmp(argv[1], "contracts") == 0) {
-        bool json = false;
-        bool stats = false;
         /* --seed tunes the runs --evidence makes, which are not supported
            yet; it is accepted and has no effect. */
         uint64_t seed = 0;
         const char *path = NULL;
+        bool all = false;
+        bool calls = false;
+        bool headers = false;
+        bool stats = false;
+        bool json = false;
         /* Every operand after the package is a target; they are gathered in
            argv from argv[2], which parsing has passed by then. */
-        BoneContractViewOptions options = {.targets = (const char *const *)argv + 2};
+        int target_count = 0;
         for (int index = 2; index < argc; ++index) {
             int seed_status = bone_seed_option(argc, argv, &index, &seed);
             if (seed_status == 2) return 2;
             if (seed_status == 1) continue;
-            if (strcmp(argv[index], "--all") == 0) options.all = true;
-            else if (strcmp(argv[index], "--calls") == 0) options.calls = true;
+            if (strcmp(argv[index], "--all") == 0) all = true;
+            else if (strcmp(argv[index], "--calls") == 0) calls = true;
             else if (strcmp(argv[index], "--stats") == 0) stats = true;
-            else if (strcmp(argv[index], "--targets") == 0) options.headers = true;
+            else if (strcmp(argv[index], "--targets") == 0) headers = true;
             else if (strcmp(argv[index], "--evidence") == 0) {
                 fputs("bone: --evidence is not supported yet\n", stderr);
                 return 2;
@@ -1882,22 +1854,23 @@ static int bone_main(int argc, char **argv) {
             } else if (path == NULL) {
                 path = argv[index];
             } else {
-                argv[2 + options.target_count++] = argv[index];
+                argv[2 + target_count++] = argv[index];
             }
         }
         if (path == NULL) {
             bone_print_usage(stderr);
             return 2;
         }
-        if (options.all && options.target_count != 0) {
+        if (all && target_count != 0) {
             fputs("bone: contracts --all shows every declaration; it takes no targets\n", stderr);
             return 2;
         }
-        if (options.calls && options.target_count == 0) {
+        if (calls && target_count == 0) {
             fputs("bone: contracts --calls needs a target\n", stderr);
             return 2;
         }
-        return bone_contracts_path(path, json, options, stats);
+        return bone_contracts_command(path, (const char *const *)argv + 2, (size_t)target_count,
+            all, calls, headers, stats, json);
     }
 
     if (strcmp(argv[1], "patch") == 0) {

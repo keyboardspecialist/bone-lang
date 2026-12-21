@@ -1,5 +1,6 @@
 module tools
 
+use contract_view.contracts_command
 use declarations.{Index, header_of, index_build, resolve_target, unresolved}
 use ir.Ir
 use load.{Build, Given, Naming}
@@ -87,6 +88,8 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
 /// is given as two arguments (operand_at).
 ///
 /// - `--show PATH RESOLVED TARGET`: `bone show`.
+/// - `--contracts [--all] [--calls] [--targets] [--stats] [--json] PATH
+///   RESOLVED [TARGET...]`: `bone contracts` (see contract_view.bone).
 public function tool_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     resolution: borrow capability Configuration, console: borrow capability Console,
     errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
@@ -101,6 +104,10 @@ effects {
     let mode = arguments[0]
     if mode == "--show" && length(arguments) == 4 {
         console.write(show(source, prelude, resolution, operand_at(arguments, 1), arguments[3]))
+        return 0
+    }
+    if mode == "--contracts" {
+        console.write(contracts_command(source, prelude, resolution, arguments))
         return 0
     }
     errors.write("compiler: " + mode + ": not a tool, or the wrong arguments\n")
