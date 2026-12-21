@@ -1,0 +1,22 @@
+replaced function shop.catalog::price_of  base fp:4ff29e43f39a5890  new fp:0970b9bdafa2f928
+
+changed public function shop.catalog::price_of
+  requires added: item.price >= 0 && item.quantity > 0
+  requires removed: item.price >= 0
+  contract: changed (unknown)
+  contract honored: on 146 inputs (1 from the tests)
+  behavior: differs on 70 of 201 inputs (1 from the tests); 70 refused by the new version
+    with: item = Item { price = 0, quantity = 0 }
+    was: returned 0
+    now: refused: its requires does not hold
+affected public function shop.main::total
+  contract broken: on 101 of 201 inputs (1 from the tests)
+  behavior: differs on 59 of 201 inputs (1 from the tests); 59 break a contract
+    with: item = Item { price = 0, quantity = 0 }
+    was: returned 0
+    now: stopped: requires contract was not satisfied (in price_of)
+
+summary
+  contracts: 0 compatible, 0 may break callers, 1 unknown
+  honored: 1 function honors its contract, 1 breaks one
+  behavior: 2 functions differ, 3 same

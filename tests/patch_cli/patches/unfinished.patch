@@ -1,0 +1,19 @@
+bone-patch 1
+
+replace shop.catalog::discount
+base fp:@DISCOUNT_FP@
+<<<
+@stable("shop.discount.v1")
+public function discount(amount: Int64) -> Int64
+effects { pure }
+requires { amount >= 0 }
+{
+    var tenths = 0
+    var left = amount
+    while left >= 10 decreases { left } {
+        left -= 10
+        tenths += 1
+    }
+    return tenths
+}
+>>>

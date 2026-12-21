@@ -11,9 +11,11 @@ changed function shop.catalog::unused_helper (body)
   effects removed: console.write<console>
   authority removed: console: borrow capability Console
   holds removed: Console
+  not compared: its signature changed
 
 summary
   public API: 0 added, 1 removed, 0 changed in signature or shape
   effects: changed in 1 declaration (1 added, 1 removed)
   authority: changed in 1 declaration (0 capability parameters added, 1 removed; 0 holds added, 1 removed)
-  behavior: unknown (not analyzed)
+  honored: 0 functions honor their contracts, 1 states no ensures
+  behavior: 0 functions differ, 4 same, 1 not compared
