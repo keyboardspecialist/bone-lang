@@ -1004,7 +1004,11 @@ function located_entry(m: Merge, bytes: Bytes, tree: File, offset: Int64) -> Int
 }
 
 /// Explains a merged package that does not check: the semantic conflict.
-function semantic_report(m: Merge, written: List<Written>, failure: Text, diagnostics: List<Reported>) -> Text
+/// manifest is the path ours' manifest is named by, or empty: a
+/// diagnostic in it is, as the C merge said, outside any declaration of
+/// it.
+function semantic_report(m: Merge, written: List<Written>, manifest: Text, failure: Text, diagnostics: List<Reported>)
+    -> Text
 effects { pure }
 {
     var text = "bone: semantic conflict: the merged declarations do not check together; nothing was written\n"
@@ -1013,6 +1017,9 @@ effects { pure }
     for reported in diagnostics {
         text += "  " + reported.diagnostic.code + " "
         var place = "outside any declaration\n"
+        if manifest != "" && reported.path == manifest {
+            place = "outside any declaration of " + manifest + " (module line or `use` lines)\n"
+        }
         for merged in written {
             if merged.label != reported.path { continue }
             place = "outside any declaration of " + merged.label + " (module line or `use` lines)\n"
@@ -1117,12 +1124,13 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
     // The manifest is not merged: a package is checked with the
     // dependencies and boundaries of ours' manifest.
     let shown = if directory { ours_operand.shown } else if length(written) != 0 { written[0].label } else { label_root }
+    let manifest = if directory { child(ours_operand.shown, "bone.package") } else { "" }
     let merged = match check_files(source, prelude, resolution, ours_path, Naming { shown, rooted = true }, Option.some(given)) {
-        unloadable(message) => { return err(semantic_report(m, written, "bone: " + message + "\n", [])) + exit(1) }
+        unloadable(message) => { return err(semantic_report(m, written, manifest, "bone: " + message + "\n", [])) + exit(1) }
         rejected(diagnostics) => {
             var failure = ""
             for line in human(diagnostics) { failure += line + "\n" }
-            return err(semantic_report(m, written, failure, diagnostics)) + exit(1)
+            return err(semantic_report(m, written, manifest, failure, diagnostics)) + exit(1)
         }
         accepted(build, ir, _) => Program { build, ir, index = merged_index(build, written) }
     }
