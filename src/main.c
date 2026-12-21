@@ -12,6 +12,7 @@
 #include "host_files.h"
 #include "wasm_cli.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
@@ -61,7 +62,9 @@ static bool bone_write_all(int descriptor, const char *text, size_t length) {
 }
 
 /* A file a command rewrites: its path, the bytes it was read as and the
-   status it had then, and its new bytes. */
+   status it had then, and its new bytes. original is NULL for a file the
+   command creates, which must not exist (its mode is that of
+   loaded_status), and rewritten is NULL for one it removes. */
 typedef struct {
     const char *path;
     const char *original;
@@ -79,6 +82,10 @@ typedef struct {
     char *temporary;
     char *backup;
     bool original_in_backup;
+    bool creates;
+    bool removes;
+    /* A created file is in place, to be removed if the write fails. */
+    bool placed;
 } BoneFormatWrite;
 
 static bool bone_same_file_status(const struct stat *left, const struct stat *right) {
@@ -167,6 +174,14 @@ static bool bone_format_write_unchanged(const BoneFormatWrite *write, bool *chan
     return complete;
 }
 
+/* Whether a file to be created still does not exist; *changed when it does. */
+static bool bone_format_write_absent(const BoneFormatWrite *write, bool *changed) {
+    struct stat status;
+    *changed = lstat(write->path, &status) == 0;
+    if (*changed) return false;
+    return errno == ENOENT;
+}
+
 static bool bone_create_sibling(
     const char *path, const char *suffix, char **temporary, int *descriptor
 ) {
@@ -248,6 +263,16 @@ static bool bone_rollback_format_writes(BoneFormatWrite *writes, size_t count) {
     bool complete = true;
     while (count > 0) {
         BoneFormatWrite *write = &writes[--count];
+        if (write->creates && write->placed) {
+            if (unlink(write->path) != 0) {
+                fprintf(stderr, "bone: cannot remove '%s' after formatter write failure: %s\n",
+                    write->path, strerror(errno));
+                complete = false;
+            } else {
+                write->placed = false;
+            }
+            continue;
+        }
         if (!write->original_in_backup) continue;
         if (rename(write->backup, write->path) != 0) {
             fprintf(
@@ -276,6 +301,7 @@ static bool bone_rollback_format_writes(BoneFormatWrite *writes, size_t count) {
 }
 
 static bool bone_rewrite_changes(const BoneRewrite *rewrite) {
+    if (rewrite->original == NULL || rewrite->rewritten == NULL) return true;
     return rewrite->original_length != rewrite->rewritten_length
         || memcmp(rewrite->original, rewrite->rewritten, rewrite->original_length) != 0;
 }
@@ -308,28 +334,33 @@ static bool bone_format_write_transaction(const BoneRewrite *rewrites, size_t re
         write->original = rewrite->original;
         write->original_length = rewrite->original_length;
         write->loaded_status = rewrite->loaded_status;
+        write->creates = rewrite->original == NULL;
+        write->removes = rewrite->rewritten == NULL;
 
         int descriptor = -1;
-        if (!bone_create_sibling(write->path, stage_suffix, &write->temporary, &descriptor)) {
-            fprintf(stderr, "bone: cannot stage '%s': %s\n", write->path, strerror(errno));
-            complete = false;
-            break;
+        if (!write->removes) {
+            if (!bone_create_sibling(write->path, stage_suffix, &write->temporary, &descriptor)) {
+                fprintf(stderr, "bone: cannot stage '%s': %s\n", write->path, strerror(errno));
+                complete = false;
+                break;
+            }
+            bool staged = bone_write_all(descriptor, rewrite->rewritten, rewrite->rewritten_length);
+            // Formatter rewrites preserve mode bits only, not ownership or extended attributes.
+            if (staged && fchmod(descriptor, write->loaded_status.st_mode & 07777) != 0) staged = false;
+            if (staged && fsync(descriptor) != 0) staged = false;
+            int error = errno;
+            if (close(descriptor) != 0 && staged) {
+                staged = false;
+                error = errno;
+            }
+            errno = error;
+            if (!staged) {
+                fprintf(stderr, "bone: cannot stage '%s': %s\n", write->path, strerror(errno));
+                complete = false;
+                break;
+            }
         }
-        bool staged = bone_write_all(descriptor, rewrite->rewritten, rewrite->rewritten_length);
-        // Formatter rewrites preserve mode bits only, not ownership or extended attributes.
-        if (staged && fchmod(descriptor, write->loaded_status.st_mode & 07777) != 0) staged = false;
-        if (staged && fsync(descriptor) != 0) staged = false;
-        int error = errno;
-        if (close(descriptor) != 0 && staged) {
-            staged = false;
-            error = errno;
-        }
-        errno = error;
-        if (!staged) {
-            fprintf(stderr, "bone: cannot stage '%s': %s\n", write->path, strerror(errno));
-            complete = false;
-            break;
-        }
+        if (write->creates) continue;
 
         int backup_descriptor = -1;
         if (!bone_create_sibling(
@@ -351,7 +382,8 @@ static bool bone_format_write_transaction(const BoneRewrite *rewrites, size_t re
 
     for (size_t index = 0; index < count; ++index) {
         bool changed;
-        if (bone_format_write_unchanged(&writes[index], &changed)) continue;
+        if (writes[index].creates ? bone_format_write_absent(&writes[index], &changed)
+            : bone_format_write_unchanged(&writes[index], &changed)) continue;
         if (changed) {
             fprintf(stderr, "bone: concurrent modification of '%s'; formatter write aborted\n", writes[index].path);
         } else {
@@ -364,11 +396,16 @@ static bool bone_format_write_transaction(const BoneRewrite *rewrites, size_t re
     size_t committed = 0;
     for (; committed < count; ++committed) {
         BoneFormatWrite *write = &writes[committed];
-        if (rename(write->path, write->backup) != 0) break;
-        write->original_in_backup = true;
-        if (rename(write->temporary, write->path) != 0) break;
-        free(write->temporary);
-        write->temporary = NULL;
+        if (!write->creates) {
+            if (rename(write->path, write->backup) != 0) break;
+            write->original_in_backup = true;
+        }
+        if (!write->removes) {
+            if (rename(write->temporary, write->path) != 0) break;
+            free(write->temporary);
+            write->temporary = NULL;
+            write->placed = true;
+        }
     }
     if (committed != count) {
         int error = errno;
@@ -388,6 +425,7 @@ static bool bone_format_write_transaction(const BoneRewrite *rewrites, size_t re
         }
     }
     for (size_t index = 0; index < count; ++index) {
+        if (writes[index].backup == NULL) continue;
         if (unlink(writes[index].backup) != 0) {
             fprintf(
                 stderr,
@@ -1640,7 +1678,257 @@ done:
     return result;
 }
 
-/* bone merge [--dry-run] <base> <ours> <theirs> -o <output-directory> */
+/* The path of relative in root: root without the `/` at its end, then `/`
+   and relative unless relative is empty. NULL when memory runs out. */
+static char *bone_merge_joined(const char *root, const char *relative) {
+    size_t length = strlen(root);
+    while (length > 1 && root[length - 1] == '/') --length;
+    size_t relative_length = strlen(relative);
+    char *path = malloc(length + relative_length + 2);
+    if (path == NULL) return NULL;
+    memcpy(path, root, length);
+    if (relative_length == 0) {
+        path[length] = '\0';
+    } else {
+        path[length] = '/';
+        memcpy(path + length + 1, relative, relative_length + 1);
+    }
+    return path;
+}
+
+/* A list of paths a merge created, to remove if it fails. */
+typedef struct {
+    char **items;
+    size_t count;
+} BoneMergeCreated;
+
+static bool bone_merge_created_add(BoneMergeCreated *created, char *path) {
+    char **grown = realloc(created->items, (created->count + 1) * sizeof(*grown));
+    if (grown == NULL) {
+        free(path);
+        return false;
+    }
+    created->items = grown;
+    created->items[created->count++] = path;
+    return true;
+}
+
+static void bone_merge_created_free(BoneMergeCreated *created) {
+    for (size_t index = 0; index < created->count; ++index) free(created->items[index]);
+    free(created->items);
+    created->items = NULL;
+    created->count = 0;
+}
+
+/* Creates the missing directories above root/relative, recording each. */
+static bool bone_merge_make_parents(const char *root, const char *relative,
+    BoneMergeCreated *created) {
+    for (const char *slash = strchr(relative, '/'); slash != NULL; slash = strchr(slash + 1, '/')) {
+        size_t length = (size_t)(slash - relative);
+        char *part = malloc(length + 1);
+        if (part == NULL) {
+            errno = ENOMEM;
+            return false;
+        }
+        memcpy(part, relative, length);
+        part[length] = '\0';
+        char *directory = bone_merge_joined(root, part);
+        free(part);
+        if (directory == NULL) {
+            errno = ENOMEM;
+            return false;
+        }
+        if (mkdir(directory, 0777) == 0) {
+            if (!bone_merge_created_add(created, directory)) {
+                errno = ENOMEM;
+                return false;
+            }
+            continue;
+        }
+        int error = errno;
+        struct stat status;
+        bool exists = error == EEXIST && stat(directory, &status) == 0 && S_ISDIR(status.st_mode);
+        free(directory);
+        if (!exists) {
+            errno = error;
+            return false;
+        }
+    }
+    return true;
+}
+
+/* Syncs the directory at path. */
+static bool bone_merge_sync_directory(const char *path) {
+    int descriptor = open(path, O_RDONLY);
+    if (descriptor < 0) return false;
+    bool complete = fsync(descriptor) == 0;
+    int error = errno;
+    (void)close(descriptor);
+    errno = error;
+    return complete;
+}
+
+/* Writes, syncs and closes descriptor, applying mode when it is not zero. */
+static bool bone_merge_fill(int descriptor, const char *text, size_t length, mode_t mode) {
+    bool complete = bone_write_all(descriptor, text, length);
+    if (complete && mode != 0 && fchmod(descriptor, mode) != 0) complete = false;
+    if (complete && fsync(descriptor) != 0) complete = false;
+    int error = errno;
+    if (close(descriptor) != 0 && complete) {
+        complete = false;
+        error = errno;
+    }
+    errno = error;
+    return complete;
+}
+
+/* `bone merge` into a directory that does not exist yet or is empty
+   (context, the path the user gave): the files, each named below it, are
+   written to a sibling staging directory, which is then renamed into
+   place. */
+static bool bone_merge_commit_new(void *context, const BoneWasmCliWrite *writes, size_t count) {
+    const char *output = context;
+    size_t length = strlen(output);
+    while (length > 1 && output[length - 1] == '/') --length;
+    size_t capacity = length + 64;
+    char *staging = malloc(capacity);
+    if (staging == NULL) {
+        fputs("bone: out of memory while writing the merge\n", stderr);
+        return false;
+    }
+    bool made = false;
+    for (unsigned attempt = 0; attempt < 100 && !made; ++attempt) {
+        (void)snprintf(staging, capacity, "%.*s.bone-merge.%ld.%u", (int)length, output,
+            (long)getpid(), attempt);
+        made = mkdir(staging, 0777) == 0;
+        if (!made && errno != EEXIST) break;
+    }
+    if (!made) {
+        fprintf(stderr, "bone: cannot create staging directory for '%s': %s\n", output,
+            strerror(errno));
+        free(staging);
+        return false;
+    }
+    BoneMergeCreated created = {0};
+    bool complete = true;
+    for (size_t index = 0; index < count && complete; ++index) {
+        const char *relative = writes[index].path;
+        complete = bone_merge_make_parents(staging, relative, &created);
+        char *path = complete ? bone_merge_joined(staging, relative) : NULL;
+        if (complete && path == NULL) {
+            complete = false;
+            errno = ENOMEM;
+        }
+        int descriptor = complete ? open(path, O_WRONLY | O_CREAT | O_EXCL, 0666) : -1;
+        if (descriptor < 0) {
+            complete = false;
+            free(path);
+        } else if (!bone_merge_created_add(&created, path)) {
+            char *again = bone_merge_joined(staging, relative);
+            if (again != NULL) (void)unlink(again);
+            free(again);
+            (void)close(descriptor);
+            complete = false;
+            errno = ENOMEM;
+        } else {
+            complete = bone_merge_fill(descriptor, writes[index].rewritten,
+                writes[index].rewritten_length, 0);
+        }
+        if (!complete) {
+            fprintf(stderr, "bone: cannot write merged '%s': %s\n", relative, strerror(errno));
+        }
+    }
+    if (complete) {
+        for (size_t index = created.count; index > 0 && complete; --index) {
+            struct stat status;
+            if (stat(created.items[index - 1], &status) == 0 && S_ISDIR(status.st_mode)) {
+                complete = bone_merge_sync_directory(created.items[index - 1]);
+            }
+        }
+        complete = complete && bone_merge_sync_directory(staging);
+        if (complete && rename(staging, output) != 0) complete = false;
+        if (!complete) {
+            fprintf(stderr, "bone: cannot move the merged package into '%s': %s\n", output,
+                strerror(errno));
+        } else if (!bone_fsync_parent(output)) {
+            fprintf(stderr, "bone: warning: cannot sync the parent of '%s': %s\n", output,
+                strerror(errno));
+        }
+    }
+    if (!complete) {
+        for (size_t index = created.count; index > 0; --index) {
+            const char *path = created.items[index - 1];
+            if (remove(path) != 0) {
+                fprintf(stderr, "bone: warning: cannot remove staged '%s': %s\n", path,
+                    strerror(errno));
+            }
+        }
+        if (rmdir(staging) != 0) {
+            fprintf(stderr, "bone: warning: cannot remove staging directory '%s': %s\n",
+                staging, strerror(errno));
+        }
+    }
+    bone_merge_created_free(&created);
+    free(staging);
+    return complete;
+}
+
+/* `bone merge` into ours' own package directory: the files that change are
+   rewritten, created and removed all or none (bone_format_write_transaction). */
+static bool bone_merge_commit_in_place(void *context, const BoneWasmCliWrite *writes,
+    size_t count) {
+    char *root = bone_merge_joined(context, "");
+    BoneRewrite *rewrites = calloc(count + 1, sizeof(*rewrites));
+    if (root == NULL || rewrites == NULL) {
+        fputs("bone: out of memory while writing the merge\n", stderr);
+        free(root);
+        free(rewrites);
+        return false;
+    }
+    size_t root_length = strlen(root);
+    BoneMergeCreated created = {0};
+    bool complete = true;
+    for (size_t index = 0; index < count && complete; ++index) {
+        const BoneWasmCliWrite *write = &writes[index];
+        BoneRewrite *rewrite = &rewrites[index];
+        rewrite->path = write->path;
+        rewrite->original = write->original;
+        rewrite->original_length = write->original_length;
+        rewrite->rewritten = write->rewritten;
+        rewrite->rewritten_length = write->rewritten_length;
+        if (write->original == NULL) {
+            rewrite->loaded_status.st_mode = 0644;
+            /* The directories above a new file are made first. */
+            bool below = strncmp(write->path, root, root_length) == 0
+                && write->path[root_length] == '/';
+            complete = !below
+                || bone_merge_make_parents(root, write->path + root_length + 1, &created);
+            if (!complete) {
+                fprintf(stderr, "bone: cannot stage '%s': %s\n", write->path, strerror(errno));
+            }
+            continue;
+        }
+        if (lstat(write->path, &rewrite->loaded_status) == 0
+            && !S_ISREG(rewrite->loaded_status.st_mode)) {
+            fprintf(stderr, "bone: refusing to replace non-regular file '%s'\n", write->path);
+            complete = false;
+        }
+    }
+    complete = complete && bone_format_write_transaction(rewrites, count);
+    if (!complete) {
+        for (size_t index = created.count; index > 0; --index) {
+            (void)rmdir(created.items[index - 1]);
+        }
+    }
+    bone_merge_created_free(&created);
+    free(rewrites);
+    free(root);
+    return complete;
+}
+
+/* bone merge [--dry-run] <base> <ours> <theirs> -o <output-directory>, on
+   the embedded compiler (merge_packages in compiler/merge.bone). The host
+   checks the operands and the output directory, and writes the merge. */
 static int bone_merge_command(int argc, char **argv) {
     const char *operands[3];
     size_t operand_count = 0;
@@ -1664,8 +1952,141 @@ static int bone_merge_command(int argc, char **argv) {
             "package directory, and -o <output-directory>\n", stderr);
         return 2;
     }
-    return bone_merge_packages(operands[0], operands[1], operands[2], output, dry_run,
-        stdout, stderr);
+    static const char *const sides[3] = {"base", "ours", "theirs"};
+    bool directories[3];
+    for (int side = 0; side < 3; ++side) {
+        struct stat status;
+        if (stat(operands[side], &status) != 0) {
+            fprintf(stderr, "bone: cannot read %s '%s': %s\n", sides[side], operands[side],
+                strerror(errno));
+            return 1;
+        }
+        directories[side] = S_ISDIR(status.st_mode);
+    }
+    if (directories[0] != directories[1] || directories[0] != directories[2]) {
+        fputs("bone: merge needs three package directories or three source files\n", stderr);
+        return 2;
+    }
+    const char *mode = "dry";
+    BoneWasmCliCommit commit = bone_commit_nothing;
+    if (!dry_run) {
+        /* A directory that does not exist yet, an empty one, or ours' own. */
+        mode = "new";
+        commit = bone_merge_commit_new;
+        struct stat status;
+        if (lstat(output, &status) == 0) {
+            struct stat ours_status;
+            if (!S_ISDIR(status.st_mode)) {
+                fprintf(stderr, "bone: output '%s' exists and is not a directory\n", output);
+                return 2;
+            }
+            if (directories[1] && stat(operands[1], &ours_status) == 0
+                && ours_status.st_dev == status.st_dev && ours_status.st_ino == status.st_ino) {
+                mode = "place";
+                commit = bone_merge_commit_in_place;
+            } else {
+                DIR *directory = opendir(output);
+                if (directory == NULL) {
+                    fprintf(stderr, "bone: cannot read output directory '%s': %s\n", output,
+                        strerror(errno));
+                    return 2;
+                }
+                bool empty = true;
+                struct dirent *entry;
+                while ((entry = readdir(directory)) != NULL) {
+                    if (strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0) {
+                        empty = false;
+                        break;
+                    }
+                }
+                (void)closedir(directory);
+                if (!empty) {
+                    fprintf(stderr, "bone: output directory '%s' is not empty; give a new or "
+                        "empty directory, or ours' own package directory\n", output);
+                    return 2;
+                }
+            }
+        } else if (errno != ENOENT) {
+            fprintf(stderr, "bone: cannot inspect output '%s': %s\n", output, strerror(errno));
+            return 2;
+        }
+    }
+    const char *arguments[] = {"--merge", mode, output == NULL ? "" : output, operands[0],
+        operands[1], operands[2]};
+    const bool marked[] = {false, false, false, true, true, true};
+    return bone_wasm_cli_tool(arguments, marked, 6, NULL, 0, commit, (void *)output);
+}
+
+/* Replaces the file of `bone merge-file`'s ours with the merge, through a
+   synced sibling and a rename. */
+static bool bone_merge_file_commit(void *context, const BoneWasmCliWrite *writes, size_t count) {
+    (void)context;
+    for (size_t index = 0; index < count; ++index) {
+        const char *path = writes[index].path;
+        struct stat status;
+        mode_t mode = 0644;
+        if (lstat(path, &status) == 0) {
+            if (!S_ISREG(status.st_mode)) {
+                fprintf(stderr, "bone: refusing to replace non-regular file '%s'\n", path);
+                return false;
+            }
+            mode = (mode_t)(status.st_mode & 07777);
+        }
+        char *temporary = NULL;
+        int descriptor = -1;
+        bool complete = bone_create_sibling(path, ".bone-merge.XXXXXX", &temporary, &descriptor)
+            && bone_merge_fill(descriptor, writes[index].rewritten, writes[index].rewritten_length,
+                mode)
+            && rename(temporary, path) == 0;
+        if (!complete) {
+            fprintf(stderr, "bone: cannot write '%s': %s\n", path, strerror(errno));
+            if (temporary != NULL) (void)unlink(temporary);
+            free(temporary);
+            return false;
+        }
+        (void)bone_fsync_parent(path);
+        free(temporary);
+    }
+    return true;
+}
+
+/* bone merge-file <base> <ours> <theirs> [<path-label>], git's merge
+   driver, on the embedded compiler (merge_file in compiler/merge.bone):
+   the host reads the three files and overwrites ours with the merge. */
+static int bone_merge_file_command(const char *base, const char *ours, const char *theirs,
+    const char *label) {
+    const char *paths[3] = {base, ours, theirs};
+    char *texts[3] = {NULL, NULL, NULL};
+    size_t lengths[3] = {0, 0, 0};
+    int result = 2;
+    for (int side = 0; side < 3; ++side) {
+        FILE *stream = fopen(paths[side], "rb");
+        if (stream == NULL) {
+            fprintf(stderr, "bone: cannot open '%s': %s\n", paths[side], strerror(errno));
+            goto done;
+        }
+        bool read = bone_patch_read_stream(stream, &texts[side], &lengths[side]);
+        (void)fclose(stream);
+        if (!read) {
+            fprintf(stderr, "bone: cannot read '%s'\n", paths[side]);
+            goto done;
+        }
+        if (strlen(texts[side]) != lengths[side]) {
+            fprintf(stderr, "bone: '%s' contains a NUL byte\n", paths[side]);
+            goto done;
+        }
+    }
+    const BoneWasmCliInput inputs[3] = {
+        {"merge-base", (const uint8_t *)texts[0], lengths[0]},
+        {"merge-ours", (const uint8_t *)texts[1], lengths[1]},
+        {"merge-theirs", (const uint8_t *)texts[2], lengths[2]},
+    };
+    const char *arguments[] = {"--merge-file", base, ours, theirs, label != NULL ? label : ours};
+    const bool marked[] = {false, false, false, false, false};
+    result = bone_wasm_cli_tool(arguments, marked, 5, inputs, 3, bone_merge_file_commit, NULL);
+done:
+    for (int side = 0; side < 3; ++side) free(texts[side]);
+    return result;
 }
 
 static int bone_main(int argc, char **argv) {
@@ -1932,7 +2353,7 @@ static int bone_main(int argc, char **argv) {
                 "path label\n", stderr);
             return 2;
         }
-        return bone_merge_file(argv[2], argv[3], argv[4], argc == 6 ? argv[5] : NULL, stderr);
+        return bone_merge_file_command(argv[2], argv[3], argv[4], argc == 6 ? argv[5] : NULL);
     }
 
     if (strcmp(argv[1], "diff") == 0) {
