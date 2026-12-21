@@ -1,6 +1,7 @@
 module report
 
 use format.format_parsed
+use host.PackagePaths
 use inspect.inspection_json
 use ir.Ir
 use lexer.{Diagnostic, utf8_length}
@@ -125,26 +126,26 @@ public enum Checked {
 /// Loads, resolves and checks the program at path below source as `bone
 /// check` does, its files named by naming, and with lowered lowers it.
 public function check_program(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    resolution: borrow capability Configuration, path: Text, naming: Naming, lowered: Bool) -> Checked
-effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+    package_paths: borrow capability PackagePaths, path: Text, naming: Naming, lowered: Bool) -> Checked
+effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
 {
-    return check_loaded(source, prelude, resolution, path, naming, Option.none, lowered)
+    return check_loaded(source, prelude, package_paths, path, naming, Option.none, lowered)
 }
 
 /// Checks as check_program does, without lowering; when files are given,
 /// they are the files of the root package (see load_files).
 public function check_files(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    resolution: borrow capability Configuration, path: Text, naming: Naming, files: Option<List<Given>>) -> Checked
-effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+    package_paths: borrow capability PackagePaths, path: Text, naming: Naming, files: Option<List<Given>>) -> Checked
+effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
 {
-    return check_loaded(source, prelude, resolution, path, naming, files, false)
+    return check_loaded(source, prelude, package_paths, path, naming, files, false)
 }
 
 function check_loaded(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    resolution: borrow capability Configuration, path: Text, naming: Naming, files: Option<List<Given>>, lowered: Bool) -> Checked
-effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+    package_paths: borrow capability PackagePaths, path: Text, naming: Naming, files: Option<List<Given>>, lowered: Bool) -> Checked
+effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
 {
-    let build = match load_files(source, prelude, resolution, path, naming, files) {
+    let build = match load_files(source, prelude, package_paths, path, naming, files) {
         unreadable(message) => { return Checked.unloadable(message) }
         rejected(reads, diagnostics) => { return Checked.rejected(reported_reads(reads, diagnostics, naming.shown)) }
         built(found) => found
@@ -261,12 +262,12 @@ public function json_string(text: Text) -> Text effects { pure } {
 /// declaration(s)` for a file, or `[]` with `--json`. Exits with 3 when a path
 /// is not below the directory, and with 2 when an option is unknown.
 public function check_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    resolution: borrow capability Configuration, console: borrow capability Console,
+    package_paths: borrow capability PackagePaths, console: borrow capability Console,
     errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
-    configuration.read<resolution>,
+    package_paths.resolve<package_paths>,
     console.write<console>,
     error_console.write<errors>,
 }
@@ -281,7 +282,7 @@ effects {
             errors.write("compiler: " + path + ": not a path below the directory\n")
             return 3
         }
-        let lines = match check_program(source, prelude, resolution, path, naming, false) {
+        let lines = match check_program(source, prelude, package_paths, path, naming, false) {
             unloadable(message) => {
                 console.write("@@ " + path + " load 1\n" + message + "\n")
                 continue
@@ -320,12 +321,12 @@ effects {
 /// inspection_json). Exits with 3 when a path is not below the directory,
 /// and with 2 when an option is unknown.
 public function inspect_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    resolution: borrow capability Configuration, console: borrow capability Console,
+    package_paths: borrow capability PackagePaths, console: borrow capability Console,
     errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
-    configuration.read<resolution>,
+    package_paths.resolve<package_paths>,
     console.write<console>,
     error_console.write<errors>,
 }
@@ -340,7 +341,7 @@ effects {
             errors.write("compiler: " + path + ": not a path below the directory\n")
             return 3
         }
-        let build = match load(source, prelude, resolution, path, naming) {
+        let build = match load(source, prelude, package_paths, path, naming) {
             unreadable(message) => {
                 console.write("@@ " + path + " load 1\n" + message + "\n")
                 continue
@@ -394,12 +395,12 @@ public function escaped_field(text: Text) -> Text effects { pure } {
 /// the formatter. Exits with 3 when a path is not below the directory, and
 /// with 2 when an option is unknown.
 public function format_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    resolution: borrow capability Configuration, console: borrow capability Console,
+    package_paths: borrow capability PackagePaths, console: borrow capability Console,
     errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
-    configuration.read<resolution>,
+    package_paths.resolve<package_paths>,
     console.write<console>,
     error_console.write<errors>,
 }
@@ -414,7 +415,7 @@ effects {
             errors.write("compiler: " + path + ": not a path below the directory\n")
             return 3
         }
-        let build = match load(source, prelude, resolution, path, naming) {
+        let build = match load(source, prelude, package_paths, path, naming) {
             unreadable(message) => {
                 console.write("@@ " + path + " load 1\n" + message + "\n")
                 continue

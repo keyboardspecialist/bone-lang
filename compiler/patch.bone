@@ -3,6 +3,7 @@ module patch
 use contract_diff.{DeltaOptions, SourceLines, delta, held_names}
 use declarations.{Index, Indexed, ViewFile, candidates, fingerprint_of, index_build, index_files, kind_and_name, kind_word, name_of, path_of, resolve_target, stable_span, view_file}
 use format.format_source
+use host.PackagePaths
 use load.{Build, Given, Naming, load}
 use parser.parse
 use report.{check_files, escaped_field, human}
@@ -652,21 +653,21 @@ function failure(heading: Text, diagnostics: List<Text>) -> Text effects { pure 
 /// the files it rewrites, a commit, and the report, unless dry_run, when it
 /// writes nothing.
 public function apply(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    resolution: borrow capability Configuration, operand: Operand, patch: Text, name: Text, dry_run: Bool) -> List<Text>
-effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+    package_paths: borrow capability PackagePaths, operand: Operand, patch: Text, name: Text, dry_run: Bool) -> List<Text>
+effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
 {
     let some(path) = operand.path else { return [err("bone: " + operand.failure + "\n"), exit(1)] }
     let naming = Naming { shown = operand.shown, rooted = true }
     var operations = try parse_patch(patch, name) recover {
         message: Text => {
             // The package is loaded before the patch is read.
-            if load(source, prelude, resolution, path, naming) is unreadable(problem) {
+            if load(source, prelude, package_paths, path, naming) is unreadable(problem) {
                 return [err("bone: " + problem + "\n"), exit(1)]
             }
             return [err(message), exit(2)]
         }
     }
-    let old_program = match check_files(source, prelude, resolution, path, naming, Option.none) {
+    let old_program = match check_files(source, prelude, package_paths, path, naming, Option.none) {
         unloadable(message) => { return [err("bone: " + message + "\n"), exit(1)] }
         rejected(diagnostics) => {
             return [err(failure("bone: '" + operand.shown + "' does not check; the patch was not applied\n",
@@ -706,7 +707,7 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
     }
     let heading = "bone: the patched package does not check; nothing was written\n"
         + "bone: positions below refer to the patched text\n"
-    let new_program = match check_files(source, prelude, resolution, path, naming, Option.some(given)) {
+    let new_program = match check_files(source, prelude, package_paths, path, naming, Option.some(given)) {
         unloadable(message) => { return [err(heading + "bone: " + message + "\n"), exit(1)] }
         rejected(diagnostics) => { return [err(failure(heading, human(diagnostics))), exit(1)] }
         accepted(build, _, _, facts) => Program { build, index = reindexed(old, changed, build), facts }

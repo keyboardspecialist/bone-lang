@@ -92,7 +92,8 @@ bone_configure_target(bone)
 
 # The bootstrap (docs/design/bone-wasm-backend.md, sections 7 and 8): a
 # bone without a compiler module runs the seed on compiler/ to build A, A
-# builds B, and bone embeds B with Wasmtime's compilation of it.
+# builds E from compiler/embedded/, and bone embeds E with Wasmtime's
+# compilation of it. A also builds B from compiler/, for the tests.
 add_executable(bone_bootstrap src/main.c src/embedded_compiler.c)
 target_link_libraries(bone_bootstrap PRIVATE bone_cli)
 bone_configure_target(bone_bootstrap)
@@ -107,27 +108,37 @@ set(BONE_SEED ${CMAKE_CURRENT_SOURCE_DIR}/seed/compiler.wasm)
 set(BONE_STAGES ${CMAKE_CURRENT_BINARY_DIR}/bootstrap)
 set(BONE_STAGE_A ${BONE_STAGES}/a.wasm)
 set(BONE_STAGE_B ${BONE_STAGES}/b.wasm)
-foreach(stage A B)
-    if(stage STREQUAL "A")
-        set(stage_compiler ${BONE_SEED})
-        set(stage_comment "Building compiler/ with the seed (A)")
-    else()
-        set(stage_compiler ${BONE_STAGE_A})
-        set(stage_comment "Building compiler/ with A (B)")
-    endif()
-    add_custom_command(OUTPUT ${BONE_STAGE_${stage}}
+set(BONE_STAGE_E ${BONE_STAGES}/e.wasm)
+# bone_compiler_stage(<module> <compiler> <mode> <package> [<source>...]):
+# the compiler module builds the package, of compiler/ and the sources.
+function(bone_compiler_stage module compiler mode package)
+    get_filename_component(name ${module} NAME)
+    add_custom_command(OUTPUT ${module}
         COMMAND ${CMAKE_COMMAND}
             -DBONE=$<TARGET_FILE:bone_bootstrap>
-            -DCOMPILER=${stage_compiler}
+            -DCOMPILER=${compiler}
+            -DMODE=${mode}
+            -DPACKAGE=${package}
             -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
-            -DOUTPUT=${BONE_STAGE_${stage}}
+            -DOUTPUT=${module}
             -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/BoneCompilerStage.cmake
-        DEPENDS bone_bootstrap ${stage_compiler} ${BONE_COMPILER_PACKAGE}
+        DEPENDS bone_bootstrap ${compiler} ${BONE_COMPILER_PACKAGE} ${ARGN}
             ${CMAKE_CURRENT_SOURCE_DIR}/prelude/prelude.bone
             ${CMAKE_CURRENT_SOURCE_DIR}/cmake/BoneCompilerStage.cmake
-        COMMENT "${stage_comment}"
+        COMMENT "Building ${package}/ (${name})"
         VERBATIM)
-endforeach()
+endfunction()
+bone_compiler_stage(${BONE_STAGE_A} ${BONE_SEED} --build compiler)
+bone_compiler_stage(${BONE_STAGE_B} ${BONE_STAGE_A} --build compiler)
+bone_compiler_stage(${BONE_STAGE_E} ${BONE_STAGE_A} --build-embedded compiler/embedded
+    ${CMAKE_CURRENT_SOURCE_DIR}/compiler/embedded/main.bone
+    ${CMAKE_CURRENT_SOURCE_DIR}/compiler/embedded/bone.package)
+# Both bone and bone_compiler_module need A: a target of its own keeps a
+# parallel make from building it twice.
+add_custom_target(bone_stage_a DEPENDS ${BONE_STAGE_A})
+add_custom_target(bone_compiler_module DEPENDS ${BONE_STAGE_B})
+add_dependencies(bone_compiler_module bone_stage_a)
+add_dependencies(bone bone_stage_a)
 # bone_embed_compiler(<target> <module>): <target> embeds the compiler module
 # and Wasmtime's compilation of it, made beside the stages.
 function(bone_embed_compiler target module)
@@ -147,11 +158,14 @@ function(bone_embed_compiler target module)
     set_source_files_properties(${source} PROPERTIES OBJECT_DEPENDS "${module};${compiled}")
     target_sources(${target} PRIVATE ${source})
 endfunction()
-bone_embed_compiler(bone ${BONE_STAGE_B})
+bone_embed_compiler(bone ${BONE_STAGE_E})
 
 include(CTest)
 
 if(BUILD_TESTING)
+    # The tests run B, the compiler as a program.
+    add_custom_target(bone_test_modules ALL)
+    add_dependencies(bone_test_modules bone_compiler_module)
     # The program corpus runner (tests/programs/run.py) needs Python.
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
@@ -281,6 +295,8 @@ if(BUILD_TESTING)
         COMMAND $<TARGET_FILE:bone> fmt --check ${CMAKE_CURRENT_SOURCE_DIR}/examples/lexer)
     bone_add_test(formatter_canonical_compiler
         COMMAND $<TARGET_FILE:bone> fmt --check ${CMAKE_CURRENT_SOURCE_DIR}/compiler)
+    bone_add_test(formatter_canonical_embedded
+        COMMAND $<TARGET_FILE:bone> fmt --check ${CMAKE_CURRENT_SOURCE_DIR}/compiler/embedded)
     bone_add_test(formatter_canonical_prelude
         COMMAND $<TARGET_FILE:bone> fmt --check ${CMAKE_CURRENT_SOURCE_DIR}/prelude/prelude.bone)
     bone_add_test(test_cli
@@ -356,7 +372,7 @@ if(BUILD_TESTING)
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/run.py
             --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS})
     # The seed is a second opinion (tests/seed_differs.py): bone_seed is bone
-    # with the seed embedded instead of B. programs_seed holds its runs of the
+    # with the seed embedded instead of E. programs_seed holds its runs of the
     # corpus to the same expected outputs, and seed_diagnostics compares what
     # the two say of compiler/, but for the differences
     # tests/seed-differs.txt lists.
@@ -370,8 +386,10 @@ if(BUILD_TESTING)
     bone_add_test(seed_diagnostics
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/seed_diagnostics.py
             --bone $<TARGET_FILE:bone> --seed $<TARGET_FILE:bone_seed> --jobs ${BONE_TEST_JOBS})
+    # B, the compiler as a program, runs the comparisons of compiler/.
+    set(BONE_COMPILER_MODULE --module ${BONE_STAGE_B})
     # The bootstrap's checks (docs/design/bone-wasm-backend.md, section 7):
-    # the fixed point, B builds C and B = C; and the seed reproduces
+    # the fixed point, B = C, which bone builds from compiler/; and the seed reproduces
     # itself, A = seed, when seed/source.sha256 matches the sources.
     bone_add_test(bootstrap_fixed_point
         COMMAND ${CMAKE_COMMAND}
@@ -380,6 +398,10 @@ if(BUILD_TESTING)
             -DSTAGE_B=${BONE_STAGE_B}
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/bootstrap_fixed_point
             -P ${BONE_TESTS_DIR}/bootstrap/fixed_point.cmake)
+    # Nobody but the embedded module gets PackagePaths from the host.
+    bone_add_test(package_paths
+        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/bootstrap/package_paths.py
+            --bone $<TARGET_FILE:bone> ${BONE_COMPILER_MODULE} --embedded ${BONE_STAGE_E})
     bone_add_test(bootstrap_seed
         COMMAND ${CMAKE_COMMAND}
             -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
@@ -397,9 +419,7 @@ if(BUILD_TESTING)
     endif()
     # The scripts below run a Bone program many times: they build it once and
     # run the module, with many inputs to a run and runs in BONE_TEST_JOBS
-    # worker processes, as the corpus tests do. B, the compiler bone embeds,
-    # runs the comparisons of compiler/.
-    set(BONE_COMPILER_MODULE --module ${BONE_STAGE_B})
+    # worker processes, as the corpus tests do.
     # examples/lexer, which counts tokens with the lexer of compiler/, on a
     # 1 MB input.
     bone_add_test(lexer_example_tests
@@ -407,6 +427,8 @@ if(BUILD_TESTING)
     bone_add_test(lexer_example
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/lexer_example.py
             --bone $<TARGET_FILE:bone>)
+    bone_add_test(compiler_embedded
+        COMMAND bone check ${CMAKE_CURRENT_SOURCE_DIR}/compiler/embedded)
     bone_add_test(compiler_tests
         COMMAND bone test ${CMAKE_CURRENT_SOURCE_DIR}/compiler)
     # The recorded verdicts (tests/recorded.py): what the parser and the
@@ -434,6 +456,6 @@ if(BUILD_TESTING)
     # a loaded one room.
     set_tests_properties(programs_wasm programs_seed seed_diagnostics
         compiler_front_end compiler_checks compiler_fuzz PROPERTIES PROCESSORS ${BONE_TEST_JOBS})
-    set_tests_properties(programs_wasm programs_seed seed_diagnostics lexer_example
+    set_tests_properties(programs_wasm programs_seed seed_diagnostics package_paths lexer_example
         compiler_front_end compiler_checks compiler_fuzz json_example PROPERTIES TIMEOUT 900)
 endif()

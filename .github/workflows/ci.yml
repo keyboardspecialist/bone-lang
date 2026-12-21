@@ -13,8 +13,9 @@ concurrency:
 
 # Every build needs Wasmtime's C API release archive
 # (scripts/fetch-wasm-deps.sh): bone_bootstrap runs seed/compiler.wasm on
-# compiler/ to build A, A builds B, and bone embeds B. The Linux and macOS
-# jobs run the bootstrap checks first, the fixed point (B builds C, B = C)
+# compiler/ to build A, A builds E from compiler/embedded/, and bone embeds
+# E; A also builds B from compiler/. The Linux and macOS
+# jobs run the bootstrap checks first, the fixed point (E builds C, B = C)
 # and the seed reproducing itself (A = seed when seed/source.sha256 matches
 # the sources; skipped otherwise), then the rest of the suite.
 jobs:
@@ -86,7 +87,7 @@ jobs:
           CC=clang cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
           -DBUILD_TESTING=OFF -DBONE_ENABLE_WERROR=ON -DBONE_ENABLE_SANITIZERS=ON
           "-DBONE_WASMTIME_ROOT=$RUNNER_TEMP/wasm-deps/wasmtime-49.0.1"
-      - run: cmake --build build --parallel 2 --target bone
+      - run: cmake --build build --parallel 2 --target bone bone_compiler_module
       - run: >
           timeout 600 python3 tests/fuzz_compiler.py --bone build/bone
           --module build/bootstrap/b.wasm --seed 1 --runs 2000 --jobs 2

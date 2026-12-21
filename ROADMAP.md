@@ -21,7 +21,6 @@ layer (attestations, evidence envelopes, `bone verify`; Appendix B).
 ## v0.1 is done when (owner, 2026-12-20)
 
 - Probes bring back `--evidence` and the behavior checks of `diff` and `patch`.
-- Each known gap below is fixed or moved after v0.1.
 
 ## Now: self-hosting
 
@@ -66,12 +65,6 @@ address that). Open:
   methods after v0.1.
 - Contract clauses are compared as text; private declarations have no
   identity that survives a rename.
-
-## Known gaps
-
-- The embedded compiler gets resolved package paths through an extra
-  `Configuration` parameter (2026-12-20); replace it with a real host
-  operation when the host design for tools lands.
 
 ## After v0.1
 

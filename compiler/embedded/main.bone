@@ -1,0 +1,23 @@
+module main
+
+use compiler.host.PackagePaths
+use compiler.main.run
+
+/// The compiler `bone` embeds: run, with the capabilities the host serves to
+/// this module alone. Only the build of `bone` can build it, with
+/// `--build-embedded` (docs/design/compiler-host.md).
+@entry
+public function main(source: capability ReadDirectory, prelude: capability ReadDirectory, out: capability Directory,
+    console: capability Console, errors: capability ErrorConsole, package_paths: capability PackagePaths,
+    paths: List<Text>) -> Int64
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    package_paths.resolve<package_paths>,
+    filesystem.write<out>,
+    console.write<console>,
+    error_console.write<errors>,
+}
+{
+    return run(source, prelude, out, console, errors, package_paths, paths)
+}

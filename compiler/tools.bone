@@ -3,6 +3,7 @@ module tools
 use contract_diff.{DeltaOptions, SourceLines, compare_boundaries, delta, held_names, meaning}
 use contract_view.contracts_command
 use declarations.{Index, header_of, index_build, resolve_target, unresolved}
+use host.PackagePaths
 use load.{Build, Given, Naming}
 use patch.apply
 use merge.{merge_file, merge_packages}
@@ -56,12 +57,12 @@ public enum Compiled { failed(report: Text), compiled(program: Program) }
 /// print: `bone: the SIDE side 'PATH' does not check` when side is not
 /// empty, then why it cannot be loaded, or its diagnostics.
 public function compile_operand(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    resolution: borrow capability Configuration, operand: Operand, side: Text) -> Compiled
-effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+    package_paths: borrow capability PackagePaths, operand: Operand, side: Text) -> Compiled
+effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
 {
     let heading = if side == "" { "" } else { "bone: the " + side + " side '" + operand.shown + "' does not check\n" }
     let some(path) = operand.path else { return Compiled.failed(heading + "bone: " + operand.failure + "\n") }
-    return compile_files(source, prelude, resolution, path, Naming { shown = operand.shown, rooted = true },
+    return compile_files(source, prelude, package_paths, path, Naming { shown = operand.shown, rooted = true },
         Option.none, heading)
 }
 
@@ -69,11 +70,11 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
 /// when files are given they are the files of its root package (see
 /// load_files). heading begins the report when it does not check.
 public function compile_files(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    resolution: borrow capability Configuration, path: Text, naming: Naming, files: Option<List<Given>>,
+    package_paths: borrow capability PackagePaths, path: Text, naming: Naming, files: Option<List<Given>>,
     heading: Text) -> Compiled
-effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
 {
-    return match check_files(source, prelude, resolution, path, naming, files) {
+    return match check_files(source, prelude, package_paths, path, naming, files) {
         unloadable(message) => Compiled.failed(heading + "bone: " + message + "\n")
         rejected(diagnostics) => {
             var report = heading
@@ -125,19 +126,19 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
 /// What the host does with them is the command's: `bone merge` into a new
 /// directory creates it from its `@@ create` records with NAME below it.
 public function tool_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    resolution: borrow capability Configuration, console: borrow capability Console,
+    package_paths: borrow capability PackagePaths, console: borrow capability Console,
     errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
-    configuration.read<resolution>,
+    package_paths.resolve<package_paths>,
     console.write<console>,
     error_console.write<errors>,
 }
 {
     let mode = arguments[0]
     if mode == "--show" && length(arguments) == 4 {
-        console.write(show(source, prelude, resolution, operand_at(arguments, 1), arguments[3]))
+        console.write(show(source, prelude, package_paths, operand_at(arguments, 1), arguments[3]))
         return 0
     }
     if mode == "--patch" && length(arguments) == 5 {
@@ -147,7 +148,7 @@ effects {
                 return 2
             }
         }
-        for printed in apply(source, prelude, resolution, operand_at(arguments, 1), patch, arguments[3],
+        for printed in apply(source, prelude, package_paths, operand_at(arguments, 1), patch, arguments[3],
             arguments[4] == "--dry-run") {
             console.write(printed)
         }
@@ -155,7 +156,7 @@ effects {
     }
     if mode == "--merge" && length(arguments) == 9 {
         let operands = [operand_at(arguments, 3), operand_at(arguments, 5), operand_at(arguments, 7)]
-        console.write(merge_packages(source, prelude, resolution, operands, arguments[2], arguments[1]))
+        console.write(merge_packages(source, prelude, package_paths, operands, arguments[2], arguments[1]))
         return 0
     }
     if mode == "--merge-file" && length(arguments) == 5 {
@@ -173,11 +174,11 @@ effects {
         return 0
     }
     if mode == "--diff" && length(arguments) == 6 {
-        console.write(diff(source, prelude, resolution, arguments[1], operand_at(arguments, 2), operand_at(arguments, 4)))
+        console.write(diff(source, prelude, package_paths, arguments[1], operand_at(arguments, 2), operand_at(arguments, 4)))
         return 0
     }
     if mode == "--contracts" {
-        console.write(contracts_command(source, prelude, resolution, arguments))
+        console.write(contracts_command(source, prelude, package_paths, arguments))
         return 0
     }
     errors.write("compiler: " + mode + ": not a tool, or the wrong arguments\n")
@@ -186,10 +187,10 @@ effects {
 
 /// `bone show`: a declaration's target line and its text.
 function show(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    resolution: borrow capability Configuration, operand: Operand, target: Text) -> Text
-effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+    package_paths: borrow capability PackagePaths, operand: Operand, target: Text) -> Text
+effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
 {
-    let index = match compile_operand(source, prelude, resolution, operand, "") {
+    let index = match compile_operand(source, prelude, package_paths, operand, "") {
         failed(report) => { return err(report) + exit(1) }
         compiled(program) => program.index
     }
@@ -202,11 +203,11 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
 /// `bone diff`: the contract delta from the old version to the new one.
 /// Both are checked before either report is printed.
 function diff(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    resolution: borrow capability Configuration, written_lines: Text, old_operand: Operand, new_operand: Operand) -> Text
-effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+    package_paths: borrow capability PackagePaths, written_lines: Text, old_operand: Operand, new_operand: Operand) -> Text
+effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
 {
-    let old_compiled = compile_operand(source, prelude, resolution, old_operand, "old")
-    let new_compiled = compile_operand(source, prelude, resolution, new_operand, "new")
+    let old_compiled = compile_operand(source, prelude, package_paths, old_operand, "old")
+    let new_compiled = compile_operand(source, prelude, package_paths, new_operand, "new")
     var reports = ""
     if old_compiled is failed(report) { reports += report }
     if new_compiled is failed(report) { reports += report }

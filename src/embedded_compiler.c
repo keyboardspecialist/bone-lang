@@ -2,8 +2,8 @@
 
 /*
  * Built with BONE_EMBEDDED_COMPILER_MODULE and BONE_EMBEDDED_COMPILER_SERIALIZED
- * defined as the paths of B and of its compilation, which the assembler
- * includes byte for byte; without them, as the `bone` that builds B, it
+ * defined as the paths of E and of its compilation, which the assembler
+ * includes byte for byte; without them, as the `bone` that builds E, it
  * embeds nothing.
  */
 #if defined(BONE_EMBEDDED_COMPILER_MODULE) && defined(BONE_EMBEDDED_COMPILER_SERIALIZED)

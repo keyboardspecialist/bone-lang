@@ -65,7 +65,7 @@ the ones after it.
   `wasm_encode.bone`, which knows the binary format and nothing of Bone.
   `description.bone` encodes the program description a host reads.
 
-The entry, `main.bone`, runs one mode, named by its first argument. The host
+`run` in `main.bone` runs one mode, named by its first argument. The host
 gives it the sources, the prelude and the output as directories, some of
 them in memory:
 
@@ -76,6 +76,9 @@ them in memory:
   (`wasm_build.bone`). The module of tests exports one function per test,
   which leaves its explanation in `bone_test_explanation` when it is false
   (`wasm_emit_tests.bone`).
+- `--build-embedded`: `--build` for the module `bone` embeds, whose entry
+  point takes a capability no other program is given. Only the build of
+  `bone` uses it.
 - `--show`, `--contracts`, `--diff`, `--patch`, `--merge`, `--merge-file`:
   the contract tools (`tools.bone`, over `declarations.bone`,
   `contract_view.bone`, `contract_vacuity.bone`, `contract_diff.bone`,
@@ -86,11 +89,18 @@ The compiler prints sections, each a line `@@ PATH KIND N` followed by what
 it announces, which the host turns into output, files it writes all or none
 and an exit status. A package is the directory its path resolves to,
 after symbolic links, which a `ReadDirectory` does not tell: so the host
-gives the resolved path of the root, and the entry's `resolution`, a
-`Configuration`, answers the key `/PATH` with what PATH resolves to.
-`--shown=P` names the files as the user wrote the path P. Run as a program,
-with no such configuration, the compiler joins the paths of dependencies as
-written.
+gives the resolved path of the root, and `run` takes a `PackagePaths`, which
+`host.bone` declares, to resolve those of dependencies.
+`--shown=P` names the files as the user wrote the path P.
+
+There are two entry points
+([docs/design/compiler-host.md](../docs/design/compiler-host.md)). The one of
+`compiler/`, in `main.bone`, makes the compiler an ordinary program, which
+`bone run` runs; its `PackagePaths` is `WrittenPaths`, written in Bone, which
+resolves a path as text. The one of `compiler/embedded/`, a package that
+depends on this one, takes its `PackagePaths` from the host, which gives one to
+the module `bone` embeds and to no other. A new parameter of `run` that the host
+must supply is declared in `host.bone` and added to both.
 
 `examples/lexer` uses the lexer as a dependency.
 
@@ -98,6 +108,7 @@ written.
 
 ```sh
 bone check compiler
+bone check compiler/embedded
 bone test compiler
 bone build compiler -o build/compiler.wasm
 bone run build/compiler.wasm --dir=source=. --dir=prelude=prelude --dir=out=build -- examples/json/main.bone
@@ -117,9 +128,10 @@ fuzzer.
 `seed/source.sha256`, the digest of the sources it was built from
 (`scripts/source-digest.sh`). The build makes `bone_bootstrap`, a `bone`
 without a compiler, which runs the seed to build A from `compiler/`; A builds
-B; `bone_serialize_compiler` writes Wasmtime's compilation of B; and `bone`
-embeds both, compiling B only when the engine refuses that compilation.
-`bootstrap_fixed_point` checks that B builds itself, and `bootstrap_seed`
+E from `compiler/embedded/`; `bone_serialize_compiler` writes Wasmtime's
+compilation of E; and `bone` embeds both, compiling E only when the engine
+refuses that compilation. For the tests A also builds B from `compiler/`.
+`bootstrap_fixed_point` checks that E builds B again, and `bootstrap_seed`
 that A is the seed when the digest matches.
 
 `scripts/update-seed.sh` makes B the seed, once B builds itself, in a commit

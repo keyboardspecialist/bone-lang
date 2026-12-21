@@ -261,16 +261,23 @@ maps in insertion order, directory entries ordered by name. Stage 2 becomes
 the first seed: `seed/compiler.wasm`, with `seed/source.sha256`, the digest
 of the sources it was built from (`compiler/` and `src/prelude.bone`, files
 sorted by path; of `compiler/` the files the compiler reads, its `.bone`
-files and `bone.package`, so that editing its README leaves the digest;
+files and `bone.package`, so that editing its README leaves the digest, and
+not the package `compiler/embedded/`, which the seed is not built from;
 `scripts/source-digest.sh`).
 
 **Every build** (CMake, Wasmtime only): a `bone` without a compiler module
-(`bone_bootstrap`) runs the seed on the current sources to build **A**; A
-builds **B**, which `bone` embeds (section 8). B's behavior comes from the current sources and
+(`bone_bootstrap`) runs the seed on `compiler/` to build **A**; A builds
+**E** from `compiler/embedded/`, which `bone` embeds (section 8). E is the same
+compiler with an entry point that takes a capability only the host of `bone`
+serves, so A builds it in a mode no command uses, `--build-embedded`
+([compiler-host.md](compiler-host.md), 2026-12-21; until then `bone` embedded
+B). E's behavior comes from the current sources and
 its code from the current back end, so a back-end change ships without a
-seed update.
+seed update. When tests are built, A also builds **B** from `compiler/`, an
+ordinary program, which the comparison tests run with `bone run`.
 
-**Checks:** the **fixed point**, B builds C and B = C; and **the seed
+**Checks:** the **fixed point**, `bone build compiler` (E at work) writes C
+and B = C; and **the seed
 reproduces itself**, A = seed whenever `seed/source.sha256` matches the
 current sources. There is no diverse double compiling: the C back end is
 deleted with the first seed (section 10, item 6), so no second path exists

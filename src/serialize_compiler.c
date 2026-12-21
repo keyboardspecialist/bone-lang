@@ -1,7 +1,7 @@
 /*
  * A tool of the build, not installed: writes Wasmtime's compilation of the
- * compiler module B for the engine `bone` runs it on, which `bone` embeds
- * with B (docs/design/bone-wasm-backend.md, section 8).
+ * compiler module E for the engine `bone` runs it on, which `bone` embeds
+ * with E (docs/design/bone-wasm-backend.md, section 8).
  *
  *     bone_serialize_compiler <compiler.wasm> <out.cwasm>
  */

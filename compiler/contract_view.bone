@@ -2,6 +2,7 @@ module contract_view
 
 use declarations.{Index, Indexed, ViewFile, boundary_line_text, declaration_of, header_of, index_build, is_doc_comment, path_of,
     resolve_target, token_at, unresolved}
+use host.PackagePaths
 use lexer.{Kind, Token}
 use load.{Build, Naming}
 use report.{check_files, human, json, json_string}
@@ -20,8 +21,8 @@ public record Request { all: Bool, calls: Bool, headers: Bool, stats: Bool, json
 /// operand (two arguments, see operand_at), then the targets. What the
 /// host is to do, as records (see tool_main).
 public function contracts_command(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    resolution: borrow capability Configuration, arguments: List<Text>) -> Text
-effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+    package_paths: borrow capability PackagePaths, arguments: List<Text>) -> Text
+effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
 {
     var request = Request { all = false, calls = false, headers = false, stats = false, json = false, targets = [] }
     var at = 1
@@ -44,7 +45,7 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
     }
     if at + 1 >= length(arguments) { return err("compiler: --contracts needs a package or file\n") + exit(2) }
     request.targets = slice(arguments, at + 2, length(arguments))
-    return contracts(source, prelude, resolution, operand_at(arguments, at), request)
+    return contracts(source, prelude, package_paths, operand_at(arguments, at), request)
 }
 
 /// The contract view of the package or file of an operand, as `bone
@@ -52,12 +53,12 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
 /// diagnostics, as `bone check` prints them, or the targets that do not
 /// name exactly one declaration.
 public function contracts(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    resolution: borrow capability Configuration, operand: Operand, request: Request) -> Text
-effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+    package_paths: borrow capability PackagePaths, operand: Operand, request: Request) -> Text
+effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
 {
     let some(path) = operand.path else { return load_failure(operand.shown, operand.failure, request.json) }
     let naming = Naming { shown = operand.shown, rooted = true }
-    let build = match check_files(source, prelude, resolution, path, naming, Option.none) {
+    let build = match check_files(source, prelude, package_paths, path, naming, Option.none) {
         unloadable(message) => { return load_failure(operand.shown, message, request.json) }
         rejected(diagnostics) => {
             if request.json { return out(json(diagnostics) + "\n") + exit(1) }
