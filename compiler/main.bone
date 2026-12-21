@@ -5,7 +5,7 @@ use format.format_source
 use lexer.{Diagnostic, in_source_order}
 use report.{check_main, format_main}
 use tools.tool_main
-use wasm.build_paths
+use wasm_build.build_paths
 
 /// The line and column of a byte offset, both from 1: a line ends at `\n`,
 /// `\r\n` or `\r`, and a column counts bytes.
