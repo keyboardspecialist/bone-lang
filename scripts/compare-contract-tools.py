@@ -192,7 +192,8 @@ effects { pure }
 requires {
     count.value > 0 && (other.value <= 1000)
     count.value >= -5 && other.value != 0
-    -3 < count.value
+    (-3 < count.value)
+    5000 > (count).value
 }
 ensures { result.value != 0 && result.value < 5000 }
 {
@@ -202,6 +203,24 @@ ensures { result.value != 0 && result.value < 5000 }
 public function probe_unchecked(value: inout Int64) -> () effects { pure } {
     // A comment alone on its line.
     value = value + 1 // and one after code
+}
+
+public record ProbePair { low: Int64, high: Int64 }
+
+public type ProbeRange = refined ProbePair where self.low <= self.high && true
+
+public function probe_range(range: ProbeRange, flag: Bool, count: ProbeCount) -> ProbeRange
+effects { pure }
+requires {
+    range.value.low <= range.value.high
+    true && range.value.low <= range.value.high
+    flag
+    range.value.low <= range.value.high && count.value > 0
+    count.value == 3 || count.value != 2000
+}
+ensures { result.value.low <= result.value.high && range.value.low <= range.value.high }
+{
+    return range
 }
 """
 
@@ -226,7 +245,7 @@ def contracts_alter(path, edit):
         handle.write(changed.encode("utf-8"))
 
 
-def contracts_variants(unit, work):
+def contracts_variants(unit, work, found):
     """Altered copies of a unit, each a path in work."""
     made = []
     name = os.path.basename(unit.rstrip("/"))
@@ -243,6 +262,7 @@ def contracts_variants(unit, work):
     edits = {
         "public": lambda text: re.sub(r"(?m)^(function|record|enum|type|capability|trait) ", r"public \1 ", text),
         "private": lambda text: re.sub(r"(?m)^public (function|record|enum|type|capability|trait) ", r"\1 ", text),
+        "first private": lambda text: re.sub(r"(?ms)^public (function .*\Z)", r"\1", text),
         "commented": lambda text: re.sub(r"(?m)\{\n", "{\n// a comment alone on its line\n", text)
             .replace("\npublic function ", "\n/// A doc line.\n/* lead */ public function "),
     }
@@ -251,23 +271,26 @@ def contracts_variants(unit, work):
         for path in contracts_files(target):
             contracts_alter(path, edit)
         made.append((label, target))
-    target = copy("probe")
-    files = contracts_files(target)
-    if files:
-        contracts_alter(files[0], lambda text: text.rstrip("\n") + "\n" + CONTRACTS_PROBE)
-    made.append(("probe", target))
+    modules = [path.partition("::")[0] for _, path, _, _ in found]
+    for label, probe in (("probe", CONTRACTS_PROBE),):
+        target = copy(label)
+        files = contracts_files(target)
+        for path in files:
+            with open(path, "rb") as handle:
+                declared = re.match(rb"\s*module\s+([\w.]+)", handle.read())
+            if modules and declared and declared.group(1).decode() == modules[0]:
+                files = [path]
+                break
+        if files:
+            contracts_alter(files[0], lambda text: text.rstrip("\n") + "\n" + probe)
+        made.append((label, target))
     manifest = os.path.join(unit, "bone.package")
     if os.path.isfile(manifest):
         target = copy("boundaries")
-        modules = []
-        for path in contracts_files(target):
-            with open(path, "rb") as handle:
-                found = re.match(rb"\s*module\s+([\w.]+)", handle.read())
-            if found:
-                modules.append(found.group(1).decode())
         first = modules[0] if modules else "nothing"
+        last = modules[-1] if modules else "nothing"
         with open(os.path.join(target, "bone.package"), "a") as handle:
-            handle.write("confine Console to %s,   %s.*\ndeny  Console, Clock in \"src\"\n" % (first, first))
+            handle.write("confine Console to %s,   %s.*\ndeny  Console,Directory in %s\n" % (first, last, last))
         made.append(("boundaries", target))
     return made
 
@@ -308,7 +331,7 @@ def contracts_cases(old, unit_list, limit):
                         ["contracts"] + calls + [unit] + selection))
         if large:
             continue
-        for label, target in contracts_variants(unit, os.path.join(work, str(position))):
+        for label, target in contracts_variants(unit, os.path.join(work, str(position)), found):
             for option in (["--all", "--targets", "--stats"], ["--stats", "--diagnostic-format=json"]):
                 cases.append(Case("contracts %s %s (%s)" % (" ".join(option), name, label),
                     ["contracts"] + option + [target]))
