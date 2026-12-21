@@ -39,7 +39,7 @@ type_rules.bone:80:18: BONE-MATCH-001: match expression is not exhaustive
 type_survey.bone:155:20: BONE-MATCH-001: match expression is not exhaustive
 typecheck.bone:239:12: BONE-MATCH-001: match expression is not exhaustive
 types.bone:75:12: BONE-MATCH-001: match expression is not exhaustive
-wasm_build.bone:149:25: BONE-MATCH-001: match expression is not exhaustive
+wasm_build.bone:150:25: BONE-MATCH-001: match expression is not exhaustive
 wasm_emit.bone:711:12: BONE-MATCH-001: match expression is not exhaustive
 wasm_emit_body.bone:687:12: BONE-MATCH-001: match expression is not exhaustive
 wasm_emit_collections.bone:64:5: BONE-MATCH-001: match expression is not exhaustive
@@ -4682,27 +4682,27 @@ wasm_encode.bone:380:13: BONE-MATCH-001: match expression is not exhaustive
 202:9: BONE-MATCH-001: variant pattern requires an exact enum value
 213:57: BONE-TYPE-027: capabilities and function values have no equality, nor do values that hold one
 @ compiler/wasm_build.bone errors
-52:34: BONE-RESOLVE-002: unresolved name
-58:22: BONE-RESOLVE-002: unresolved name
-63:38: BONE-RESOLVE-002: unresolved name
-65:31: BONE-RESOLVE-002: unresolved name
-69:31: BONE-RESOLVE-002: unresolved name
-69:74: BONE-RESOLVE-002: unresolved name
-69:102: BONE-RESOLVE-002: unresolved name
-75:32: BONE-RESOLVE-002: unresolved name
-75:69: BONE-RESOLVE-002: unresolved name
-85:38: BONE-RESOLVE-002: unresolved name
-89:17: BONE-RESOLVE-002: unresolved name
-91:17: BONE-RESOLVE-002: unresolved name
-101:50: BONE-RESOLVE-002: unresolved name
-107:31: BONE-RESOLVE-002: unresolved name
-125:31: BONE-RESOLVE-002: unresolved name
-134:59: BONE-RESOLVE-002: unresolved name
-134:89: BONE-RESOLVE-002: unresolved name
-145:27: BONE-RESOLVE-002: unresolved name
-146:61: BONE-RESOLVE-002: unresolved name
-150:25: BONE-RESOLVE-002: unresolved name
-155:27: BONE-RESOLVE-002: unresolved name
+53:34: BONE-RESOLVE-002: unresolved name
+59:22: BONE-RESOLVE-002: unresolved name
+64:38: BONE-RESOLVE-002: unresolved name
+66:31: BONE-RESOLVE-002: unresolved name
+70:31: BONE-RESOLVE-002: unresolved name
+70:74: BONE-RESOLVE-002: unresolved name
+70:102: BONE-RESOLVE-002: unresolved name
+76:32: BONE-RESOLVE-002: unresolved name
+76:69: BONE-RESOLVE-002: unresolved name
+86:38: BONE-RESOLVE-002: unresolved name
+90:17: BONE-RESOLVE-002: unresolved name
+92:17: BONE-RESOLVE-002: unresolved name
+102:50: BONE-RESOLVE-002: unresolved name
+108:31: BONE-RESOLVE-002: unresolved name
+126:31: BONE-RESOLVE-002: unresolved name
+135:59: BONE-RESOLVE-002: unresolved name
+135:89: BONE-RESOLVE-002: unresolved name
+146:27: BONE-RESOLVE-002: unresolved name
+147:61: BONE-RESOLVE-002: unresolved name
+151:25: BONE-RESOLVE-002: unresolved name
+156:27: BONE-RESOLVE-002: unresolved name
 @ compiler/wasm_emit.bone errors
 240:5: BONE-RESOLVE-002: unresolved name
 245:5: BONE-RESOLVE-002: unresolved name
@@ -8962,7 +8962,7 @@ main.bone:12:12: BONE-MATCH-001: match expression is not exhaustive
 ../../compiler/type_survey.bone:155:20: BONE-MATCH-001: match expression is not exhaustive
 ../../compiler/typecheck.bone:239:12: BONE-MATCH-001: match expression is not exhaustive
 ../../compiler/types.bone:75:12: BONE-MATCH-001: match expression is not exhaustive
-../../compiler/wasm_build.bone:149:25: BONE-MATCH-001: match expression is not exhaustive
+../../compiler/wasm_build.bone:150:25: BONE-MATCH-001: match expression is not exhaustive
 ../../compiler/wasm_emit.bone:711:12: BONE-MATCH-001: match expression is not exhaustive
 ../../compiler/wasm_emit_body.bone:687:12: BONE-MATCH-001: match expression is not exhaustive
 ../../compiler/wasm_emit_collections.bone:64:5: BONE-MATCH-001: match expression is not exhaustive

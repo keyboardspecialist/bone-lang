@@ -47,7 +47,7 @@
 @ compiler__lowering.dropped.bone ok b38f512681f0b128
 @ compiler__main.cut.bone error
 66:84: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ compiler__main.dropped.bone ok 6247dda8f9a04f7b
+@ compiler__main.dropped.bone ok 2eae3fd4c83ab898
 @ compiler__merge.cut.bone error
 818:97: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__merge.dropped.bone ok c7023736bad77ca8
@@ -140,8 +140,8 @@
 158:53: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ compiler__types.dropped.bone ok e45f612cb210dca6
 @ compiler__wasm_build.cut.bone error
-112:14: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
-@ compiler__wasm_build.dropped.bone ok a57c0c20d15ab9cb
+113:14: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
+@ compiler__wasm_build.dropped.bone ok a2f8e263fe925eb7
 @ compiler__wasm_emit.cut.bone error
 730:95: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ compiler__wasm_emit.dropped.bone ok da43a82180727a69

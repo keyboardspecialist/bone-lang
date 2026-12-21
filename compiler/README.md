@@ -10,6 +10,10 @@ C front end (`src/lexer.c`, `src/parser.c`, `src/package.c`, `src/hir.c`,
 `src/ownership.c`, `src/ir_recursion.c`) closely, so that the two
 accept the same files and report the same errors.
 
+`bone.package` confines the host's capabilities to the modules that load
+programs, print reports and write modules: the lexer, the parser, the
+resolver, the type checker and the back end can hold none of them.
+
 - `lexer.bone` (`lexer`): the token kinds of `include/bone/token.h`,
   `token_at` and `lex`, which returns the tokens and every error of the
   lexer.

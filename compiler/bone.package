@@ -1,0 +1,3 @@
+confine Directory to main, wasm_build
+confine Console, ErrorConsole to main, check, report, tools, wasm_build
+confine ReadDirectory, Configuration to main, load, check, report, tools, contract_view, patch, merge, wasm_build
