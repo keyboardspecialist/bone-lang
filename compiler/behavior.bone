@@ -192,8 +192,12 @@ function error_name(ir: Ir, ty: Int64) -> Text effects { pure } {
 // What is run.
 
 /// The functions of the new version, in the order of the report, with what
-/// can be said of each before any is run.
-function functions_of(old: Version, old_index: Index, new: Version, new_index: Index) -> (List<Compared>, Bool) effects { pure } {
+/// can be said of each before any is run, and whether any declaration changed.
+/// Whether the types of a function changed is only asked of those that may be
+/// run.
+function functions_of(old: Version, old_index: Index, new: Version, new_index: Index, choice: Choice) -> (List<Compared>, Bool)
+effects { pure }
+{
     let old_outline = outline(old.ir, old.build)
     let new_outline = outline(new.ir, new.build)
     let far = distances(old_outline, old.build, new_outline, new.build)
@@ -227,8 +231,10 @@ function functions_of(old: Version, old_index: Index, new: Version, new_index: I
             if one.uncompared == "" && one.obstacle != "" { one.uncompared = one.obstacle }
             if one.uncompared == "" {
                 one.answers = true
-                old_callables += [was]
-                new_callables += [now]
+                if changed || one.distance >= 0 || choice == Choice.every {
+                    old_callables += [was]
+                    new_callables += [now]
+                }
             }
         }
         functions += [one]
@@ -240,7 +246,10 @@ function functions_of(old: Version, old_index: Index, new: Version, new_index: I
         new_shapes = shapes_of(new.ir, compared_types(new.ir, new_callables)),
     }
     for at in 0 .. length(functions) {
-        if functions[at].answers { functions[at].uncompared = types_obstacle(types, functions[at].was, functions[at].now) }
+        let one = functions[at]
+        if one.answers && (one.changed || one.distance >= 0 || choice == Choice.every) {
+            functions[at].uncompared = types_obstacle(types, one.was, one.now)
+        }
     }
     return (functions, any at in far { at == 0 })
 }
@@ -332,7 +341,7 @@ public function behavior_of(probe_modules: borrow capability ProbeModules, old: 
     seed: Text, choice: Choice) -> Findings
 effects { probe_modules.load<probe_modules>, probe_modules.call<probe_modules>, fails<Refused> }
 {
-    let (listed, any_changed) = functions_of(old, old_index, new, new_index)
+    let (listed, any_changed) = functions_of(old, old_index, new, new_index, choice)
     var functions = listed
     choose(inout functions, choice)
     var old_callables: List<Int64> = []
