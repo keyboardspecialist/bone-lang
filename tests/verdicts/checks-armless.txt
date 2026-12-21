@@ -283,6 +283,21 @@ main.bone:60:13: BONE-TYPE-034: no function of this name takes a first argument 
 main.bone:61:43: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 main.bone:66:26: BONE-TYPE-010: expression is not callable
 main.bone:67:16: BONE-TYPE-010: expression is not callable
+types.bone:13:37: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:13:75: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:13:100: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:17:40: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:21:36: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:22:27: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:31:23: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:40:26: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:44:26: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:55:27: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:61:22: BONE-TYPE-024: type representations cannot contain capabilities
+types.bone:68:23: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:73:57: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:80:77: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:87:68: BONE-TYPE-009: type arguments do not match the type parameters of the type
 @corpus tests/programs/follow_on_errors_rejected/main.bone errors
 12:36: BONE-TYPE-009: type arguments do not match the type parameters of the type
 24:53: BONE-TYPE-034: no function of this name takes a first argument of type Bool

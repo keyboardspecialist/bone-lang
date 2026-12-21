@@ -397,6 +397,9 @@ function match_type(c: inout Checker, expression: Expr, dropped: Bool) -> Ty eff
         }
     }
     let uninhabited = !inhabited(c, scrutinee)
+    // Whether a type written with an error leaves the value's type a value,
+    // which a match without arms rests on, is not known.
+    if length(arms) == 0 && may_be_empty(c, scrutinee) { return Ty.error }
     if !uninhabited && !undecided {
         let (absent, overflow) = missing(c, rows, scrutinee)
         if overflow && !overflow_reported {
@@ -739,8 +742,9 @@ function names_type(c: inout Checker, pattern: Pattern, ty: Ty) -> Bool effects 
 }
 
 /// Whether a pattern that does not name a type in full can match an error
-/// of the type.
+/// of the type; none is known to match one of the error type.
 function error_fits(c: Checker, pattern: Pattern, ty: Ty) -> Bool effects { pure } {
+    if ty == Ty.error { return false }
     let definition = nominal_declaration(ty)
     return match pattern {
         wildcard(_) => true
@@ -763,6 +767,7 @@ function error_alternatives(c: inout Checker, pattern: Pattern, alternatives: Li
 effects { pure }
 {
     let source = if of_call { "this call" } else { "this function" }
+    let unknown = any failure in errors { failure == Ty.error }
     var found = -1
     for alternative in alternatives {
         var fits = 0
@@ -782,6 +787,8 @@ effects { pure }
         if fits == 0 && named {
             report(inout c, at, "BONE-PARSE-016",
                 "a type name is not an alternative: it stands for every error of the type; write one arm for each type")
+        } else if fits == 0 && unknown {
+            // It may be about an error type that is wrong.
         } else if fits != 1 {
             report(inout c, at, "BONE-FAIL-007", if fits == 0 {
                 "this alternative matches none of the error types " + source + " can fail with"
@@ -875,6 +882,11 @@ effects { pure }
         poison(inout c, pattern, 0)
         return (-1, false)
     }
+    if candidates == 0 && any failure in errors { failure == Ty.error } {
+        // It may be about an error type that is wrong.
+        poison(inout c, pattern, 0)
+        return (-1, false)
+    }
     match written {
         some(ty) => {
             report_named(inout c, span, "BONE-FAIL-007", "", ty, if of_call {
@@ -911,9 +923,11 @@ function try_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Expr
     c.try_call = Option.none
     c.try_operand = outer_operand
     let (known, pending) = call_failure(c, operation_key, operation, true)
-    // A call without a type, or an arm that names one with an error, leaves
-    // open which arm takes the result.
+    // A call without a type, one that declares no error type but a wrong
+    // one, or an arm that names a type with an error, leaves open which arm
+    // takes the result.
     var doubted = call_doubted(c, operation) || call_type == Ty.error
+        || (length(known) != 0 && all failure in known { failure == Ty.error })
     if recovery is some(arms) {
         for arm in arms {
             if arm.pattern is typed(_, _, written) { doubted = doubted || written_type(inout c, written) == Ty.error }
@@ -1244,14 +1258,15 @@ function settle_failures(c: inout Checker) -> () effects { pure } {
     c.trait_method = -1
 }
 
-/// Whether the owner declares the error.
+/// Whether the owner declares the error, or may: it declares an error type
+/// that is wrong.
 function owner_declares(c: Checker, owner: Owner, error: Ty) -> Bool effects { pure } {
     let errors = match owner {
         routine(declaration) => c.errors[declaration]
         member(declaration, index) | method(declaration, index) => member_errors_of(c, declaration, index)
         _ => []
     }
-    return any known in errors { known == error }
+    return any known in errors { known == error || known == Ty.error }
 }
 
 /// The errors, spelled in at most 159 bytes.
@@ -1269,7 +1284,9 @@ function settle_site(c: inout Checker, site: Site) -> () effects { pure } {
     let (source, start, end) = site.key
     let at = Span { start, end }
     c.source = source
-    let (known, _) = call_failure(c, site.key, site.expression, site.tried is some(_))
+    let (declared_by_call, _) = call_failure(c, site.key, site.expression, site.tried is some(_))
+    // An error type that is wrong is reported where it is written.
+    let known = filter(declared_by_call, function(failure: Ty) -> Bool { failure != Ty.error })
     let update = bare(site.expression) is update(_, _, _)
     if call_doubted(c, site.expression) || type_at(c, site.key) == Ty.error {
         // Reported where the called function, or the call or update, goes
@@ -1277,6 +1294,7 @@ function settle_site(c: inout Checker, site: Site) -> () effects { pure } {
         return
     }
     if length(known) == 0 {
+        if length(declared_by_call) != 0 { return }
         let some(tried) = site.tried else { return }
         let (_, try_start, _) = tried
         // The word `try`.
@@ -1330,7 +1348,7 @@ function settle_site(c: inout Checker, site: Site) -> () effects { pure } {
     let (_, try_start, try_end) = tried
     let tried_at = Span { start = try_start, end = try_end }
     for failure in propagated {
-        if !owner_declares(c, site.owner, failure) {
+        if failure != Ty.error && !owner_declares(c, site.owner, failure) {
             report_named(inout c, tried_at, "BONE-FAIL-003",
                 "this call's error propagates, but the enclosing function does not declare it: add fails<", failure,
                 "> to its effects, or recover from it")

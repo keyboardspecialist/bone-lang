@@ -19,7 +19,8 @@
       "name": "wildcard_argument",
       "program": "wildcard_argument.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "declaration_forms_rejected/wildcard_argument.bone:3:29: error[BONE-TYPE-009]: '_' is not a type: every type and type argument is written explicitly\n"
     },
     {
       "name": "wildcard_type",

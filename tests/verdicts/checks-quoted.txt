@@ -305,6 +305,21 @@ main.bone:61:13: BONE-TYPE-034: no function of this name takes a first argument 
 main.bone:62:43: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 main.bone:67:26: BONE-TYPE-010: expression is not callable
 main.bone:68:16: BONE-TYPE-010: expression is not callable
+types.bone:13:37: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:13:75: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:13:100: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:17:40: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:21:36: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:22:27: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:31:23: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:40:26: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:44:26: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:55:27: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:61:22: BONE-TYPE-024: type representations cannot contain capabilities
+types.bone:68:23: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:73:57: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:80:77: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:87:68: BONE-TYPE-009: type arguments do not match the type parameters of the type
 @corpus tests/programs/follow_on_errors_rejected/main.bone errors
 12:36: BONE-TYPE-009: type arguments do not match the type parameters of the type
 25:53: BONE-TYPE-034: no function of this name takes a first argument of type Text
@@ -1459,7 +1474,7 @@ traits.bone:94:40: BONE-TYPE-005: method argument type does not match parameter 
 29:29: BONE-MATCH-001: a text pattern requires an exact Text value
 @ tests/programs/types_accepted/traits.bone errors
 94:40: BONE-TYPE-005: method argument type does not match parameter type
-@ tests/programs/types_basic_rejected errors
+@written-type tests/programs/types_basic_rejected errors
 main.bone:4:12: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:8:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 main.bone:12:15: BONE-TYPE-003: if condition must have type Bool
@@ -1476,13 +1491,11 @@ main.bone:58:12: BONE-TYPE-006: function call has the wrong number of arguments
 main.bone:58:19: BONE-TYPE-012: named argument does not match a parameter
 main.bone:62:12: BONE-TYPE-006: function call has the wrong number of arguments
 main.bone:62:29: BONE-TYPE-012: parameter is supplied more than once
-main.bone:65:35: BONE-TYPE-009: type arguments do not match the type parameters of the type
 main.bone:65:42: BONE-TYPE-009: unresolved declared type
-main.bone:65:55: BONE-TYPE-009: type arguments do not match the type parameters of the type
 main.bone:65:62: BONE-TYPE-009: unresolved declared type
 main.bone:69:23: BONE-TYPE-009: type arguments do not match the type parameters of the type
 main.bone:69:47: BONE-TYPE-009: type arguments do not match the type parameters of the type
-@ tests/programs/types_basic_rejected/main.bone errors
+@written-type tests/programs/types_basic_rejected/main.bone errors
 4:12: BONE-TYPE-002: invalid operand types for binary operator
 8:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 12:15: BONE-TYPE-003: if condition must have type Bool
@@ -1499,9 +1512,7 @@ main.bone:69:47: BONE-TYPE-009: type arguments do not match the type parameters 
 58:19: BONE-TYPE-012: named argument does not match a parameter
 62:12: BONE-TYPE-006: function call has the wrong number of arguments
 62:29: BONE-TYPE-012: parameter is supplied more than once
-65:35: BONE-TYPE-009: type arguments do not match the type parameters of the type
 65:42: BONE-TYPE-009: unresolved declared type
-65:55: BONE-TYPE-009: type arguments do not match the type parameters of the type
 65:62: BONE-TYPE-009: unresolved declared type
 69:23: BONE-TYPE-009: type arguments do not match the type parameters of the type
 69:47: BONE-TYPE-009: type arguments do not match the type parameters of the type

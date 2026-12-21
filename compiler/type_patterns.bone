@@ -485,14 +485,22 @@ function inhabited(c: Checker, ty: Ty) -> Bool effects { pure } {
     return result != 1 && result != 2
 }
 
-/// 0 inhabited, 1 empty, 2 a cycle, 3 indeterminate.
+/// Whether a type may be empty because one it is made of is wrong.
+function may_be_empty(c: Checker, ty: Ty) -> Bool effects { pure } {
+    var steps = 0
+    return inhabitation(c, ty, [], 0, inout steps) == 4
+}
+
+/// 0 inhabited, 1 empty, 2 a cycle, 3 indeterminate, 4 as a type that is
+/// wrong turns out.
 function inhabitation(c: Checker, ty: Ty, stack: List<Ty>, depth: Int64, steps: inout Int64) -> Int64 effects { pure }
 decreases { 2 * (64 - depth) }
 {
     if depth >= 64 || steps >= 1024 { return 3 }
     steps += 1
     if ty == Ty.never { return 1 }
-    if ty is unknown | error | parameter(_, _) | self_type(_) { return 3 }
+    if ty == Ty.error { return 4 }
+    if ty is unknown | parameter(_, _) | self_type(_) { return 3 }
     if any seen in stack { seen == ty } { return 2 }
     let deeper = stack + [ty]
     if ty is tuple(elements) {
@@ -500,7 +508,7 @@ decreases { 2 * (64 - depth) }
         for element in elements {
             let child = inhabitation(c, element, deeper, depth + 1, inout steps)
             if child == 1 { return child }
-            if child == 3 { result = 3 } else if child == 2 && result == 0 { result = 2 }
+            result = combined(result, child)
         }
         return result
     }
@@ -514,9 +522,19 @@ decreases { 2 * (64 - depth) }
     for variant in variants_of(c, definition) {
         let constructor = fields_inhabitation(c, ty, definition, payload_of(variant), deeper, depth + 1, inout steps)
         if constructor == 0 { return 0 }
-        if constructor == 3 { result = 3 } else if constructor == 2 && result == 1 { result = 2 }
+        if constructor == 3 { result = 3 } else if constructor == 4 && result != 3 {
+            result = 4
+        } else if constructor == 2 && result == 1 { result = 2 }
     }
     return result
+}
+
+/// The inhabitation of a product, given that of its parts so far and of one
+/// more, neither of them empty.
+function combined(parts: Int64, part: Int64) -> Int64 effects { pure } {
+    if parts == 4 || part == 4 { return 4 }
+    if parts == 3 || part == 3 { return 3 }
+    return if part == 2 { 2 } else { parts }
 }
 
 function fields_inhabitation(c: Checker, owner: Ty, definition: Int64, fields: List<Field>, stack: List<Ty>,
@@ -528,7 +546,7 @@ decreases { 2 * (64 - depth) + 1 }
     for field in fields {
         let child = inhabitation(c, field_template(c, owner, definition, field), stack, depth, inout steps)
         if child == 1 { return child }
-        if child == 3 { result = 3 } else if child == 2 && result == 0 { result = 2 }
+        result = combined(result, child)
     }
     return result
 }

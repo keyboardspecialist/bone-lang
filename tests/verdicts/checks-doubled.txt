@@ -1854,10 +1854,13 @@ main.bone:28:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/follow_on_errors_rejected errors
 calls.bone:54:10: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:78:10: BONE-RESOLVE-001: duplicate declaration in module
+types.bone:91:10: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/follow_on_errors_rejected/calls.bone errors
 54:10: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/follow_on_errors_rejected/main.bone errors
 78:10: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/follow_on_errors_rejected/types.bone errors
+91:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/for_break_continue errors
 main.bone:63:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/for_break_continue/main.bone errors
@@ -2452,6 +2455,10 @@ main.bone:18:17: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:29:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/hex_literals/main.bone errors
 29:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/independent_errors_rejected errors
+main.bone:59:10: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/independent_errors_rejected/main.bone errors
+59:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/index_bracket_on_new_line errors
 main.bone:23:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/index_bracket_on_new_line/main.bone errors

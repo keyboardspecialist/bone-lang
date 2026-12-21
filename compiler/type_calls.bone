@@ -749,6 +749,10 @@ function update_type(c: inout Checker, expression: Expr) -> Ty effects { pure } 
         record_ty = member_template(base, c.representations[definition])
         definition = nominal_declaration(record_ty)
     }
+    if record_ty == Ty.error {
+        for field in fields { stray_type(inout c, field_value(field)) }
+        return Ty.error
+    }
     if definition < 0 || kind_of(c, definition) != DeclarationKind.record_ || is_intrinsic(c, definition) {
         for field in fields { stray_type(inout c, field_value(field)) }
         report_named(inout c, c_span(c, base_expression), "BONE-TYPE-011",

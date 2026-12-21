@@ -2,3 +2,15 @@
 # seed_differs.py describes. scripts/update-seed.sh empties this list.
 programs lexer_rejected: the seed stops on a comment whose bytes are not UTF-8
 programs manifest_utf8_rejected: the seed stops on a manifest whose bytes are not UTF-8, with JSON
+programs declaration_forms_rejected: the seed reports a type again for a wrong argument of it
+programs types_basic_rejected: the seed reports a type again for a wrong argument of it
+programs follow_on_errors_rejected: the seed reports what follows from a wrong written type
+programs independent_errors_rejected: the seed reports only the first wrong part of a function type
+corpus compiler/resolved.bone: the seed reports a type again for a wrong argument of it
+corpus compiler/types.bone: the seed reports a type again for a wrong argument of it
+unimported compiler/resolved.bone: the seed reports a type again for a wrong argument of it
+unimported compiler/types.bone: the seed reports a type again for a wrong argument of it
+retyped compiler/resolved.bone: the seed reports a type again for a wrong argument of it
+retyped compiler/types.bone: the seed reports a type again for a wrong argument of it
+quoted compiler/types.bone: the seed reports a type again for a wrong argument of it
+armless compiler/types.bone: the seed reports a type again for a wrong argument of it

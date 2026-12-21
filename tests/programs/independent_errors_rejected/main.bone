@@ -1,0 +1,57 @@
+module programs.independent_errors_rejected
+
+// Beside each `Option<Int64, Int64>` there is an error that no right type in
+// its place would avoid, which is reported too.
+capability Clock {
+    function at(hour: Int64) -> Int64 effects { pure }
+}
+
+enum Problem { odd, even }
+
+@entry
+public function entry(value: borrow Option<Int64, Int64>) -> Int64 effects { pure } { return 1 }
+
+trait Scaled {
+    function scaled(self: Self, by: Option<Int64, Int64>) -> Int64 effects { pure }
+    function halved(value: Option<Int64, Int64>) -> Int64 effects { pure }
+    function doubled(self: Self, by: Option<Int64, Int64>, plus: Int64) -> Int64 effects { pure }
+}
+
+/// `scaled` has a parameter too many, `halved` is missing, and `plus` is a
+/// Text.
+implementation Scaled for Int64 {
+    function scaled(self: Self, by: Int64, plus: Int64) -> Int64 effects { pure } { return self * by }
+    function doubled(self: Self, by: Int64, plus: Text) -> Int64 effects { pure } { return self * 2 }
+}
+
+capability Fast: Clock {
+    function at(hour: Option<Int64, Int64>) -> Text effects { pure } { return "late" }
+}
+
+implementation Scaled for Option<Int64, Int64> {
+    function tripled(self: Self) -> Int64 effects { pure } { return 3 }
+}
+
+function unknown_method(value: Int64) -> Int64 { return value.squared() }
+
+enum Two { nothing, broken(value: Option<Int64, Int64>) }
+
+function misses(two: Two) -> Int64 {
+    let first = match two {}
+    return match two { broken(_) => 1 }
+}
+
+record Both { arguments: List<Option<Int64, Int64>, Option<Int64, Int64>> }
+
+function callback(act: function(Option<Int64, Int64>, Option<Text, Text>) -> Option<Bool, Bool> effects { pure }) -> Int64 { return 1 }
+
+/// It can fail with a Problem whatever the other error is.
+function failing(value: Int64) -> Int64 effects { fails<Problem>, fails<Option<Int64, Int64>> } { return value }
+
+function unmarked(value: Int64) -> Int64 effects { pure } { return failing(value) }
+
+function undeclared(value: Int64) -> Int64 effects { pure } { return try failing(value) }
+
+function half(value: Int64) -> Int64 effects { pure } {
+    return try failing(value) recover { odd() => 1 }
+}
