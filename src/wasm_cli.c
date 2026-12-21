@@ -657,6 +657,8 @@ typedef struct {
     uint64_t steps;
     uint64_t other_steps;
     int64_t phase;
+    /* The steps the running phase took, once it has ended. */
+    uint64_t taken;
 } ProbeCall;
 
 /* `bone:argument(0)`: the input. */
@@ -673,11 +675,13 @@ static bool probe_input(void *context, BoneWasmHostCall *call, const int64_t *ar
 static bool probe_phase(void *context, BoneWasmHostCall *call, const int64_t *arguments,
     size_t argument_count, int64_t *result) {
     ProbeCall *probe = context;
+    uint64_t left = 0;
     if (argument_count != 1 || arguments[0] <= probe->phase || arguments[0] > PHASE_RENDERING
         || !bone_wasm_host_set_fuel(call,
-            arguments[0] == PHASE_RUNNING ? probe->steps : probe->other_steps)) {
+            arguments[0] == PHASE_RUNNING ? probe->steps : probe->other_steps, &left)) {
         return host_invalid_value(call);
     }
+    if (probe->phase == PHASE_RUNNING) probe->taken = probe->steps - left;
     probe->phase = arguments[0];
     *result = 0;
     return true;
@@ -754,13 +758,15 @@ static bool probe_text(const BoneWasmCliProgram *program, BoneHostValue *text) {
 }
 
 /* The Called of a call that ended as ran says (compiler/host.bone):
-   `[phase][ending][text]`, with an enum's value `[tag][payload...]`. */
+   `[phase][ending][text][steps]`, with an enum's value `[tag][payload...]`. */
 static bool probe_called(BoneWasmHostCall *call, const ProbeCall *probe,
     const BoneWasmHostOutcome *ran, int64_t call_depth, const BoneHostValue *text,
     int64_t *result) {
     int64_t ending[6] = {ran->status == BONE_WASM_HOST_RETURNED ? 0
         : ran->status == BONE_WASM_HOST_FAILED ? 1 : 2};
-    int64_t slots[3] = {0};
+    int64_t slots[4] = {0};
+    slots[3] = (int64_t)(probe->phase == PHASE_RUNNING ? probe->steps - ran->fuel_left
+        : probe->taken);
     if (ran->status == BONE_WASM_HOST_FAILED) {
         ending[1] = ran->failure_code;
         ending[2] = (int64_t)ran->failure_span_start;
@@ -772,7 +778,7 @@ static bool probe_called(BoneWasmHostCall *call, const ProbeCall *probe,
     return guest_object(call, &probe->phase, 1, &slots[0])
         && guest_object(call, ending, ran->status == BONE_WASM_HOST_FAILED ? 6 : 1, &slots[1])
         && guest_text(text->as.text.bytes, text->as.text.length, call, &slots[2])
-        && guest_object(call, slots, 3, result);
+        && guest_object(call, slots, 4, result);
 }
 
 /* ProbeModule.call(probe_module, name, input, limits) -> Called. */

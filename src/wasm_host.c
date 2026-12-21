@@ -136,8 +136,9 @@ bool bone_wasm_host_alloc(BoneWasmHostCall *call, size_t size, int64_t *address)
     return true;
 }
 
-bool bone_wasm_host_set_fuel(BoneWasmHostCall *call, uint64_t fuel) {
-    wasmtime_error_t *error = wasmtime_context_set_fuel(call->run->context, fuel);
+bool bone_wasm_host_set_fuel(BoneWasmHostCall *call, uint64_t fuel, uint64_t *was) {
+    wasmtime_error_t *error = wasmtime_context_get_fuel(call->run->context, was);
+    if (error == NULL) error = wasmtime_context_set_fuel(call->run->context, fuel);
     if (error != NULL) wasmtime_error_delete(error);
     return error == NULL;
 }
@@ -499,6 +500,10 @@ static void call_entry(Run *run) {
         outcome->value = result.of.i64;
     }
     free(arguments);
+    if (request->fuel != 0) {
+        error = wasmtime_context_get_fuel(run->context, &outcome->fuel_left);
+        if (error != NULL) wasmtime_error_delete(error);
+    }
 }
 
 static bool request_valid(const BoneWasmHostRequest *request, BoneWasmHostOutcome *outcome) {

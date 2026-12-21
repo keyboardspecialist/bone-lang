@@ -133,6 +133,8 @@ typedef struct {
     /* Owned bytes, not NUL-terminated; NULL when the failure carries no text. */
     char *failure_message;
     size_t failure_message_length;
+    /* The fuel left when the entry ended; 0 when it is not metered. */
+    uint64_t fuel_left;
     char error[256];
 } BoneWasmHostOutcome;
 
@@ -184,8 +186,9 @@ bool bone_wasm_host_instance_memory(BoneWasmHostInstance *instance, const uint8_
 bool bone_wasm_host_memory(BoneWasmHostCall *call, uint8_t **data, size_t *size);
 /* Allocates guest storage through the module's bone_alloc export. */
 bool bone_wasm_host_alloc(BoneWasmHostCall *call, size_t size, int64_t *address);
-/* Sets the fuel left to the entry call; false when it is not metered. */
-bool bone_wasm_host_set_fuel(BoneWasmHostCall *call, uint64_t fuel);
+/* Sets the fuel left to the entry call, and gives in was what was left; false
+   when it is not metered. */
+bool bone_wasm_host_set_fuel(BoneWasmHostCall *call, uint64_t fuel, uint64_t *was);
 /* Describes the failure a host function is about to report by returning false. */
 void bone_wasm_host_fail(BoneWasmHostCall *call, int32_t code,
     const char *message, size_t length);
