@@ -1758,14 +1758,12 @@ main.bone:70:80: BONE-TYPE-005: function argument type does not match parameter 
 @ tests/programs/effects_rejected/main.bone errors
 43:95: BONE-TYPE-005: function argument type does not match parameter type
 70:80: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/effects_rows errors
+@follow-on tests/programs/effects_rows errors
 accepted.bone:15:54: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-accepted.bone:343:70: BONE-TYPE-021: no trait method candidate for receiver type
 accepted.bone:343:76: BONE-TYPE-021: method call is ambiguous across trait implementations
 callback_authority.bone:5:66: BONE-EFFECT-010: callback effects require an explicit lexical capability authority
 callback_authority.bone:7:82: BONE-EFFECT-010: static authority is unavailable in callback function types
 callback_authority.bone:14:63: BONE-EFFECT-010: static authority is unavailable in callback function types
-rejected.bone:159:68: BONE-TYPE-021: no trait method candidate for receiver type
 rejected.bone:159:74: BONE-TYPE-021: method call is ambiguous across trait implementations
 @ tests/programs/effects_rows/accepted.bone errors
 15:54: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
@@ -2656,6 +2654,21 @@ main.bone:30:32: BONE-TYPE-005: function argument type does not match parameter 
 28:25: BONE-TYPE-005: function argument type does not match parameter type
 30:32: BONE-TYPE-005: function argument type does not match parameter type
 @corpus tests/programs/follow_on_errors_rejected errors
+ambiguous_methods.bone:26:5: BONE-TYPE-023: implementation method signature does not match its requirement
+ambiguous_methods.bone:38:5: BONE-TYPE-023: implementation method signature does not match its requirement
+ambiguous_methods.bone:50:5: BONE-TYPE-023: implementation method signature does not match its requirement
+ambiguous_methods.bone:62:5: BONE-TYPE-023: implementation method signature does not match its requirement
+ambiguous_methods.bone:74:5: BONE-TYPE-023: implementation method signature does not match its requirement
+ambiguous_methods.bone:83:74: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:85:69: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:87:70: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:89:79: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:91:76: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:94:67: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:97:74: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:97:80: BONE-TYPE-002: invalid operand types for binary operator
+ambiguous_methods.bone:97:99: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:100:72: BONE-TYPE-021: no trait method candidate for receiver type
 calls.bone:24:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 calls.bone:24:31: BONE-TYPE-005: function argument type does not match parameter type
 calls.bone:28:12: BONE-TYPE-006: function call has the wrong number of arguments
@@ -2699,6 +2712,22 @@ types.bone:68:23: BONE-TYPE-009: type arguments do not match the type parameters
 types.bone:73:57: BONE-TYPE-009: type arguments do not match the type parameters of the type
 types.bone:80:77: BONE-TYPE-009: type arguments do not match the type parameters of the type
 types.bone:87:68: BONE-TYPE-009: type arguments do not match the type parameters of the type
+@corpus tests/programs/follow_on_errors_rejected/ambiguous_methods.bone errors
+26:5: BONE-TYPE-023: implementation method signature does not match its requirement
+38:5: BONE-TYPE-023: implementation method signature does not match its requirement
+50:5: BONE-TYPE-023: implementation method signature does not match its requirement
+62:5: BONE-TYPE-023: implementation method signature does not match its requirement
+74:5: BONE-TYPE-023: implementation method signature does not match its requirement
+83:74: BONE-TYPE-021: method call is ambiguous across trait implementations
+85:69: BONE-TYPE-021: method call is ambiguous across trait implementations
+87:70: BONE-TYPE-021: method call is ambiguous across trait implementations
+89:79: BONE-TYPE-021: method call is ambiguous across trait implementations
+91:76: BONE-TYPE-021: method call is ambiguous across trait implementations
+94:67: BONE-TYPE-021: method call is ambiguous across trait implementations
+97:74: BONE-TYPE-021: method call is ambiguous across trait implementations
+97:80: BONE-TYPE-002: invalid operand types for binary operator
+97:99: BONE-TYPE-021: method call is ambiguous across trait implementations
+100:72: BONE-TYPE-021: no trait method candidate for receiver type
 @corpus tests/programs/follow_on_errors_rejected/calls.bone errors
 24:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 24:31: BONE-TYPE-005: function argument type does not match parameter type
@@ -6381,7 +6410,7 @@ main.bone:19:18: BONE-TYPE-005: function argument type does not match parameter 
 @ tests/programs/recursion_function_values/main.bone errors
 12:28: BONE-TYPE-013: record field value has the wrong type
 19:18: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/recursion_graph_rejected errors
+@corpus tests/programs/recursion_graph_rejected errors
 function_values.bone:36:1: BONE-ENTRY-002: a package may declare at most one @entry function
 helpers.bone:46:1: BONE-ENTRY-002: a package may declare at most one @entry function
 known_lambda.bone:30:1: BONE-ENTRY-002: a package may declare at most one @entry function
@@ -6390,6 +6419,7 @@ methods.bone:36:1: BONE-ENTRY-002: a package may declare at most one @entry func
 search_limit.bone:57:1: BONE-ENTRY-002: a package may declare at most one @entry function
 separate_cycles.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
 trait_clauses.bone:33:1: BONE-ENTRY-002: a package may declare at most one @entry function
+uncalled_methods.bone:61:1: BONE-ENTRY-002: a package may declare at most one @entry function
 @ tests/programs/recursion_graph_rejected/contract_calls_back.bone errors
 5:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
 7:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
@@ -6424,6 +6454,10 @@ trait_clauses.bone:33:1: BONE-ENTRY-002: a package may declare at most one @entr
 18:16: BONE-TYPE-002: invalid operand types for binary operator
 25:5: BONE-TYPE-023: implementation method signature does not match its requirement
 29:16: BONE-TYPE-002: invalid operand types for binary operator
+@corpus tests/programs/recursion_graph_rejected/uncalled_methods.bone errors
+8:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+12:5: BONE-TYPE-023: implementation method signature does not match its requirement
+21:5: BONE-TYPE-023: implementation method signature does not match its requirement
 @ tests/programs/recursion_helper_part errors
 main.bone:36:9: BONE-TYPE-008: match arms must produce the same type
 main.bone:45:38: BONE-TYPE-014: variant payload has the wrong type
@@ -8305,8 +8339,22 @@ impure.bone:16:10: BONE-TYPE-019: a function with type parameters or an effect-r
 impure.bone:19:12: BONE-TYPE-008: if branches must produce the same type
 impure.bone:23:5: BONE-TYPE-023: implementation method signature does not match its requirement
 not_data.bone:13:15: BONE-TYPE-002: invalid operand types for binary operator
-not_data.bone:25:1: BONE-TYPE-032: a clause of the trait passes 'Self' to a generic function, so 'Self' must be data, but Holder is or holds a capability or a function
+not_data.bone:25:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
 not_data.bone:34:5: BONE-TYPE-023: implementation method signature does not match its requirement
+not_data_collections.bone:69:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:73:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:77:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:81:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:85:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:89:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:93:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:97:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:102:5: BONE-TYPE-023: implementation method signature does not match its requirement
+not_data_written.bone:18:45: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+not_data_written.bone:19:22: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+not_data_written.bone:22:42: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+not_data_written.bone:23:25: BONE-TYPE-032: a type argument must be data, but (Holder, Int64) is or holds a capability or a function
+not_data_written.bone:24:16: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 @corpus tests/programs/trait_self_generic_rejected/bounds.bone errors
 12:16: BONE-TYPE-022: type argument does not satisfy its trait bound
 12:69: BONE-TYPE-005: function argument type does not match parameter type
@@ -8326,8 +8374,24 @@ not_data.bone:34:5: BONE-TYPE-023: implementation method signature does not matc
 23:5: BONE-TYPE-023: implementation method signature does not match its requirement
 @corpus tests/programs/trait_self_generic_rejected/not_data.bone errors
 13:15: BONE-TYPE-002: invalid operand types for binary operator
-25:1: BONE-TYPE-032: a clause of the trait passes 'Self' to a generic function, so 'Self' must be data, but Holder is or holds a capability or a function
+25:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
 34:5: BONE-TYPE-023: implementation method signature does not match its requirement
+@corpus tests/programs/trait_self_generic_rejected/not_data_collections.bone errors
+69:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+73:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+77:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+81:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+85:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+89:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+93:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+97:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+102:5: BONE-TYPE-023: implementation method signature does not match its requirement
+@corpus tests/programs/trait_self_generic_rejected/not_data_written.bone errors
+18:45: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+19:22: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+22:42: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+23:25: BONE-TYPE-032: a type argument must be data, but (Holder, Int64) is or holds a capability or a function
+24:16: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
 @follow-on tests/programs/trait_self_result errors
 main.bone:16:33: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:19:12: BONE-TYPE-002: invalid operand types for binary operator

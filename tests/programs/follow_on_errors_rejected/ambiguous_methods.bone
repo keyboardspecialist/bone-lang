@@ -1,0 +1,100 @@
+module programs.follow_on_errors_rejected.ambiguous_methods
+
+// Two traits give each type a method of one name. A call of it is reported
+// once, as ambiguous, and its value takes any type.
+trait Named {
+    function label(self: Self) -> Text effects { pure }
+
+    function value(self: Self) -> Int64 effects { pure }
+}
+
+trait Titled {
+    function label(self: Self) -> Text effects { pure }
+
+    function value(self: Self) -> Int64 effects { pure }
+}
+
+record Point { x: Int64 }
+
+enum Side { left, right }
+
+type Age = distinct Int64
+
+implementation Named for Point {
+    function label(self: Self) -> Text effects { pure } { return "" }
+
+    function value(self: Self) -> Int64 effects { pure } { return 1 }
+}
+
+implementation Titled for Point {
+    function label(self: Self) -> Text effects { pure } { return "" }
+
+    function value(self: Self) -> Int64 effects { pure } { return 1 }
+}
+
+implementation Named for Side {
+    function label(self: Self) -> Text effects { pure } { return "" }
+
+    function value(self: Self) -> Int64 effects { pure } { return 1 }
+}
+
+implementation Titled for Side {
+    function label(self: Self) -> Text effects { pure } { return "" }
+
+    function value(self: Self) -> Int64 effects { pure } { return 1 }
+}
+
+implementation Named for Age {
+    function label(self: Self) -> Text effects { pure } { return "" }
+
+    function value(self: Self) -> Int64 effects { pure } { return 1 }
+}
+
+implementation Titled for Age {
+    function label(self: Self) -> Text effects { pure } { return "" }
+
+    function value(self: Self) -> Int64 effects { pure } { return 1 }
+}
+
+implementation Named for (Int64, Bool) {
+    function label(self: Self) -> Text effects { pure } { return "" }
+
+    function value(self: Self) -> Int64 effects { pure } { return 1 }
+}
+
+implementation Titled for (Int64, Bool) {
+    function label(self: Self) -> Text effects { pure } { return "" }
+
+    function value(self: Self) -> Int64 effects { pure } { return 1 }
+}
+
+implementation Named for Int64 {
+    function label(self: Self) -> Text effects { pure } { return "" }
+
+    function value(self: Self) -> Int64 effects { pure } { return 1 }
+}
+
+implementation Titled for Int64 {
+    function label(self: Self) -> Text effects { pure } { return "" }
+
+    function value(self: Self) -> Int64 effects { pure } { return 1 }
+}
+
+function on_record(point: Point) -> Text effects { pure } { return point.label() }
+
+function on_enum(side: Side) -> Text effects { pure } { return side.label() }
+
+function on_distinct(age: Age) -> Text effects { pure } { return age.label() }
+
+function on_tuple(pair: (Int64, Bool)) -> Text effects { pure } { return pair.label() }
+
+function on_number(number: Int64) -> Text effects { pure } { return number.label() }
+
+// The method goes before the value the distinct type holds.
+function on_value(age: Age) -> Text effects { pure } { return age.value }
+
+// The result takes any type, and an argument is still checked.
+function on_result(point: Point) -> Bool effects { pure } { return point.label(1 + true) && point.label() == 5 }
+
+// No trait has this method, which is reported as before.
+function on_none(point: Point) -> Text effects { pure } { return point.name() }

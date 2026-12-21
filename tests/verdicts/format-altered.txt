@@ -1098,6 +1098,10 @@
 @ tests__programs__files_write_read_back__main.cut.bone error
 17:73: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__files_write_read_back__main.dropped.bone ok 3205d9c69a5b79ba
+@corpus tests__programs__follow_on_errors_rejected__ambiguous_methods.cut.bone error
+67:1: error[BONE-PARSE-001]: expected '}' after methods; found end of file
+@corpus tests__programs__follow_on_errors_rejected__ambiguous_methods.dropped.bone error
+52:1: error[BONE-PARSE-001]: expected 'function'; found implementation
 @corpus tests__programs__follow_on_errors_rejected__calls.cut.bone error
 35:44: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @corpus tests__programs__follow_on_errors_rejected__calls.dropped.bone error
@@ -3036,8 +3040,8 @@
 @ tests__programs__recursion_graph_rejected__lambda_values.cut.bone ok fa28737a1ca21754
 @ tests__programs__recursion_graph_rejected__lambda_values.dropped.bone error
 10:1: error[BONE-PARSE-001]: expected a name; found @
-@ tests__programs__recursion_graph_rejected__methods.cut.bone ok cb76792e3fbc9401
-@ tests__programs__recursion_graph_rejected__methods.dropped.bone ok 7d5690b8ab9895f5
+@corpus tests__programs__recursion_graph_rejected__methods.cut.bone ok df43c2b396af6218
+@corpus tests__programs__recursion_graph_rejected__methods.dropped.bone ok 293ac94b5f76c797
 @ tests__programs__recursion_graph_rejected__search_limit.cut.bone ok 4ec3ab8917c908b7
 @ tests__programs__recursion_graph_rejected__search_limit.dropped.bone error
 32:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
@@ -3048,6 +3052,9 @@
 24:32: error[BONE-PARSE-001]: expected '}' after methods; found end of file
 @ tests__programs__recursion_graph_rejected__trait_clauses.dropped.bone error
 21:1: error[BONE-PARSE-001]: expected 'function'; found record
+@corpus tests__programs__recursion_graph_rejected__uncalled_methods.cut.bone ok 85f4deb0eee92aa6
+@corpus tests__programs__recursion_graph_rejected__uncalled_methods.dropped.bone error
+34:1: error[BONE-PARSE-011]: expected an expression; found implementation
 @ tests__programs__recursion_helper_part__main.cut.bone error
 37:61: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__recursion_helper_part__main.dropped.bone ok 9754a227dbe5a23f
@@ -4109,6 +4116,13 @@
 25:34: error[BONE-PARSE-001]: expected '}' after methods; found end of file
 @corpus tests__programs__trait_self_generic_rejected__not_data.dropped.bone error
 20:5: error[BONE-PARSE-003]: expected a declaration; found identifier
+@corpus tests__programs__trait_self_generic_rejected__not_data_collections.cut.bone ok a1a8e011d0b45c01
+@corpus tests__programs__trait_self_generic_rejected__not_data_collections.dropped.bone error
+59:1: error[BONE-PARSE-001]: expected 'function'; found record
+@corpus tests__programs__trait_self_generic_rejected__not_data_written.cut.bone error
+22:66: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__trait_self_generic_rejected__not_data_written.dropped.bone error
+25:1: error[BONE-PARSE-003]: expected a declaration; found }
 @ tests__programs__trait_self_result__main.cut.bone ok 9dd1361b3ed99480
 @ tests__programs__trait_self_result__main.dropped.bone error
 31:9: error[BONE-PARSE-001]: expected 'function'; found return

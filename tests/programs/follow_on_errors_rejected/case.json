@@ -2,6 +2,13 @@
   "program": ".",
   "runs": [
     {
+      "name": "ambiguous_methods",
+      "command": "check",
+      "program": "ambiguous_methods.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
       "name": "calls",
       "command": "check",
       "program": "calls.bone",

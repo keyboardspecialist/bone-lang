@@ -28,7 +28,21 @@
       "program": "not_data.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "trait_self_generic_rejected/not_data.bone:25:1: error[BONE-TYPE-032]: a clause of the trait passes 'Self' to a generic function, so 'Self' must be data, but Holder is or holds a capability or a function\n"
+      "stderr": "trait_self_generic_rejected/not_data.bone:25:1: error[BONE-TYPE-032]: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function\n"
+    },
+    {
+      "name": "not_data_collections",
+      "command": "check",
+      "program": "not_data_collections.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "not_data_written",
+      "command": "check",
+      "program": "not_data_written.bone",
+      "status": 1,
+      "stdout": ""
     }
   ]
 }

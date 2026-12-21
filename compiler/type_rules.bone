@@ -740,7 +740,8 @@ function trait_method_named(c: Checker, declaration: Int64, name: Text) -> Int64
 
 /// The method a call on a value of receiver named name means: the trait, the
 /// implementation (or -1 for a trait's requirement) and the method's place in
-/// the one it is found in.
+/// the one it is found in, which is -1 when there is none and -2 when there
+/// are several, which it reports.
 function resolve_method(c: inout Checker, receiver: Ty, name: Span) -> (Int64, Int64, Int64) effects { pure } {
     let spelled = text_of(c, name)
     match receiver {
@@ -764,7 +765,7 @@ function resolve_method(c: inout Checker, receiver: Ty, name: Span) -> (Int64, I
         let (_, previous, _) = found
         if previous >= 0 {
             report(inout c, name, "BONE-TYPE-021", "method call is ambiguous across trait implementations")
-            return (-1, -1, -1)
+            return (-1, -1, -2)
         }
         found = (trait_of(c, item), item, method)
     }

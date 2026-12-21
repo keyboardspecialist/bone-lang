@@ -1,2 +1,5 @@
 # Where the seed and the current compiler differ on purpose, as
 # seed_differs.py describes. scripts/update-seed.sh empties this list.
+programs recursion_graph_rejected: the seed takes a method call through a type parameter as reaching only the implementations that some call selects
+programs trait_self_generic_rejected: the seed accepts Self in a type argument of a trait's clause where the implementation is for a type that is not data
+programs follow_on_errors_rejected: the seed reports an ambiguous method call twice

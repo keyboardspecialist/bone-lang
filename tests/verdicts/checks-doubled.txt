@@ -1852,9 +1852,12 @@ main.bone:28:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/files_write_read_back/main.bone errors
 28:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/follow_on_errors_rejected errors
+ambiguous_methods.bone:102:10: BONE-RESOLVE-001: duplicate declaration in module
 calls.bone:54:10: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:78:10: BONE-RESOLVE-001: duplicate declaration in module
 types.bone:91:10: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/follow_on_errors_rejected/ambiguous_methods.bone errors
+102:10: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/follow_on_errors_rejected/calls.bone errors
 54:10: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/follow_on_errors_rejected/main.bone errors
@@ -4461,7 +4464,7 @@ main.bone:30:17: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:38:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/recursion_function_values/main.bone errors
 38:17: BONE-RESOLVE-001: duplicate declaration in module
-@ tests/programs/recursion_graph_rejected errors
+@corpus tests/programs/recursion_graph_rejected errors
 contract_calls_back.bone:22:10: BONE-RESOLVE-001: duplicate declaration in module
 function_values.bone:36:1: BONE-ENTRY-002: a package may declare at most one @entry function
 function_values.bone:42:17: BONE-RESOLVE-001: duplicate declaration in module
@@ -4479,6 +4482,8 @@ separate_cycles.bone:6:1: BONE-ENTRY-002: a package may declare at most one @ent
 separate_cycles.bone:29:10: BONE-RESOLVE-001: duplicate declaration in module
 trait_clauses.bone:33:1: BONE-ENTRY-002: a package may declare at most one @entry function
 trait_clauses.bone:39:17: BONE-RESOLVE-001: duplicate declaration in module
+uncalled_methods.bone:61:1: BONE-ENTRY-002: a package may declare at most one @entry function
+uncalled_methods.bone:67:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/recursion_graph_rejected/contract_calls_back.bone errors
 22:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/recursion_graph_rejected/function_values.bone errors
@@ -4497,6 +4502,8 @@ trait_clauses.bone:39:17: BONE-RESOLVE-001: duplicate declaration in module
 29:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/recursion_graph_rejected/trait_clauses.bone errors
 39:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/recursion_graph_rejected/uncalled_methods.bone errors
+67:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/recursion_helper_part errors
 main.bone:58:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/recursion_helper_part/main.bone errors
@@ -6017,6 +6024,8 @@ bounds.bone:38:1: BONE-RESOLVE-001: duplicate declaration in module
 called_back.bone:45:17: BONE-RESOLVE-001: duplicate declaration in module
 impure.bone:26:1: BONE-RESOLVE-001: duplicate declaration in module
 not_data.bone:39:1: BONE-RESOLVE-001: duplicate declaration in module
+not_data_collections.bone:115:1: BONE-RESOLVE-001: duplicate declaration in module
+not_data_written.bone:34:1: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/trait_self_generic_rejected/bounds.bone errors
 38:1: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/trait_self_generic_rejected/called_back.bone errors
@@ -6025,6 +6034,10 @@ not_data.bone:39:1: BONE-RESOLVE-001: duplicate declaration in module
 26:1: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/trait_self_generic_rejected/not_data.bone errors
 39:1: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_generic_rejected/not_data_collections.bone errors
+115:1: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_generic_rejected/not_data_written.bone errors
+34:1: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/trait_self_result errors
 main.bone:63:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/trait_self_result/main.bone errors

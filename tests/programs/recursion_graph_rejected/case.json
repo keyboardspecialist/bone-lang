@@ -55,6 +55,12 @@
       "program": "trait_clauses.bone",
       "status": 1,
       "stdout": ""
+    },
+    {
+      "name": "uncalled_methods",
+      "program": "uncalled_methods.bone",
+      "status": 1,
+      "stdout": ""
     }
   ]
 }

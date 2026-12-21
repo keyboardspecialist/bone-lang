@@ -156,6 +156,9 @@ record Checker {
     /// The types written as arguments of a named type or of a type
     /// application, once resolved.
     argument_keys: Map<(Int64, Int64, Int64), ()>,
+    /// The traits with a clause in which `Self` is, or is inside, a type
+    /// argument: its implementations are for data.
+    self_arguments: Map<Int64, ()>,
     /// The function of the prelude chosen for each call of an overloaded
     /// name, by the key of the name.
     overloads: Map<(Int64, Int64, Int64), Int64>,
@@ -593,6 +596,7 @@ function new_checker(build: Build, resolution: Resolution) -> Checker effects { 
         depth_reported = false,
         later_alternative = 0,
         argument_keys = [:],
+        self_arguments = [:],
         overloads = [:],
         value_reads = [:],
         constructions = [:],
@@ -1121,11 +1125,21 @@ function argument_not_data(c: Checker, ty: Ty) -> Bool effects { pure } {
 }
 
 /// Every written type argument, of a type or of a call, that was resolved:
-/// it must be data (BONE-TYPE-032).
+/// it must be data (BONE-TYPE-032). In an implementation `Self` is its type;
+/// in a trait's clause self_arguments_are_data judges it.
 function written_arguments_are_data(c: inout Checker) -> () effects { pure } {
     for ((source, start, end), _) in c.argument_keys {
-        let some(ty) = get(c.written, (source, start, end)) else { continue }
-        if ty is error | unknown { continue }
+        let some(written) = get(c.written, (source, start, end)) else { continue }
+        if written is error | unknown { continue }
+        var ty = written
+        let owner = self_of(written)
+        if owner >= 0 {
+            if kind_of(c, owner) == DeclarationKind.implementation_ {
+                ty = replace_self(written, c.targets[owner])
+            } else if in_contract_of(c, owner, start) {
+                c.self_arguments[owner] = ()
+            }
+        }
         c.source = source
         if !is_data(c, ty) {
             report_named(inout c, Span { start, end }, "BONE-TYPE-032", "a type argument must be data, but ", ty,
@@ -1134,13 +1148,13 @@ function written_arguments_are_data(c: inout Checker) -> () effects { pure } {
     }
 }
 
-/// The trait whose `Self` the type is or mentions, or -1.
-function self_of(c: Checker, ty: Ty) -> Int64 effects { pure } {
+/// The trait or implementation whose `Self` the type is or mentions, or -1.
+function self_of(ty: Ty) -> Int64 effects { pure } {
     match ty {
-        self_type(declaration) => { return if kind_of(c, declaration) == DeclarationKind.trait_ { declaration } else { -1 } }
+        self_type(declaration) => { return declaration }
         applied(_, parts) | tuple(parts) => {
             for part in parts {
-                let found = self_of(c, part)
+                let found = self_of(part)
                 if found >= 0 { return found }
             }
         }
@@ -1149,24 +1163,32 @@ function self_of(c: Checker, ty: Ty) -> Int64 effects { pure } {
     return -1
 }
 
-/// A trait whose clauses pass a `Self` value to a generic function is
-/// implemented only for data: there the implementation's type is a type
-/// argument (BONE-TYPE-032).
-function self_arguments_are_data(c: inout Checker) -> () effects { pure } {
-    var passed: Map<Int64, ()> = [:]
-    for (_, (_, arguments)) in c.call_arguments {
-        for argument in arguments {
-            let trait_id = self_of(c, argument)
-            if trait_id >= 0 { passed[trait_id] = () }
+/// Whether the place in the declaration's source is in a clause of one of
+/// its methods other than `effects`, rather than in a signature.
+function in_contract_of(c: Checker, declaration: Int64, at: Int64) -> Bool effects { pure } {
+    return any method in members_of(c, declaration) {
+        any clause in method.clauses {
+            match clause {
+                precondition(span, _) | postcondition(span, _) | failure(span, _) | measure(span, _) => {
+                    span.start <= at && at < span.end
+                }
+                _ => false
+            }
         }
     }
-    if length(passed) == 0 { return }
+}
+
+/// A trait with a clause in which `Self` is, or is inside, a type argument is
+/// implemented only for data: there the implementation's type takes its place
+/// (BONE-TYPE-032).
+function self_arguments_are_data(c: inout Checker) -> () effects { pure } {
+    if length(c.self_arguments) == 0 { return }
     for index in 0 .. length(c.entries) {
         if c.entries[index].declared.lambda || kind_of(c, index) != DeclarationKind.implementation_ { continue }
-        if get(passed, trait_of(c, index)) is none || is_data(c, c.targets[index]) { continue }
+        if get(c.self_arguments, trait_of(c, index)) is none || is_data(c, c.targets[index]) { continue }
         c.source = c.entries[index].declared.source
         report_named(inout c, item_span(c, index), "BONE-TYPE-032",
-            "a clause of the trait passes 'Self' to a generic function, so 'Self' must be data, but ", c.targets[index],
+            "'Self' is in a type argument in a clause of the trait, so it must be data, but ", c.targets[index],
             " is or holds a capability or a function")
     }
 }
