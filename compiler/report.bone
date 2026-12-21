@@ -6,7 +6,7 @@ use lexer.Diagnostic
 use load.{Build, Given, Located, Naming, Read, load, load_files, located_in_source_order, plain_naming}
 use resolver.resolve
 use syntax.Span
-use typecheck.{Bounded, lower_build}
+use typecheck.{BoundaryFacts, Bounded, lower_build}
 
 /// A diagnostic as `bone check` reports it: the file it is in, named as
 /// diagnostics name it, that file's bytes, the diagnostic, and the second
@@ -114,8 +114,12 @@ public function reported_boundaries(boundaries: List<Bounded>) -> List<Reported>
 /// What checking the program at path gives: why it cannot be loaded, its
 /// diagnostics, or its build, its IR and the number of declarations in the
 /// files of its root package, lambdas included, as the summary of `bone
-/// check` counts them.
-public enum Checked { unloadable(message: Text), rejected(diagnostics: List<Reported>), accepted(build: Build, ir: Ir, declarations: Int64) }
+/// check` counts them, and what the contract tools need of its boundaries.
+public enum Checked {
+    unloadable(message: Text),
+    rejected(diagnostics: List<Reported>),
+    accepted(build: Build, ir: Ir, declarations: Int64, facts: BoundaryFacts),
+}
 
 /// Loads, resolves, checks and lowers the program at path below source as
 /// `bone check` does, its files named by naming.
@@ -142,12 +146,12 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
     return match lower_build(build, resolution, path) {
         rejected(diagnostics, boundaries) => Checked.rejected(reported_sources(build, diagnostics)
             + reported_boundaries(boundaries))
-        lowered(ir) => {
+        lowered(ir, facts) => {
             var declarations = 0
             for declared in resolution.declarations {
                 if build.sources[declared.source].package == 0 { declarations += 1 }
             }
-            Checked.accepted(build, ir, declarations)
+            Checked.accepted(build, ir, declarations, facts)
         }
     }
 }
@@ -268,7 +272,7 @@ effects {
                 console.write(section(path, "errors", lines))
                 continue
             }
-            accepted(build, _, declarations) => {
+            accepted(build, _, declarations, _) => {
                 if options.json {
                     ["[]"]
                 } else {

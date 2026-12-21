@@ -1504,7 +1504,9 @@ static int bone_contracts_path(const char *path, bool json, BoneContractViewOpti
 }
 
 /* Compiles path like `bone check`; on failure renders why (naming side when
-   given) and returns NULL. */
+   given) and returns NULL. Nothing calls it since `bone diff` runs on the
+   embedded compiler. */
+__attribute__((unused))
 static BoneCompilationSession *bone_compile_checked(const char *path, const char *side) {
     BoneCompilationSession *session = bone_compilation_create();
     if (session == NULL) {
@@ -1534,28 +1536,22 @@ static BoneCompilationSession *bone_compile_checked(const char *path, const char
     return NULL;
 }
 
-static int bone_diff_command(const char *old_path, const char *new_path,
-    BoneContractDiffSource source) {
-    BoneCompilationSession *old_session = bone_compile_checked(old_path, "old");
-    BoneCompilationSession *new_session = bone_compile_checked(new_path, "new");
-    int result = 1;
-    if (old_session != NULL && new_session != NULL) {
-        if (bone_compilation_contract_diff_render(stdout, old_session, new_session, source)) {
-            result = 0;
-        }
-        else fputs("bone: cannot construct contract delta\n", stderr);
-    }
-    bone_compilation_free(old_session);
-    bone_compilation_free(new_session);
-    return result;
-}
-
 /* What a contract tool that writes nothing does with the files it would
    rewrite. */
 static bool bone_commit_nothing(void *context, const BoneWasmCliWrite *writes, size_t count) {
     (void)context;
     (void)writes;
     return count == 0;
+}
+
+/* `bone diff`, on the embedded compiler (compiler/tools.bone). */
+static int bone_diff_command(const char *old_path, const char *new_path,
+    BoneContractDiffSource source) {
+    const char *lines = source == BONE_DIFF_SOURCE_NONE ? "none"
+        : source == BONE_DIFF_SOURCE_ALL ? "all" : "where-needed";
+    const char *arguments[] = {"--diff", lines, old_path, new_path};
+    const bool operands[] = {false, false, true, true};
+    return bone_wasm_cli_tool(arguments, operands, 4, NULL, 0, bone_commit_nothing, NULL);
 }
 
 /* `bone show`, on the embedded compiler (compiler/tools.bone). */

@@ -672,7 +672,7 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
             return [err(failure("bone: '" + operand.shown + "' does not check; the patch was not applied\n",
                 human(diagnostics))), exit(1)]
         }
-        accepted(build, _, _) => (build, index_build(build))
+        accepted(build, _, _, _) => (build, index_build(build))
     }
     let package = Package { path = operand.shown, directory = old_build.packaged }
     var resolver = Resolver { index = old, package, name, errors = "" }
@@ -707,7 +707,7 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
     let new = match check_files(source, prelude, resolution, path, naming, Option.some(given)) {
         unloadable(message) => { return [err(heading + "bone: " + message + "\n"), exit(1)] }
         rejected(diagnostics) => { return [err(failure(heading, human(diagnostics))), exit(1)] }
-        accepted(build, _, _) => reindexed(old, changed, build)
+        accepted(build, _, _, _) => reindexed(old, changed, build)
     }
     var report = report_operations(package, operations, old, new)
     var records: List<Text> = []
