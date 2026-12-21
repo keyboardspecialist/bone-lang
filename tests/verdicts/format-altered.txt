@@ -2267,6 +2267,9 @@
 16:32: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__memory_map_remove_churn__main.dropped.bone error
 23:1: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__memory_record_order__main.cut.bone error
+84:6: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__memory_record_order__main.dropped.bone ok 5d3934c4826abf14
 @ tests__programs__memory_recover_churn__main.cut.bone error
 32:20: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__memory_recover_churn__main.dropped.bone error
@@ -2984,6 +2987,14 @@
 @ tests__programs__record_update_generic_wrapped__main.dropped.bone ok 4fb2a9b86696e0c8
 @ tests__programs__record_update_try__main.cut.bone ok b890632c0c2fbe56
 @ tests__programs__record_update_try__main.dropped.bone ok db326e6e2553109d
+@corpus tests__programs__record_written_order__main.cut.bone error
+85:127: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__record_written_order__main.dropped.bone ok b9fc141a1b0a4488
+@corpus tests__programs__record_written_order__moved_by_update.cut.bone ok 9e2aca0871dafaf6
+@corpus tests__programs__record_written_order__moved_by_update.dropped.bone ok 0ecea42f25a1fd1d
+@corpus tests__programs__record_written_order__used_after_move.cut.bone ok 7e5c8d87ccf0822b
+@corpus tests__programs__record_written_order__used_after_move.dropped.bone error
+14:1: error[BONE-PARSE-011]: expected an expression; found @
 @ tests__programs__recursion_deep_nesting__main.cut.bone error
 18:39: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__recursion_deep_nesting__main.dropped.bone error
@@ -4059,6 +4070,26 @@
 @ tests__programs__trait_method_recursion__main.cut.bone error
 23:24: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__trait_method_recursion__main.dropped.bone ok aab4f391bed20172
+@corpus tests__programs__trait_self_generic__main.cut.bone error
+56:85: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__trait_self_generic__main.dropped.bone error
+43:5: error[BONE-PARSE-003]: expected a declaration; found var
+@corpus tests__programs__trait_self_generic__ordering__ordered.cut.bone ok cf0bf35a89de3ce6
+@corpus tests__programs__trait_self_generic__ordering__ordered.dropped.bone error
+35:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+@corpus tests__programs__trait_self_generic_rejected__bounds.cut.bone ok 0eb2a759d132d041
+@corpus tests__programs__trait_self_generic_rejected__bounds.dropped.bone ok 73985a5f60be0a8e
+@corpus tests__programs__trait_self_generic_rejected__called_back.cut.bone error
+29:25: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found end of file
+@corpus tests__programs__trait_self_generic_rejected__called_back.dropped.bone error
+23:5: error[BONE-PARSE-003]: expected a declaration; found identifier
+@corpus tests__programs__trait_self_generic_rejected__impure.cut.bone error
+16:80: error[BONE-PARSE-001]: expected a function body; found end of file
+@corpus tests__programs__trait_self_generic_rejected__impure.dropped.bone ok c7b657d6850935ae
+@corpus tests__programs__trait_self_generic_rejected__not_data.cut.bone error
+25:34: error[BONE-PARSE-001]: expected '}' after methods; found end of file
+@corpus tests__programs__trait_self_generic_rejected__not_data.dropped.bone error
+20:5: error[BONE-PARSE-003]: expected a declaration; found identifier
 @ tests__programs__trait_self_result__main.cut.bone ok 9dd1361b3ed99480
 @ tests__programs__trait_self_result__main.dropped.bone error
 31:9: error[BONE-PARSE-001]: expected 'function'; found return

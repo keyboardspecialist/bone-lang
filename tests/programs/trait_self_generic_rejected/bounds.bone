@@ -1,0 +1,36 @@
+module programs.trait_self_generic_rejected.bounds
+
+trait Shown {
+    function show(self: Self) -> Text effects { pure }
+}
+
+// In a trait's clause `Self` satisfies the trait's own bound and no other,
+// though every type here that implements the one implements the other, and a
+// list of `Self` satisfies none, though a list implements the trait.
+trait Ordered {
+    function less(self: Self, other: Self) -> Bool effects { pure }
+    requires { listed([self, other]) && listed(self) && equal(self, 1) }
+    ensures { shown(self) != shown(other) }
+}
+
+function shown<T: Shown>(value: T) -> Text effects { pure } { return value.show() }
+
+function listed<T: Ordered>(value: T) -> Bool effects { pure } { return true }
+
+function equal<T>(a: T, b: T) -> Bool effects { pure } { return a == b }
+
+record Point {
+    x: Int64,
+}
+
+implementation Shown for Point {
+    function show(self: Self) -> Text effects { pure } { return to_text(self.x) }
+}
+
+implementation Ordered for Point {
+    function less(self: Self, other: Self) -> Bool effects { pure } { return self.x < other.x }
+}
+
+implementation Ordered for List<Point> {
+    function less(self: Self, other: Self) -> Bool effects { pure } { return length(self) < length(other) }
+}

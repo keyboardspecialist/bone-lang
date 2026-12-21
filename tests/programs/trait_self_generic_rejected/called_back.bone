@@ -1,0 +1,43 @@
+module programs.trait_self_generic_rejected.called_back
+
+// `less` calls `same` in its contract and `same` calls `less`: a cycle
+// through a contract, which a measure does not bound.
+trait Ordered {
+    function less(self: Self, other: Self) -> Bool effects { pure }
+    ensures { !(result && same(self, other)) }
+}
+
+function same<T: Ordered>(a: T, b: T) -> Bool effects { pure } { return !a.less(b) && !b.less(a) }
+
+// Here the cycle passes through a method that nothing but the generic
+// function calls.
+trait Ranked {
+    function above(self: Self, other: Self) -> Bool effects { pure }
+    ensures { result || level(self) == level(other) || true }
+
+    function rank(self: Self) -> Int64 effects { pure }
+}
+
+function level<T: Ranked>(value: T) -> Int64 effects { pure } { return value.rank() }
+
+record Point {
+    x: Int64,
+}
+
+implementation Ordered for Point {
+    function less(self: Self, other: Self) -> Bool effects { pure }
+    decreases { self.x }
+    { return self.x < other.x }
+}
+
+implementation Ranked for Point {
+    function above(self: Self, other: Self) -> Bool effects { pure } { return self.x > other.x }
+
+    function rank(self: Self) -> Int64 effects { pure } {
+        return if self.above(Point { x = 0 }) { self.x } else { 0 }
+    }
+}
+
+public function compare(a: Int64, b: Int64) -> Bool effects { pure } {
+    return Point { x = a }.less(Point { x = b }) || Point { x = b }.above(Point { x = a })
+}

@@ -242,7 +242,8 @@ public enum ExprKind {
     unary(operator: Kind, operand: IrExpr),
     binary(operator: Kind, left: IrExpr, right: IrExpr),
     call(call: Call),
-    /// A record from its fields; with a base, an update of it.
+    /// A record from its fields, each operand naming the field it supplies
+    /// and evaluated in this order; with a base, an update of it.
     record_(definition: Int64, fields: List<Operand>, base: Option<IrExpr>, wrapper: Int64),
     tuple(operands: List<Operand>),
     variant(id: Int64),

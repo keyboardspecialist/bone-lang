@@ -1,0 +1,65 @@
+module ordered
+
+public enum Trouble { unranked }
+
+/// Values in an order. The clauses pass values of type `Self`, and of types
+/// that contain it, to generic functions of this module.
+public trait Ordered {
+    function less(self: Self, other: Self) -> Bool effects { pure }
+    requires { copied(self).rank() == self.rank() }
+    ensures {
+        !(result && same(self, other))
+        result == same<Self>(lowest([self, other]), self) || same(self, other)
+        all value in [self, other] { is_among([other, self], value) }
+    }
+
+    function rank(self: Self) -> Int64 effects { pure }
+
+    function raised(self: Self, by: Int64) -> Self effects { fails<Trouble> }
+    ensures { rank_or(Option.some(result), 0) == old(rank_or(Option.some(self), 0)) + by }
+    fails {
+        Trouble.unranked when rank_or(Option.some(self), 0) < 0
+    }
+
+    function reset(self: inout Self) -> () effects { pure }
+    ensures { same(self, lowest([self, old(copied(self))])) }
+}
+
+public function same<T: Ordered>(a: T, b: T) -> Bool effects { pure } { return a.rank() == b.rank() }
+
+function copied<T>(value: T) -> T effects { pure } { return value }
+
+function is_among<T>(values: List<T>, wanted: T) -> Bool effects { pure } {
+    return any value in values { value == wanted }
+}
+
+function lowest<T: Ordered>(values: List<T>) -> T effects { pure }
+requires { length(values) > 0 }
+{
+    var found = values[0]
+    for value in values {
+        if value.rank() < found.rank() { found = value }
+    }
+    return found
+}
+
+function rank_or<T: Ordered>(value: Option<T>, other: Int64) -> Int64 effects { pure } {
+    return match value {
+        some(inner) => inner.rank()
+        none => other
+    }
+}
+
+implementation Ordered for Text {
+    function less(self: Self, other: Self) -> Bool effects { pure } { return length(self) < length(other) }
+
+    function rank(self: Self) -> Int64 effects { pure } { return length(self) }
+
+    function raised(self: Self, by: Int64) -> Self effects { fails<Trouble> } {
+        var text = self
+        for _ in 0 .. by { text += "+" }
+        return text
+    }
+
+    function reset(self: inout Self) -> () effects { pure } { self = "" }
+}
