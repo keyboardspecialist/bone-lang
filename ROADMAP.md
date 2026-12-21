@@ -32,8 +32,8 @@ built with programs in `tests/programs`.
    Swift's rule for `try`, so one `try` covers every failing call in its
    operand.
 2. **Probes** ([docs/design/probes.md](docs/design/probes.md)): functions run
-   as WebAssembly; next the runs of `bone patch`, then comparing two
-   compilers.
+   as WebAssembly, in `--evidence`, `bone diff` and `bone patch`; next
+   comparing two compilers (stage 6), then methods after v0.1.
 
 ## Proposals waiting on the owner
 
@@ -60,8 +60,8 @@ that break a contract only on inputs no caller produces (static checks
 address that). Open:
 
 - `bone merge` does not run the behavior check or merge manifests.
-- `bone patch` runs nothing yet
-  ([docs/design/probes.md](docs/design/probes.md)); methods after v0.1.
+- Methods of implementations are not run
+  ([docs/design/probes.md](docs/design/probes.md)); after v0.1.
 - Contract clauses are compared as text; private declarations have no
   identity that survives a rename.
 

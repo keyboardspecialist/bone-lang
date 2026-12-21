@@ -18,8 +18,9 @@ concurrency:
 # jobs run the bootstrap checks first, the fixed point (E builds C, B = C)
 # and the seed reproducing itself (A = seed when seed/source.sha256 matches
 # the sources; skipped otherwise), then the rest of the suite. Its tests
-# contracts_cli and diff_cli compare reports of `bone contracts --evidence` and
-# of `bone diff` with recorded ones, so both jobs must print the same reports,
+# contracts_cli, diff_cli and patch_cli compare reports of `bone contracts
+# --evidence`, of `bone diff` and of `bone patch` rejecting a patch with
+# recorded ones, so both jobs must print the same reports,
 # byte for byte. The Linux job then checks, on twenty recorded changes, that
 # `bone diff` runs every function that could behave differently
 # (tests/diff_cli/selection.py), which is too slow for the suite.
