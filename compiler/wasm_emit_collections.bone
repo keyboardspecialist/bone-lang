@@ -456,6 +456,7 @@ function define_render_text(ir: Ir, e: inout Emitter, c: inout Code, quoted: Boo
     let letters = [34, 92, 110, 114, 116]
     if quoted { render_constant(ir, inout e, inout c, 34) }
     loop_while(inout c)
+    if e.probes.active { render_plain(ir, inout e, inout c, text, index, quoted, escaped + 1) }
     local_get(inout c, index)
     first_word(inout c, text)
     i64_lt_u(inout c)
@@ -519,6 +520,7 @@ function define_render_text(ir: Ir, e: inout Emitter, c: inout Code, quoted: Boo
     increment(inout c, index)
     next_iteration(inout c)
     if quoted { render_constant(ir, inout e, inout c, 34) }
+    if e.probes.active { return 6 }
     return if quoted { 3 } else { 2 }
 }
 

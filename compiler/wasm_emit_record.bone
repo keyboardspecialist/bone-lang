@@ -3,6 +3,7 @@ module wasm
 use ir.Ir
 use wasm_encode.{
     Code,
+    append,
     call,
     code,
     drop,
@@ -10,17 +11,25 @@ use wasm_encode.{
     end,
     global_get,
     global_set,
+    i32_and,
     i32_const,
     i32_wrap_i64,
     i64,
     i64_add,
+    i64_and,
     i64_const,
+    i64_eq,
     i64_ge_u,
     i64_gt_u,
+    i64_le_u,
     i64_lt_u,
+    i64_mul,
     i64_ne,
+    i64_or,
     i64_shl,
+    i64_shr_u,
     i64_store,
+    i64_sub,
     if_,
     local_get,
     local_set,
@@ -33,7 +42,7 @@ use wasm_encode.{
 // (docs/wasm-backend.md, Modules of probes). The body of each function to be
 // recorded begins with a test of `bone.recording`, which only `test:N` sets:
 // the address of a table with an entry for each such function, `[calls]
-// [kept][texts...]`. When it is set, the function's recorder renders the
+// [kept]`, then for each kept its text's hash and the text. When it is set, the function's recorder renders the
 // arguments, and record_keep adds the text to the entry and to the log, the
 // outcome of the export, unless it is there. The log is whole at every moment,
 // since the test may be stopped at any.
@@ -44,12 +53,13 @@ public function calls_kept() -> Int64 effects { pure } { return 40 }
 function calls_looked_at() -> Int64 effects { pure } { return 400 }
 function call_bytes() -> Int64 effects { pure } { return 65536 }
 
-/// The slots of an entry of the table: calls, kept, and the texts from
-/// entry_texts on.
+/// The slots of an entry of the table: calls, kept, and from entry_texts on
+/// two for each kept, its text's hash and the text. Texts are often long and
+/// alike but for their ends, so few are compared.
 function entry_calls() -> Int64 effects { pure } { return 0 }
 function entry_kept() -> Int64 effects { pure } { return 1 }
 function entry_texts() -> Int64 effects { pure } { return 2 }
-function entry_bytes() -> Int64 effects { pure } { return 8 * (entry_texts() + calls_kept()) }
+function entry_bytes() -> Int64 effects { pure } { return 8 * (entry_texts() + 2 * calls_kept()) }
 
 public function recording_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.recording", i64()) }
 
@@ -135,17 +145,14 @@ function return_if(c: inout Code) -> () effects { pure } {
 
 /// (entry, most): adds the text in `bone.render` to the entry and the log,
 /// unless it takes more than most bytes or the entry has it; then it is freed.
-/// The log's length covers the new bytes only once they are there, and a larger
-/// block takes the log's place only once it holds the same.
 public function define_record_keep(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
     let entry = 0
     let most = 1
     let text = 2
     let at = 3
     let place = 4
-    let log = 5
-    let total = 6
-    let grown = 7
+    let hash = 5
+    let log = 6
     let free_block = routine(ir, inout e, Routine.free_block)
     global_get(inout c, render_global(inout e))
     local_set(inout c, text)
@@ -157,6 +164,9 @@ public function define_record_keep(ir: Ir, e: inout Emitter, c: inout Code) -> I
     call(inout c, free_block)
     return_(inout c)
     end(inout c)
+    local_get(inout c, text)
+    call(inout c, routine(ir, inout e, Routine.text_hash))
+    local_set(inout c, hash)
     local_get(inout c, entry)
     local_set(inout c, place)
     loop_while(inout c)
@@ -165,6 +175,10 @@ public function define_record_keep(ir: Ir, e: inout Emitter, c: inout Code) -> I
     i64_lt_u(inout c)
     exit_unless(inout c)
     load_slot(inout c, place, entry_texts())
+    local_get(inout c, hash)
+    i64_eq(inout c)
+    if_(inout c, empty())
+    load_slot(inout c, place, entry_texts() + 1)
     local_get(inout c, text)
     call(inout c, routine(ir, inout e, Routine.text_equal))
     if_(inout c, empty())
@@ -172,52 +186,223 @@ public function define_record_keep(ir: Ir, e: inout Emitter, c: inout Code) -> I
     call(inout c, free_block)
     return_(inout c)
     end(inout c)
+    end(inout c)
     increment(inout c, at)
-    local_plus(inout c, place, 8)
+    local_plus(inout c, place, 16)
     local_set(inout c, place)
     next_iteration(inout c)
-    store_slot(inout c, place, entry_texts(), local_code(text))
+    store_slot(inout c, place, entry_texts(), local_code(hash))
+    store_slot(inout c, place, entry_texts() + 1, local_code(text))
     store_slot(inout c, entry, entry_kept(), next_code(at))
 
-    global_get(inout c, probe_text_global(inout e))
-    local_set(inout c, log)
-    first_word(inout c, log)
+    var bytes = code()
+    local_plus(inout bytes, text, 8)
+    let held = probe_text_global(inout e)
+    append_bytes(ir, inout e, inout c, held, bytes, slot_of(text, 0), log)
+    return 5
+}
+
+// Rendering in a module of probes, where it is most of the work. The routines
+// of other modules append byte by byte (wasm_emit_collections.bone); these
+// append what needs no escape at once.
+
+/// Gives the text in the global held room for as many more bytes as added
+/// says, in a larger block when its own has too little. Leaves the text in the
+/// local text too.
+function give_room(ir: Ir, e: inout Emitter, c: inout Code, held: Int64, added: Code, text: Int64) -> () effects { pure } {
+    global_get(inout c, held)
+    local_set(inout c, text)
+    local_get(inout c, text)
+    append(inout c, added)
+    call(inout c, routine(ir, inout e, Routine.text_room))
+    global_set(inout c, held)
+    global_get(inout c, held)
+    local_get(inout c, text)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    local_get(inout c, text)
+    call(inout c, routine(ir, inout e, Routine.free_block))
+    global_get(inout c, held)
+    local_set(inout c, text)
+    end(inout c)
+}
+
+/// Appends count bytes from address on to the text in the global held, which
+/// is whole at every moment: its length covers them only once they are there.
+/// Uses the local text.
+function append_bytes(ir: Ir, e: inout Emitter, c: inout Code, held: Int64, address: Code, count: Code, text: Int64) -> () effects { pure } {
+    give_room(ir, inout e, inout c, held, count, text)
+    text_end(inout c, text)
+    append(inout c, address)
+    i32_wrap_i64(inout c)
+    append(inout c, count)
+    i32_wrap_i64(inout c)
+    memory_copy(inout c)
+    address_of(inout c, text)
+    first_word(inout c, text)
+    append(inout c, count)
+    i64_add(inout c)
+    i64_store(inout c, 0)
+}
+
+/// Pushes the i32 address after the last byte of the text in local `text`.
+function text_end(c: inout Code, text: Int64) -> () effects { pure } {
+    local_plus(inout c, text, 8)
     first_word(inout c, text)
     i64_add(inout c)
-    local_set(inout c, total)
-    local_plus(inout c, total, 8)
-    block_room(ir, inout e, inout c, log)
-    i64_gt_u(inout c)
+    i32_wrap_i64(inout c)
+}
+
+/// (text, added) -> the text, or a copy of it with twice the room it needs,
+/// when its block has no room for added more bytes.
+public function define_text_room(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let text = 0
+    let added = 1
+    let length = 2
+    let grown = 3
+    first_word(inout c, text)
+    local_set(inout c, length)
+    local_get(inout c, length)
+    local_get(inout c, added)
+    i64_add(inout c)
+    local_set(inout c, grown)
+    local_plus(inout c, grown, 8)
+    block_room(ir, inout e, inout c, text)
+    i64_le_u(inout c)
     if_(inout c, empty())
-    local_get(inout c, total)
+    local_get(inout c, text)
+    return_(inout c)
+    end(inout c)
+    local_get(inout c, grown)
     i64_const(inout c, 1)
     i64_shl(inout c)
     local_set(inout c, grown)
     alloc_text(ir, inout e, inout c, grown)
     local_set(inout c, grown)
-    // The log's length, then as many bytes.
-    store_slot(inout c, grown, 0, slot_of(log, 0))
-    first_word(inout c, log)
-    local_set(inout c, at)
-    copy_text_bytes(inout c, grown, log, at)
+    store_slot(inout c, grown, 0, local_code(length))
+    copy_text_bytes(inout c, grown, text, length)
     local_get(inout c, grown)
-    global_set(inout c, probe_text_global(inout e))
-    local_get(inout c, log)
-    call(inout c, free_block)
-    local_get(inout c, grown)
-    local_set(inout c, log)
-    end(inout c)
-    local_plus(inout c, log, 8)
-    first_word(inout c, log)
-    i64_add(inout c)
-    i32_wrap_i64(inout c)
+    return 2
+}
+
+/// Appends the bytes of the text in local `text` from byte `index` on that
+/// are rendered as they are to `bone.render`, all of them unless quoted, and
+/// moves `index` past them. Uses three locals from `first` on.
+public function render_plain(ir: Ir, e: inout Emitter, c: inout Code, text: Int64, index: Int64, quoted: Bool, first: Int64) -> () effects { pure } {
+    let start = first
+    let byte = first + 1
+    local_get(inout c, index)
+    local_set(inout c, start)
+    if quoted {
+        loop_while(inout c)
+        local_get(inout c, index)
+        first_word(inout c, text)
+        i64_lt_u(inout c)
+        exit_unless(inout c)
+        text_byte_at(inout c, text, index)
+        local_set(inout c, byte)
+        local_get(inout c, byte)
+        i64_const(inout c, 32)
+        i64_ge_u(inout c)
+        for escaped in [34, 92, 127] {
+            local_get(inout c, byte)
+            i64_const(inout c, escaped)
+            i64_ne(inout c)
+            i32_and(inout c)
+        }
+        exit_unless(inout c)
+        increment(inout c, index)
+        next_iteration(inout c)
+    } else {
+        first_word(inout c, text)
+        local_set(inout c, index)
+    }
+    var address = code()
+    local_plus(inout address, text, 8)
+    local_get(inout address, start)
+    i64_add(inout address)
+    var count = code()
+    local_get(inout count, index)
+    local_get(inout count, start)
+    i64_sub(inout count)
+    let render = render_global(inout e)
+    append_bytes(ir, inout e, inout c, render, address, count, first + 2)
+}
+
+/// Appends the bytes in local 0 as `[0x00, 0x61]`, as render_bytes does; the
+/// locals it uses.
+public function render_bytes_at_once(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let index = 1
+    let text = 2
+    let next = 3
+    let pair = 4
+    render_static(ir, inout e, inout c, "[")
+    // `0x61, ` for each, and room for the last store, of eight bytes.
+    var count = code()
+    first_word(inout count, 0)
+    i64_const(inout count, 6)
+    i64_mul(inout count)
+    var room = count
+    i64_const(inout room, 8)
+    i64_add(inout room)
+    let render = render_global(inout e)
+    give_room(ir, inout e, inout c, render, room, text)
     local_plus(inout c, text, 8)
-    i32_wrap_i64(inout c)
     first_word(inout c, text)
-    i32_wrap_i64(inout c)
-    memory_copy(inout c)
-    store_slot(inout c, log, 0, local_code(total))
-    return 6
+    i64_add(inout c)
+    local_set(inout c, next)
+    loop_while(inout c)
+    local_get(inout c, index)
+    first_word(inout c, 0)
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    // The digits' values, the first in the low byte; then 39 is added to
+    // each above 9, and '0' to both.
+    text_byte_at(inout c, 0, index)
+    i64_const(inout c, 4)
+    i64_shr_u(inout c)
+    text_byte_at(inout c, 0, index)
+    i64_const(inout c, 15)
+    i64_and(inout c)
+    i64_const(inout c, 8)
+    i64_shl(inout c)
+    i64_or(inout c)
+    local_set(inout c, pair)
+    address_of(inout c, next)
+    local_plus(inout c, pair, 0x0606)
+    i64_const(inout c, 4)
+    i64_shr_u(inout c)
+    i64_const(inout c, 0x0101)
+    i64_and(inout c)
+    i64_const(inout c, 39)
+    i64_mul(inout c)
+    local_plus(inout c, pair, 0x3030)
+    i64_add(inout c)
+    i64_const(inout c, 16)
+    i64_shl(inout c)
+    // "0x", two bytes to fill, ", ".
+    i64_const(inout c, 0x202C00007830)
+    i64_or(inout c)
+    i64_store(inout c, 0)
+    local_plus(inout c, next, 6)
+    local_set(inout c, next)
+    increment(inout c, index)
+    next_iteration(inout c)
+    // Without the last ", ".
+    local_get(inout c, index)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    address_of(inout c, text)
+    first_word(inout c, text)
+    append(inout c, count)
+    i64_add(inout c)
+    i64_const(inout c, 2)
+    i64_sub(inout c)
+    i64_store(inout c, 0)
+    end(inout c)
+    render_static(ir, inout e, inout c, "]")
+    return 4
 }
 
 /// Writes `test:N`: its call target. It has the running phase alone, takes no

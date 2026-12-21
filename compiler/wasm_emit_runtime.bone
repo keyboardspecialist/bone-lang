@@ -72,7 +72,7 @@ function routine_type(e: inout Emitter, wanted: Routine) -> Int64 effects { pure
         fail_ => function_type(inout e, [i32(), i32(), i32(), i64()], [])
         enter => function_type(inout e, [i32(), i32()], [])
         reset => function_type(inout e, [i64()], [])
-        alloc | text_concat | text_compare | text_reserve | text_append | is_boundary => function_type(inout e, [i64(), i64()], [i64()])
+        alloc | text_concat | text_compare | text_reserve | text_append | text_room | is_boundary => function_type(inout e, [i64(), i64()], [i64()])
         bump | class_size | host_alloc | retain | text_length | int_to_text => function_type(inout e, [i64()], [i64()])
         release | free_object | free_block => function_type(inout e, [i64()], [])
         children => function_type(inout e, [i64(), i64(), i64()], [])
@@ -160,6 +160,7 @@ function define_routine(ir: Ir, e: inout Emitter, wanted: Routine, target: Int64
                 locals = define_data_routine(ir, inout e, inout c, wanted)
             }
         read_refuse | read_peek | read_take | read_word | read_int | read_text => { locals = define_read_routine(ir, inout e, inout c, wanted) }
+        text_room => { locals = define_text_room(ir, inout e, inout c) }
         record_keep => { locals = define_record_keep(ir, inout e, inout c) }
         _ => { locals = define_collection_routine(ir, inout e, inout c, wanted) }
     }
