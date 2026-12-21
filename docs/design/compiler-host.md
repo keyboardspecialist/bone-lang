@@ -1,0 +1,314 @@
+# Design: host operations for the compiler alone
+
+Status: proposed, awaiting the owner. The owner turned down a `Directory`
+served from memory on 2026-12-20 ([probes.md](probes.md), question 7) and
+asked for a capability only the compiler gets. This replaces section 4.4 of
+that design and the `Configuration` parameter `resolution`. The host is
+described as it is after stage 6 of
+[retire-c-front-end.md](retire-c-front-end.md).
+
+## 1. Summary
+
+- `compiler/host.bone` declares two interfaces, `PackagePaths` and
+  `ProbeModules`. The host serves them to the module `bone` embeds and to
+  nothing else.
+- `compiler/` stays an ordinary program. Its entry point takes the prelude's
+  capabilities only and gives the rest of the compiler implementations of the
+  two interfaces written in Bone. A second package of one file,
+  `compiler/embedded/`, has the entry point that takes them from the host.
+  `bone` embeds that package's module.
+- No other program can hold one from the host: `bone build` and `bone run`
+  refuse its entry point (`BONE-RUN-003`), and `bone run` refuses a module
+  that imports the operations.
+- It is not a language change, and it needs no seed update.
+
+**What was tried.** A prototype of the Bone side, not committed: the committed
+seed built it, B = C held, and the embedded module imported the operations of
+4.1. The host side was not built. Behavior "today" was run at `ccafe9a9`.
+
+## 2. What the specification already allows
+
+`@capabilities`: "The host provides the operations of an interface it knows:
+`bone run` provides the prelude's […]; an embedding host may provide others."
+`@host-failure` lets such an operation take and return records and enums, fail
+with an error, and return "a capability that derives from `Self`, which the host
+mints". So a package can declare a host capability today: `bone check` accepts
+it and `bone test` runs. Only `bone build` and `bone run` refuse, as they are not
+the host that knows it:
+
+```text
+bone: application error [BONE-RUN-003] own: the host supplies only the
+capabilities Console, ErrorConsole, Configuration, ReadDirectory and Directory
+```
+
+## 3. Options
+
+- **A. Declared in `compiler/`, taken by a second package (recommended).**
+- **B. Declared in `compiler/`, taken by its own entry point.** One package, but
+  the build, `scripts/update-seed.sh` and the comparison tests run
+  `compiler.wasm` with `bone run`. That would have to start an entry point the
+  specification says does not start, and serve operations that only refuse.
+- **C. An extra prelude, or part of one, for the compiler.** Whoever reads
+  `compiler/` must know to use it. Without it `bone check compiler` fails, and so
+  does `examples/lexer`, which depends on `compiler/`.
+- **D. A sixth prelude capability.** The baseline the owner turned down: the
+  specification would describe to every user what no program can be given.
+
+| | A | B | C | D |
+| --- | --- | --- | --- | --- |
+| A user program names it | unknown name | unknown name | unknown name | accepted |
+| … takes one at its entry | `BONE-RUN-003` | `BONE-RUN-003` | unknown name | refused, by a new rule |
+| Specification | nothing required | exceptions in `@host`, `@wasm` | `@prelude`: "There is one prelude" goes | `@prelude`, `@host`, `@wasm` |
+| Front end | none | none | loads a second prelude | none |
+| Back end | a hidden build mode | an exception to `BONE-RUN-003` | host capabilities of two preludes | one more name |
+| Host, beside the operations | none | refusing versions for `bone run` | as B, and the prelude | as B |
+| `check`, `test` on `compiler` | as today | as today | need an option | as today |
+| `bone run compiler.wasm` | as today, no probes | starts by exception; an operation stops it | as B | as B |
+| Seed updates | none | one, before use | one, before use | one, before use |
+
+## 4. The recommended option
+
+### 4.1 The declaration
+
+`compiler/host.bone`, in full. It checks as written:
+
+```bone
+module host
+
+/// Why the host refused: a path that cannot be resolved, in the C library's
+/// words, or a module it cannot load or call, in the engine's.
+public record Refused { reason: Text }
+
+/// The operating system's resolution of package paths.
+public capability PackagePaths {
+    /// The absolute path that path resolves to, after symbolic links and
+    /// with each `..` taken as the operating system takes it.
+    function resolve(path: Text) -> Text
+    effects { package_paths.resolve<Self>, fails<Refused> }
+    requires { starts_with(path, "/") }
+    ensures { starts_with(result, "/") }
+}
+
+/// A call's limits: steps for the running phase and for each other, call
+/// depth, and bytes of memory.
+public record CallLimits { steps: Int64, other_steps: Int64, call_depth: Int64, memory: Int64 }
+
+/// The phases of a probe, in order (probes.md, section 4.6).
+public enum Phase { reading, checking, running, rendering }
+
+/// How a call ended: a runtime error's code and span as a module reports them.
+public enum Ending {
+    returned,
+    stopped(code: Int64, start: Int64, end: Int64, call_depth: Int64, message: Text),
+    out_of_steps,
+}
+
+/// What came of a call: the phase it reached, how it ended, and the text the
+/// module left, which is there also when the call stopped.
+public record Called { phase: Phase, ending: Ending, text: Text }
+
+/// Runs the modules of probes the compiler builds.
+public capability ProbeModules {
+    /// Compiles and instantiates a module, which is given no operation of a
+    /// capability.
+    function load(contents: Bytes) -> capability ProbeModule
+    authority { result derives_from Self }
+    effects { probe_modules.load<Self>, fails<Refused> }
+}
+
+/// A loaded module. It lasts until the compiler returns.
+public capability ProbeModule {
+    /// Calls the export name with input, in a reset heap.
+    function call(name: Text, input: Text, limits: CallLimits) -> Called
+    effects { probe_modules.call<Self>, fails<Refused> }
+    requires { limits.steps > 0 && limits.other_steps > 0 && limits.call_depth > 0 && limits.memory > 0 }
+}
+```
+
+- **Two capabilities, not one.** Nine modules load packages, and two or three
+  will run probes. One capability would let `load` run modules.
+- **`load` returns a capability**, so no call can come before a load, and the old
+  and the new version are two values.
+- **`Refused` is a type of its own**, since recovering from a `resolve` that
+  returns `Text` and `fails<Text>` is `BONE-FAIL-011`.
+- **`call` fails only when the call could not be made**: no such export, an
+  engine error, the machine out of memory. The command then stops
+  (probes.md, 4.6). Everything a probe itself can do is an `Ending`, the call
+  depth and memory limits included, as codes 10 and 11.
+
+### 4.2 How values cross
+
+- **Module bytes** are an ordinary `Bytes` argument. Wasmtime compiles them from
+  the compiler's memory, with no copy and no file name.
+- **The input** is what the module of probes gets from `bone:argument(0)`, after
+  its heap is reset, as an entry point's data parameter is read today.
+- **Limits.** The host sets fuel, call depth and memory as for `bone run`. The
+  module reports each phase through its one other import, and the host then
+  sets the fuel to `steps` or `other_steps`.
+- **The outcome.** Code, span and message come from the failure globals every
+  module exports. A module of probes also exports its call depth and the address
+  of its text, which the host reads after a stop too, as it reads
+  `bone_test_explanation` today. The text is the outcome of `probe:N`, the
+  position from `holds:T`, or the calls `test:N` recorded.
+
+### 4.3 The two entry points
+
+`compiler/main.bone` keeps its `@entry` without the `resolution` parameter. Its
+body moves to a public function `run`, which also takes `borrow capability
+PackagePaths` and `borrow capability ProbeModules`. The entry point builds two
+private capabilities of the same module and passes them:
+
+```bone
+/// Resolves a path as text alone: the compiler run as a program.
+capability WrittenPaths: PackagePaths {
+    function resolve(path: Text) -> Text effects { pure } { return normalized(path) }
+}
+
+/// Runs nothing: the compiler run as a program.
+capability NoProbeModules: ProbeModules {
+    function load(contents: Bytes) -> capability ProbeModule
+    authority { result derives_from Self }
+    effects { fails<Refused> }
+    { fail Refused { reason = "only the compiler in bone can run probes" } }
+}
+```
+
+`compiler/embedded/main.bone` is an entry point of about 25 lines that takes the
+prelude's capabilities and these two from the host and calls `compiler.main.run`.
+Its manifest is `dependency compiler = ".."`. A directory with a manifest is a
+package of its own, so it is no part of `compiler/`.
+
+In `load.bone`, a rooted build calls `resolve` in place of `Configuration.read`,
+and an unresolvable path is a `Refused`, not a text recognized by not beginning
+with `/`.
+
+### 4.4 Building it
+
+`bone build` keeps refusing such an entry point. The compiler gets a mode beside
+`--build` and `--build-tests`, `--build-embedded`, which leaves out the check
+behind `BONE-RUN-003` and which no command of `bone` uses. Only CMake runs it:
+
+| Module | Built from | By | Used for |
+| --- | --- | --- | --- |
+| A | `compiler/` | the seed | building the next two |
+| E | `compiler/embedded/` | A, `--build-embedded` | embedded in `bone`, with Wasmtime's compilation of it |
+| B | `compiler/` | A | tests only: the comparisons, and B = C, where `bone build compiler` (E at work) writes C |
+
+`bone` alone still takes two stages. A build with tests takes a third, about 6 s
+here. In the prototype E was 863 bytes larger than B, of 3.19 MB.
+`compiler/embedded/` is left out of `scripts/source-digest.sh`, as the seed is
+not built from it. `scripts/update-seed.sh` does not change.
+
+### 4.5 The host
+
+About 260 lines of C in `src/wasm_cli.c` and `src/wasm_host.c`, and 45 removed
+(`resolution_read`): `resolve` with `realpath` as now, 50; `load`, which mints
+the handle and keeps the module until the compiler returns, 60; `call`, 90; the
+phase import and what a module leaves, 30; a thread kept for the calls, 30.
+
+These imports are defined only where the host opens its embedded module, not in
+the table `bone run` and `bone test` use.
+
+A correction to probes.md, 4.4: handing a call to a kept thread and back took
+5 µs in a small C test here, on top of the 0.6 µs of the call (a new thread:
+34 µs). For the 40,000 to 80,000 calls of the largest diffs that is 0.2 to 0.4 s.
+
+### 4.6 `compiler/bone.package`
+
+```text
+confine Directory to main, wasm_build
+confine Console, ErrorConsole to main, check, report, tools, wasm_build
+confine ReadDirectory, host::PackagePaths to main, load, check, report, tools, contract_view, patch, merge, wasm_build
+confine host::ProbeModules, host::ProbeModule to main, tools
+```
+
+`Configuration` is gone, since nothing in the compiler takes it any more. The
+module that generates probes joins the last line when it exists. Tried: with the
+new lines `compiler/`, `compiler/embedded/` and `examples/lexer` check, and a
+function in `digest` that takes a `ProbeModules` is `BONE-BOUNDARY-001`.
+
+## 5. Safety
+
+What keeps other programs out is that the host does not serve them. The name is
+not a secret:
+
+| A program that | Gets |
+| --- | --- |
+| names `PackagePaths` without declaring it | `BONE-TYPE-009`, as for any unknown name |
+| copies the declaration | a capability of its own: it checks, and `bone build` and `bone run` refuse its entry point with `BONE-RUN-003` |
+| depends on `compiler/`, as `examples/lexer` does, and imports the interface | the same. It can name the type, since only public declarations can be imported and `compiler/embedded/` must import it. It can implement the interface in Bone, which reaches no host operation |
+| writes `PackagePaths {}` | `BONE-TYPE-015`, an interface cannot be built |
+| is built with the hidden mode, or is a module written by hand | `bone run` stops before any code runs: ``unknown import: `bone::PackagePaths.resolve` has not been defined`` |
+
+All tried, except a module written by hand. `bone run` on E itself ends as in the
+last row. Code under a probe gets none either: a module of probes is given only
+`bone:argument` and the phase import.
+
+**With internal authority, later.** [internal-authority.md](internal-authority.md)
+has the same case in section 2: `Payments`, which "the embedding host supplies",
+is declared in a module of the package. Every value still derives from what the
+entry point received, and `WrittenPaths` and `NoProbeModules` are built only in
+the module that declares them, as its minting rule demands. `Authority` has no
+part in this: it is for permissions with no host operation behind them.
+
+## 6. Bootstrap and landing order
+
+The seed only ever builds `compiler/`, whose entry point stays ordinary, and it
+compiles the declarations and the calls through an interface today. So nothing
+waits for a seed update:
+
+1. After stage 6, one change: `host.bone` with `PackagePaths`, `WrittenPaths`,
+   `run`, `compiler/embedded/`, `--build-embedded`, stage E in CMake, the host's
+   `resolve`, the manifest, and the removal of `resolution`. It is one change
+   because the host and the module it embeds must agree on the entry point's
+   parameters. The committed seed builds A, and A knows `--build-embedded`.
+2. With stage 1 of the probes: `ProbeModules`, `ProbeModule`, `NoProbeModules`
+   and their host side. Again the seed only compiles them.
+3. The next seed update is the one the probes design already plans after
+   its stage 2, so that the seed can build modules of probes itself.
+
+**The language freeze** does not apply. No syntax, rule, prelude declaration,
+diagnostic, module interface or `bone` command changes, only the compiler's
+source and its host. Waiting for stage 6 only avoids editing the same C files at
+once.
+
+## 7. Size
+
+1. **`PackagePaths` replaces `resolution`:** 100 lines of Bone added and 30
+   removed, 50 of C added and 45 removed, 25 of CMake. Low risk.
+2. **`ProbeModules`, in stage 1 of the probes:** 50 lines of Bone, 210 of C, within
+   the 250 that design counted. Medium risk: the thread and the limits.
+
+_Tests of stage 1:_ the existing cases of packages reached through symbolic links;
+each row of section 5; B = C. ROADMAP's known gap is then deleted, and
+[bone-wasm-backend.md](bone-wasm-backend.md) (section 7) gains E.
+_Tests of stage 2:_ those of the probes design, whose `compiler/modules.bone`
+`host.bone` replaces.
+
+## 8. Open questions
+
+1. **A second package, or the capability at `compiler/`'s own entry point?**
+   Touches `@host`: "The host recognizes an entry point's capability parameter
+   by its type, which MUST be one of those five prelude capabilities", and
+   `@wasm`: "`bone build` refuses an entry point that takes a capability other
+   than `Console`, `ErrorConsole`, `Configuration`, `ReadDirectory` and
+   `Directory`".
+   _Recommended:_ the second package. Both sentences stay true. The price is one
+   small package, a hidden build mode and a third module when tests are built.
+
+2. **One capability or two?** `@host-failure`: "A host that provides an
+   operation for a root provides every operation of the root's capability that
+   performs an effect the entry point declares on that root." Either way
+   satisfies it.
+   _Recommended:_ two, so that the manifest can say that the code that reads
+   packages cannot run modules.
+
+3. **Does the specification mention them?** `@wasm` says of the embedded
+   compiler: "the host resolves the path of each package, the root's and each
+   dependency's, before the compiler sees it, so the compiler knows a package by
+   the path it resolves to, adding no operation to the language". That stays
+   true, and nothing has to be added.
+   _Recommended:_ one sentence after it, so that a reader of `compiler/` is not
+   surprised: "The host serves the embedded compiler, and no other program, two
+   capabilities that `compiler/` declares: one that resolves package paths, and
+   one that runs the modules `bone` builds to try a program's functions."
