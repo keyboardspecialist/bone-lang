@@ -1030,3 +1030,13 @@ An error that no right type would avoid is still reported
 a value is one, although the value may be of a wrong type: a part that is wrong
 counts as having values there. Every part of a function type is now looked at,
 where the first wrong one hid the others.
+
+**What an added or removed declaration holds, in a merge conflict.** Landed on
+2026-12-21. `bone diff` lists what a declaration that is only in one version
+holds; a conflict of `bone merge` said only `ours added it` or `ours removed
+it`. The line `holds:` now stands under both, with what the declaration holds in
+that side, or held in base. It is there too when theirs' version of a
+declaration both sides added is compared with ours'.
+
+The compiler's hidden modes `--ir` and `--ir-all`, which printed the IR and
+which the specification never mentioned, are gone as well.

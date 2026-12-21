@@ -54,7 +54,7 @@ endfunction()
 function(prepare name case)
     set(directory "${WORK_DIR}/${name}")
     file(REMOVE_RECURSE "${directory}")
-    make_side("${directory}/base" "" base)
+    make_side("${directory}/base" "${case}" base)
     make_side("${directory}/ours" "${case}" ours)
     make_side("${directory}/theirs" "${case}" theirs)
     set(dir "${directory}" PARENT_SCOPE)
@@ -265,12 +265,20 @@ expect_nothing_written(boundary_semantic "${dir}/merged")
 
 # Each side's contract delta in a conflict says how what the declaration
 # holds changed: against base, and for a declaration both sides added, theirs
-# against ours.
+# against ours. An added declaration is listed with all it holds.
 prepare(holding holding)
 run_bone(holding merge "${dir}/base" "${dir}/ours" "${dir}/theirs" -o "${dir}/merged")
 expect_result(holding 1)
 expect_text(holding "${holding_output}" holding.txt)
 expect_nothing_written(holding "${dir}/merged")
+
+# A declaration one side removed is listed with what it held in base, and one
+# that held nothing without such a line.
+prepare(holding_removed holding_removed)
+run_bone(holding_removed merge "${dir}/base" "${dir}/ours" "${dir}/theirs" -o "${dir}/merged")
+expect_result(holding_removed 1)
+expect_text(holding_removed "${holding_removed_output}" holding_removed.txt)
+expect_nothing_written(holding_removed "${dir}/merged")
 
 # So do the deltas of a semantic conflict: theirs' function comes to hold a
 # Console, which ours denies there.

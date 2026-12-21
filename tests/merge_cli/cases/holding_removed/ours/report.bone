@@ -1,0 +1,5 @@
+module shop.report
+
+public function warn(errors: borrow capability ErrorConsole) -> () effects { error_console.write<errors> } {
+    errors.write("warning: stock is low\n")
+}

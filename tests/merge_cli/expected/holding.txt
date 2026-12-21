@@ -12,7 +12,9 @@ conflict  function shop.catalog::discount  (changed differently on both sides)
 
 conflict  function shop.catalog::report  (added on both sides with different text)
   ours added it (in catalog.bone)
+      holds: Console
   theirs added it (in catalog.bone); compared with ours' version:
+      holds: ErrorConsole
       signature was: (console: borrow capability Console) -> ()
       signature now: (errors: borrow capability ErrorConsole) -> ()
       effects added: error_console.write<errors>
