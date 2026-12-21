@@ -1,0 +1,17 @@
+bone-patch 1
+
+replace shop.catalog::unused_helper
+base fp:@UNUSED_FP@
+<<<
+function unused_helper(console: borrow capability Console, value: Int64) -> Int64 effects { console.write<console> } {
+    console.write("helped\n")
+    return value
+}
+>>>
+
+add shop.catalog
+<<<
+public function announce(console: borrow capability Console) -> () effects { console.write<console> } {
+    console.write("open\n")
+}
+>>>

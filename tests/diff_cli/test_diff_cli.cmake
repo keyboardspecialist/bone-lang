@@ -172,3 +172,13 @@ expect_report(boundaries boundaries.txt
     "${FIXTURE_DIR}/boundaries/old" "${FIXTURE_DIR}/boundaries/new" --no-behavior)
 expect_report(boundaries_reordered identical.txt
     "${FIXTURE_DIR}/boundaries/old" "${FIXTURE_DIR}/boundaries/reordered" --no-behavior)
+
+# An added and a removed declaration list all the capabilities they hold, in
+# the new version and in the old one, under the header line; one that holds
+# none has no such line. --no-source keeps the line, as it keeps every facet.
+expect_report(holding holding.txt "${FIXTURE_DIR}/holding/old" "${FIXTURE_DIR}/holding/new")
+run_bone(holding_no_source diff --no-source "${FIXTURE_DIR}/holding/old" "${FIXTURE_DIR}/holding/new")
+if(NOT holding_no_source_result EQUAL 0
+    OR NOT holding_no_source_output MATCHES "\nremoved public function tools::copy_setting\n  holds: Configuration, Console\nadded public function tools::log_twice\n  holds: Console, tools::Log\nadded public function tools::thrice\nremoved public function tools::twice\n")
+    message(FATAL_ERROR "holding without source mismatch: ${holding_no_source_result}\n${holding_no_source_output}${holding_no_source_error}")
+endif()

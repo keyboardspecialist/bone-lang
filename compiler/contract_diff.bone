@@ -412,11 +412,13 @@ record Report {
     entries: Int64,
 }
 
-function new_report(lines: SourceLines, old_held: List<Held>, new_held: List<Held>) -> Report effects { pure } {
+function new_report(lines: SourceLines, old_held: Map<Identity, List<Text>>, new_held: Map<Identity, List<Text>>) -> Report
+effects { pure }
+{
     return Report {
         lines,
-        old_held = held_map(old_held),
-        new_held = held_map(new_held),
+        old_held,
+        new_held,
         public_added = 0,
         public_removed = 0,
         public_changed = 0,
@@ -439,7 +441,8 @@ function new_report(lines: SourceLines, old_held: List<Held>, new_held: List<Hel
     }
 }
 
-function held_map(held: List<Held>) -> Map<Identity, List<Text>> effects { pure } {
+/// The names each declaration holds, by its identity.
+public function held_map(held: List<Held>) -> Map<Identity, List<Text>> effects { pure } {
     var map: Map<Identity, List<Text>> = [:]
     for entry in held {
         let names = match get(map, entry.identity) {
@@ -550,6 +553,12 @@ function held_by(held: Map<Identity, List<Text>>, entry: Indexed) -> List<Text> 
     }
 }
 
+/// The line of all that a declaration holds, or nothing when it holds
+/// nothing.
+function holds_line(names: List<Text>) -> Text effects { pure } {
+    return if length(names) == 0 { "" } else { line("holds:", join(names, ", ")) }
+}
+
 /// The holds facets: what the declaration holds only now and only before,
 /// and for one that moved, all it holds; and the number of lines of the
 /// first two.
@@ -559,7 +568,7 @@ function holds_lines(r: inout Report, was: Indexed, now: Indexed, moved: Bool) -
     let (added_lines, added) = set_lines("holds added:", after, before)
     let (removed_lines, removed) = set_lines("holds removed:", before, after)
     var out = added_lines + removed_lines
-    if moved && length(after) != 0 { out += line("holds:", join(after, ", ")) }
+    if moved { out += holds_line(after) }
     r.holds_added += added
     r.holds_removed += removed
     return (out, added + removed)
@@ -883,6 +892,7 @@ function pair_lines(r: inout Report, old: Index, new: Index, pair: Pair) -> Text
         let added = pair.old_position < 0
         let entry = pair.key
         var out = entry_header(if added { "added" } else { "removed" }, entry, "")
+            + holds_line(held_by(if added { r.new_held } else { r.old_held }, entry))
         if added && r.lines != SourceLines.none { out += source_added(entry) }
         r.entries += 1
         if entry.kind != DeclarationKind.test_ && entry.exported {
@@ -1014,7 +1024,7 @@ public function delta(old: Index, new: Index, options: DeltaOptions) -> Text eff
     for position in 0 .. length(new.declarations) {
         if !matched[position] { pairs += [Pair { old_position = -1, new_position = position, key = new.declarations[position] }] }
     }
-    var r = new_report(options.lines, options.old_held, options.new_held)
+    var r = new_report(options.lines, held_map(options.old_held), held_map(options.new_held))
     var out = ""
     if options.manifest_entry != "" {
         out += options.manifest_entry
@@ -1027,9 +1037,12 @@ public function delta(old: Index, new: Index, options: DeltaOptions) -> Text eff
 /// The facet lines `bone diff` prints under a `changed` entry for the
 /// declaration at old_position of old compared with the one at
 /// new_position of new, followed by a `changed:` line
-/// (bone_contract_diff_render_declaration).
-public function declaration_delta(old: Index, old_position: Int64, new: Index, new_position: Int64) -> Text effects { pure } {
-    var r = new_report(SourceLines.none, [], [])
+/// (bone_contract_diff_render_declaration). old_held and new_held are what
+/// the declarations of each version hold (see held_map).
+public function declaration_delta(old: Index, old_position: Int64, old_held: Map<Identity, List<Text>>, new: Index,
+    new_position: Int64, new_held: Map<Identity, List<Text>>) -> Text effects { pure }
+{
+    var r = new_report(SourceLines.none, old_held, new_held)
     let old_entry = old.declarations[old_position]
     let new_entry = new.declarations[new_position]
     let (facets, other, _) = changed_lines(inout r, old_entry, new_entry, surface_of(old, old_entry),

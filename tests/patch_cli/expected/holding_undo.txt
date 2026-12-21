@@ -1,0 +1,19 @@
+replaced function shop.catalog::unused_helper  base fp:a10ab21186b4c9c5  new fp:2acc34eda87443bd
+removed  function shop.catalog::announce  base fp:c60e358eb36c960d
+wrote <package>/catalog.bone
+
+removed public function shop.catalog::announce
+  holds: Console
+changed function shop.catalog::unused_helper (body)
+  signature was: (console: borrow capability Console, value: Int64) -> Int64
+  signature now: (value: Int64) -> Int64
+  effects added: pure
+  effects removed: console.write<console>
+  authority removed: console: borrow capability Console
+  holds removed: Console
+
+summary
+  public API: 0 added, 1 removed, 0 changed in signature or shape
+  effects: changed in 1 declaration (1 added, 1 removed)
+  authority: changed in 1 declaration (0 capability parameters added, 1 removed; 0 holds added, 1 removed)
+  behavior: unknown (not analyzed)

@@ -1,0 +1,26 @@
+module tools
+
+/// Renamed in the new version, where it holds the same.
+@stable("holding.greet.v1")
+public function greet(console: borrow capability Console) -> () effects { console.write<console> } {
+    console.write("hello\n")
+}
+
+/// Removed; it held two capabilities.
+public function copy_setting(console: borrow capability Console, settings: borrow capability Configuration) -> ()
+effects { configuration.read<settings>, console.write<console> }
+{
+    if settings.read("name") is some(name) { console.write(name) }
+}
+
+/// Removed; it held nothing.
+public function twice(value: Int64) -> Int64 effects { pure } {
+    return 2 * value
+}
+
+/// The same in both versions, so not reported.
+capability Counter {
+    function next(value: Int64) -> Int64 effects { pure } {
+        return value + 1
+    }
+}

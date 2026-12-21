@@ -1,0 +1,11 @@
+module shop.main
+
+use shop.catalog.Item
+use shop.catalog.price_of
+
+public function total(console: borrow capability Console, item: Item) -> Int64 effects { console.write<console> } {
+    console.write("total\n")
+    return price_of(item)
+}
+
+test "total matches the price" price_of(Item { price = 3, quantity = 1 }) == 3

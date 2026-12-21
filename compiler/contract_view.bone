@@ -491,11 +491,11 @@ function assemble(index: Index, selection: Selection, request: Request) -> View 
     var position = 0
     for entry in index.declarations {
         let declaration = declaration_of(index, entry)
-        count_function(inout view, declaration)
         if !selection.shown[position] {
             position += 1
             continue
         }
+        count_function(inout view, declaration)
         if lacks_postcondition(declaration) { lacking += [path_of(entry)] }
         vacuous += says_nothing(index, types, entry)
         let file = index.files[entry.file]
