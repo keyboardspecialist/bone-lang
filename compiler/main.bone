@@ -1,7 +1,9 @@
 module main
 
 use format.format_source
+use host.PackagePaths
 use lexer.{Diagnostic, in_source_order}
+use load.normalized
 use report.{check_main, format_main, inspect_main}
 use tools.tool_main
 use wasm_build.build_paths
@@ -39,37 +41,37 @@ public function describe(source: Bytes, diagnostic: Diagnostic) -> Text effects 
 /// with 3 when a file cannot be read. prelude is the directory of the
 /// standard prelude, `prelude.bone`. With `--build`
 /// first, it compiles each package or file to a WebAssembly module in out
-/// instead (see wasm_build.bone), and with `--build-tests` its module of
-/// tests. With `--check` first, it checks each package or file as `bone
+/// instead (see wasm_build.bone), with `--build-tests` its module of
+/// tests, and with `--build-embedded` the module `bone` embeds. With
+/// `--check` first, it checks each package or file as `bone
 /// check` does (see report.bone), with `--inspect` it prints it as `bone
 /// inspect` does (see inspect.bone), with `--ir` or `--ir-all` its IR as text
 /// (see ir_text.bone), and with `--format` it formats each as `bone fmt`
 /// does (see format_main). With `--show`, `--contracts`,
 /// `--diff`, `--patch`, `--merge` or `--merge-file` first, it runs that
-/// contract tool (see tools.bone). resolution is the host's resolution of
-/// package paths, when it grants `/` as source (see load.bone).
-@entry
-public function main(source: capability ReadDirectory, prelude: capability ReadDirectory, out: capability Directory,
-    console: capability Console, errors: capability ErrorConsole, resolution: capability Configuration,
-    paths: List<Text>) -> Int64
+/// contract tool (see tools.bone). package_paths resolves the paths of
+/// packages when source is `/` (see load.bone).
+public function run(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    out: borrow capability Directory, console: borrow capability Console, errors: borrow capability ErrorConsole,
+    package_paths: borrow capability PackagePaths, paths: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
-    configuration.read<resolution>,
+    package_paths.resolve<package_paths>,
     filesystem.write<out>,
     console.write<console>,
     error_console.write<errors>,
 }
 {
     if length(paths) > 0 && paths[0] is "--check" | "--ir" | "--ir-all" {
-        return check_main(source, prelude, resolution, console, errors, paths)
+        return check_main(source, prelude, package_paths, console, errors, paths)
     }
-    if length(paths) > 0 && paths[0] == "--inspect" { return inspect_main(source, prelude, resolution, console, errors, paths) }
+    if length(paths) > 0 && paths[0] == "--inspect" { return inspect_main(source, prelude, package_paths, console, errors, paths) }
     if length(paths) > 0 && paths[0] is "--show" | "--contracts" | "--diff" | "--patch" | "--merge" | "--merge-file" {
-        return tool_main(source, prelude, resolution, console, errors, paths)
+        return tool_main(source, prelude, package_paths, console, errors, paths)
     }
-    if length(paths) > 0 && paths[0] == "--format" { return format_main(source, prelude, resolution, console, errors, paths) }
-    if length(paths) > 0 && (paths[0] == "--build" || paths[0] == "--build-tests") { return build_paths(source, prelude, resolution, out, console, errors, paths) }
+    if length(paths) > 0 && paths[0] == "--format" { return format_main(source, prelude, package_paths, console, errors, paths) }
+    if length(paths) > 0 && paths[0] is "--build" | "--build-tests" | "--build-embedded" { return build_paths(source, prelude, package_paths, out, console, errors, paths) }
     for path in paths {
         if !valid_path(path) || path == "" {
             errors.write("compiler: " + path + ": not a path to a file below the directory\n")
@@ -94,4 +96,27 @@ effects {
         console.write("@@ " + path + " ok " + to_text(length(formatted)) + "\n" + text)
     }
     return 0
+}
+
+/// Resolves a path as text alone, without the operating system: the compiler
+/// run as a program.
+capability WrittenPaths: PackagePaths {
+    function resolve(path: Text) -> Text effects { pure } { return normalized(path) }
+}
+
+/// The compiler as a program, which the build's stages and the tests run:
+/// run, with package paths joined as written. The module `bone` embeds has an
+/// entry point of its own (compiler/embedded/).
+@entry
+public function main(source: capability ReadDirectory, prelude: capability ReadDirectory, out: capability Directory,
+    console: capability Console, errors: capability ErrorConsole, paths: List<Text>) -> Int64
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    filesystem.write<out>,
+    console.write<console>,
+    error_console.write<errors>,
+}
+{
+    return run(source, prelude, out, console, errors, WrittenPaths {}, paths)
 }

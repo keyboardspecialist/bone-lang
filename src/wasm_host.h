@@ -37,6 +37,8 @@
 #define BONE_WASM_IMPORT_CONSOLE_WRITE "Console.write"
 #define BONE_WASM_IMPORT_ERROR_CONSOLE_WRITE "ErrorConsole.write"
 #define BONE_WASM_IMPORT_CONFIGURATION_READ "Configuration.read"
+/* Served to the compiler `bone` embeds alone (compiler/host.bone). */
+#define BONE_WASM_IMPORT_PACKAGE_PATHS_RESOLVE "PackagePaths.resolve"
 
 /* Access to the guest during one host-function call. */
 typedef struct BoneWasmHostCall BoneWasmHostCall;

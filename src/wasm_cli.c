@@ -35,6 +35,9 @@ struct BoneWasmCliProgram {
        compiler's. Not owned. */
     const uint8_t *serialized;
     size_t serialized_length;
+    /* Whether this is the compiler `bone` embeds: only it is served
+       PackagePaths, and only open_compiler sets this. */
+    bool embedded;
     BoneProgramDescription description;
     /* A module of tests: the export of each test, in the order of the tests. */
     char **exports;
@@ -156,6 +159,15 @@ static const char *open_bytes(uint8_t *bytes, size_t length, bool tests,
 
 /* Host operations */
 
+/* A copy of the bytes from start to end. */
+static char *copy_text(const char *start, const char *end) {
+    char *copy = malloc((size_t)(end - start) + 1);
+    if (copy == NULL) return NULL;
+    memcpy(copy, start, (size_t)(end - start));
+    copy[end - start] = '\0';
+    return copy;
+}
+
 /*
  * The module's imports. A capability operation is served by the callback
  * `bone run` gives for it; values cross in the module's representation
@@ -166,6 +178,8 @@ typedef struct {
     const BoneProgramDescription *description;
     const BoneWasmCliHost *host;
     const BoneHostValue *arguments;
+    /* Whether the module is the compiler `bone` embeds. */
+    bool embedded;
 } HostState;
 
 static bool host_fail(BoneWasmHostCall *call, BoneRuntimeCode code, const char *message) {
@@ -247,19 +261,28 @@ static bool host_text(BoneWasmHostCall *call, int64_t value, BoneHostValue *outp
  * The capability handle a host operation was called on must be the entry's
  * parameter of that capability: handles are parameter positions, from 1.
  */
+static bool host_receiver(const HostState *state, int64_t handle, const char *capability) {
+    const BoneProgramDescription *description = state->description;
+    if (handle < 1 || (uint64_t)handle > description->parameter_count) return false;
+    const BoneDescribedType *type =
+        &description->types[description->parameters[handle - 1].type];
+    return type->kind == BONE_DESCRIBED_CAPABILITY && strcmp(type->name, capability) == 0;
+}
+
+static bool host_unbound(BoneWasmHostCall *call, const char *operation) {
+    char message[160];
+    (void)snprintf(message, sizeof(message),
+        "capability operation '%s' is not allowed for this root", operation);
+    return host_fail(call, BONE_RUNTIME_UNBOUND_OPERATION, message);
+}
+
+/* Calls the callback of an operation whose one argument is a Text. */
 static bool host_operation(HostState *state, BoneWasmHostCall *call, const int64_t *arguments,
     size_t argument_count, const char *capability, const char *operation,
     BoneHostOperation callback, BoneHostValue *result) {
-    const BoneProgramDescription *description = state->description;
     int64_t handle = argument_count == 2 ? arguments[0] : 0;
-    const BoneDescribedType *type = handle < 1 || (uint64_t)handle > description->parameter_count
-        ? NULL : &description->types[description->parameters[handle - 1].type];
-    if (type == NULL || type->kind != BONE_DESCRIBED_CAPABILITY
-        || strcmp(type->name, capability) != 0 || callback == NULL) {
-        char message[160];
-        (void)snprintf(message, sizeof(message),
-            "capability operation '%s' is not allowed for this root", operation);
-        return host_fail(call, BONE_RUNTIME_UNBOUND_OPERATION, message);
+    if (!host_receiver(state, handle, capability) || callback == NULL) {
+        return host_unbound(call, operation);
     }
     BoneHostValue text;
     if (!host_text(call, arguments[1], &text)) return host_invalid_value(call);
@@ -410,10 +433,7 @@ static bool file_operation(void *context, BoneWasmHostCall *call, const int64_t 
     const char *given = state->host == NULL || state->host->files == NULL ? NULL
         : bone_host_files_capability(state->host->files, (uint64_t)handle);
     if (given == NULL || strcmp(given, operation->capability) != 0) {
-        char message[160];
-        (void)snprintf(message, sizeof(message),
-            "capability operation '%s' is not allowed for this root", operation->operation);
-        return host_fail(call, BONE_RUNTIME_UNBOUND_OPERATION, message);
+        return host_unbound(call, operation->operation);
     }
     BoneHostValue values[4];
     for (size_t index = 0; index < operation->parameter_count; ++index) {
@@ -529,11 +549,51 @@ static bool argument_import(void *context, BoneWasmHostCall *call, const int64_t
     return true;
 }
 
+/*
+ * PackagePaths.resolve(package_paths, path) -> Text, fails<Refused>
+ * (compiler/host.bone): the path that path, which is absolute, resolves to,
+ * after symbolic links and with each `..` taken as the operating system takes
+ * it (realpath), or, when it cannot be resolved, why not, as the C library
+ * says it. The compiler compares packages by these paths, so a package
+ * reached by two paths is loaded once. host_imports gives it to the embedded
+ * compiler alone.
+ */
+static bool package_paths_resolve(void *context, BoneWasmHostCall *call,
+    const int64_t *arguments, size_t argument_count, int64_t *result) {
+    const HostState *state = context;
+    if (!host_receiver(state, argument_count == 2 ? arguments[0] : 0, "PackagePaths")) {
+        return host_unbound(call, "resolve");
+    }
+    BoneHostValue path;
+    if (!host_text(call, arguments[1], &path) || path.as.text.length == 0
+        || path.as.text.bytes[0] != '/'
+        || memchr(path.as.text.bytes, '\0', path.as.text.length) != NULL) {
+        return host_invalid_value(call);
+    }
+    char *written = copy_text(path.as.text.bytes, path.as.text.bytes + path.as.text.length);
+    char *resolved = written == NULL ? NULL : realpath(written, NULL);
+    int error = written == NULL ? ENOMEM : errno;
+    free(written);
+    if (resolved == NULL && error == ENOMEM) {
+        return host_fail(call, BONE_RUNTIME_HOST_ERROR, "the host ran out of memory");
+    }
+    /* The outcome `[0][path]`, or `[1][error]` with the record Refused, whose
+       one field is the reason. */
+    const char *text = resolved != NULL ? resolved : strerror(error);
+    int64_t slots[2] = {resolved != NULL ? 0 : 1, 0};
+    bool placed = guest_text(text, strlen(text), call, &slots[1])
+        && (resolved != NULL || guest_object(call, &slots[1], 1, &slots[1]))
+        && guest_object(call, slots, 2, result);
+    free(resolved);
+    return placed || host_fail(call, BONE_RUNTIME_VALUE_LIMIT,
+        "cannot place the host operation's result in the module's memory");
+}
+
 /* Execution */
 
 /* The imports a module can have; a module imports only those it uses. */
 #define FILE_IMPORT_LIMIT 32
-#define IMPORT_COUNT (4 + FILE_IMPORT_LIMIT)
+#define IMPORT_COUNT (5 + FILE_IMPORT_LIMIT)
 
 static size_t host_imports(HostState *state, BoneWasmHostImport imports[IMPORT_COUNT],
     FileImport files[FILE_IMPORT_LIMIT]) {
@@ -553,9 +613,15 @@ static size_t host_imports(HostState *state, BoneWasmHostImport imports[IMPORT_C
         .name = BONE_WASM_IMPORT_ERROR_CONSOLE_WRITE, .parameter_count = 2,
         .function = error_console_write, .context = state,
     };
+    size_t count = 4;
+    if (state->embedded) {
+        imports[count++] = (BoneWasmHostImport){
+            .name = BONE_WASM_IMPORT_PACKAGE_PATHS_RESOLVE, .parameter_count = 2,
+            .function = package_paths_resolve, .context = state,
+        };
+    }
     size_t operation_count = 0;
     const BoneHostFileOperation *operations = bone_host_file_operations(&operation_count);
-    size_t count = 4;
     for (size_t index = 0; index < operation_count && index < FILE_IMPORT_LIMIT; ++index) {
         files[index] = (FileImport){.state = state, .operation = &operations[index]};
         (void)snprintf(files[index].name, sizeof(files[index].name), "%s.%s",
@@ -641,7 +707,8 @@ BoneArgumentsOutcome bone_wasm_cli_run_entrypoint(const BoneWasmCliProgram *prog
     bone_run_outcome_init(outcome);
     const BoneProgramDescription *description = &program->description;
     size_t count = description->parameter_count;
-    HostState state = {.description = description, .host = host};
+    HostState state = {.description = description, .host = host,
+        .embedded = program->embedded};
     BoneWasmHostImport imports[IMPORT_COUNT];
     FileImport files[FILE_IMPORT_LIMIT];
     size_t import_count = host_imports(&state, imports, files);
@@ -877,14 +944,11 @@ static bool write_file(const char *path, const uint8_t *bytes, size_t length) {
 /* The call-depth limit the compiler runs with, as `bone run` gives a program. */
 #define COMPILER_CALL_DEPTH 10000u
 
-/* What the compiler wrote on its console, and the last path the host
-   resolved for it (resolution_read). */
+/* What the compiler wrote on its console. */
 typedef struct {
     char *bytes;
     size_t length;
     size_t capacity;
-    char *resolved;
-    BoneHostValue answer;
 } Report;
 
 static bool report_write(void *context, uint64_t receiver, const BoneHostValue *arguments,
@@ -930,59 +994,7 @@ static bool error_write(void *context, uint64_t receiver, const BoneHostValue *a
 }
 
 /*
- * Configuration.read for the compiler's `resolution` parameter
- * (compiler/load.bone, resolved): for a key that is an absolute path, the
- * path it resolves to, after symbolic links and with each `..` taken as
- * the operating system takes it (realpath), or, when it cannot be
- * resolved, why not, as the C library says it, which never begins with
- * `/`. The compiler compares packages by these paths, so a package reached
- * by two paths is loaded once.
- */
-static bool resolution_read(void *context, uint64_t receiver, const BoneHostValue *arguments,
-    size_t argument_count, BoneHostValue *result, BoneHostFailure *failure) {
-    (void)receiver;
-    Report *report = context;
-    if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT) {
-        failure->bytes = "Configuration.read received an invalid argument";
-        failure->length = strlen(failure->bytes);
-        return false;
-    }
-    size_t length = arguments[0].as.text.length;
-    const char *bytes = arguments[0].as.text.bytes;
-    memset(result, 0, sizeof(*result));
-    result->kind = BONE_HOST_VALUE_OPTION;
-    if (length == 0 || bytes[0] != '/' || memchr(bytes, '\0', length) != NULL) return true;
-    char *key = malloc(length + 1);
-    if (key == NULL) {
-        failure->bytes = "the host ran out of memory";
-        failure->length = strlen(failure->bytes);
-        return false;
-    }
-    memcpy(key, bytes, length);
-    key[length] = '\0';
-    free(report->resolved);
-    report->resolved = realpath(key, NULL);
-    const char *answer = report->resolved;
-    if (answer == NULL) {
-        int error = errno;
-        if (error == ENOMEM) {
-            free(key);
-            failure->bytes = "the host ran out of memory";
-            failure->length = strlen(failure->bytes);
-            return false;
-        }
-        answer = strerror(error);
-    }
-    free(key);
-    report->answer = (BoneHostValue){.kind = BONE_HOST_VALUE_TEXT};
-    report->answer.as.text.bytes = answer;
-    report->answer.as.text.length = strlen(answer);
-    result->as.option.value = &report->answer;
-    return true;
-}
-
-/*
- * The compiler module bone embeds (B), opened to run with the call-depth
+ * The compiler module bone embeds (E), opened to run with the call-depth
  * limit `bone run` gives a program and Wasmtime's compilation of it. NULL
  * when there is none, as in the bone that builds it.
  */
@@ -1007,6 +1019,7 @@ static BoneWasmCliProgram *open_compiler(const char **reason) {
         free(copy);
         return NULL;
     }
+    compiler->embedded = true;
     compiler->serialized = serialized;
     compiler->serialized_length = serialized_length;
     compiler->call_depth_limit = COMPILER_CALL_DEPTH;
@@ -1025,15 +1038,6 @@ static char *rooted_path(const char *path) {
     char *resolved = realpath(path, NULL);
     if (resolved != NULL) memmove(resolved, resolved + 1, strlen(resolved));
     return resolved;
-}
-
-/* A copy of the bytes from start to end. */
-static char *copy_text(const char *start, const char *end) {
-    char *copy = malloc((size_t)(end - start) + 1);
-    if (copy == NULL) return NULL;
-    memcpy(copy, start, (size_t)(end - start));
-    copy[end - start] = '\0';
-    return copy;
 }
 
 /* text with the escapes of a line of tests (`\\`, `\t`, `\n`) undone, in place. */
@@ -1178,7 +1182,7 @@ static void compile_failed(BoneWasmCliCompiled *compiled, const char *failure, c
  * Runs the embedded compiler on the program at path, in memory: `/` is
  * granted as its source and the program is given by the path it resolves
  * to (rooted_path), the host resolves the paths of its dependencies too
- * (resolution_read), the prelude and the module are in memory, and the
+ * (package_paths_resolve), the prelude and the module are in memory, and the
  * compiler names the files as path does (`--shown`). See
  * compiler/report.bone and compiler/wasm_build.bone for what it prints.
  */
@@ -1221,8 +1225,8 @@ void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool jso
         }
         strcat(module_name, ".wasm");
     }
-    /* The compiler's entry: main(source, prelude, out, console, errors, resolution,
-       paths). */
+    /* The compiler's entry: main(source, prelude, out, console, errors,
+       package_paths, paths) (compiler/embedded/main.bone). */
     const char *const prelude_path[] = {"prelude.bone"};
     const uint8_t *const prelude_bytes[] = {(const uint8_t *)bone_prelude_source};
     const size_t prelude_length[] = {bone_prelude_source_length};
@@ -1239,7 +1243,6 @@ void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool jso
         BoneWasmCliHost host = {
             .console_write = report_write,
             .error_console_write = error_write,
-            .configuration_read = resolution_read,
             .context = &report,
             .files = files,
         };
@@ -1358,7 +1361,6 @@ void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool jso
     }
     bone_host_files_free(files);
     free(report.bytes);
-    free(report.resolved);
     free(module_name);
     free(shown);
     free(relative);
@@ -1518,7 +1520,6 @@ int bone_wasm_cli_tool(const char *const *arguments, const bool *operands, size_
         BoneWasmCliHost host = {
             .console_write = report_write,
             .error_console_write = error_write,
-            .configuration_read = resolution_read,
             .context = &report,
             .files = files,
         };
@@ -1550,7 +1551,6 @@ int bone_wasm_cli_tool(const char *const *arguments, const bool *operands, size_
     free(memory_lengths);
     bone_host_files_free(files);
     free(report.bytes);
-    free(report.resolved);
     bone_wasm_cli_program_free(compiler);
     return status;
 }

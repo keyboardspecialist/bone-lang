@@ -1,0 +1,16 @@
+module host
+
+/// Why the host refused: a path that cannot be resolved, in the C library's
+/// words.
+public record Refused { reason: Text }
+
+/// The operating system's resolution of package paths. The host serves it to
+/// the module `bone` embeds (compiler/embedded/) and to no other program.
+public capability PackagePaths {
+    /// The absolute path that path resolves to, after symbolic links and
+    /// with each `..` taken as the operating system takes it.
+    function resolve(path: Text) -> Text
+    effects { package_paths.resolve<Self>, fails<Refused> }
+    requires { starts_with(path, "/") }
+    ensures { starts_with(result, "/") }
+}

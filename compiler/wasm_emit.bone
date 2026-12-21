@@ -794,8 +794,10 @@ function new_emitter(ir: Ir) -> Emitter effects { pure } {
 }
 
 /// The module `bone build` writes for the IR's entry point, with the
-/// custom section `bone` holding its description; or why there is none.
-public function build_module(ir: Ir) -> Built effects { pure } {
+/// custom section `bone` holding its description; or why there is none. With
+/// embedded, the module is the one `bone` embeds, whose entry point may take
+/// a capability the host serves to it alone (host.bone).
+public function build_module(ir: Ir, embedded: Bool) -> Built effects { pure } {
     var entry = -1
     for definition in ir.definitions {
         if definition.entry {
@@ -807,7 +809,7 @@ public function build_module(ir: Ir) -> Built effects { pure } {
     let callable = ir.callables[entry]
     for local in callable.parameters {
         let granted = capability_of(ir, ir.locals[local].ty)
-        if granted >= 0 && !host_capability(ir, granted) {
+        if granted >= 0 && !embedded && !host_capability(ir, granted) {
             return Built.rejected("BONE-RUN-003", "the host supplies only the capabilities Console, ErrorConsole, "
                 + "Configuration, ReadDirectory and Directory")
         }

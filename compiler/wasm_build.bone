@@ -1,5 +1,6 @@
 module wasm_build
 
+use host.PackagePaths
 use ir.{DefinitionKind, Ir, IrFile}
 use load.{Build, Source, normalized, prelude_path}
 use main.line_and_column
@@ -18,7 +19,10 @@ public function module_file(path: Text) -> Text effects { pure } {
 /// Builds each package directory or file named after `--build`, the first
 /// of arguments, as `bone build` does, or its module of tests after
 /// `--build-tests`, as `bone test` does, and writes the module to out (see
-/// module_file). The options options_of reads come right after the mode.
+/// module_file). `--build-embedded` builds as `--build` does, but lets the
+/// entry point take any capability; only the build of `bone` uses it, for the
+/// module `bone` embeds. The options options_of reads come right after the
+/// mode.
 /// The module names each file of the program by its path below source,
 /// with `--prefix=P` by P followed by that path, as `bone build` did when
 /// the directory it granted as source was not the working directory (P
@@ -39,12 +43,12 @@ public function module_file(path: Text) -> Text effects { pure } {
 /// written, with 2 when an option is unknown, and with 4 when the back end
 /// fails itself.
 public function build_paths(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    resolution: borrow capability Configuration, out: borrow capability Directory, console: borrow capability Console,
+    package_paths: borrow capability PackagePaths, out: borrow capability Directory, console: borrow capability Console,
     errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
-    configuration.read<resolution>,
+    package_paths.resolve<package_paths>,
     filesystem.write<out>,
     console.write<console>,
     error_console.write<errors>,
@@ -61,7 +65,7 @@ effects {
             errors.write("compiler: " + path + ": not a path below the directory\n")
             return 3
         }
-        let (build, lowered) = match check_program(source, prelude, resolution, path, naming, true) {
+        let (build, lowered) = match check_program(source, prelude, package_paths, path, naming, true) {
             unloadable(message) => {
                 console.write(section(path, "load", [message]))
                 continue
@@ -76,7 +80,7 @@ effects {
             }
         }
         let (named, sources) = renamed(lowered, build.sources, options)
-        let built = if tests { build_tests(named, sources) } else { build_module(named) }
+        let built = if tests { build_tests(named, sources) } else { build_module(named, arguments[0] == "--build-embedded") }
         match built {
             module_(bytes) => {
                 try out.write_bytes(module_file(path), bytes) recover {

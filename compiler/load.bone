@@ -1,5 +1,6 @@
 module load
 
+use host.{PackagePaths, Refused}
 use lexer.{Diagnostic, comes_before}
 use parser.parse
 use syntax.{File, Span}
@@ -87,7 +88,7 @@ public enum Loaded {
 /// joined to the name of the package that names it, with `.` and the
 /// components `..` cancels left out. When rooted, the directory the compiler
 /// reads is `/`, a dependency may be at an absolute path, and the host
-/// resolves the path of each package (see resolved): path is then the path of
+/// resolves the path of each package (PackagePaths): path is then the path of
 /// the root package with no symbolic link and no `.` or `..` in it, as the
 /// host resolved it.
 public record Naming { shown: Text, rooted: Bool }
@@ -123,10 +124,10 @@ record Gathered {
 /// `bone check` loads it, its files named by naming. prelude holds
 /// `prelude.bone`, the standard prelude, which every build includes.
 public function load(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    resolution: borrow capability Configuration, path: Text, naming: Naming) -> Loaded
-effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+    package_paths: borrow capability PackagePaths, path: Text, naming: Naming) -> Loaded
+effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
 {
-    return load_files(source, prelude, resolution, path, naming, Option.none)
+    return load_files(source, prelude, package_paths, path, naming, Option.none)
 }
 
 /// A file given in memory: its path below the directory the compiler
@@ -138,10 +139,10 @@ public record Given { path: Text, shown: Text, bytes: Bytes }
 /// only its manifest and dependencies are read from there. A lone file is
 /// then the one file given.
 public function load_files(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    resolution: borrow capability Configuration, path: Text, naming: Naming, files: Option<List<Given>>) -> Loaded
-effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<resolution> }
+    package_paths: borrow capability PackagePaths, path: Text, naming: Naming, files: Option<List<Given>>) -> Loaded
+effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
 {
-    let gathered = try gather(source, resolution, path, naming, files) recover {
+    let gathered = try gather(source, package_paths, path, naming, files) recover {
         message: Text => { return Loaded.unreadable(message) }
     }
     var reads: List<Read> = []
@@ -190,9 +191,9 @@ effects { filesystem.read<source>, filesystem.read<prelude>, configuration.read<
 
 /// The files of the package or the file at path, and the packages of the
 /// build.
-function gather(source: borrow capability ReadDirectory, resolution: borrow capability Configuration, path: Text,
+function gather(source: borrow capability ReadDirectory, package_paths: borrow capability PackagePaths, path: Text,
     naming: Naming, files: Option<List<Given>>) -> Gathered
-effects { filesystem.read<source>, configuration.read<resolution>, fails<Text> }
+effects { filesystem.read<source>, package_paths.resolve<package_paths>, fails<Text> }
 {
     let shown = naming.shown
     if !valid_path(path) || (path == "" && !naming.rooted) { fail "not a path below the directory: '" + shown + "'" }
@@ -221,7 +222,7 @@ effects { filesystem.read<source>, configuration.read<resolution>, fails<Text> }
             try add_path(inout gathered, file, named, 0)
         }
     }
-    try add_dependencies(source, resolution, inout gathered, 0, naming.rooted, deepest_directory())
+    try add_dependencies(source, package_paths, inout gathered, 0, naming.rooted, deepest_directory())
     return gathered
 }
 
@@ -324,9 +325,9 @@ decreases { depth }
 
 /// Adds the packages the manifest of the package at unit names, and theirs,
 /// each before the next line of the manifest.
-function add_dependencies(source: borrow capability ReadDirectory, resolution: borrow capability Configuration,
+function add_dependencies(source: borrow capability ReadDirectory, package_paths: borrow capability PackagePaths,
     gathered: inout Gathered, unit: Int64, rooted: Bool, budget: Int64) -> ()
-effects { filesystem.read<source>, configuration.read<resolution>, fails<Text> }
+effects { filesystem.read<source>, package_paths.resolve<package_paths>, fails<Text> }
 requires { budget >= 0 }
 decreases { budget }
 {
@@ -366,11 +367,14 @@ decreases { budget }
             let named = normalized(if starts_with(relative, "/") { relative } else { child(shown, relative) })
             let cannot_find = at + "cannot find dependency '" + name + "' at '" + named + "': "
             var target = ""
-            if resolved(resolution, directory, relative, rooted) is some(value) {
-                if !starts_with(value, "/") { fail cannot_find + value }
+            if rooted {
+                let written = if starts_with(relative, "/") { relative } else { "/" + child(directory, relative) }
+                let value = try package_paths.resolve(written) recover {
+                    refused: Refused => { fail cannot_find + refused.reason }
+                }
                 target = slice(value, 1, byte_length(value))
             } else {
-                let some(found) = joined(directory, relative, rooted) else {
+                let some(found) = joined(directory, relative) else {
                     fail at + "dependency '" + name + "' at '" + relative + "' is outside the directory"
                 }
                 target = found
@@ -411,7 +415,7 @@ decreases { budget }
                     fail at + "dependency '" + name + "' at '" + named + "' contains no .bone source files"
                 }
                 for (file, file_shown) in files { try add_path(inout gathered, file, file_shown, existing) }
-                try add_dependencies(source, resolution, inout gathered, existing, rooted, budget - 1)
+                try add_dependencies(source, package_paths, inout gathered, existing, rooted, budget - 1)
             }
             gathered.packages[unit].dependencies += [(name, existing)]
         }
@@ -607,28 +611,13 @@ function blanks(bytes: Bytes, at: Int64, end: Int64) -> Int64 effects { pure } {
     return index
 }
 
-/// What the host says of the directory relative names from directory,
-/// when it grants `/` (rooted) and resolves package paths: resolution, the
-/// host's configuration, gives for the key `/PATH` the path PATH resolves
-/// to, after symbolic links and with each `..` taken as the operating
-/// system takes it, or, when it cannot be resolved, why not, in the C
-/// library's words, which never begin with `/`. None when the compiler is
-/// not rooted or the host gives no value, as when it is run as a program.
-function resolved(resolution: borrow capability Configuration, directory: Text, relative: Text, rooted: Bool)
-    -> Option<Text>
-effects { configuration.read<resolution> }
-{
-    if !rooted { return Option.none }
-    return resolution.read(if starts_with(relative, "/") { relative } else { "/" + child(directory, relative) })
-}
-
 /// The path of relative from directory, with `.` and the components `..`
-/// cancels left out; none when it leads outside the directory the compiler
-/// reads, or is absolute and that directory is not `/` (rooted).
-function joined(directory: Text, relative: Text, rooted: Bool) -> Option<Text> effects { pure } {
-    if starts_with(relative, "/") && !rooted { return Option.none }
+/// cancels left out; none when it is absolute or leads outside the directory
+/// the compiler reads, which is not `/`.
+function joined(directory: Text, relative: Text) -> Option<Text> effects { pure } {
+    if starts_with(relative, "/") { return Option.none }
     var kept: List<Text> = []
-    for component in split(if starts_with(relative, "/") { relative } else { directory + "/" + relative }, "/") {
+    for component in split(directory + "/" + relative, "/") {
         if component == "" || component == "." { continue }
         if component == ".." {
             if length(kept) == 0 { return Option.none }

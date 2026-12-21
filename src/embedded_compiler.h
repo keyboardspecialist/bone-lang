@@ -6,9 +6,9 @@
 #include <stdint.h>
 
 /*
- * The compiler module `bone` embeds, B (docs/design/bone-wasm-backend.md,
+ * The compiler module `bone` embeds, E (docs/design/bone-wasm-backend.md,
  * section 8): compiler/ built by the module the seed builds from it, and
- * Wasmtime's compilation of B for the engine that runs it
+ * Wasmtime's compilation of E for the engine that runs it
  * (bone_wasm_cli_serialize_compiler). False in the `bone` that builds them,
  * which embeds none.
  */
