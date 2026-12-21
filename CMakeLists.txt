@@ -88,9 +88,6 @@ set(BONE_COMPILER_SOURCES
     src/boundary.c
     src/compilation.c
     src/contract.c
-    src/contract_diff.c
-    src/contract_vacuity.c
-    src/contract_view.c
     src/declaration_index.c
     src/diagnostic.c
     src/effectcheck.c
@@ -103,11 +100,9 @@ set(BONE_COMPILER_SOURCES
     src/ir_writes.c
     src/ir_text.c
     src/lexer.c
-    src/merge.c
     src/ownership.c
     src/package.c
     src/parser.c
-    src/patch.c
     src/resource.c
     src/sha256.c
     src/source.c

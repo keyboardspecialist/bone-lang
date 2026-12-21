@@ -1005,8 +1005,7 @@ function located_entry(m: Merge, bytes: Bytes, tree: File, offset: Int64) -> Int
 
 /// Explains a merged package that does not check: the semantic conflict.
 /// manifest is the path ours' manifest is named by, or empty: a
-/// diagnostic in it is, as the C merge said, outside any declaration of
-/// it.
+/// diagnostic in it is outside any declaration of it.
 function semantic_report(m: Merge, written: List<Written>, manifest: Text, failure: Text, diagnostics: List<Reported>)
     -> Text
 effects { pure }

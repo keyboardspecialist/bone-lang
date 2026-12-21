@@ -128,13 +128,6 @@ bool bone_boundary_compare(
     BoneText *summary,
     bool *changed
 );
-/* What the root's declarations hold, of a compiled session. */
-struct BoneCompilationSession;
-bool bone_compilation_boundary_held_names(
-    const struct BoneCompilationSession *session,
-    BoneHeldName **held,
-    size_t *count
-);
 /* The lines in canonical form, in manifest order. */
 size_t bone_boundary_meaning_line_count(const BoneBoundaryMeaning *meaning);
 const char *bone_boundary_meaning_line(const BoneBoundaryMeaning *meaning, size_t index);

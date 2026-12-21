@@ -245,7 +245,7 @@ twenty seconds to a clean build.
   write correct patches by identity (C6). The store depends on it.
 - **Refactoring.** `bone patch` and `bone merge` read and write directories
   today; both must work on packages in memory. That is a real change to
-  `src/patch.c` and `src/merge.c`, and should land first, on its own.
+  `compiler/patch.bone` and `compiler/merge.bone`, and should land first, on its own.
 
 ## The smallest useful first slice
 

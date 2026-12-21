@@ -8,7 +8,7 @@ use syntax.{Function, Span, Type, expr_span, pattern_span, type_span}
 use tools.Program
 use typecheck.{FilePlace, LineMeaning, LinePlace, NamedCapability}
 
-// `bone diff` (src/contract_diff.c): the contract delta between two
+// `bone diff`: the contract delta between two
 // versions of a package, declaration by declaration, and what the other
 // contract tools use of it.
 

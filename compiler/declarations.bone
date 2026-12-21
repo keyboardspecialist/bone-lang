@@ -157,7 +157,7 @@ public function kind_and_name(bytes: Bytes, declaration: Declaration) -> (Declar
     }
 }
 
-/// The byte the C compiler numbers a kind with, which identities hash.
+/// The byte a kind is numbered with, which identities hash.
 function kind_byte(kind: DeclarationKind) -> Int64 effects { pure } {
     return match kind {
         record_ => 0

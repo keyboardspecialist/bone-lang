@@ -1,7 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "bone/compilation.h"
-#include "bone/contract_diff.h"
 #include "bone/diagnostic.h"
 #include "bone/formatter.h"
 #include "bone/package.h"
@@ -1480,39 +1479,6 @@ static int bone_seed_option(int argc, char **argv, int *index, uint64_t *seed) {
     return 1;
 }
 
-/* Compiles path like `bone check`; on failure renders why (naming side when
-   given) and returns NULL. Nothing calls it since `bone diff` runs on the
-   embedded compiler. */
-__attribute__((unused))
-static BoneCompilationSession *bone_compile_checked(const char *path, const char *side) {
-    BoneCompilationSession *session = bone_compilation_create();
-    if (session == NULL) {
-        fputs("bone: compilation stopped because the compiler ran out of memory\n", stderr);
-        return NULL;
-    }
-    BoneCompilationOutcome outcome = bone_compilation_compile_path(session, path);
-    BoneCompilationSummary summary;
-    bool summarized = bone_compilation_summary(session, &summary);
-    if (outcome == BONE_COMPILATION_SUCCEEDED && summarized) {
-        if (summary.diagnostic_count != 0) {
-            (void)bone_compilation_diagnostics_render_human(stderr, session);
-        }
-        return session;
-    }
-    if (side != NULL) fprintf(stderr, "bone: the %s side '%s' does not check\n", side, path);
-    if (!summarized) {
-        fputs("bone: compilation result is unavailable\n", stderr);
-    } else if (outcome == BONE_COMPILATION_LOAD_FAILED) {
-        fprintf(stderr, "bone: %s\n", bone_compilation_error(session));
-    } else if (summary.diagnostic_count != 0) {
-        bone_render_failure_diagnostics_human(session, path);
-    } else {
-        bone_render_resource_failure(session, path, false);
-    }
-    bone_compilation_free(session);
-    return NULL;
-}
-
 /* What a contract tool that writes nothing does with the files it would
    rewrite. */
 static bool bone_commit_nothing(void *context, const BoneWasmCliWrite *writes, size_t count) {
@@ -1522,10 +1488,9 @@ static bool bone_commit_nothing(void *context, const BoneWasmCliWrite *writes, s
 }
 
 /* `bone diff`, on the embedded compiler (compiler/tools.bone). */
-static int bone_diff_command(const char *old_path, const char *new_path,
-    BoneContractDiffSource source) {
-    const char *lines = source == BONE_DIFF_SOURCE_NONE ? "none"
-        : source == BONE_DIFF_SOURCE_ALL ? "all" : "where-needed";
+/* lines is "none", "where-needed" or "all", for `--no-source`, the
+   default and `--source`. */
+static int bone_diff_command(const char *old_path, const char *new_path, const char *lines) {
     const char *arguments[] = {"--diff", lines, old_path, new_path};
     const bool operands[] = {false, false, true, true};
     return bone_wasm_cli_tool(arguments, operands, 4, NULL, 0, bone_commit_nothing, NULL);
@@ -2341,7 +2306,7 @@ static int bone_main(int argc, char **argv) {
     }
 
     if (strcmp(argv[1], "diff") == 0) {
-        BoneContractDiffSource source = BONE_DIFF_SOURCE_WHERE_NEEDED;
+        const char *source = "where-needed";
         /* --no-behavior and --seed are about the runs, which are not
            supported yet: they are accepted and have no effect. */
         uint64_t seed = 0;
@@ -2350,8 +2315,8 @@ static int bone_main(int argc, char **argv) {
             int seed_status = bone_seed_option(argc, argv, &first, &seed);
             if (seed_status == 2) return 2;
             if (seed_status == 1) continue;
-            if (strcmp(argv[first], "--no-source") == 0) source = BONE_DIFF_SOURCE_NONE;
-            else if (strcmp(argv[first], "--source") == 0) source = BONE_DIFF_SOURCE_ALL;
+            if (strcmp(argv[first], "--no-source") == 0) source = "none";
+            else if (strcmp(argv[first], "--source") == 0) source = "all";
             else if (strcmp(argv[first], "--no-behavior") != 0) break;
         }
         if (argc != first + 2 || (argv[first][0] == '-' && argv[first][1] != '\0')

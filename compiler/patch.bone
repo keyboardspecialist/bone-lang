@@ -10,7 +10,7 @@ use resolved.DeclarationKind
 use syntax.Declaration
 use tools.{Operand, err, exit, out}
 
-// `bone patch` (src/patch.c): reads a patch, resolves its operations
+// `bone patch`: reads a patch, resolves its operations
 // against the package, splices them into the files by declaration span,
 // formats the changed files, checks the patched package and reports.
 

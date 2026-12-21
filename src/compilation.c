@@ -2,7 +2,6 @@
 
 #include "bone/boundary.h"
 #include "bone/contract.h"
-#include "bone/contract_view.h"
 #include "bone/declaration_index.h"
 #include "bone/diagnostic.h"
 #include "bone/hir.h"
@@ -473,48 +472,6 @@ bool bone_compilation_ir_text_render(
         && session->state == BONE_SESSION_COMPILED && session->frontend_live
         && bone_ir_text_render(stream, &session->validated->ir, &session->package.syntax,
             &session->hir, with_prelude);
-}
-
-bool bone_compilation_contract_view_render(
-    const BoneCompilationSession *session,
-    const BoneContractViewOptions *options,
-    BoneContractView *view
-) {
-    if (view == NULL || session == NULL || session->state != BONE_SESSION_COMPILED
-        || !session->frontend_live) return false;
-    BoneDeclarationIndex index;
-    bone_declaration_index_init(&index);
-    bool complete = bone_declaration_index_build(&index, &session->package, &session->hir)
-        && bone_contract_view_render(&index, &session->package, options, view);
-    bone_declaration_index_free(&index);
-    return complete;
-}
-
-BoneBoundaryMeaning *bone_compilation_boundary_meaning(const BoneCompilationSession *session) {
-    if (session == NULL || session->state != BONE_SESSION_COMPILED || !session->frontend_live) {
-        return NULL;
-    }
-    return bone_boundary_meaning(&session->package, &session->hir);
-}
-
-bool bone_compilation_boundary_held_names(
-    const BoneCompilationSession *session,
-    BoneHeldName **held,
-    size_t *count
-) {
-    if (session == NULL || session->state != BONE_SESSION_COMPILED || !session->frontend_live) {
-        return false;
-    }
-    return bone_boundary_held_names(&session->package, &session->hir, &session->types, held, count);
-}
-
-bool bone_compilation_declaration_index(
-    const BoneCompilationSession *session,
-    BoneDeclarationIndex *index
-) {
-    return index != NULL && session != NULL
-        && session->state == BONE_SESSION_COMPILED && session->frontend_live
-        && bone_declaration_index_build(index, &session->package, &session->hir);
 }
 
 const BoneValidatedIr *bone_compilation_program(const BoneCompilationSession *session) {

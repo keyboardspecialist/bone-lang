@@ -4,8 +4,7 @@ use declarations.{Index, Indexed, ViewFile, declaration_of, path_of, token_at}
 use lexer.Kind
 use syntax.{Clause, Definition, Expr, Function, Item, Span, Type, expr_span}
 
-// The `--stats` findings of conditions that say nothing (the C compiler's
-// src/contract_vacuity.c): a `requires` that mentions no parameter, an
+// The `--stats` findings of conditions that say nothing: a `requires` that mentions no parameter, an
 // `ensures` that mentions neither `result` nor a parameter, and a
 // condition every value of a refined type of the package satisfies, which
 // the type already states.
