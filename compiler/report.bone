@@ -214,7 +214,7 @@ function location(path: Text, bytes: Bytes, start: Int64, end: Int64, role: Text
 /// text as a JSON string: `"`, `\` and the control characters with a short
 /// escape are escaped so, the other control characters as `\u00XX`, and so
 /// is a byte that is not part of a UTF-8 sequence, as the host writes one: a
-/// text of the host, such as a path or a line of a manifest, may hold it.
+/// text of the host, such as a path, may hold it.
 public function json_string(text: Text) -> Text effects { pure } {
     let digits = "0123456789abcdef"
     let bytes = to_bytes(text)

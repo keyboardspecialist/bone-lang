@@ -110,7 +110,8 @@ effects { pure }
     }
     return match target {
         type_parameter(owner, index) => Ty.parameter(owner, type_parameter_index(c, owner, index))
-        self_type(owner) => Ty.self_type(owner)
+        // In an implementation `Self` is its type.
+        self_type(owner) => if kind_of(c, owner) == DeclarationKind.implementation_ { c.targets[owner] } else { Ty.self_type(owner) }
         builtin(name) => {
             if capability_id {
                 report(inout c, span, "BONE-TYPE-009", "unresolved declared type")
@@ -142,6 +143,15 @@ effects { pure }
             })
             Ty.error
         }
+    }
+}
+
+/// Whether a type of the source being checked is written `Self`.
+function writes_self(c: Checker, written: Type) -> Bool effects { pure } {
+    return match written {
+        parenthesized(_, inner) => writes_self(c, inner)
+        named(span, _, _, _) => target_at(c, span) is self_type(_)
+        _ => false
     }
 }
 
@@ -960,7 +970,7 @@ function validate_traits(c: inout Checker) -> () effects { pure } {
         var seen: List<Text> = []
         for method in methods {
             let valid_receiver = length(method.parameters) > 0 && text_of(c, method.parameters[0].name) == "self"
-                && written_type(inout c, method.parameters[0].written) is self_type(_) | error
+                && (written_type(inout c, method.parameters[0].written) == Ty.error || writes_self(c, method.parameters[0].written))
             if !valid_receiver {
                 report(inout c, method.span, "BONE-TYPE-021", "trait methods require first parameter 'self: Self'")
             }
@@ -1036,20 +1046,20 @@ effects { pure }
         }
         for index in 0 .. shorter {
             let left = replace_self(written_in(inout c, trait_source, requirement.parameters[index].written), target)
-            let right = replace_self(written_in(inout c, source, method.parameters[index].written), target)
+            let right = written_in(inout c, source, method.parameters[index].written)
             if requirement.parameters[index].mode != method.parameters[index].mode || !loosely_equal(left, right) { return false }
         }
-        let _ = replace_self(written_in(inout c, trait_source, requirement.result), target)
-        let _ = replace_self(written_in(inout c, source, method.result), target)
+        let _ = written_in(inout c, trait_source, requirement.result)
+        let _ = written_in(inout c, source, method.result)
         return false
     }
     for index in 0 .. length(requirement.parameters) {
         let left = replace_self(written_in(inout c, trait_source, requirement.parameters[index].written), target)
-        let right = replace_self(written_in(inout c, source, method.parameters[index].written), target)
+        let right = written_in(inout c, source, method.parameters[index].written)
         if requirement.parameters[index].mode != method.parameters[index].mode || !loosely_equal(left, right) { return false }
     }
     let left_result = replace_self(written_in(inout c, trait_source, requirement.result), target)
-    let right_result = replace_self(written_in(inout c, source, method.result), target)
+    let right_result = written_in(inout c, source, method.result)
     return loosely_equal(left_result, right_result)
 }
 

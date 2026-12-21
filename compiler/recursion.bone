@@ -752,7 +752,8 @@ function signature_parts(c: Checker, ty: Ty) -> Option<(List<Ty>, List<Mode>, Ty
     }
 }
 
-/// Whether a type matches any type: a type parameter, `Self` or `Never`.
+/// Whether a type matches any type: a type parameter, a trait's `Self` or
+/// `Never`.
 function matches_any(ty: Ty) -> Bool effects { pure } {
     return match ty {
         parameter(_, _) | self_type(_) | never | unknown | error => true
@@ -761,11 +762,11 @@ function matches_any(ty: Ty) -> Bool effects { pure } {
 }
 
 /// Whether a value of one type may hold a function of the other
-/// (`types_match`, specification, Recursion): a type parameter, `Self` and
-/// `Never` match any type; two function types match when they have as many
-/// parameters, with the same modes, and their parameter and result types
-/// match; other types match when they have the same constructor and their
-/// arguments match. Effect rows are not compared.
+/// (`types_match`, specification, Recursion): a type parameter, a trait's
+/// `Self` and `Never` match any type; two function types match when they
+/// have as many parameters, with the same modes, and their parameter and
+/// result types match; other types match when they have the same constructor
+/// and their arguments match. Effect rows are not compared.
 function types_match(left: Ty, right: Ty) -> Bool effects { pure } {
     if left == right || matches_any(left) || matches_any(right) { return true }
     match left {

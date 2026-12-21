@@ -765,6 +765,9 @@ function declarations(c: inout Checker) -> () effects { pure } {
                 }
             }
             implementation_item(_, written_target, _) => {
+                // `Self` in the target itself stands for no type yet, so it
+                // is no concrete type.
+                c.targets[index] = Ty.self_type(index)
                 let target = written_type(inout c, written_target)
                 c.targets[index] = target
                 if target != Ty.error && !closed_target(c, target, 0) {
@@ -904,17 +907,13 @@ function is_capability(c: Checker, ty: Ty) -> Bool effects { pure } {
     return capability_declaration(c, ty) is some(_)
 }
 
-/// Every parameter's type, in the order of the locals; a method's `Self` is
-/// its implementation's target.
+/// Every parameter's type, in the order of the locals.
 function parameter_locals(c: inout Checker) -> () effects { pure } {
     for id in 0 .. length(c.resolution.locals) {
         let local = c.resolution.locals[id]
         if local.kind != LocalKind.parameter { continue }
         let some(parameter) = get(c.parameters, (local.source, local.span.start)) else { continue }
-        var ty = written_in(inout c, local.source, parameter.written)
-        if local.owner >= 0 && kind_of(c, local.owner) == DeclarationKind.implementation_ {
-            ty = replace_self(ty, c.targets[local.owner])
-        }
+        let ty = written_in(inout c, local.source, parameter.written)
         c.locals[id] = ty
         if is_capability(c, ty) { c.local_capability_origins[id] = Option.some([(local.source, local.span.start)]) }
     }
@@ -953,8 +952,7 @@ function contracts_of_items(c: inout Checker) -> () effects { pure } {
             if any clause in method.clauses { !(clause is effect_row(_, _)) } {
                 enter(inout c, index, -1, at)
                 // A trait's clauses are typed once, with `Self` kept abstract.
-                var result = written_type(inout c, method.result)
-                if kind_of(c, index) == DeclarationKind.implementation_ { result = replace_self(result, c.targets[index]) }
+                let result = written_type(inout c, method.result)
                 contracts(inout c, method.clauses, result)
             }
             at += 1
@@ -984,7 +982,7 @@ function bodies(c: inout Checker) -> () effects { pure } {
         for method in members_of(c, index) {
             if method.body is some(body) {
                 enter(inout c, index, -1, at)
-                c.expected_return = replace_self(written_type(inout c, method.result), c.targets[index])
+                c.expected_return = written_type(inout c, method.result)
                 c.pass += 1
                 let body_type = body_of(inout c, body, c.expected_return)
                 if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.some(body.span)) {
@@ -1125,30 +1123,23 @@ function argument_not_data(c: Checker, ty: Ty) -> Bool effects { pure } {
 }
 
 /// Every written type argument, of a type or of a call, that was resolved:
-/// it must be data (BONE-TYPE-032). In an implementation `Self` is its type;
-/// in a trait's clause self_arguments_are_data judges it.
+/// it must be data (BONE-TYPE-032). `Self` in a trait's clause is judged by
+/// self_arguments_are_data.
 function written_arguments_are_data(c: inout Checker) -> () effects { pure } {
     for ((source, start, end), _) in c.argument_keys {
         let some(written) = get(c.written, (source, start, end)) else { continue }
         if written is error | unknown { continue }
-        var ty = written
         let owner = self_of(written)
-        if owner >= 0 {
-            if kind_of(c, owner) == DeclarationKind.implementation_ {
-                ty = replace_self(written, c.targets[owner])
-            } else if in_contract_of(c, owner, start) {
-                c.self_arguments[owner] = ()
-            }
-        }
+        if owner >= 0 && in_contract_of(c, owner, start) { c.self_arguments[owner] = () }
         c.source = source
-        if !is_data(c, ty) {
-            report_named(inout c, Span { start, end }, "BONE-TYPE-032", "a type argument must be data, but ", ty,
+        if !is_data(c, written) {
+            report_named(inout c, Span { start, end }, "BONE-TYPE-032", "a type argument must be data, but ", written,
                 " is or holds a capability or a function")
         }
     }
 }
 
-/// The trait or implementation whose `Self` the type is or mentions, or -1.
+/// The trait whose `Self` the type is or mentions, or -1.
 function self_of(ty: Ty) -> Int64 effects { pure } {
     match ty {
         self_type(declaration) => { return declaration }

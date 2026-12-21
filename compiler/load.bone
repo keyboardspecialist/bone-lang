@@ -1,7 +1,7 @@
 module load
 
 use host.{PackagePaths, Refused}
-use lexer.{Diagnostic, comes_before}
+use lexer.{Diagnostic, comes_before, hex_byte, ill_formed_byte}
 use parser.parse
 use syntax.{File, Span}
 
@@ -353,6 +353,10 @@ decreases { budget }
             let at = manifest + ":" + to_text(number) + ": "
             let malformed = at + "expected 'dependency NAME = \"PATH\"', "
                 + "'confine CAPABILITIES to PLACES' or 'deny CAPABILITIES in PLACES'"
+            if ill_formed_byte(bytes, start, start + byte_length(line)) is some(wrong) {
+                fail at + "the manifest must be well-formed UTF-8; byte 0x" + hex_byte(bytes[wrong]) + " at column "
+                    + to_text(wrong - start + 1) + " is not"
+            }
             if any index in start .. start + byte_length(line) { bytes[index] == 0 } { fail malformed }
             let some(boundary) = boundary_line(bytes, start, start + byte_length(line), number) else { fail malformed }
             if boundary is some(found) {

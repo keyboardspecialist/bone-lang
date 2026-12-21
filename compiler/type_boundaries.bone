@@ -421,9 +421,9 @@ decreases { depth }
     }
 }
 
-/// The capabilities that occur in a type a declaration, owner, holds: type
-/// arguments are data, and `Self` is owner, or its target.
-function capabilities_of(c: Checker, b: inout Bounds, ty: Ty, owner: Int64, depth: Int64) -> List<Int64>
+/// The capabilities that occur in a type a declaration holds: type arguments
+/// are data.
+function capabilities_of(c: Checker, b: inout Bounds, ty: Ty, depth: Int64) -> List<Int64>
 effects { pure }
 decreases { depth }
 {
@@ -440,21 +440,10 @@ decreases { depth }
         }
         tuple(elements) => {
             var set: List<Int64> = []
-            for element in elements { set = united(set, capabilities_of(c, inout b, element, owner, depth - 1)) }
+            for element in elements { set = united(set, capabilities_of(c, inout b, element, depth - 1)) }
             set
         }
         operation(declaration, _) => [declaration]
-        self_type(_) => {
-            if owner < 0 {
-                []
-            } else if kind_of(c, owner) == DeclarationKind.capability_ {
-                [owner]
-            } else if kind_of(c, owner) == DeclarationKind.implementation_ && !(c.targets[owner] is self_type(_)) {
-                capabilities_of(c, inout b, c.targets[owner], owner, depth - 1)
-            } else {
-                []
-            }
-        }
         _ => []
     }
 }
@@ -465,7 +454,7 @@ function holds_of(c: Checker, b: inout Bounds, item: Int64, ty: Ty, at: Span) ->
     if !holder(c, item) { return [] }
     var holds: List<Hold> = []
     let source = c.entries[item].declared.source
-    for capability_id in capabilities_of(c, inout b, ty, item, nesting()) { holds += [Hold { item, capability_id, source, at }] }
+    for capability_id in capabilities_of(c, inout b, ty, nesting()) { holds += [Hold { item, capability_id, source, at }] }
     return holds
 }
 
@@ -500,7 +489,7 @@ function collect_holds(c: Checker, b: inout Bounds) -> List<Hold> effects { pure
     let tops = top_declarations(c)
     var holds: List<Hold> = []
     for ((source, start, end), (_, ty)) in c.expressions {
-        if source == c.prelude || !(ty is nominal(_) | applied(_, _) | tuple(_) | operation(_, _) | self_type(_)) { continue }
+        if source == c.prelude || !(ty is nominal(_) | applied(_, _) | tuple(_) | operation(_, _)) { continue }
         holds += holds_of(c, inout b, top_at(tops, source, start), ty, Span { start, end })
     }
     for id in 0 .. length(c.resolution.locals) {
@@ -513,7 +502,7 @@ function collect_holds(c: Checker, b: inout Bounds) -> List<Hold> effects { pure
         if source == c.prelude || end != start + 1 || slice(c.build.sources[source].text, start, end) != "_" {
             continue
         }
-        if !(ty is nominal(_) | applied(_, _) | tuple(_) | operation(_, _) | self_type(_)) { continue }
+        if !(ty is nominal(_) | applied(_, _) | tuple(_) | operation(_, _)) { continue }
         holds += holds_of(c, inout b, top_at(tops, source, start), ty, Span { start, end })
     }
     for id in 0 .. length(c.entries) {

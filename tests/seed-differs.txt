@@ -3,3 +3,6 @@
 programs recursion_graph_rejected: the seed takes a method call through a type parameter as reaching only the implementations that some call selects
 programs trait_self_generic_rejected: the seed accepts Self in a type argument of a trait's clause where the implementation is for a type that is not data
 programs follow_on_errors_rejected: the seed reports an ambiguous method call twice
+programs trait_self_type: the seed takes Self in the body of an implementation for a type of its own
+programs trait_self_type_rejected: the seed takes Self in the body of an implementation for a type of its own
+programs manifest_utf8_rejected: the seed loads a manifest that is not well-formed UTF-8

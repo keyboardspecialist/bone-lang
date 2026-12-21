@@ -2065,8 +2065,20 @@
 5:58: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__lowering_rejected__tuple_partial.dropped.bone error
 5:1: error[BONE-PARSE-003]: expected a declaration; found let
-@corpus tests__programs__manifest_utf8_rejected__main.cut.bone ok 2d1c66e071880f73
-@corpus tests__programs__manifest_utf8_rejected__main.dropped.bone ok 8acc487b975c6ae0
+@corpus tests__programs__manifest_utf8_rejected__cut_off__main.cut.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__cut_off__main.dropped.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__dependency__main.cut.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__dependency__main.dropped.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__directory__main.cut.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__directory__main.dropped.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__main.cut.bone ok a9082e4772086c06
+@corpus tests__programs__manifest_utf8_rejected__main.dropped.bone ok 2b9c78fc9c80bd75
+@corpus tests__programs__manifest_utf8_rejected__nul__main.cut.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__nul__main.dropped.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__well_formed__main.cut.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__well_formed__main.dropped.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__within__main.cut.bone ok 116306dbdb230fda
+@corpus tests__programs__manifest_utf8_rejected__within__main.dropped.bone ok 116306dbdb230fda
 @ tests__programs__map_assignment_evaluation_order__main.cut.bone error
 34:32: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__map_assignment_evaluation_order__main.dropped.bone ok 5a298451b000212e
@@ -4126,6 +4138,29 @@
 @ tests__programs__trait_self_result__main.cut.bone ok 9dd1361b3ed99480
 @ tests__programs__trait_self_result__main.dropped.bone error
 31:9: error[BONE-PARSE-001]: expected 'function'; found return
+@corpus tests__programs__trait_self_type__main.cut.bone error
+132:34: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
+@corpus tests__programs__trait_self_type__main.dropped.bone ok 2f98a477a321b98d
+@corpus tests__programs__trait_self_type__shapes__shape.cut.bone error
+8:24: error[BONE-PARSE-001]: expected a name; found end of file
+@corpus tests__programs__trait_self_type__shapes__shape.dropped.bone ok 05b42cd4c0285588
+@corpus tests__programs__trait_self_type_rejected__failure.cut.bone error
+13:36: error[BONE-PARSE-001]: expected '}' after methods; found end of file
+@corpus tests__programs__trait_self_type_rejected__failure.dropped.bone error
+12:1: error[BONE-PARSE-001]: expected 'function'; found implementation
+@corpus tests__programs__trait_self_type_rejected__failure_in_trait.cut.bone error
+4:15: error[BONE-PARSE-001]: expected '}' after methods; found end of file
+@corpus tests__programs__trait_self_type_rejected__failure_in_trait.dropped.bone error
+5:1: error[BONE-PARSE-001]: expected a function body; found }
+@corpus tests__programs__trait_self_type_rejected__holder.cut.bone error
+20:33: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__trait_self_type_rejected__holder.dropped.bone error
+16:9: error[BONE-PARSE-001]: expected 'function'; found let
+@corpus tests__programs__trait_self_type_rejected__not_named.cut.bone ok 52097fdb8d828215
+@corpus tests__programs__trait_self_type_rejected__not_named.dropped.bone ok 6e66437bbc7a8f2c
+@corpus tests__programs__trait_self_type_rejected__other_types.cut.bone ok 809554430701cf4d
+@corpus tests__programs__trait_self_type_rejected__other_types.dropped.bone error
+28:1: error[BONE-PARSE-001]: expected 'function'; found implementation
 @ tests__programs__trait_static_dispatch__main.cut.bone error
 48:80: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__trait_static_dispatch__main.dropped.bone ok 950406d24b5d8d95

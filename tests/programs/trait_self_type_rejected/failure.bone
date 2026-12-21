@@ -1,0 +1,19 @@
+module programs.trait_self_type_rejected.failure
+
+// `fails<Self>` is an effect with the implementation's type for its error:
+// one the trait's method does not declare for `Text`.
+enum Trouble {
+    rejected,
+}
+
+trait Raises {
+    function raise(self: Self) -> Int64 effects { fails<Trouble> }
+}
+
+implementation Raises for Trouble {
+    function raise(self: Self) -> Int64 effects { fails<Self> } { fail self }
+}
+
+implementation Raises for Text {
+    function raise(self: Self) -> Int64 effects { fails<Self> } { fail self }
+}

@@ -1,0 +1,17 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "equal",
+      "args": ["4"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "unequal",
+      "args": ["0"],
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

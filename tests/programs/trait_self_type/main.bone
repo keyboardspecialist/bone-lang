@@ -1,0 +1,197 @@
+module main
+
+use shapes.shape.{Pair, Point}
+
+// In an implementation `Self` is its type, wherever a type is written.
+trait Steps {
+    function step(self: Self) -> Self effects { pure }
+
+    function mixed(self: Self, other: borrow Self, into: inout Self, more: List<Self>) -> Option<Self>
+    effects { fails<Trouble> }
+}
+
+enum Trouble {
+    unequal,
+    rejected,
+}
+
+record Box<T> {
+    content: T,
+}
+
+function same<T>(a: T, b: T) -> Bool effects { pure } { return a == b }
+
+function twice<T>(value: T, change: function(T) -> T effects { pure }) -> T effects { pure } {
+    return change(change(value))
+}
+
+function added(a: Int64, b: Int64) -> Int64 effects { pure } { return a + b }
+
+implementation Steps for Int64 {
+    function step(self: Self) -> Self effects { pure }
+    ensures { same<Self>(result, self + 1) }
+    { return self + 1 }
+
+    // The written type stands for `Self` here, and `Self` for it below.
+    function mixed(self: Self, other: borrow Int64, into: inout Self, more: List<Int64>) -> Option<Int64>
+    effects { fails<Trouble> }
+    ensures {
+        same<Self>(into, old(into) + self)
+        !same<Option<Self>>(result, Option<Self>.none)
+    }
+    fails { Trouble.unequal when !same<Self>(self, other) }
+    {
+        let written: Int64 = self
+        let copied: Self = written
+        var values: List<Self> = [copied, written, other]
+        values += more
+        let pair: (Self, Text) = (added(copied, other), "sum")
+        let change: function(Self) -> Self effects { pure } = function(value: Self) -> Self effects { pure } {
+            let next: Self = value + 1
+            return next
+        }
+        let boxed: Box<Int64> = Box<Self> { content = twice<Self>(pair.0, change) }
+        into += copied
+        let extra = match boxed.content {
+            0 => 0
+            _ => length(values)
+        }
+        return Option<Self>.some(boxed.content + extra)
+    }
+}
+
+implementation Steps for (Int64, Text) {
+    function step(self: Self) -> Self effects { pure } {
+        let (number, word) = self
+        let next: (Int64, Text) = (number + 1, word)
+        let same_type: Self = next
+        return same_type
+    }
+
+    function mixed(self: Self, other: borrow Self, into: inout Self, more: List<Self>) -> Option<Self>
+    effects { fails<Trouble> }
+    {
+        let kept: Self = into
+        into = twice<Self>(self, function(value: Self) -> Self effects { pure } { (value.0 * 2, value.1 + "!") })
+        if same<Self>(self, other) { return Option.some(kept) }
+        return get<Self>(more, 0)
+    }
+}
+
+implementation Steps for Point {
+    function step(self: Self) -> Self effects { pure } {
+        let moved: Self = Point { x = self.x + 1, y = self.y }
+        return moved
+    }
+
+    function mixed(self: Self, other: borrow Self, into: inout Self, more: List<Self>) -> Option<Self>
+    effects { fails<Trouble> }
+    {
+        let known: Map<Self, Self> = [self: other]
+        let found: Self = known[self]
+        into = into with { y = found.y }
+        if self.x == 0 { fail Trouble.rejected }
+        return Option.some(found.step())
+    }
+}
+
+implementation Steps for Pair<Int64> {
+    function step(self: Self) -> Self effects { pure } {
+        let turned: Self = Pair { first = self.second, second = self.first }
+        return turned
+    }
+
+    function mixed(self: Self, other: borrow Pair<Int64>, into: inout Self, more: List<Pair<Int64>>) -> Option<Self>
+    effects { fails<Trouble> }
+    {
+        let all: List<Self> = [self, other] + more
+        into = all[length(all) - 1]
+        return Option.some(Pair<Int64> { first = length(all), second = into.first }.step())
+    }
+}
+
+// An implementation for an error type fails with `Self`, and recovers it
+// with a binding and by its name alone.
+trait Raises {
+    function raise(self: Self) -> Int64 effects { fails<Trouble> }
+
+    function settle(self: Self) -> Int64 effects { pure }
+}
+
+implementation Raises for Trouble {
+    function raise(self: Self) -> Int64 effects { fails<Self> }
+    fails { Self }
+    { fail self }
+
+    function settle(self: Self) -> Int64 effects { pure } {
+        let bound = try self.raise() recover {
+            value: Int64 => value
+            error: Self => if error == self { 10 } else { 0 }
+        }
+        let named = try self.raise() recover {
+            value: Int64 => value
+            Self => 1
+        }
+        return bound + named
+    }
+}
+
+// `Self` is a type that holds a capability: it is passed and returned, and
+// is no type argument.
+trait Says {
+    function said(self: borrow Self, text: Text) -> Int64 effects { pure }
+
+    function returned(self: Self) -> Self effects { pure }
+}
+
+record Speaker {
+    console: capability Console,
+    count: Int64,
+}
+
+implementation Says for Speaker {
+    function said(self: borrow Self, text: Text) -> Int64 effects { pure } { return self.count + byte_length(text) }
+
+    function returned(self: Self) -> Self effects { pure } {
+        let kept: Self = self
+        return kept
+    }
+}
+
+function show_point(point: Point) -> Text effects { pure } { return to_text(point.x) + "," + to_text(point.y) }
+
+function through<T: Steps>(value: T) -> T effects { pure } { return value.step().step() }
+
+function spoken(console: capability Console) -> Int64 effects { pure } {
+    let speaker = Speaker { console, count = 2 }
+    let said = speaker.said("four")
+    return said + speaker.returned().count
+}
+
+@entry
+public function main(console: capability Console, number: Int64) -> Int64 effects { console.write<console> } {
+    var total = 100
+    let sum = try number.mixed(4, inout total, [7]) recover {
+        _: Trouble => Option<Int64>.some(-1)
+    }
+    if sum is some(value) { console.write(to_text(value) + " " + to_text(total) + "\n") }
+    var pair = (1, "one")
+    let before = try (3, "a").mixed((3, "a"), inout pair, []) recover {
+        _: Trouble => Option.none
+    }
+    if before is some((count, word)) { console.write(to_text(count) + word + " " + to_text(pair.0) + pair.1 + "\n") }
+    var point = Point { x = 5, y = 5 }
+    let stepped = try Point { x = number, y = 1 }.mixed(Point { x = 8, y = 9 }, inout point, []) recover {
+        rejected => Option.none
+        unequal => Option.none
+    }
+    if stepped is some(found) { console.write(show_point(found) + " ") }
+    console.write(show_point(point) + " " + show_point(through(point)) + "\n")
+    var last = Pair { first = 0, second = 0 }
+    let turned = try last.step().mixed(Pair { first = 1, second = 2 }, inout last, [Pair { first = 6, second = 7 }]) recover {
+        _: Trouble => Option.none
+    }
+    if turned is some(shown) { console.write(to_text(shown.first) + to_text(shown.second) + to_text(last.second) + "\n") }
+    console.write(to_text(Trouble.rejected.settle()) + "\n")
+    return spoken(console) - 8
+}

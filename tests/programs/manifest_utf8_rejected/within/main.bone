@@ -1,0 +1,3 @@
+module main
+
+public function main() -> Int64 effects { pure } { return 1 }

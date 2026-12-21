@@ -34,7 +34,7 @@ public enum Ty {
     /// A type parameter: of the declaration, at its place among the type
     /// parameters (not the effect parameters).
     parameter(declaration: Int64, index: Int64),
-    /// `Self` in a trait or an implementation.
+    /// `Self` in a trait. In an implementation `Self` is its type.
     self_type(declaration: Int64),
     /// A method of a trait or an implementation, by its declaration and its
     /// place among the methods.
@@ -110,7 +110,7 @@ public function substitute(ty: Ty, owner: Int64, arguments: List<Ty>) -> Ty effe
     }
 }
 
-/// The type with `Self` replaced by target.
+/// The type with a trait's `Self` replaced by target.
 public function replace_self(ty: Ty, target: Ty) -> Ty effects { pure } {
     return match ty {
         self_type(_) => target

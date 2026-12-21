@@ -668,6 +668,26 @@ main.bone:47:16: BONE-RESOLVE-002: unresolved name
 28:16: BONE-RESOLVE-007: unresolved trait in implementation
 42:27: BONE-RESOLVE-007: unresolved trait bound
 47:16: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/trait_self_type errors
+main.bone:82:27: BONE-RESOLVE-002: unresolved name
+main.bone:99:28: BONE-RESOLVE-002: unresolved name
+main.bone:108:28: BONE-RESOLVE-002: unresolved name
+main.bone:182:17: BONE-RESOLVE-002: unresolved name
+main.bone:183:23: BONE-RESOLVE-002: unresolved name
+main.bone:183:57: BONE-RESOLVE-002: unresolved name
+main.bone:189:16: BONE-RESOLVE-002: unresolved name
+main.bone:190:40: BONE-RESOLVE-002: unresolved name
+main.bone:190:85: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/trait_self_type/main.bone errors
+82:27: BONE-RESOLVE-002: unresolved name
+99:28: BONE-RESOLVE-002: unresolved name
+108:28: BONE-RESOLVE-002: unresolved name
+182:17: BONE-RESOLVE-002: unresolved name
+183:23: BONE-RESOLVE-002: unresolved name
+183:57: BONE-RESOLVE-002: unresolved name
+189:16: BONE-RESOLVE-002: unresolved name
+190:40: BONE-RESOLVE-002: unresolved name
+190:85: BONE-RESOLVE-002: unresolved name
 @ tests/programs/trait_tuple_targets_rejected errors
 main.bone:10:16: BONE-RESOLVE-007: unresolved trait in implementation
 main.bone:14:16: BONE-RESOLVE-007: unresolved trait in implementation

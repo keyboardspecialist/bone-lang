@@ -3233,10 +3233,28 @@ tuple_partial.bone:10:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/lowering_rejected/tuple_partial.bone errors
 9:12: BONE-RESOLVE-001: duplicate declaration in module
 10:10: BONE-RESOLVE-001: duplicate declaration in module
-@corpus tests/programs/manifest_utf8_rejected errors
-main.bone:7:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/manifest_utf8_rejected load tests/programs/manifest_utf8_rejected/bone.package:1: the manifest must be well-formed UTF-8; byte 0xe9 at column 24 is not
+@corpus tests/programs/manifest_utf8_rejected/cut_off load tests/programs/manifest_utf8_rejected/cut_off/bone.package:1: the manifest must be well-formed UTF-8; byte 0xe2 at column 7 is not
+@corpus tests/programs/manifest_utf8_rejected/cut_off/main.bone errors
+5:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/manifest_utf8_rejected/dependency load tests/programs/manifest_utf8_rejected/dependency/bone.package:3: the manifest must be well-formed UTF-8; byte 0xe9 at column 15 is not
+@corpus tests/programs/manifest_utf8_rejected/dependency/main.bone errors
+5:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/manifest_utf8_rejected/directory errors
+main.bone:5:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/manifest_utf8_rejected/directory/main.bone errors
+5:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/manifest_utf8_rejected/main.bone errors
-7:17: BONE-RESOLVE-001: duplicate declaration in module
+8:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/manifest_utf8_rejected/nul load tests/programs/manifest_utf8_rejected/nul/bone.package:1: expected 'dependency NAME = "PATH"', 'confine CAPABILITIES to PLACES' or 'deny CAPABILITIES in PLACES'
+@corpus tests/programs/manifest_utf8_rejected/nul/main.bone errors
+5:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/manifest_utf8_rejected/well_formed load tests/programs/manifest_utf8_rejected/well_formed/bone.package:1: expected 'dependency NAME = "PATH"', 'confine CAPABILITIES to PLACES' or 'deny CAPABILITIES in PLACES'
+@corpus tests/programs/manifest_utf8_rejected/well_formed/main.bone errors
+5:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/manifest_utf8_rejected/within load tests/programs/manifest_utf8_rejected/cut_off/bone.package:1: the manifest must be well-formed UTF-8; byte 0xe2 at column 7 is not
+@corpus tests/programs/manifest_utf8_rejected/within/main.bone errors
+5:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/map_assignment_evaluation_order errors
 main.bone:53:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/map_assignment_evaluation_order/main.bone errors
@@ -6042,6 +6060,55 @@ not_data_written.bone:34:1: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:63:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/trait_self_result/main.bone errors
 63:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_type errors
+main.bone:3:19: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+main.bone:100:28: BONE-RESOLVE-002: unresolved name
+main.bone:109:28: BONE-RESOLVE-002: unresolved name
+main.bone:190:16: BONE-RESOLVE-002: unresolved name
+main.bone:191:40: BONE-RESOLVE-002: unresolved name
+main.bone:191:85: BONE-RESOLVE-002: unresolved name
+main.bone:200:17: BONE-RESOLVE-001: duplicate declaration in module
+main.bone:218:16: BONE-RESOLVE-002: unresolved name
+main.bone:219:40: BONE-RESOLVE-002: unresolved name
+main.bone:219:85: BONE-RESOLVE-002: unresolved name
+shapes/shape.bone:13:15: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_type/main.bone errors
+83:27: BONE-RESOLVE-002: unresolved name
+100:28: BONE-RESOLVE-002: unresolved name
+109:28: BONE-RESOLVE-002: unresolved name
+183:17: BONE-RESOLVE-002: unresolved name
+184:23: BONE-RESOLVE-002: unresolved name
+184:57: BONE-RESOLVE-002: unresolved name
+190:16: BONE-RESOLVE-002: unresolved name
+191:40: BONE-RESOLVE-002: unresolved name
+191:85: BONE-RESOLVE-002: unresolved name
+200:17: BONE-RESOLVE-001: duplicate declaration in module
+211:17: BONE-RESOLVE-002: unresolved name
+212:23: BONE-RESOLVE-002: unresolved name
+212:57: BONE-RESOLVE-002: unresolved name
+218:16: BONE-RESOLVE-002: unresolved name
+219:40: BONE-RESOLVE-002: unresolved name
+219:85: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/trait_self_type/shapes errors
+shape.bone:13:15: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_type/shapes/shape.bone errors
+13:15: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_type_rejected errors
+failure.bone:21:1: BONE-RESOLVE-001: duplicate declaration in module
+failure_in_trait.bone:8:7: BONE-RESOLVE-001: duplicate declaration in module
+holder.bone:32:10: BONE-RESOLVE-001: duplicate declaration in module
+not_named.bone:36:10: BONE-RESOLVE-001: duplicate declaration in module
+other_types.bone:49:1: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_type_rejected/failure.bone errors
+21:1: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_type_rejected/failure_in_trait.bone errors
+8:7: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_type_rejected/holder.bone errors
+32:10: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_type_rejected/not_named.bone errors
+36:10: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/trait_self_type_rejected/other_types.bone errors
+49:1: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/trait_static_dispatch errors
 main.bone:74:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/trait_static_dispatch/main.bone errors

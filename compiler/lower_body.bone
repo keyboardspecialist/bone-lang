@@ -1386,9 +1386,7 @@ function lower_bodies(c: inout Checker, l: inout IrBuilder) -> () effects { pure
 function ensured_result(c: inout Checker, l: inout IrBuilder, id: Int64) -> Int64 effects { pure } {
     let callable = l.graph[id]
     if callable.member < 0 { return ir_type(c, inout l, c.definitions[callable.declaration]) }
-    let written = written_at(c, callable.source, routine_of(c, callable).result)
-    if callable.kind == 5 && written is self_type(_) { return ir_type(c, inout l, c.targets[callable.declaration]) }
-    return ir_type(c, inout l, written)
+    return ir_type(c, inout l, written_at(c, callable.source, routine_of(c, callable).result))
 }
 
 function obligation_of(c: Checker, l: inout IrBuilder, owner: ObligationOwner, kind: ClauseKind, span: Span,
