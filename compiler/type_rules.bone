@@ -312,9 +312,15 @@ function variant_named(c: Checker, declaration: Int64, name: Text) -> Int64 effe
     return -1
 }
 
-/// Whether a value of the type is, or holds, a capability. path holds the
-/// declared types being expanded, so that a recursive type ends the search.
-function has_capability(c: Checker, ty: Ty, depth: Int64, path: List<Ty>, unresolved_parameters: Bool,
+/// Whether a value of the type is, or holds, a capability.
+function has_capability(c: Checker, ty: Ty, unresolved_parameters: Bool, function_shapes: Bool) -> Bool effects { pure } {
+    var seen: Map<Ty, ()> = [:]
+    return capability_within(c, ty, 0, inout seen, unresolved_parameters, function_shapes)
+}
+
+/// has_capability of a type the search has reached. seen holds the declared
+/// types it has looked into, or is looking into: it looks into each once.
+function capability_within(c: Checker, ty: Ty, depth: Int64, seen: inout Map<Ty, ()>, unresolved_parameters: Bool,
     function_shapes: Bool) -> Bool
 effects { pure }
 decreases { 256 - depth }
@@ -323,32 +329,35 @@ decreases { 256 - depth }
     if ty is parameter(_, _) { return unresolved_parameters }
     if ty is signature(_, _, _, _, _) && !function_shapes { return true }
     if ty is tuple(elements) {
-        return any element in elements { has_capability(c, element, depth + 1, path, unresolved_parameters, function_shapes) }
+        for element in elements {
+            if capability_within(c, element, depth + 1, inout seen, unresolved_parameters, function_shapes) { return true }
+        }
+        return false
     }
     let declaration = nominal_declaration(ty)
     if declaration >= 0 {
         let kind = kind_of(c, declaration)
         if kind == DeclarationKind.capability_ { return true }
         if !(kind is type_ | record_ | enum_) { return false }
-        if any seen in path { seen == ty } { return false }
-        let deeper = path + [ty]
+        if get(seen, ty) is some(_) { return false }
+        seen[ty] = ()
         if kind == DeclarationKind.type_ {
             let next = member_template(ty, c.representations[declaration])
-            return has_capability(c, next, depth + 1, deeper, unresolved_parameters, function_shapes)
+            return capability_within(c, next, depth + 1, inout seen, unresolved_parameters, function_shapes)
         }
         var fields = record_fields(c, declaration)
         for variant in variants_of(c, declaration) { fields += payload_of(variant) }
         for field in fields {
             let some(field_type) = get(c.written, written_key(c, declaration, field.written)) else { continue }
-            if has_capability(c, member_template(ty, field_type), depth + 1, deeper, unresolved_parameters,
+            if capability_within(c, member_template(ty, field_type), depth + 1, inout seen, unresolved_parameters,
                 function_shapes) { return true }
         }
         return false
     }
     if ty is signature(parameters, _, result, _, _) && function_shapes {
-        if has_capability(c, result, depth + 1, path, unresolved_parameters, function_shapes) { return true }
-        return any item in parameters {
-            has_capability(c, item, depth + 1, path, unresolved_parameters, function_shapes)
+        if capability_within(c, result, depth + 1, inout seen, unresolved_parameters, function_shapes) { return true }
+        for item in parameters {
+            if capability_within(c, item, depth + 1, inout seen, unresolved_parameters, function_shapes) { return true }
         }
     }
     return false
@@ -365,27 +374,27 @@ function written_key(c: Checker, declaration: Int64, written: Type) -> (Int64, I
 /// data, which holds no capability and no function.
 function is_data(c: Checker, ty: Ty) -> Bool effects { pure } {
     if ty is function_value(_) | signature(_, _, _, _, _) | operation(_, _) | method(_, _) { return false }
-    return !has_capability(c, ty, 0, [], false, false)
+    return !has_capability(c, ty, false, false)
 }
 
 /// An error is a concrete data value that can be copied.
 function valid_error_type(c: Checker, ty: Ty) -> Bool effects { pure } {
     if !(ty is int64 | boolean | text | unit | nominal(_) | applied(_, _) | tuple(_)) { return false }
-    return !has_capability(c, ty, 0, [], true, false)
+    return !has_capability(c, ty, true, false)
 }
 
 /// What a lambda cannot capture, take or return.
 function holds_authority(c: Checker, ty: Ty) -> Bool effects { pure } {
     if ty is self_type(_) | operation(_, _) | method(_, _) { return true }
     if ty is function_value(_) | signature(_, _, _, _, _) | error { return false }
-    return has_capability(c, ty, 0, [], false, true)
+    return has_capability(c, ty, false, true)
 }
 
 /// Whether a pattern may bind a value of the type.
 function binding_safe(c: Checker, ty: Ty) -> Bool effects { pure } {
     if ty is operation(_, _) { return false }
     if ty is self_type(_) | function_value(_) | signature(_, _, _, _, _) { return true }
-    return !has_capability(c, ty, 0, [], false, true)
+    return !has_capability(c, ty, false, true)
 }
 
 /// Whether a type holds target, through its fields and representations.

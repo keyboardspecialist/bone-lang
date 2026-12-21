@@ -817,7 +817,7 @@ function representation_cycles(c: inout Checker) -> () effects { pure } {
         let representation = c.representations[index]
         if reaches(c, representation, index, 0, []) {
             report(inout c, name_span(c, index), "BONE-TYPE-024", "type representation cycle")
-        } else if has_capability(c, representation, 0, [], false, true) {
+        } else if has_capability(c, representation, false, true) {
             let some(written) = representation_written(c, index) else { continue }
             report(inout c, types_span(written), "BONE-TYPE-024", "type representations cannot contain capabilities")
         }
