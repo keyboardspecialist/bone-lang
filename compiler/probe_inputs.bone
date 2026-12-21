@@ -720,7 +720,7 @@ function longest_list() -> Int64 effects { pure } { return 64 }
 
 /// A length among boundary values.
 function boundary_length(g: inout Generator, stated: Stated, most: Int64) -> Int64 effects { pure }
-requires { stated.shortest <= stated.longest && g.boundary >= 0 }
+requires { stated.shortest >= 0 && stated.shortest <= stated.longest && g.boundary >= 0 }
 ensures { result >= stated.shortest && result <= stated.longest }
 {
     if g.boundary == 1 {
@@ -738,7 +738,7 @@ ensures { result >= stated.shortest && result <= stated.longest }
 
 /// A length drawn at random as drawn, or within bounds when it is not.
 function fitting_length(g: inout Generator, stated: Stated, drawn: Int64) -> Int64 effects { pure }
-requires { stated.shortest <= stated.longest }
+requires { stated.shortest >= 0 && stated.shortest <= stated.longest }
 ensures { result >= stated.shortest && result <= stated.longest }
 {
     if drawn >= stated.shortest && drawn <= stated.longest { return drawn }
@@ -752,7 +752,7 @@ function letter(g: inout Generator) -> Text effects { pure } {
 }
 
 function text_value(m: Material, g: inout Generator, ty: Int64, stated: Stated, smallest: Bool) -> Text effects { pure }
-requires { stated.shortest <= stated.longest }
+requires { stated.shortest >= 0 && stated.shortest <= stated.longest }
 ensures { length(result) >= stated.shortest && length(result) <= stated.longest }
 {
     if smallest { return pad_start("", stated.shortest, "a") }
@@ -805,7 +805,7 @@ function random_text(m: Material, g: inout Generator, ty: Int64) -> Text effects
 }
 
 function bytes_value(m: Material, g: inout Generator, ty: Int64, stated: Stated, smallest: Bool) -> Bytes effects { pure }
-requires { stated.shortest <= stated.longest }
+requires { stated.shortest >= 0 && stated.shortest <= stated.longest }
 ensures { length(result) >= stated.shortest && length(result) <= stated.longest }
 {
     if smallest { return to_bytes(pad_start("", stated.shortest, "a")) }
@@ -838,7 +838,7 @@ ensures { result >= 0 && result <= 255 }
 }
 
 function item_count(g: inout Generator, stated: Stated, smallest: Bool) -> Int64 effects { pure }
-requires { stated.shortest <= stated.longest }
+requires { stated.shortest >= 0 && stated.shortest <= stated.longest }
 {
     if smallest { return stated.shortest }
     if g.boundary >= 0 { return boundary_length(inout g, stated, longest_list()) }
