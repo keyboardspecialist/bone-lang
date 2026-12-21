@@ -20,8 +20,8 @@ public function module_file(path: Text) -> Text effects { pure } {
 /// Builds each package directory or file named after `--build`, the first
 /// of arguments, as `bone build` does, or its module of tests after
 /// `--build-tests`, as `bone test` does, or a module of probes of every
-/// function, refined type and test of it after `--build-probes`, and writes the module to out (see
-/// module_file). `--build-embedded` builds as `--build` does, but lets the
+/// function, refined type and test of it after `--build-probes`, and writes
+/// the module to out (see module_file). `--build-embedded` builds as `--build` does, but lets the
 /// entry point take any capability; only the build of `bone` uses it, for the
 /// module `bone` embeds. The options options_of reads come right after the
 /// mode.
@@ -36,8 +36,8 @@ public function module_file(path: Text) -> Text effects { pure } {
 /// name its file by and its label, separated by tabs, each with `\`, a
 /// tab and a line feed written `\\`, `\t` and `\n`. For a module of probes it
 /// prints `@@ path probes N` and a line for each export, its name and the name
-/// of its function or type, separated by a tab, but for tests. When there is no
-/// module it prints `@@ path load 1` and why the program cannot be loaded;
+/// of its function or type or the label of its test, escaped as above,
+/// separated by a tab. When there is no module it prints `@@ path load 1` and why the program cannot be loaded;
 /// `@@ path errors N` and the N lines of its diagnostics, as `--check`
 /// prints them; `@@ path application 2`, the code of the application error
 /// `bone run` reports and its message; `@@ path rejected 1` and why else
@@ -151,14 +151,14 @@ function probed_of(ir: Ir) -> Probed effects { pure } {
     return Probed { functions, predicated, tests, recorded }
 }
 
-/// The exports of the module of probes for these functions and types, in
-/// order (see build_paths).
+/// The exports of a module of probes, in order (see build_paths).
 function probe_lines(ir: Ir, probed: Probed) -> List<Text> effects { pure } {
     var lines: List<Text> = []
     for callable in probed.functions { lines += ["probe:" + to_text(callable) + "\t" + ir.callables[callable].name] }
     for ty in probed.predicated {
         if ir.types[ty] is nominal(definition, _) { lines += ["holds:" + to_text(ty) + "\t" + ir.definitions[definition].name] }
     }
+    for test_ in probed.tests { lines += ["test:" + to_text(test_) + "\t" + escaped_field(ir.callables[test_].name)] }
     return lines
 }
 

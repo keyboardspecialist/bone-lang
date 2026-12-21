@@ -113,6 +113,15 @@ decreases { 9223372036854775807 - value }
 
 test "a test that runs out of call depth" { endless(0) == 0 }
 
+/// Called where only a few more calls would fit.
+function at_the_bottom(document: Document, value: Int64) -> Int64 effects { pure } { return value + byte_length(document.source) }
+
+function sinking(value: Int64) -> Int64 effects { pure } decreases { value } {
+    return if value <= 0 { at_the_bottom(Document { source = "b" }, 1) } else { sinking(value - 1) }
+}
+
+test "a call near the call depth limit" { sinking(9990) == 2 }
+
 function refusing(value: Int64) -> Int64 effects { pure }
 requires { value > in_requires(0) }
 ensures { result == in_ensures(value) }

@@ -41,14 +41,13 @@ use wasm_encode.{
 // Recording the calls tests make, in a module of probes
 // (docs/wasm-backend.md, Modules of probes). The body of each function to be
 // recorded begins with a test of `bone.recording`, which only `test:N` sets:
-// the address of a table with an entry for each such function, `[calls]
-// [kept]`, then for each kept its text's hash and the text. When it is set, the function's recorder renders the
-// arguments, and record_keep adds the text to the entry and to the log, the
-// outcome of the export, unless it is there. The log is whole at every moment,
-// since the test may be stopped at any.
+// the address of a table with an entry for each such function. When it is set,
+// the function's recorder renders the arguments, and record_keep adds the text
+// to the entry and to the log, the outcome of the export, unless the entry has
+// it. The log is whole at every moment, since the test may be stopped at any.
 
-/// The calls of a function that are kept, those that are looked at, and the
-/// bytes the arguments of one may take, all of them in one test.
+/// Of one function in one test: the calls that are kept, those that are looked
+/// at, and the bytes the arguments of one may take as text.
 public function calls_kept() -> Int64 effects { pure } { return 40 }
 function calls_looked_at() -> Int64 effects { pure } { return 400 }
 function call_bytes() -> Int64 effects { pure } { return 65536 }

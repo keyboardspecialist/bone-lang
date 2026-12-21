@@ -12,6 +12,7 @@ probes (docs/wasm-backend.md, Modules of probes), with the hidden command
 import argparse
 import os
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -216,6 +217,54 @@ MALFORMED = [
     ("endings::Small", "[1]", "expected Small at offset 1"),
 ]
 
+# The calls the tests of recordings.bone make to each of its functions, in
+# order; `value = ` stands before a value alone. A function not named is not
+# checked. Three of the tests do not finish.
+UNFINISHED = 3
+RECORDED = {
+    "direct": [r'value = 1, name = "a\nb"', 'value = 2, name = ""'],
+    "indirect": ["point = Point { x = 1, y = 3 }", "point = Point { x = 2, y = 0 }"],
+    # The first 40 distinct ones, of two tests together.
+    "many": list(range(40)),
+    # The 401st call of a function is not looked at, the 400th is.
+    "often": [1],
+    "almost_too_often": [1, 2],
+    # Tests that are false, that stop, that fail and that recover.
+    "before_false": [1, 2],
+    "before_stop": [2, 0],
+    "before_failure": [1, 13],
+    "recovered": [1, 2],
+    # Tests that reach a limit: steps, memory, call depth.
+    "before_steps": [1, 2],
+    "before_memory": ['"abcdefgh"'],
+    "endless": list(range(40)),
+    "at_the_bottom": ['document = Document { source = "b" }, value = 1'],
+    "descending": [3, 2, 1, 0],
+    # A call is recorded before its requires is checked, and so are the calls
+    # its clauses and predicates make.
+    "refusing": [5, -5],
+    "in_requires": [0],
+    "in_ensures": [5],
+    "is_even": [4],
+    "push": ["row = [7], by = 1, total = 0", "row = [7, 1], by = 2, total = 1"],
+    # Not kept: calls of generic functions, and those that pass a function or
+    # a capability. The calls these make are.
+    "generic_callee": [],
+    "through_generic": [1],
+    "applying": [],
+    "as_value": [1],
+    "in_lambda": [8],
+    "metering": [],
+    "counted": [3],
+    "measured": [8],
+    "nothing": [""],
+    "never_called": [],
+    # 64 KiB of arguments, and not a byte more.
+    "long_text": ['"' + "a" * 65526 + '"', '"after"'],
+    "long_field": ['Document { source = "' + "a" * 65504 + '" }', 'Document { source = "after" }'],
+    "long_bytes": ["[" + ", ".join(["0x00"] * 10921) + "]", "[0x01]"],
+}
+
 
 def leb(module, at):
     """The LEB128 number at `at`, and where it ends."""
@@ -263,14 +312,29 @@ class Checks:
         """The outcomes of calls, targets and inputs, all from one module: one
         for each, unless count says how many."""
         count = len(calls) if count is None else count
-        arguments = [self.bone, "--probe", FIXTURE] + [part for call in calls for part in call]
+        return self.lines(FIXTURE, calls, count)
+
+    def lines(self, package, calls, count=None):
+        """The lines that calls print, count of them unless it is None."""
+        arguments = [self.bone, "--probe", package] + [part for call in calls for part in call]
         done = subprocess.run(arguments, cwd=ROOT, capture_output=True)
         outcomes = done.stdout.decode().split("\n")[:-1]
-        if done.returncode != 0 or done.stderr or len(outcomes) != count:
-            self.fail(f"bone --probe exited with {done.returncode}, printed {len(outcomes)} outcomes for "
-                      f"{count} calls and said {done.stderr.decode()!r}")
+        if done.returncode != 0 or done.stderr or count not in (None, len(outcomes)):
+            self.fail(f"bone --probe exited with {done.returncode}, printed {len(outcomes)} lines for "
+                      f"{len(calls)} calls and said {done.stderr.decode()!r}")
             return None
         return outcomes
+
+    def recorded(self, package, functions, unfinished):
+        """The calls the package's tests make to each function."""
+        lines = self.lines(package, [("--recorded", function) for function in functions])
+        found = {}
+        for function in functions if lines else []:
+            count, rest = lines.pop(0).split(" ", 1)
+            if rest != f"calls, {unfinished} tests did not finish":
+                self.fail(f"--recorded {function}: {count} {rest}")
+            found[function] = [lines.pop(0) for _ in range(int(count))]
+        return found
 
 
 def expected_outcomes(seed):
@@ -286,6 +350,55 @@ def expected_outcomes(seed):
     calls += OUTCOMES
     calls += [(target, given, f"impossible reading: {reason} (code 1, ") for target, given, reason in MALFORMED]
     return calls
+
+
+def check_recordings(checks):
+    """The calls tests make, and that each can be made again as recorded."""
+    found = checks.recorded(FIXTURE, [f"recordings::{name}" for name in RECORDED], UNFINISHED)
+    for name, expected in RECORDED.items():
+        inputs = found.get(f"recordings::{name}")
+        expected = [call if isinstance(call, str) and (not call or re.match(r"\w+ = ", call)) else f"value = {call}"
+                    for call in expected]
+        if inputs != expected:
+            checks.fail(f"the calls recorded of {name}: {inputs}, expected {expected}")
+    calls = [(function, given) for function, inputs in found.items() for given in inputs]
+    for (function, given), outcome in zip(calls, checks.probe(calls) or []):
+        if outcome.startswith(("impossible", "not ", "did not finish reading")):
+            checks.fail(f"{function} on {given!r}, as recorded: {outcome!r}")
+
+
+def check_recorded_types(checks, seed):
+    """Every type of values.bone: a test calls each of its functions with a
+    value, and the text recorded is that value's and gives it back."""
+    generated = Generated(seed)
+    values = {name: list(values) for name, values in VALUES.items()}
+    # A source may not nest as deeply as an input.
+    values["nested"] = ["N.s(N.s(N.z))"]
+    values["nested_refined"] = ["R.s(R.s(R.z, P(2)), P(1))"]
+    for name in ("text", "lines", "shape", "raw"):
+        values[name] = list(dict.fromkeys(values[name] + [getattr(generated, name)() for _ in range(20)]))
+    with tempfile.TemporaryDirectory() as directory:
+        with open(os.path.join(ROOT, FIXTURE, "values.bone"), encoding="utf-8") as handle:
+            source = handle.read()
+        for name, given in values.items():
+            for at, value in enumerate(given):
+                # A source writes the type arguments of such types.
+                for written, typed in (("NonEmpty([P", "NonEmpty<Price>([P"), ("NonEmpty(", "NonEmpty<Text>("),
+                                       ("Boxed(", "Boxed<Id>(")):
+                    value = value.replace(written, typed)
+                source += f'\ntest "{name} {at}" {{\n    let _ = {name}({value})\n    true\n}}\n'
+        with open(os.path.join(directory, "values.bone"), "w", encoding="utf-8") as handle:
+            handle.write(source)
+        found = checks.recorded(directory, [f"values::{name}" for name in values], 0)
+        if not found:
+            return
+        for name, given in values.items():
+            if found.get(f"values::{name}") != [f"value = {value}" for value in given]:
+                checks.fail(f"the calls recorded of {name}: {found.get(f'values::{name}')!r}, expected {given!r}")
+        calls = [(function, given) for function, inputs in found.items() for given in inputs]
+        for (function, given), outcome in zip(calls, checks.lines(directory, calls, len(calls)) or []):
+            if outcome != given.replace("value =", "returned", 1):
+                checks.fail(f"{function} on {given!r}, as recorded: {outcome!r}")
 
 
 def main():
@@ -332,6 +445,9 @@ def main():
         if not outcome.startswith(expected):
             checks.fail(f"{target} under {limits}: {outcome!r}, expected {expected!r}")
 
+    check_recordings(checks)
+    check_recorded_types(checks, options.seed)
+
     # The compiler as a program builds the module, which has only the imports
     # of a module of probes, though the fixture's entry point takes a Console.
     # But it runs none.
@@ -347,8 +463,13 @@ def main():
                 names = imports(handle.read())
             if sorted(names) != ["bone.bone:argument", "bone.bone:phase"]:
                 checks.fail(f"a module of probes imports {names}")
-            if "\tgreet_quietly\n" not in built.stdout or "\tgreet\n" in built.stdout or "\tSmall\n" not in built.stdout:
+            if "\ta recursive function\n" not in built.stdout or "\tgreet_quietly\n" not in built.stdout or "\tgreet\n" in built.stdout or "\tSmall\n" not in built.stdout:
                 checks.fail(f"--build-probes lists {built.stdout!r}")
+        # The module `bone test` runs records nothing.
+        built = subprocess.run(compiler + ["--build-tests", FIXTURE], cwd=ROOT, capture_output=True, text=True)
+        with open(path, "rb") as handle:
+            if built.returncode != 0 or b"bone_probe_text" in handle.read():
+                checks.fail(f"--build-tests: {built.returncode}, {built.stdout!r}, {built.stderr!r}")
         refused = subprocess.run(compiler + ["--probe", FIXTURE, "/" + FIXTURE, "values::integer", "value = 1"],
                                  cwd=ROOT, capture_output=True, text=True)
         if "only the compiler in bone can run probes" not in refused.stdout:

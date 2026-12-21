@@ -280,8 +280,8 @@ effects { probe_modules.call<module_>, fails<Refused> }
 /// fails when the compiler or the host does. The target `--limits` with the
 /// four numbers of a CallLimits, `steps, other_steps, call_depth, memory`,
 /// gives the calls after it these limits. The target `--recorded` with a
-/// function's as its input prints the calls the package's tests make to it:
-/// their number, and how many tests did not finish, then a line for each.
+/// function in place of the input prints the calls the package's tests make to
+/// it: their number and how many tests did not finish, then a line for each.
 function probe(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     package_paths: borrow capability PackagePaths, probe_modules: borrow capability ProbeModules, operand: Operand,
     calls: List<Text>) -> Text
