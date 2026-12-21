@@ -36,7 +36,7 @@ jobs:
           CC=clang cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
           -DBUILD_TESTING=OFF -DBONE_ENABLE_WERROR=ON
           "-DBONE_WASMTIME_ROOT=$RUNNER_TEMP/wasm-deps/wasmtime-49.0.1"
-      - run: cmake --build build --parallel 2 --target bone
+      - run: cmake --build build --parallel 2 --target bone bone_compiler_module
       - run: >
           timeout 600 python3 tests/fuzz_compiler.py --bone build/bone
           --module build/bootstrap/b.wasm --seed ${{ github.run_number }} --runs 20000 --jobs 2

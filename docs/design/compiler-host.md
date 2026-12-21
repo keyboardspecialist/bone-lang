@@ -1,7 +1,8 @@
 # Design: host operations for the compiler alone
 
 Status: decided by the owner on 2026-12-21: all three recommendations of
-section 8 accepted. The owner turned down a `Directory`
+section 8 accepted. Stage 1 of section 7, `PackagePaths`, is built; what it
+found wrong in this design is corrected in place and listed in section 9. The owner turned down a `Directory`
 served from memory on 2026-12-20 ([probes.md](probes.md), question 7) and
 asked for a capability only the compiler gets. This replaces section 4.4 of
 that design and the `Configuration` parameter `resolution`. The host is
@@ -21,7 +22,8 @@ described as it is after stage 6 of
 - No other program can hold one from the host: `bone build` and `bone run`
   refuse its entry point (`BONE-RUN-003`), and `bone run` refuses a module
   that imports the operations.
-- It is not a language change, and it needs no seed update.
+- It is not a language change, and no seed update is needed to build it. The
+  tests that embed the seed itself do need one (section 6).
 
 **What was tried.** A prototype of the Bone side, not committed: the committed
 seed built it, B = C held, and the embedded module imported the operations of
@@ -71,7 +73,8 @@ capabilities Console, ErrorConsole, Configuration, ReadDirectory and Directory
 
 ### 4.1 The declaration
 
-`compiler/host.bone`, in full. It checks as written:
+`compiler/host.bone`, in full, as it is after stage 2. It checks as written.
+Stage 1 has `Refused` and `PackagePaths` only, and `Refused` speaks of paths only:
 
 ```bone
 module host
@@ -187,18 +190,20 @@ with `/`.
 
 `bone build` keeps refusing such an entry point. The compiler gets a mode beside
 `--build` and `--build-tests`, `--build-embedded`, which leaves out the check
-behind `BONE-RUN-003` and which no command of `bone` uses. Only CMake runs it:
+behind `BONE-RUN-003` and which no command of `bone` uses. Only CMake runs it,
+and a test that shows what comes of it (section 5):
 
 | Module | Built from | By | Used for |
 | --- | --- | --- | --- |
 | A | `compiler/` | the seed | building the next two |
 | E | `compiler/embedded/` | A, `--build-embedded` | embedded in `bone`, with Wasmtime's compilation of it |
-| B | `compiler/` | A | tests only: the comparisons, and B = C, where `bone build compiler` (E at work) writes C |
+| B | `compiler/` | A | tests only: the comparisons, the fuzzer in CI, and B = C, where `bone build compiler` (E at work) writes C |
 
 `bone` alone still takes two stages. A build with tests takes a third, about 6 s
 here. In the prototype E was 863 bytes larger than B, of 3.19 MB.
 `compiler/embedded/` is left out of `scripts/source-digest.sh`, as the seed is
-not built from it. `scripts/update-seed.sh` does not change.
+not built from it. `scripts/update-seed.sh` does not change. CI's fuzzing jobs
+build no tests, so they name B's target, `bone_compiler_module`.
 
 ### 4.5 The host
 
@@ -207,8 +212,9 @@ About 260 lines of C in `src/wasm_cli.c` and `src/wasm_host.c`, and 45 removed
 the handle and keeps the module until the compiler returns, 60; `call`, 90; the
 phase import and what a module leaves, 30; a thread kept for the calls, 30.
 
-These imports are defined only where the host opens its embedded module, not in
-the table `bone run` and `bone test` use.
+These imports are defined only for the program `open_compiler` opened, the
+embedded module, which carries a mark no other program gets; for every other
+module the table lacks them.
 
 A correction to probes.md, 4.4: handing a call to a kept thread and back took
 5 µs in a small C test here, on top of the 0.6 µs of the call (a new thread:
@@ -218,13 +224,14 @@ A correction to probes.md, 4.4: handing a call to a kept thread and back took
 
 ```text
 confine Directory to main, wasm_build
-confine Console, ErrorConsole to main, check, report, tools, wasm_build
-confine ReadDirectory, host::PackagePaths to main, load, check, report, tools, contract_view, patch, merge, wasm_build
+confine Console, ErrorConsole to main, report, tools, wasm_build
+confine ReadDirectory, host::PackagePaths to main, load, report, tools, contract_view, patch, merge, wasm_build
 confine host::ProbeModules, host::ProbeModule to main, tools
 ```
 
-`Configuration` is gone, since nothing in the compiler takes it any more. The
-module that generates probes joins the last line when it exists. Tried: with the
+The last line comes with stage 2, and the module that generates probes joins it
+when it exists. `Configuration` is gone, since nothing in the compiler takes it
+any more. Tried: with the
 new lines `compiler/`, `compiler/embedded/` and `examples/lexer` check, and a
 function in `digest` that takes a `ProbeModules` is `BONE-BOUNDARY-001`.
 
@@ -241,7 +248,8 @@ not a secret:
 | writes `PackagePaths {}` | `BONE-TYPE-015`, an interface cannot be built |
 | is built with the hidden mode, or is a module written by hand | `bone run` stops before any code runs: ``unknown import: `bone::PackagePaths.resolve` has not been defined`` |
 
-All tried, except a module written by hand. `bone run` on E itself ends as in the
+`tests/bootstrap/package_paths.py` (`package_paths` in CTest) holds each row, a
+module written byte by byte included. `bone run` on E itself ends as in the
 last row. Code under a probe gets none either: a module of probes is given only
 `bone:argument` and the phase import.
 
@@ -256,7 +264,21 @@ part in this: it is for permissions with no host operation behind them.
 
 The seed only ever builds `compiler/`, whose entry point stays ordinary, and it
 compiles the declarations and the calls through an interface today. So nothing
-waits for a seed update:
+waits for a seed update to be built.
+
+`bone_seed` is another matter. It is `bone` with the seed embedded, for the
+tests that take the seed as a second opinion, and `bone` asks of it what it
+asks of E. The seed is built from `compiler/`, so it takes only the prelude's
+capabilities: with a seed from after stage 1 it resolves paths as text, which
+is enough for the corpus and `compiler/`, where no package is reached through a
+symbolic link. With a seed from before, whose `resolution` nobody answers any
+more, `bone_seed` fails on every package with a dependency;
+`tests/seed-differs.txt` lists those until the next seed. From stage 2 on
+`bone_seed` can run no probe, whatever the seed's age, since the seed always has
+`NoProbeModules`; `scripts/update-seed.sh` empties that list, so stage 2 needs
+another way to leave the cases with probes out of `programs_seed`.
+
+The order:
 
 1. After stage 6, one change: `host.bone` with `PackagePaths`, `WrittenPaths`,
    `run`, `compiler/embedded/`, `--build-embedded`, stage E in CMake, the host's
@@ -275,8 +297,8 @@ once.
 
 ## 7. Size
 
-1. **`PackagePaths` replaces `resolution`:** 100 lines of Bone added and 30
-   removed, 50 of C added and 45 removed, 25 of CMake. Low risk.
+1. **`PackagePaths` replaces `resolution`** (built): the counts are in
+   section 9.
 2. **`ProbeModules`, in stage 1 of the probes:** 50 lines of Bone, 210 of C, within
    the 250 that design counted. Medium risk: the thread and the limits.
 
@@ -313,3 +335,20 @@ _Tests of stage 2:_ those of the probes design, whose `compiler/modules.bone`
    surprised: "The host serves the embedded compiler, and no other program, two
    capabilities that `compiler/` declares: one that resolves package paths, and
    one that runs the modules `bone` builds to try a program's functions."
+
+## 9. Stage 1 as built
+
+Where it differs from the design above, which is corrected:
+
+- The manifest lines of 4.6 named a module `check`, which does not exist.
+- A seed from before stage 1 cannot serve `bone_seed` for packages with
+  dependencies (section 6).
+- The fuzzing jobs of CI used B, which a build without tests no longer makes
+  (4.4).
+- With `--shown`, the compiler run as a program resolves an absolute
+  dependency path, or a `..` above `/`, as text through `WrittenPaths`, where it
+  used to refuse some of them as "outside the directory". No command of `bone`
+  runs it so.
+
+177 lines of Bone added and 112 removed, most of them the parameter's new name
+and type; 102 of C added and 98 removed; 55 of CMake added and 31 removed.

@@ -581,9 +581,11 @@ static bool package_paths_resolve(void *context, BoneWasmHostCall *call,
        one field is the reason. */
     const char *text = resolved != NULL ? resolved : strerror(error);
     int64_t slots[2] = {resolved != NULL ? 0 : 1, 0};
-    bool placed = guest_text(text, strlen(text), call, &slots[1])
-        && (resolved != NULL || guest_object(call, &slots[1], 1, &slots[1]))
-        && guest_object(call, slots, 2, result);
+    int64_t value = 0;
+    bool placed = guest_text(text, strlen(text), call, &value);
+    slots[1] = value;
+    if (placed && resolved == NULL) placed = guest_object(call, &value, 1, &slots[1]);
+    placed = placed && guest_object(call, slots, 2, result);
     free(resolved);
     return placed || host_fail(call, BONE_RUNTIME_VALUE_LIMIT,
         "cannot place the host operation's result in the module's memory");

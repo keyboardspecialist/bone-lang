@@ -147,3 +147,13 @@ public function main() -> Int64 effects { pure } {
 expect_accepted(vendored)
 link(vendored vendored_link)
 expect_accepted(vendored_link)
+
+# A path that cannot be resolved: the operating system says why.
+link(endless circular/endless)
+write(circular/bone.package "dependency lib = \"endless\"\n")
+write(circular/main.bone "module main\n")
+run_bone(check circular)
+if(NOT result EQUAL 1 OR NOT output STREQUAL "bone: circular/bone.package:1: cannot find dependency \
+'lib' at 'circular/endless': Too many levels of symbolic links\n")
+    message(FATAL_ERROR "bone check circular: got ${result}: ${output}")
+endif()

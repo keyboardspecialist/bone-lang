@@ -35,9 +35,13 @@ the Bone-program scripts). `ctest -N` lists them.
 
 The build bootstraps the compiler in Bone (`compiler/README.md`, stage 6):
 `bone_bootstrap` runs `seed/compiler.wasm` on `compiler/` to build A
-(`build/bootstrap/a.wasm`), A builds B (`b.wasm`), and `bone` embeds B,
-which builds every module. `bootstrap_fixed_point` builds `compiler/` with
-`bone build` (B builds C) and requires C = B byte for byte;
+(`build/bootstrap/a.wasm`), and A builds E (`e.wasm`) from
+`compiler/embedded/`; `bone` embeds E, which builds every module. For the
+tests A also builds B (`b.wasm`) from `compiler/`, the compiler as a program
+that `bone run` runs. `bootstrap_fixed_point` builds `compiler/` with
+`bone build` (E builds C) and requires C = B byte for byte;
+`package_paths` checks that the capability `compiler/host.bone` declares is
+served to E and to no other module;
 `bootstrap_seed` requires A = seed when `seed/source.sha256` is the digest
 of the current sources (`scripts/source-digest.sh`), and is skipped
 otherwise. After a change to `compiler/` or the prelude that the seed must
@@ -131,7 +135,9 @@ is meant to make them differ, `tests/seed-differs.txt` names the case or the
 unit and says why (`tests/seed_differs.py` describes it);
 `scripts/update-seed.sh` empties the list. A change to what `bone` asks of
 the compiler it embeds needs a new seed at once, since `bone_seed` asks the
-same of the seed.
+same of the seed. The seed is `compiler/` as a program, so `bone_seed` resolves
+the paths of dependencies as text: a case that reaches a package through a
+symbolic link belongs in `cli_package_symbolic_links`, not in the corpus.
 
 `compiler_tests` runs the package's own tests.
 

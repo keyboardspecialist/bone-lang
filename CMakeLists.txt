@@ -386,6 +386,8 @@ if(BUILD_TESTING)
     bone_add_test(seed_diagnostics
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/seed_diagnostics.py
             --bone $<TARGET_FILE:bone> --seed $<TARGET_FILE:bone_seed> --jobs ${BONE_TEST_JOBS})
+    # B, the compiler as a program, runs the comparisons of compiler/.
+    set(BONE_COMPILER_MODULE --module ${BONE_STAGE_B})
     # The bootstrap's checks (docs/design/bone-wasm-backend.md, section 7):
     # the fixed point, B = C, which bone builds from compiler/; and the seed reproduces
     # itself, A = seed, when seed/source.sha256 matches the sources.
@@ -396,6 +398,10 @@ if(BUILD_TESTING)
             -DSTAGE_B=${BONE_STAGE_B}
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/bootstrap_fixed_point
             -P ${BONE_TESTS_DIR}/bootstrap/fixed_point.cmake)
+    # Nobody but the embedded module gets PackagePaths from the host.
+    bone_add_test(package_paths
+        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/bootstrap/package_paths.py
+            --bone $<TARGET_FILE:bone> ${BONE_COMPILER_MODULE} --embedded ${BONE_STAGE_E})
     bone_add_test(bootstrap_seed
         COMMAND ${CMAKE_COMMAND}
             -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
@@ -413,9 +419,7 @@ if(BUILD_TESTING)
     endif()
     # The scripts below run a Bone program many times: they build it once and
     # run the module, with many inputs to a run and runs in BONE_TEST_JOBS
-    # worker processes, as the corpus tests do. B, the compiler as a
-    # program, runs the comparisons of compiler/.
-    set(BONE_COMPILER_MODULE --module ${BONE_STAGE_B})
+    # worker processes, as the corpus tests do.
     # examples/lexer, which counts tokens with the lexer of compiler/, on a
     # 1 MB input.
     bone_add_test(lexer_example_tests
@@ -423,6 +427,8 @@ if(BUILD_TESTING)
     bone_add_test(lexer_example
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/lexer_example.py
             --bone $<TARGET_FILE:bone>)
+    bone_add_test(compiler_embedded
+        COMMAND bone check ${CMAKE_CURRENT_SOURCE_DIR}/compiler/embedded)
     bone_add_test(compiler_tests
         COMMAND bone test ${CMAKE_CURRENT_SOURCE_DIR}/compiler)
     # The recorded verdicts (tests/recorded.py): what the parser and the
@@ -450,6 +456,6 @@ if(BUILD_TESTING)
     # a loaded one room.
     set_tests_properties(programs_wasm programs_seed seed_diagnostics
         compiler_front_end compiler_checks compiler_fuzz PROPERTIES PROCESSORS ${BONE_TEST_JOBS})
-    set_tests_properties(programs_wasm programs_seed seed_diagnostics lexer_example
+    set_tests_properties(programs_wasm programs_seed seed_diagnostics package_paths lexer_example
         compiler_front_end compiler_checks compiler_fuzz json_example PROPERTIES TIMEOUT 900)
 endif()

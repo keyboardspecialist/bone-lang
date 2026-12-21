@@ -7,10 +7,10 @@
 
 /*
  * The compiler module `bone` embeds, E (docs/design/bone-wasm-backend.md,
- * section 8): compiler/ built by the module the seed builds from it, and
- * Wasmtime's compilation of E for the engine that runs it
- * (bone_wasm_cli_serialize_compiler). False in the `bone` that builds them,
- * which embeds none.
+ * section 7): compiler/embedded/ built by the module the seed builds from
+ * compiler/, and Wasmtime's compilation of E for the engine that runs it
+ * (bone_wasm_cli_serialize_compiler). In `bone_seed` it is the seed. False in
+ * the `bone` that builds them, which embeds none.
  */
 bool bone_embedded_compiler(const uint8_t **module, size_t *module_length,
     const uint8_t **serialized, size_t *serialized_length);

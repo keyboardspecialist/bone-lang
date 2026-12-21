@@ -1,6 +1,7 @@
-# The fixed point (docs/design/bone-wasm-backend.md, section 7): B, the
-# compiler bone embeds, builds compiler/ into C with `bone build`, from the
-# source directory as each stage reads it, and C must equal B byte for byte.
+# The fixed point (docs/design/bone-wasm-backend.md, section 7): the
+# compiler `bone` embeds, E, builds compiler/ into C with `bone build`, from
+# the source directory as each stage reads it, and C must equal B, which A
+# builds, byte for byte.
 foreach(input BONE_EXECUTABLE SOURCE_DIR STAGE_B WORK_DIR)
     if(NOT DEFINED ${input})
         message(FATAL_ERROR "fixed_point.cmake needs ${input}")

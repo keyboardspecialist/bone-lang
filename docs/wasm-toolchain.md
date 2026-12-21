@@ -46,7 +46,8 @@ Rules enforced by `cmake/BoneWasmDependencies.cmake`:
 
 The build runs the bootstrap: `bone_bootstrap`, a `bone` without a
 compiler module, runs `seed/compiler.wasm` on `compiler/` to build A, A
-builds B, `bone_serialize_compiler` writes Wasmtime's compilation of B, and
-`bone` embeds B and that compilation, so a build does not compile B again
+builds E from `compiler/embedded/`, `bone_serialize_compiler` writes
+Wasmtime's compilation of E, and
+`bone` embeds E and that compilation, so a build does not compile E again
 unless the engine refuses the embedded compilation (another processor, for
 example).

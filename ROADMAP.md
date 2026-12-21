@@ -75,9 +75,6 @@ address that). Open:
   order (record literals not yet decided).
 - A trait clause cannot pass a `Self` value to a generic function.
 - `bone run` accepts at most 256 arguments.
-- The embedded compiler gets resolved package paths through an extra
-  `Configuration` parameter (2026-12-20); replace it with a real host
-  operation when the host design for tools lands.
 
 ## After v0.1
 

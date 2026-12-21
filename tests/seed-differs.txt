@@ -1,2 +1,12 @@
 # Where the seed and the current compiler differ on purpose, as
 # seed_differs.py describes. scripts/update-seed.sh empties this list.
+programs boundary_allowed: bone_seed needs a dependency's path, which the seed asks for in the way bone no longer answers
+programs boundary_manifest_rejected: bone_seed needs a dependency's path, which the seed asks for in the way bone no longer answers
+programs boundary_places_rejected: bone_seed needs a dependency's path, which the seed asks for in the way bone no longer answers
+programs package_dependencies: bone_seed needs a dependency's path, which the seed asks for in the way bone no longer answers
+programs resolution_errors: bone_seed needs a dependency's path, which the seed asks for in the way bone no longer answers
+programs trait_tuple_targets_rejected: bone_seed needs a dependency's path, which the seed asks for in the way bone no longer answers
+corpus examples/lexer: bone_seed needs a dependency's path, which the seed asks for in the way bone no longer answers
+unimported examples/lexer: bone_seed needs a dependency's path, which the seed asks for in the way bone no longer answers
+doubled examples/lexer: bone_seed needs a dependency's path, which the seed asks for in the way bone no longer answers
+retyped examples/lexer: bone_seed needs a dependency's path, which the seed asks for in the way bone no longer answers
