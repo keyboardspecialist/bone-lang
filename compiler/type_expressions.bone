@@ -235,7 +235,7 @@ function contextual(c: inout Checker, written: Expr) -> Ty effects { pure } {
         lambda(span, _, _, _, body) => lambda_type(inout c, span, body)
         parenthesized(_, inner) => plain_type(inout c, inner)
     }
-    if holds_authority(c, ty) && takes_error(c, expression) { ty = Ty.error }
+    if takes_error(c, expression) && holds_authority(c, ty) { ty = Ty.error }
     record_origins(inout c, key, expression, ty)
     return checked(inout c, key, ty)
 }
