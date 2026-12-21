@@ -529,7 +529,7 @@ a lambda on a cycle makes the depth check, saves the measure globals and
 `lambda`, and stops with `BONE-RUNTIME-DECREASES-VIOLATION` at the lambda
 unless `lambda` is 0 or one of the lambdas of the cycle from which the call
 graph has a path to this one through lambdas alone. The recursion check
-stores that list in the IR (`Callable.lambda_predecessors`), and the
+stores that list in the IR (`IrCallable.lambda_predecessors`), and the
 module compares `lambda` with each of its entries as constants, so nothing is
 searched at run time. A cycle with a lambda on a cycle of lambdas alone,
 which only a function that declares `diverge` may contain, also has

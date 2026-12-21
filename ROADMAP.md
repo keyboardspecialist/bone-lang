@@ -35,9 +35,8 @@ built with programs in `tests/programs`.
 2. **A speed pass on the compiler:** `bone merge` takes 18 s on `compiler/`.
    Cheaper reference counting, `has_capability` remembered per type,
    fingerprints without reformatting (owner, 2026-12-20).
-3. **Probes** (stage 7 of
-   [docs/design/retire-c-front-end.md](docs/design/retire-c-front-end.md)):
-   functions run as WebAssembly, which bring back `--evidence` and the runs
+3. **Probes** ([docs/design/probes.md](docs/design/probes.md)): functions run
+   as WebAssembly, which bring back `--evidence` and the runs
    of `bone diff` and `bone patch`.
 
 ## Proposals waiting on the owner
