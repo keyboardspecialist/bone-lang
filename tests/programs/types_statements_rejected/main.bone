@@ -1,0 +1,125 @@
+module types_statements_rejected
+
+function text_plus_int(a: Text) -> Text effects { pure } {
+    return a + 1
+}
+
+function int_plus_text(a: Text) -> Int64 effects { pure } {
+    return 1 + a
+}
+
+function text_order(a: Text) -> Bool effects { pure } {
+    return a < 1
+}
+
+function text_compound(a: Text) -> Text effects { pure } {
+    var text = a
+    text += 1
+    return text
+}
+
+function text_minus(a: Text, b: Text) -> Text effects { pure } {
+    return a - b
+}
+
+type NotBool = refined Int64 where self
+
+type Left = refined Int64 where self > 0
+
+type Right = refined Int64 where self > 0
+
+function same(a: Left, b: Left) -> Bool effects { pure } {
+    return a == b
+}
+
+function mixed(a: Left, b: Right) -> Bool effects { pure } {
+    return a == b
+}
+
+function loop_condition() -> () {
+    while 1 {}
+}
+
+function loop_clauses() -> () {
+    loop invariant { 1 } decreases { true } {
+        break
+    }
+}
+
+function bool_compound() -> Bool {
+    var value: Bool = true
+    value += false
+    return value
+}
+
+function typed_var() -> Int64 {
+    var value: Int64 = true
+    return value
+}
+
+function owned_parameter_assignment(value: Int64) -> () {
+    value = 2
+}
+
+function panic_type() -> () {
+    panic 1
+}
+
+function condition_type() -> () {
+    require 1 else { panic "x" }
+}
+
+function fallback_type() -> () {
+    require true else { () }
+}
+
+function immutable() -> Int64 {
+    let value = 1
+    value = 2
+    return value
+}
+
+record Pair {
+    left: Int64,
+}
+
+function owned_parameter_field(value: Pair) -> Int64 {
+    value.left = 2
+    return value.left
+}
+
+function mismatch() -> Int64 {
+    var value = 1
+    value = true
+    return value
+}
+
+function shared_parameter(value: borrow Pair) -> Int64 {
+    value.left = 2
+    return value.left
+}
+
+function make() -> Pair {
+    return Pair { left = 1 }
+}
+
+function computed_target() -> () {
+    make().left = 2
+}
+
+function leaf_mismatch() -> () {
+    var value = Pair { left = 1 }
+    value.left = true
+}
+
+enum Choice {
+    item(value: Int64),
+}
+
+function pattern_target(choice: Choice) -> () {
+    match choice {
+        item(value) => {
+            value = 2
+        }
+    }
+}

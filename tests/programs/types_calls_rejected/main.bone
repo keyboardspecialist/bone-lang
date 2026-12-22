@@ -1,0 +1,169 @@
+module types_calls_rejected
+
+function wrong_effect(callback: function(Int64) -> Bool effects { panic }) -> function(Int64) -> Bool effects { diverge } {
+    return callback
+}
+
+function invalid_rows(duplicate: function() -> Int64 effects { panic, panic }, mixed: function() -> Int64 effects { pure, panic }) -> Int64 {
+    return 1
+}
+
+function invoke(callback: function(Int64) -> Bool effects { pure }) -> Bool {
+    return callback(true)
+}
+
+function wrong_count(callback: function(Int64) -> Bool effects { pure }) -> Bool {
+    return callback()
+}
+
+function named(callback: function(Int64) -> Bool effects { pure }) -> Bool {
+    return callback(value = 1)
+}
+
+capability Token {
+    function read() -> Int64 effects { pure }
+}
+
+record Holder {
+    token: capability Token,
+}
+
+record Outer {
+    holder: Holder,
+}
+
+function function_value(value: function() -> Int64 effects { pure }) -> Bool effects { pure } {
+    return value == value
+}
+
+function capability_value(value: capability Token) -> Bool effects { pure } {
+    return value == value
+}
+
+function operation_value(value: capability Token) -> Bool effects { pure } {
+    return value.read == value.read
+}
+
+function aggregate_value(value: Outer) -> Bool effects { pure } {
+    return value == value
+}
+
+function generic_value<T>(left: T, right: T) -> Bool effects { pure } {
+    return left == right
+}
+
+function generic_call() -> Bool effects { pure } {
+    return generic_value(1, 1)
+}
+
+function callback() -> Int64 {
+    return 1
+}
+
+function tuple_equality() -> Bool {
+    return (callback, true) == (callback, true)
+}
+
+record Pair {
+    value: Int64,
+}
+
+function tuple_named(value: (Int64, Bool)) -> Int64 {
+    return value.left
+}
+
+function tuple_ranged(value: (Int64, Bool)) -> Int64 {
+    return value.2
+}
+
+function tuple_numeric(value: Pair) -> Int64 {
+    return value.0
+}
+
+function apply<T>(callback: function(borrow T) -> Int64 effects { pure }, value: borrow T) -> Int64 effects { pure } {
+    return callback(value)
+}
+
+function inspect(value: Text) -> Int64 effects { pure } {
+    return 1
+}
+
+function access_mismatch(value: borrow Text) -> Int64 effects { pure } {
+    return apply<Text>(inspect, value)
+}
+
+record Point {
+    x: Int64,
+    y: Int64,
+}
+
+function length(self: Point) -> Int64 {
+    return self.x + self.y
+}
+
+function qualified_call(p: Point) -> Int64 {
+    return Point.length(p)
+}
+
+function target(left: Int64, middle: Int64, right: Bool) -> Int64 {
+    return left
+}
+
+function out_of_order() -> Int64 {
+    return target(1, right = true, middle = 2)
+}
+
+capability Store {
+    function put(key: Int64, value: Int64) -> Int64 effects { pure }
+}
+
+function operation_out_of_order(store: capability Store) -> Int64 {
+    return store.put(value = 2, key = 1)
+}
+
+enum Shape {
+    rectangle(width: Int64, height: Int64),
+}
+
+function payload_out_of_order() -> Shape {
+    return Shape.rectangle(height = 2, width = 1)
+}
+
+function gap() -> Int64 {
+    return target(left = 1, right = true)
+}
+
+enum State {
+    idle,
+    running(speed: Int64),
+    pair(left: Int64, ready: Bool),
+}
+
+function constructor_wrong_type() -> State {
+    return State.running(speed = true)
+}
+
+function constructor_wrong_count() -> State {
+    return State.running()
+}
+
+function constructor_wrong_name() -> State {
+    return State.running(value = 1)
+}
+
+function constructor_mixed() -> State {
+    return State.pair(left = 1, true)
+}
+
+function constructor_on_value(state: State) -> State {
+    return state.running(1)
+}
+
+function constructor_unknown() -> State {
+    return State.missing
+}
+
+function constructor_choice(flag: Bool) -> State {
+    let constructor = if flag { State.running } else { State.pair }
+    return constructor(1)
+}

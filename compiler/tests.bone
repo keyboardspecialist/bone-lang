@@ -1,5 +1,6 @@
 module tests
 
+use contract_view.percent
 use format.format_source
 use lexer.{Diagnostic, Kind, Token, lex}
 use main.{describe, line_and_column}
@@ -12,8 +13,8 @@ function kinds(source: Text) -> List<Kind> effects { pure } {
     })
 }
 
-/// source formatted, or the errors in it as the C compiler prints them, one
-/// on each line.
+/// source formatted, or the errors in it as `bone check` prints them, one on
+/// each line.
 function formatted(source: Text) -> Text effects { pure } {
     let bytes = to_bytes(source)
     let result = try format_source(bytes) recover {
@@ -47,11 +48,11 @@ test "multi-byte operators, literals and comments" {
     ]
 }
 
-test "the errors of the lexer, where the C lexer reports them" {
+test "the errors of the lexer, where they are reported" {
     lex(to_bytes("let a = \"x\\q\" & 0x")).errors == [
-        Diagnostic { code = "BONE-LEX-003", start = 10, message = "unsupported escape" },
-        Diagnostic { code = "BONE-LEX-001", start = 14, message = "invalid source byte 0x26" },
-        Diagnostic { code = "BONE-LEX-004", start = 16, message = "malformed hexadecimal literal" },
+        Diagnostic { code = "BONE-LEX-003", start = 10, end = 12, message = "unknown escape; the escapes are \\n, \\r, \\t, \\\\, \\\", \\\' and \\u{h}" },
+        Diagnostic { code = "BONE-LEX-001", start = 14, end = 15, message = "invalid source byte 0x26" },
+        Diagnostic { code = "BONE-LEX-004", start = 16, end = 18, message = "malformed hexadecimal literal" },
     ]
 }
 
@@ -64,7 +65,7 @@ test "lines end at \\n, \\r\\n and \\r; columns count bytes" {
 test "the tree of a function" {
     let source = to_bytes("module m\n\nfunction f(x: Int64) -> Int64 effects { pure } {\n    return -x + 1\n}\n")
     let file = try parse(source) recover { _: List<Diagnostic> => { return false } }
-    let File { module_path, imports, declarations } = file
+    let File { module_path, imports, declarations, parentheses = _ } = file
     require length(declarations) == 1 else { return false }
     let Declaration { span, annotations, visibility = _, item = function_item(declared) }
         = declarations[0] else { return false }
@@ -81,20 +82,24 @@ test "a source formatted as bone fmt formats it" {
     formatted(source) == "module m\nuse a.b.{Y, x, z}\nfunction f(xs: List<Int64>,\n) -> Bool effects { pure } {\n    let n = [1,\n        2]\n\n    return xs[0] < -n[1] && !(xs == [])\n}\n"
 }
 
-test "a list is not a pattern, and the parse goes on after it" {
+test "a list is not a pattern, and nothing more is reported in its declaration" {
     formatted("module m\nfunction f(xs: List<Int64>) -> Bool effects { pure } { xs is [] }")
-        == "2:62: error[BONE-PARSE-016]: expected a match pattern; found [\n"
-        + "2:63: error[BONE-PARSE-011]: expected an expression; found ]"
+        == "2:62: error[BONE-PARSE-016]: expected a match pattern; found ["
 }
 
-test "a parse error, as the C compiler reports it" {
+test "a parse error, at the token it is about" {
     formatted("module m\n\nfunction f() -> Int64 effects { pure } {\n    return 1 +\n}\n")
         == "5:1: error[BONE-PARSE-011]: expected an expression; found }"
 }
 
-test "the errors of the lexer come before those of the parser" {
-    formatted("module m\nfunction ( ? {") == "2:12: error[BONE-LEX-001]: invalid source byte 0x3f\n"
-        + "2:10: error[BONE-PARSE-001]: expected a function name; found ("
+test "a declaration reports its first error found, a lexical one before any syntax error" {
+    formatted("module m\nfunction ( ? {") == "2:12: error[BONE-LEX-001]: invalid source byte 0x3f"
+}
+
+test "a NUL byte is an invalid byte in a comment and in a literal as well" {
+    formatted("module m\n// \u{0}\nfunction f() -> Text effects { pure } { \"a\u{0}\u{0}\" }")
+        == "2:4: error[BONE-LEX-001]: invalid source byte 0x00\n"
+        + "3:43: error[BONE-LEX-001]: invalid source byte 0x00"
 }
 
 test "after an error, the parse goes on at the next declaration" {
@@ -102,4 +107,12 @@ test "after an error, the parse goes on at the next declaration" {
         == "2:15: error[BONE-PARSE-001]: expected a type name; found }\n"
         + "3:46: error[BONE-PARSE-011]: expected an expression; found }\n"
         + "4:12: error[BONE-PARSE-001]: expected ',' between enum variants; found identifier"
+}
+
+test "the percentage of bone contracts --stats rounds as printf rounds the nearest double" {
+    // 0.05 and 0.15 lie between doubles, nearer the one above and the one
+    // below; 0.25, 0.75 and 1.25 are doubles, which round to the even tenth.
+    percent(1, 2000) == "0.1" && percent(3, 2000) == "0.1" && percent(1, 400) == "0.2" && percent(3, 400) == "0.8"
+        && percent(5, 400) == "1.2" && percent(1, 4000) == "0.0" && percent(3349, 6938) == "48.3"
+        && percent(1000, 3) == "33333.3" && percent(2, 3) == "66.7" && percent(0, 5) == "0.0" && percent(4, 0) == "0.0"
 }

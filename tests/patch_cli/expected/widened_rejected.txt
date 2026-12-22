@@ -1,0 +1,15 @@
+replaced type stock.main::Quantity  base fp:31942b20b8af5485  new fp:958a581b93fc7bd4
+
+changed public type stock.main::Quantity (documentation)
+  predicate was: self > 0 && self <= 10_000
+  predicate now: self > 0 && self <= 100_000
+affected public function stock.main::extended
+  contract broken: on 15 of 200 generated inputs
+    with: price = Price(10001), quantity = Quantity(99991)
+    result: stopped: refined type predicate was not satisfied
+  behavior: same on 200 generated inputs
+
+summary
+  public API: 0 added, 0 removed, 1 changed in signature or shape
+  honored: 0 functions honor their contracts, 1 breaks one
+  behavior: 0 functions differ, 1 same

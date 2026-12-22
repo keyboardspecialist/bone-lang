@@ -1,0 +1,12 @@
+module programs.runtime_contracts_and_guards.generic_refined
+
+// A refined type may be generic; constructing one checks its predicate.
+type Identity<T> = refined T where true
+
+function identity(value: Int64) -> Identity<Int64> { return Identity<Int64>(value) }
+
+@entry
+public function main(console: capability Console) -> Int64 effects { console.write<console> } {
+    console.write("identity " + to_text(identity(3).value) + "\n")
+    return 0
+}

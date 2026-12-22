@@ -1,0 +1,48 @@
+module types_generics_rejected.data_arguments
+
+capability Token {}
+
+record Box<T> {
+    value: T,
+}
+
+record Phantom<T> {}
+
+record Holder {
+    token: capability Token,
+}
+
+function identity<T>(value: T) -> T {
+    return value
+}
+
+function written_capability(box: Box<capability Token>) -> Int64 {
+    return 0
+}
+
+function written_phantom(value: Phantom<capability Token>) -> Int64 {
+    return 0
+}
+
+function written_function(f: function(Int64) -> Int64 effects { pure }) -> Int64 {
+    let g = identity<function(Int64) -> Int64 effects { pure }>(f)
+    return 0
+}
+
+function inferred_constructor(token: capability Token) -> Int64 {
+    let box = Box { value = token }
+    return 0
+}
+
+function inferred_call(token: capability Token) -> Int64 {
+    let same = identity(token)
+    return 0
+}
+
+function holder_argument(holder: Box<Holder>) -> Int64 {
+    return 0
+}
+
+function data(box: Box<(Int64, Text)>) -> Int64 {
+    return identity(box.value.0)
+}

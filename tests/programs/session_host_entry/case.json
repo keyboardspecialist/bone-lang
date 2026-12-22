@@ -1,0 +1,28 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "capabilities_and_data",
+      "program": "host.bone",
+      "args": ["1", "first", "second"],
+      "status": 3,
+      "stdout": "ready",
+      "stderr": ""
+    },
+    {
+      "name": "two_roots",
+      "program": "roots.bone",
+      "status": 0,
+      "stdout": "leftright",
+      "stderr": ""
+    },
+    {
+      "name": "missing_file",
+      "command": "check",
+      "program": "does-not-exist.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: cannot inspect 'session_host_entry/does-not-exist.bone': No such file or directory\n"
+    }
+  ]
+}

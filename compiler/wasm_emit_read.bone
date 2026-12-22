@@ -1,0 +1,1017 @@
+module wasm
+
+use ir.{DefinitionKind, Intrinsic, Ir, IrType}
+use wasm_encode.{
+    Code,
+    block,
+    br,
+    br_if,
+    call,
+    code,
+    drop,
+    else_,
+    empty,
+    end,
+    global_get,
+    global_set,
+    i32_and,
+    i32_const,
+    i32_eqz,
+    i32_or,
+    i32_wrap_i64,
+    i64,
+    i64_add,
+    i64_and,
+    i64_const,
+    i64_div_u,
+    i64_eq,
+    i64_eqz,
+    i64_ge_u,
+    i64_gt_u,
+    i64_load8_u,
+    i64_lt_u,
+    i64_mul,
+    i64_ne,
+    i64_or,
+    i64_shr_u,
+    i64_store,
+    i64_store8,
+    i64_sub,
+    if_,
+    local_get,
+    local_set,
+    loop_,
+    return_,
+    select,
+    unreachable_,
+}
+
+// Reading values, in a module of probes (wasm_emit_probes.bone): the values
+// inside the text it is given, as `render_value` writes them and `bone run`
+// reads the parts of a program argument (src/entry_arguments.c): white space
+// may stand between two parts, the fields of a record come in any order, each
+// once, and a key of a map comes once.
+//
+// The text is a range of memory, from `bone.read.start` to `bone.read.end`,
+// and `bone.read.at` is the next byte to read. Int64 and Text are read by
+// routines, and every other type by a reader of its own, requested on first
+// use and written by define_readers. A reader calls the readers of the
+// value's parts, and counts toward the call depth, so a value nested too
+// deeply ends the call at that limit. A text that is no value of the type is
+// a failure that says where.
+
+/// What the module knows of probes: whether it is a module of probes, and
+/// the reader of each concrete type requested so far and which are written;
+/// and the place, from 0 on, of each callable whose calls by tests are
+/// recorded (wasm_emit_record.bone).
+public record Probes { active: Bool, readers: Map<Int64, Int64>, readers_defined: Map<Int64, ()>, recorded: Map<Int64, Int64> }
+
+public function no_probes() -> Probes effects { pure } {
+    return Probes { active = false, readers = [:], readers_defined = [:], recorded = [:] }
+}
+
+/// The code of an input that cannot be read.
+function code_invalid_request() -> Int64 effects { pure } { return 1 }
+
+public function read_start_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.read.start", i64()) }
+public function read_at_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.read.at", i64()) }
+public function read_end_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.read.end", i64()) }
+
+/// Ends the call: the text at `bone.read.at` is not what message expects.
+function refuse(ir: Ir, e: inout Emitter, c: inout Code, message: Text) -> () effects { pure } {
+    i64_const(inout c, static_text(inout e, message))
+    call(inout c, routine(ir, inout e, Routine.read_refuse))
+    unreachable_(inout c)
+}
+
+/// Reads the byte, or ends the call.
+public function read_byte(ir: Ir, e: inout Emitter, c: inout Code, byte: Int64, shown: Text) -> () effects { pure } {
+    read_optional(ir, inout e, inout c, byte)
+    i32_eqz(inout c)
+    if_(inout c, empty())
+    refuse(ir, inout e, inout c, "expected '" + shown + "'")
+    end(inout c)
+}
+
+/// Reads the byte if it comes next: whether it did (i32).
+public function read_optional(ir: Ir, e: inout Emitter, c: inout Code, byte: Int64) -> () effects { pure } {
+    i64_const(inout c, byte)
+    call(inout c, routine(ir, inout e, Routine.read_take))
+    i32_wrap_i64(inout c)
+}
+
+/// Reads the word if it comes next, up to a byte no name holds: whether it
+/// did (i32).
+function read_optional_word(ir: Ir, e: inout Emitter, c: inout Code, word: Text) -> () effects { pure } {
+    i64_const(inout c, static_text(inout e, word))
+    call(inout c, routine(ir, inout e, Routine.read_word))
+    i32_wrap_i64(inout c)
+}
+
+/// Reads the word, or ends the call.
+public function read_word(ir: Ir, e: inout Emitter, c: inout Code, word: Text) -> () effects { pure } {
+    read_optional_word(ir, inout e, inout c, word)
+    i32_eqz(inout c)
+    if_(inout c, empty())
+    refuse(ir, inout e, inout c, "expected " + word)
+    end(inout c)
+}
+
+/// Reads a value of the concrete type and pushes it, a reference of its own.
+public function read_value(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64) -> () effects { pure } {
+    match e.types[ty] {
+        int64 => call(inout c, routine(ir, inout e, Routine.read_int))
+        text => call(inout c, routine(ir, inout e, Routine.read_text))
+        _ => {
+            if get(e.probes.readers, ty) is none {
+                let type_index = values_type(inout e, 0)
+                e.probes.readers[ty] = reserve_function(inout e, type_index)
+            }
+            call(inout c, e.probes.readers[ty])
+        }
+    }
+}
+
+/// Writes the readers requested so far, and those they request.
+public function define_readers(ir: Ir, e: inout Emitter) -> () effects { pure } {
+    for _ in 0 .. type_search_limit() {
+        var defined = false
+        for ty in 0 .. length(e.types) {
+            let some(target) = get(e.probes.readers, ty) else { continue }
+            if get(e.probes.readers_defined, ty) is some(_) { continue }
+            e.probes.readers_defined[ty] = ()
+            define_reader(ir, inout e, ty, target)
+            defined = true
+        }
+        if !defined { break }
+    }
+}
+
+/// Counts a call of a helper that calls itself toward the call depth, on the
+/// way in; leave_helper is the way out.
+public function enter_helper(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
+    i32_const(inout c, 0)
+    i32_const(inout c, 0)
+    call(inout c, routine(ir, inout e, Routine.enter))
+}
+
+public function leave_helper(e: inout Emitter, c: inout Code) -> () effects { pure } {
+    let depth = depth_global(inout e)
+    global_get(inout c, depth)
+    i64_const(inout c, 1)
+    i64_sub(inout c)
+    global_set(inout c, depth)
+}
+
+/// Writes the reader of the type: () -> the value.
+function define_reader(ir: Ir, e: inout Emitter, ty: Int64, target: Int64) -> () effects { pure } {
+    var c = code()
+    enter_helper(ir, inout e, inout c)
+    // Local 0 is the value; the rest are the reader's own.
+    var locals = 1
+    let held = e.types[ty]
+    if held is tuple(elements) {
+        read_byte(ir, inout e, inout c, '(', "(")
+        locals += read_parts(ir, inout e, inout c, elements, ")")
+        let tuple_shape = shape(ir, inout e, ty)
+        make_value(ir, inout e, inout c, tuple_shape, stored(1, length(elements)))
+    } else if held is boolean {
+        read_boolean(ir, inout e, inout c)
+    } else if held is unit {
+        read_byte(ir, inout e, inout c, '(', "(")
+        read_byte(ir, inout e, inout c, ')', ")")
+    } else if is_list(ir, e, ty) {
+        locals += read_list(ir, inout e, inout c, ty)
+    } else if is_map(ir, e, ty) {
+        locals += read_map(ir, inout e, inout c, ty)
+    } else if is_bytes(ir, e, ty) {
+        locals += read_bytes(ir, inout e, inout c)
+    } else if held is nominal(definition, _) {
+        let declared = ir.definitions[definition]
+        let env = nominal_env(ir, e, ty)
+        read_word(ir, inout e, inout c, declared.name)
+        match declared.kind {
+            record_ => { locals += read_record(ir, inout e, inout c, ty, declared.fields) }
+            enum_ => { locals += read_enum(ir, inout e, inout c, ty, declared.variants) }
+            distinct_ | refined_ => {
+                read_byte(ir, inout e, inout c, '(', "(")
+                let represented = concrete(ir, inout e, env, declared.representation, declared.span)
+                read_value(ir, inout e, inout c, represented)
+                local_set(inout c, 0)
+                read_byte(ir, inout e, inout c, ')', ")")
+            }
+            _ => internal_error(inout e, inout c, "a probe reads a " + declared.name + ", which is not data")
+        }
+    } else {
+        internal_error(inout e, inout c, "a probe reads a type that is not data")
+    }
+    leave_helper(inout e, inout c)
+    local_get(inout c, 0)
+    // As emit_unit counts a frame: the locals, and the temporaries.
+    if locals + 8 > e.frame_slots { e.frame_slots = locals + 8 }
+    define_function(inout e, target, locals, c)
+}
+
+/// Reads one value of each type, separated by commas and followed by the
+/// closing byte, into the locals from 1 on: how many.
+function read_parts(ir: Ir, e: inout Emitter, c: inout Code, types: List<Int64>, closing: Text) -> Int64 effects { pure } {
+    for index in 0 .. length(types) {
+        if index != 0 { read_byte(ir, inout e, inout c, ',', ",") }
+        read_value(ir, inout e, inout c, types[index])
+        local_set(inout c, 1 + index)
+    }
+    read_byte(ir, inout e, inout c, to_bytes(closing)[0], closing)
+    return length(types)
+}
+
+/// The code that pushes each of count locals from first on.
+function stored(first: Int64, count: Int64) -> List<Code> effects { pure } {
+    var slots: List<Code> = []
+    for index in 0 .. count { slots += [local_code(first + index)] }
+    return slots
+}
+
+/// Sets local 0 to a new object of the shape with these slots.
+function make_value(ir: Ir, e: inout Emitter, c: inout Code, object_shape: Int64, slots: List<Code>) -> () effects { pure } {
+    i64_const(inout c, 8 * length(slots))
+    i64_const(inout c, object_shape)
+    call(inout c, routine(ir, inout e, Routine.alloc))
+    local_set(inout c, 0)
+    for index in 0 .. length(slots) { store_slot(inout c, 0, index, slots[index]) }
+}
+
+function read_boolean(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
+    read_optional_word(ir, inout e, inout c, "true")
+    if_(inout c, empty())
+    set_constant(inout c, 0, 1)
+    else_(inout c)
+    read_optional_word(ir, inout e, inout c, "false")
+    i32_eqz(inout c)
+    if_(inout c, empty())
+    refuse(ir, inout e, inout c, "expected true or false")
+    end(inout c)
+    end(inout c)
+}
+
+/// The fields of a record in braces, in any order: each pass over the fields
+/// reads those that come next in the order they are declared, so that a
+/// record written in that order, as values are rendered, takes one pass.
+/// The value of field i goes to local 1 + i, and the local after them all
+/// says that a pass read a field. A field read has its bit set in one of the
+/// locals after that one.
+function read_record(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64, fields: List<Int64>) -> Int64 effects { pure } {
+    let env = nominal_env(ir, e, ty)
+    let types = field_types(ir, inout e, env, fields)
+    let count = length(fields)
+    let progress = 1 + count
+    let seen = progress + 1
+    read_byte(ir, inout e, inout c, '{', "{")
+    block(inout c, empty())
+    read_optional(ir, inout e, inout c, '}')
+    br_if(inout c, 0)
+    loop_(inout c, empty())
+    set_constant(inout c, progress, 0)
+    for index in 0 .. count {
+        let name = ir.fields[fields[index]].name
+        let mask = seen + index / 63
+        let bit = shift_left(1, index % 63)
+        read_optional_word(ir, inout e, inout c, name)
+        if_(inout c, empty())
+        local_get(inout c, mask)
+        i64_const(inout c, bit)
+        i64_and(inout c)
+        i64_const(inout c, 0)
+        i64_ne(inout c)
+        if_(inout c, empty())
+        refuse(ir, inout e, inout c, "the field '" + name + "' is given more than once")
+        end(inout c)
+        local_get(inout c, mask)
+        i64_const(inout c, bit)
+        i64_or(inout c)
+        local_set(inout c, mask)
+        read_byte(ir, inout e, inout c, '=', "=")
+        read_value(ir, inout e, inout c, types[index])
+        local_set(inout c, 1 + index)
+        set_constant(inout c, progress, 1)
+        // `}` ends the record: out of this field's `if`, the loop and the
+        // block.
+        read_optional(ir, inout e, inout c, '}')
+        br_if(inout c, 2)
+        read_byte(ir, inout e, inout c, ',', ",")
+        end(inout c)
+    }
+    local_get(inout c, progress)
+    i32_wrap_i64(inout c)
+    br_if(inout c, 0)
+    end(inout c)
+    refuse(ir, inout e, inout c, "expected a field of " + type_name(ir, e, ty))
+    end(inout c)
+    for index in 0 .. count {
+        local_get(inout c, seen + index / 63)
+        i64_const(inout c, shift_left(1, index % 63))
+        i64_and(inout c)
+        i64_eqz(inout c)
+        if_(inout c, empty())
+        refuse(ir, inout e, inout c, "the field '" + ir.fields[fields[index]].name + "' is missing")
+        end(inout c)
+    }
+    let record_shape = shape(ir, inout e, ty)
+    make_value(ir, inout e, inout c, record_shape, stored(1, count))
+    return count + 1 + (count + 62) / 63
+}
+
+/// The name of a named type.
+function type_name(ir: Ir, e: Emitter, ty: Int64) -> Text effects { pure } {
+    if e.types[ty] is nominal(definition, _) { return ir.definitions[definition].name }
+    return ""
+}
+
+/// `.variant` and its payload in parentheses, when it has one.
+function read_enum(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64, variants: List<Int64>) -> Int64 effects { pure } {
+    let env = nominal_env(ir, e, ty)
+    let object_shape = shape(ir, inout e, ty)
+    var locals = 0
+    read_byte(ir, inout e, inout c, '.', ".")
+    for tag in 0 .. length(variants) {
+        let variant = ir.variants[variants[tag]]
+        read_optional_word(ir, inout e, inout c, variant.name)
+        if_(inout c, empty())
+        if length(variant.fields) == 0 {
+            i64_const(inout c, static_tag(inout e, tag))
+            local_set(inout c, 0)
+        } else {
+            read_byte(ir, inout e, inout c, '(', "(")
+            let types = field_types(ir, inout e, env, variant.fields)
+            let count = read_parts(ir, inout e, inout c, types, ")")
+            make_value(ir, inout e, inout c, object_shape, [constant_code(tag)] + stored(1, count))
+            if count > locals { locals = count }
+        }
+        else_(inout c)
+    }
+    refuse(ir, inout e, inout c, "expected a variant of " + type_name(ir, e, ty))
+    for _ in variants { end(inout c) }
+    return locals
+}
+
+/// Sets local 0 to a list or map without entries and without room.
+function make_empty(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64) -> () effects { pure } {
+    let empty_shape = shape(ir, inout e, ty)
+    make_value(ir, inout e, inout c, empty_shape, [constant_code(0), constant_code(0), constant_code(0)])
+}
+
+function read_list(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64) -> Int64 effects { pure } {
+    let item = 1
+    let count = 2
+    let element = argument_type(e, ty, 0)
+    let list_shape = shape(ir, inout e, ty)
+    read_byte(ir, inout e, inout c, '[', "[")
+    make_empty(ir, inout e, inout c, ty)
+    read_optional(ir, inout e, inout c, ']')
+    i32_eqz(inout c)
+    if_(inout c, empty())
+    loop_(inout c, empty())
+    read_value(ir, inout e, inout c, element)
+    local_set(inout c, item)
+    local_get(inout c, 0)
+    i64_const(inout c, 1)
+    i64_const(inout c, list_shape)
+    call(inout c, routine(ir, inout e, Routine.list_reserve))
+    local_set(inout c, 0)
+    element_address(inout c, 0, count)
+    i32_wrap_i64(inout c)
+    local_get(inout c, item)
+    i64_store(inout c, 0)
+    increment(inout c, count)
+    read_optional(ir, inout e, inout c, ',')
+    br_if(inout c, 0)
+    end(inout c)
+    read_byte(ir, inout e, inout c, ']', "]")
+    end(inout c)
+    return 2
+}
+
+/// The type argument at position of a named concrete type.
+function argument_type(e: Emitter, ty: Int64, position: Int64) -> Int64 effects { pure } {
+    let nominal(_, arguments) = e.types[ty] else { return ty }
+    return arguments[position]
+}
+
+/// `[k: v, k: v]`, or `[:]` without entries.
+function read_map(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64) -> Int64 effects { pure } {
+    let key = 1
+    let value = 2
+    let start = 3
+    let key_type = argument_type(e, ty, 0)
+    let at = read_at_global(inout e)
+    read_byte(ir, inout e, inout c, '[', "[")
+    make_empty(ir, inout e, inout c, ty)
+    read_optional(ir, inout e, inout c, ':')
+    i32_eqz(inout c)
+    if_(inout c, empty())
+    loop_(inout c, empty())
+    call(inout c, routine(ir, inout e, Routine.read_peek))
+    drop(inout c)
+    global_get(inout c, at)
+    local_set(inout c, start)
+    read_value(ir, inout e, inout c, key_type)
+    local_set(inout c, key)
+    local_get(inout c, 0)
+    local_get(inout c, key)
+    map_call(ir, inout e, inout c, ty, MapHelper.find)
+    i64_const(inout c, -1)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    local_get(inout c, start)
+    global_set(inout c, at)
+    refuse(ir, inout e, inout c, "the key is repeated")
+    end(inout c)
+    read_byte(ir, inout e, inout c, ':', ":")
+    read_value(ir, inout e, inout c, argument_type(e, ty, 1))
+    local_set(inout c, value)
+    local_get(inout c, 0)
+    local_get(inout c, key)
+    map_call(ir, inout e, inout c, ty, MapHelper.insert)
+    local_set(inout c, 0)
+    local_get(inout c, 0)
+    local_get(inout c, key)
+    i64_const(inout c, 0)
+    i64_const(inout c, 0)
+    map_call(ir, inout e, inout c, ty, MapHelper.slot)
+    i32_wrap_i64(inout c)
+    local_get(inout c, value)
+    i64_store(inout c, 0)
+    // The map holds a reference of its own to the key.
+    if counted(ir, inout e, key_type) {
+        local_get(inout c, key)
+        call(inout c, routine(ir, inout e, Routine.release))
+    }
+    read_optional(ir, inout e, inout c, ',')
+    br_if(inout c, 0)
+    end(inout c)
+    end(inout c)
+    read_byte(ir, inout e, inout c, ']', "]")
+    return 3
+}
+
+/// `[0x00, 0x61]`: as many bytes as there are commas before the `]`, and one
+/// more.
+function read_bytes(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let cursor = 1
+    let count = 2
+    let byte = 3
+    let finish = 4
+    read_byte(ir, inout e, inout c, '[', "[")
+    call(inout c, routine(ir, inout e, Routine.read_peek))
+    i64_const(inout c, ']')
+    i64_ne(inout c)
+    if_(inout c, empty())
+    global_get(inout c, read_at_global(inout e))
+    local_set(inout c, cursor)
+    global_get(inout c, read_end_global(inout e))
+    local_set(inout c, finish)
+    set_constant(inout c, count, 1)
+    loop_while(inout c)
+    local_get(inout c, cursor)
+    local_get(inout c, finish)
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    byte_at(inout c, cursor, 0)
+    local_set(inout c, byte)
+    local_get(inout c, byte)
+    i64_const(inout c, ']')
+    i64_ne(inout c)
+    exit_unless(inout c)
+    local_plus(inout c, count, 1)
+    local_get(inout c, count)
+    local_get(inout c, byte)
+    i64_const(inout c, ',')
+    i64_eq(inout c)
+    select(inout c)
+    local_set(inout c, count)
+    increment(inout c, cursor)
+    next_iteration(inout c)
+    end(inout c)
+    local_plus(inout c, count, 8)
+    i64_const(inout c, 0)
+    call(inout c, routine(ir, inout e, Routine.alloc))
+    local_set(inout c, 0)
+    store_slot(inout c, 0, 0, local_code(count))
+    set_constant(inout c, cursor, 0)
+    loop_while(inout c)
+    local_get(inout c, cursor)
+    local_get(inout c, count)
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    local_get(inout c, cursor)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    read_byte(ir, inout e, inout c, ',', ",")
+    end(inout c)
+    call(inout c, routine(ir, inout e, Routine.read_peek))
+    drop(inout c)
+    global_get(inout c, read_at_global(inout e))
+    local_set(inout c, finish)
+    call(inout c, routine(ir, inout e, Routine.read_int))
+    local_set(inout c, byte)
+    local_get(inout c, byte)
+    i64_const(inout c, 255)
+    i64_gt_u(inout c)
+    if_(inout c, empty())
+    local_get(inout c, finish)
+    global_set(inout c, read_at_global(inout e))
+    refuse(ir, inout e, inout c, "expected a byte, 0 to 255")
+    end(inout c)
+    bytes_address(inout c, 0, cursor)
+    local_get(inout c, byte)
+    i64_store8(inout c, 0)
+    increment(inout c, cursor)
+    next_iteration(inout c)
+    read_byte(ir, inout e, inout c, ']', "]")
+    return 4
+}
+
+// The routines.
+
+/// Writes a routine that reads text (define_collection_routine): the locals
+/// it has.
+public function define_read_routine(ir: Ir, e: inout Emitter, c: inout Code, wanted: Routine) -> Int64 effects { pure } {
+    return match wanted {
+        read_refuse => define_read_refuse(ir, inout e, inout c)
+        read_peek => define_read_peek(inout e, inout c)
+        read_take => define_read_take(ir, inout e, inout c)
+        read_word => define_read_word(ir, inout e, inout c)
+        read_int => define_read_int(ir, inout e, inout c)
+        _ => define_read_text(ir, inout e, inout c)
+    }
+}
+
+/// The byte at the address in local `address` plus offset.
+function byte_at(c: inout Code, address: Int64, offset: Int64) -> () effects { pure } {
+    address_of(inout c, address)
+    i64_load8_u(inout c, offset)
+}
+
+/// Whether the byte in local `byte` lies from low up to high (i32).
+function byte_between(c: inout Code, byte: Int64, low: Int64, high: Int64) -> () effects { pure } {
+    local_plus(inout c, byte, -low)
+    i64_const(inout c, high - low + 1)
+    i64_lt_u(inout c)
+}
+
+/// (message): ends the call with `<message> at offset N`.
+function define_read_refuse(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    call(inout c, routine(ir, inout e, Routine.render_start))
+    local_get(inout c, 0)
+    call(inout c, routine(ir, inout e, Routine.render_text))
+    render_static(ir, inout e, inout c, " at offset ")
+    global_get(inout c, read_at_global(inout e))
+    global_get(inout c, read_start_global(inout e))
+    i64_sub(inout c)
+    call(inout c, routine(ir, inout e, Routine.render_int))
+    i32_const(inout c, code_invalid_request())
+    i32_const(inout c, 0)
+    i32_const(inout c, 0)
+    global_get(inout c, render_global(inout e))
+    fail_with(ir, inout e, inout c)
+    return 0
+}
+
+/// () -> the next byte after white space, which is not read, or -1 at the
+/// end.
+function define_read_peek(e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let byte = 0
+    let at = read_at_global(inout e)
+    loop_(inout c, empty())
+    global_get(inout c, at)
+    global_get(inout c, read_end_global(inout e))
+    i64_ge_u(inout c)
+    if_(inout c, empty())
+    i64_const(inout c, -1)
+    return_(inout c)
+    end(inout c)
+    global_get(inout c, at)
+    i32_wrap_i64(inout c)
+    i64_load8_u(inout c, 0)
+    local_set(inout c, byte)
+    local_get(inout c, byte)
+    i64_const(inout c, ' ')
+    i64_eq(inout c)
+    byte_between(inout c, byte, '\t', '\n')
+    i32_or(inout c)
+    local_get(inout c, byte)
+    i64_const(inout c, '\r')
+    i64_eq(inout c)
+    i32_or(inout c)
+    i32_eqz(inout c)
+    if_(inout c, empty())
+    local_get(inout c, byte)
+    return_(inout c)
+    end(inout c)
+    global_get(inout c, at)
+    i64_const(inout c, 1)
+    i64_add(inout c)
+    global_set(inout c, at)
+    br(inout c, 0)
+    end(inout c)
+    unreachable_(inout c)
+    return 1
+}
+
+/// (byte) -> 1 when it comes next, after white space, which reads it; else
+/// 0.
+function define_read_take(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let at = read_at_global(inout e)
+    call(inout c, routine(ir, inout e, Routine.read_peek))
+    local_get(inout c, 0)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    return_zero(inout c)
+    end(inout c)
+    global_get(inout c, at)
+    i64_const(inout c, 1)
+    i64_add(inout c)
+    global_set(inout c, at)
+    i64_const(inout c, 1)
+    return 0
+}
+
+/// (word) -> 1 when the word comes next, after white space, and no letter,
+/// digit or `_` after it, which reads it; else 0.
+function define_read_word(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let word = 0
+    let at = 1
+    let finish = 2
+    let index = 3
+    let byte = 4
+    call(inout c, routine(ir, inout e, Routine.read_peek))
+    drop(inout c)
+    global_get(inout c, read_at_global(inout e))
+    local_set(inout c, at)
+    local_get(inout c, at)
+    first_word(inout c, word)
+    i64_add(inout c)
+    local_set(inout c, finish)
+    local_get(inout c, finish)
+    global_get(inout c, read_end_global(inout e))
+    i64_gt_u(inout c)
+    if_(inout c, empty())
+    return_zero(inout c)
+    end(inout c)
+    loop_while(inout c)
+    local_get(inout c, at)
+    local_get(inout c, finish)
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    byte_at(inout c, at, 0)
+    text_byte_at(inout c, word, index)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    return_zero(inout c)
+    end(inout c)
+    increment(inout c, index)
+    increment(inout c, at)
+    next_iteration(inout c)
+    local_get(inout c, at)
+    global_get(inout c, read_end_global(inout e))
+    i64_lt_u(inout c)
+    if_(inout c, empty())
+    byte_at(inout c, at, 0)
+    local_set(inout c, byte)
+    byte_between(inout c, byte, 'a', 'z')
+    byte_between(inout c, byte, 'A', 'Z')
+    i32_or(inout c)
+    byte_between(inout c, byte, '0', '9')
+    i32_or(inout c)
+    byte_between(inout c, byte, '_', '_')
+    i32_or(inout c)
+    if_(inout c, empty())
+    return_zero(inout c)
+    end(inout c)
+    end(inout c)
+    local_get(inout c, at)
+    global_set(inout c, read_at_global(inout e))
+    i64_const(inout c, 1)
+    return 4
+}
+
+/// Sets local digit to the value of the byte at local cursor as a digit in
+/// base 10, or 16 when local base is 16; what is no digit leaves the loop.
+function read_digit(e: inout Emitter, c: inout Code, cursor: Int64, base: Int64, byte: Int64, digit: Int64) -> () effects { pure } {
+    local_get(inout c, cursor)
+    global_get(inout c, read_end_global(inout e))
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    byte_at(inout c, cursor, 0)
+    local_set(inout c, byte)
+    local_plus(inout c, byte, -'0')
+    local_set(inout c, digit)
+    local_get(inout c, digit)
+    i64_const(inout c, 10)
+    i64_ge_u(inout c)
+    if_(inout c, empty())
+    // A letter in either case; any other byte is made no digit.
+    local_get(inout c, byte)
+    i64_const(inout c, 0x20)
+    i64_or(inout c)
+    i64_const(inout c, 'a' - 10)
+    i64_sub(inout c)
+    local_set(inout c, digit)
+    i64_const(inout c, 16)
+    local_get(inout c, digit)
+    local_get(inout c, digit)
+    i64_const(inout c, 10)
+    i64_lt_u(inout c)
+    select(inout c)
+    local_set(inout c, digit)
+    end(inout c)
+    local_get(inout c, digit)
+    local_get(inout c, base)
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+}
+
+/// () -> the Int64 that comes next: an optional `-`, then decimal digits, or
+/// `0x` and hexadecimal ones.
+function define_read_int(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let cursor = 0
+    let negative = 1
+    let base = 2
+    let magnitude = 3
+    let byte = 4
+    let digit = 5
+    let start = 6
+    call(inout c, routine(ir, inout e, Routine.read_peek))
+    local_set(inout c, byte)
+    global_get(inout c, read_at_global(inout e))
+    local_set(inout c, cursor)
+    set_constant(inout c, base, 10)
+    local_get(inout c, byte)
+    i64_const(inout c, '-')
+    i64_eq(inout c)
+    if_(inout c, empty())
+    set_constant(inout c, negative, 1)
+    increment(inout c, cursor)
+    end(inout c)
+    local_plus(inout c, cursor, 1)
+    global_get(inout c, read_end_global(inout e))
+    i64_lt_u(inout c)
+    if_(inout c, empty())
+    byte_at(inout c, cursor, 0)
+    i64_const(inout c, '0')
+    i64_eq(inout c)
+    byte_at(inout c, cursor, 1)
+    i64_const(inout c, 'x')
+    i64_eq(inout c)
+    i32_and(inout c)
+    if_(inout c, empty())
+    set_constant(inout c, base, 16)
+    local_plus(inout c, cursor, 2)
+    local_set(inout c, cursor)
+    end(inout c)
+    end(inout c)
+    local_get(inout c, cursor)
+    local_set(inout c, start)
+    loop_while(inout c)
+    read_digit(inout e, inout c, cursor, base, byte, digit)
+    // One more than the greatest Int64 when negative.
+    local_get(inout c, magnitude)
+    local_plus(inout c, negative, 9223372036854775807)
+    local_get(inout c, digit)
+    i64_sub(inout c)
+    local_get(inout c, base)
+    i64_div_u(inout c)
+    i64_gt_u(inout c)
+    if_(inout c, empty())
+    refuse(ir, inout e, inout c, "the number is out of the range of Int64")
+    end(inout c)
+    local_get(inout c, magnitude)
+    local_get(inout c, base)
+    i64_mul(inout c)
+    local_get(inout c, digit)
+    i64_add(inout c)
+    local_set(inout c, magnitude)
+    increment(inout c, cursor)
+    next_iteration(inout c)
+    local_get(inout c, cursor)
+    local_get(inout c, start)
+    i64_eq(inout c)
+    if_(inout c, empty())
+    refuse(ir, inout e, inout c, "expected an Int64")
+    end(inout c)
+    local_get(inout c, cursor)
+    global_set(inout c, read_at_global(inout e))
+    i64_const(inout c, 0)
+    local_get(inout c, magnitude)
+    i64_sub(inout c)
+    local_get(inout c, magnitude)
+    local_get(inout c, negative)
+    i32_wrap_i64(inout c)
+    select(inout c)
+    return 7
+}
+
+/// () -> the Text that comes next, in double quotes with the escapes of a
+/// text literal. An escape is never shorter than the bytes it stands for, so
+/// the text between the quotes says how much room the result needs.
+function define_read_text(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let cursor = 0
+    let finish = 1
+    let byte = 2
+    let result = 3
+    let to = 4
+    let at = read_at_global(inout e)
+    let limit = read_end_global(inout e)
+    call(inout c, routine(ir, inout e, Routine.read_peek))
+    i64_const(inout c, '"')
+    i64_ne(inout c)
+    if_(inout c, empty())
+    refuse(ir, inout e, inout c, "expected a quoted text")
+    end(inout c)
+    global_get(inout c, at)
+    i64_const(inout c, 1)
+    i64_add(inout c)
+    local_set(inout c, cursor)
+    local_get(inout c, cursor)
+    local_set(inout c, finish)
+    loop_(inout c, empty())
+    local_get(inout c, finish)
+    global_get(inout c, limit)
+    i64_ge_u(inout c)
+    if_(inout c, empty())
+    refuse(ir, inout e, inout c, "no closing quote for the text")
+    end(inout c)
+    byte_at(inout c, finish, 0)
+    local_set(inout c, byte)
+    local_get(inout c, byte)
+    i64_const(inout c, '"')
+    i64_ne(inout c)
+    if_(inout c, empty())
+    local_plus(inout c, finish, 2)
+    local_plus(inout c, finish, 1)
+    local_get(inout c, byte)
+    i64_const(inout c, '\\')
+    i64_eq(inout c)
+    select(inout c)
+    local_set(inout c, finish)
+    br(inout c, 1)
+    end(inout c)
+    end(inout c)
+    local_get(inout c, finish)
+    local_get(inout c, cursor)
+    i64_sub(inout c)
+    i64_const(inout c, 8)
+    i64_add(inout c)
+    i64_const(inout c, 0)
+    call(inout c, routine(ir, inout e, Routine.alloc))
+    local_set(inout c, result)
+    local_plus(inout c, result, 8)
+    local_set(inout c, to)
+    loop_while(inout c)
+    local_get(inout c, cursor)
+    local_get(inout c, finish)
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    byte_at(inout c, cursor, 0)
+    local_set(inout c, byte)
+    increment(inout c, cursor)
+    local_get(inout c, byte)
+    i64_const(inout c, '\\')
+    i64_eq(inout c)
+    if_(inout c, empty())
+    read_escape(ir, inout e, inout c)
+    else_(inout c)
+    address_of(inout c, to)
+    local_get(inout c, byte)
+    i64_store8(inout c, 0)
+    increment(inout c, to)
+    end(inout c)
+    next_iteration(inout c)
+    address_of(inout c, result)
+    local_get(inout c, to)
+    local_plus(inout c, result, 8)
+    i64_sub(inout c)
+    i64_store(inout c, 0)
+    local_plus(inout c, finish, 1)
+    global_set(inout c, at)
+    local_get(inout c, result)
+    return 9
+}
+
+/// In read_text, once a backslash is read: the escape's character, as UTF-8
+/// at the address in local `to`.
+function read_escape(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
+    let cursor = 0
+    let byte = 2
+    let to = 4
+    let point = 5
+    let digit = 6
+    let base = 7
+    let digits_end = 8
+    // Where a refusal says the escape is.
+    local_plus(inout c, cursor, -1)
+    global_set(inout c, read_at_global(inout e))
+    byte_at(inout c, cursor, 0)
+    local_set(inout c, byte)
+    increment(inout c, cursor)
+    set_constant(inout c, point, -1)
+    for (escape, character) in [('n', '\n'), ('r', '\r'), ('t', '\t'), ('\\', '\\'), ('"', '"'), ('\'', '\'')] {
+        i64_const(inout c, character)
+        local_get(inout c, point)
+        local_get(inout c, byte)
+        i64_const(inout c, escape)
+        i64_eq(inout c)
+        select(inout c)
+        local_set(inout c, point)
+    }
+    local_get(inout c, byte)
+    i64_const(inout c, 'u')
+    i64_eq(inout c)
+    if_(inout c, empty())
+    // `{`, one to six hexadecimal digits, `}`. The closing quote ends the
+    // digits at the latest.
+    set_constant(inout c, base, 16)
+    byte_at(inout c, cursor, 0)
+    i64_const(inout c, '{')
+    i64_eq(inout c)
+    if_(inout c, empty())
+    increment(inout c, cursor)
+    set_constant(inout c, point, 0)
+    local_plus(inout c, cursor, 6)
+    local_set(inout c, digits_end)
+    loop_while(inout c)
+    read_digit(inout e, inout c, cursor, base, byte, digit)
+    local_get(inout c, cursor)
+    local_get(inout c, digits_end)
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    local_get(inout c, point)
+    i64_const(inout c, 16)
+    i64_mul(inout c)
+    local_get(inout c, digit)
+    i64_add(inout c)
+    local_set(inout c, point)
+    increment(inout c, cursor)
+    next_iteration(inout c)
+    // No digit, no `}`, or no scalar value.
+    local_plus(inout c, cursor, 6)
+    local_get(inout c, digits_end)
+    i64_eq(inout c)
+    byte_at(inout c, cursor, 0)
+    i64_const(inout c, '}')
+    i64_ne(inout c)
+    i32_or(inout c)
+    byte_between(inout c, point, 0xD800, 0xDFFF)
+    i32_or(inout c)
+    if_(inout c, empty())
+    set_constant(inout c, point, -1)
+    end(inout c)
+    increment(inout c, cursor)
+    end(inout c)
+    end(inout c)
+    local_get(inout c, point)
+    i64_const(inout c, 0x10FFFF)
+    i64_gt_u(inout c)
+    if_(inout c, empty())
+    refuse(ir, inout e, inout c, "no escape of a text literal")
+    end(inout c)
+    for (bound, lead, following) in [(0x80, 0, 0), (0x800, 0xC0, 1), (0x10000, 0xE0, 2)] {
+        local_get(inout c, point)
+        i64_const(inout c, bound)
+        i64_lt_u(inout c)
+        if_(inout c, empty())
+        write_scalar(inout c, to, point, lead, following)
+        else_(inout c)
+    }
+    write_scalar(inout c, to, point, 0xF0, 3)
+    for _ in 0 .. 3 { end(inout c) }
+}
+
+/// Writes the scalar value in local `point` as UTF-8 at the address in local
+/// `to`, and moves it past: a byte that begins with the bits of lead, then
+/// `following` more.
+function write_scalar(c: inout Code, to: Int64, point: Int64, lead: Int64, following: Int64) -> () effects { pure } {
+    for index in 0 .. following + 1 {
+        address_of(inout c, to)
+        local_get(inout c, point)
+        i64_const(inout c, 6 * (following - index))
+        i64_shr_u(inout c)
+        if index != 0 {
+            i64_const(inout c, 0x3F)
+            i64_and(inout c)
+        }
+        i64_const(inout c, if index == 0 { lead } else { 0x80 })
+        i64_or(inout c)
+        i64_store8(inout c, index)
+    }
+    local_plus(inout c, to, following + 1)
+    local_set(inout c, to)
+}
+
+/// The concrete type of a list of the concrete type.
+public function list_of(ir: Ir, e: inout Emitter, element: Int64) -> Int64 effects { pure } {
+    for definition in 0 .. length(ir.definitions) {
+        if ir.definitions[definition].intrinsic == Intrinsic.list { return intern_type(inout e, IrType.nominal(definition, [element])) }
+    }
+    return element
+}

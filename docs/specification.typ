@@ -172,9 +172,9 @@ Three properties make that work, and every feature in this document is judged by
 - *Effects are part of a function's type.* Public functions declare what they may do; private ones have it inferred.
 - *Data has value semantics.* Values are copied, aggregates are immutable, and mutation is local (Chapter 5). There are no references, lifetimes or destructors.
 - *Failure is an effect.* A function that can fail says so in its effect row; callers mark the call (Chapter 7).
-- *Contracts are checked at run time*, in every execution, by both back ends. Static proof is not part of the language.
+- *Contracts are checked at run time*, in every execution. Static proof is not part of the language.
 - *One spelling.* There is one formatter and one canonical form, so diffs, fingerprints and merges are about meaning.
-- *One target.* Programs run in the reference interpreter, which defines the semantics, and compile to WebAssembly with identical behavior.
+- *One target.* Programs compile to WebAssembly and run there.
 
 == Reading this document
 
@@ -184,7 +184,7 @@ The words MUST, MUST NOT, SHOULD and MAY have their usual normative meaning. Eve
   (1fr, 2.6fr),
   ([Status], [Meaning]),
   (
-    ([Implemented], [The compiler accepts it, the reference interpreter executes it, and the WebAssembly backend compiles it with the same observable behavior (the program corpus checks this). Exceptions are stated where they apply.]),
+    ([Implemented], [The compiler accepts it and the WebAssembly back end runs it; the program corpus checks its observable behavior. Exceptions are stated where they apply.]),
     ([Agreed, not yet implemented], [The design is decided and written here; the implementation is in progress. No feature has this status at present.]),
     ([Planned], [The intent is decided; the syntax and details are not. This document says what is intended and does not invent syntax.]),
     ([Scheduled for removal], [The current compiler accepts it, but it is not part of the language. No feature has this status at present; Appendix B lists what was removed and what replaced it.]),
@@ -302,14 +302,14 @@ ensures {
 }
 ```) <contracts-view>
 
-If a later version adds the precondition `amount <= 1_000` to `withdraw`, `bone diff` reports the change as a contract delta, not as changed lines, says that the body honors the new contract on the inputs it tried, and shows a call that the old version accepted and the new one refuses:
+If a later version adds the precondition `amount <= 1_000` to `withdraw`, `bone diff` reports the change as a contract delta, not as changed lines. It also runs the two versions (@bone-diff): the body honors the new contract, and a call that the old version accepted is one the new one refuses:
 
 #listing([`bone diff bank bank-new`.], ```text
 changed public function bank.account::withdraw
   requires added: amount <= 1_000
   contract: guarantees less / demands more (may break callers)
-  contract honored: on 90 inputs (1 from the tests)
-  behavior: differs on 3 of 93 inputs (1 from the tests); 3 refused by the new version
+  contract honored: on 83 inputs (1 from the tests)
+  behavior: differs on 6 of 89 inputs (1 from the tests); 6 refused by the new version
     with: account = Account { balance = 1001, state = State.active }, amount = 1001
     was: returned (); account = Account { balance = 0, state = State.active }
     now: refused: its requires does not hold
@@ -338,6 +338,8 @@ A source file is UTF-8 text with the extension `.bone`. It begins with a `module
 - *Character literals* are one character, or one escape, in single quotes: `'a'`, `'"'`, `'\''`, `'\n'`, `'é'`, `'\u{1F600}'`. A character literal is an `Int64` literal whose value is the character's code point, and it may stand wherever an integer literal may, including patterns, the bounds of ranges and after the `-` of a negative literal pattern: `'a'` is 97, `'é'` is 233 and `'\u{1F600}'` is 128512. A character is one Unicode scalar value, so `é` written as `e` followed by a combining accent is two characters. An empty literal, more than one character, a `'` that is not escaped, a line break or the end of the file before the closing quote is `BONE-LEX-005`. For a character below 128 the code point is also its UTF-8 byte, so `bytes[i] == '{'` compares a byte; a character literal of 128 or more as an element of a bytes literal is `BONE-TYPE-041`, since its code point is not the byte the reader sees (write `to_bytes("é")`). Comparing or matching a character literal with a `Text` is the usual type error (`BONE-TYPE-002`, `BONE-MATCH-001`), whose message says that the literal is a code point. There is no `Char` type (@text). Decided by the owner on 2026-12-15.
 - *Raw text literals* are Bone's literal for text with quotes, backslashes or several lines, as in C++: `R"(…)"`, or `R"delim(…)delim"` with a delimiter of up to 16 characters, each printable ASCII other than a space, `(`, `)` and `\`. `R` directly followed by `"` begins one; anywhere else `R` is an ordinary identifier, so `R + 1` and `R ("x")` are names, and in `fooR"x"` the identifier `fooR` is followed by a text literal. The value is every byte between the `(` and the first `)` that is followed by the delimiter and `"`, verbatim: there are no escapes, so `R"({"a": "\n"})"` holds a backslash and an `n`, and no indentation is stripped. The literal may span lines; each line break in it, a CR LF pair or a CR in the file, reads as a line feed, so the value does not depend on the file's line endings, and there is no line feed at either end that is not written between the parentheses. Its bytes MUST be well-formed UTF-8 (`BONE-LEX-007`). A delimiter that is too long or holds another character, a missing `(`, or the end of the file before the closing `)`, delimiter and `"`, is `BONE-LEX-002`. A raw text literal stands wherever a quoted text literal may: in an expression, as a test label, and as a pattern, where it matches the text it holds, so `R"(\n)"` and `"\\n"` are one pattern. Only the argument of an annotation, which is read as written, MUST be a quoted text (`BONE-PARSE-001`). Decided by the owner on 2026-12-15.
 - *Comments* are `// …` to the end of the line and `/* … */`, which nests. A `///` comment directly above a declaration is its documentation; it travels with the declaration in the contract view, in patches and in merges.
+- *NUL.* A NUL byte anywhere in a source file, in a literal or a comment as well, is `BONE-LEX-001` at its position, and the only error reported in that literal or comment; a text that holds one is written `"\u{0}"`. Decided by the owner on 2026-12-20.
+- *Comments are UTF-8.* A comment's bytes, a documentation comment's as well, MUST be well-formed UTF-8. When they are not, the first byte that is not part of a well-formed sequence is `BONE-LEX-001` at its position, and the only error reported in that comment; in a comment that also holds a NUL byte, the NUL byte is reported. Decided by the owner on 2026-12-21.
 - Statements are separated by newlines: a statement that begins on the line where the one before it ends is `BONE-PARSE-001`, so `{ let x = 1 return x }` is rejected and `{ return x }` is not. There are no semicolons, and a comma does not separate statements. A newline ends an expression before `(`, `[` and `{`: the `(` of a call, the `[` of an index and the `{` of a record literal MUST be on the same line as what they follow, and a `(`, `[` or `{` that begins a line never continues the expression before it. At the start of a statement it begins a parenthesized expression or tuple, a list literal or a block, so a block may end with `(low, high)` on a line of its own and a block statement may follow any statement. The same holds in patterns for the `(` of a variant pattern and the `{` of a record pattern. Spaces, tabs and indentation never matter. Decided by the owner on 2026-12-15.
 
 == Canonical form <canonical>
@@ -427,13 +429,13 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
 - a statement of a block that is not the block's last expression, and the last expression of a block whose value is not used: the body of a `while`, `loop` or `for`, the block of an `if` without `else`, the body of a function or lambda whose result type is `()`, and a block in statement position;
 - the branches of an `if` with `else`, the arms of a `match`, and the arms of a `recover`, when the `if`, `match` or `try` is itself in statement position.
 
-A block, `if`, `match` or `try … recover` in statement position has type `()` (`Never` when none of its branches completes), and its branches need not have one type.
+A block, `if`, `match` or `try … recover` in statement position has type `()` (`never` when none of its branches completes), and its branches need not have one type.
 
 *Dropped values.* The value of an expression in statement position is dropped. A value of type `()` is dropped silently. Any other value may be dropped only when the expression is a call --- of a function, an operation, a method or a function value, with or without `try` --- that can change something besides producing its value: it passes an `inout` argument or receiver, or its effect row is not empty, counting `panic`, `diverge`, `fails<E>` and an effect-row parameter. So `advance(inout p)`, `inout seen.insert(key)` and `try parse(text)` may stand alone. Any other expression in statement position whose type is not `()` is `BONE-TYPE-043`: a comparison (`x == 1`, where `x = 1` was meant), a name, a literal, a field, an operator, a record update, a lambda, or a call of a pure function without `inout` arguments, which computes a value and throws it away. To drop such a value deliberately, bind it to `_`: `let _ = width(span)`. Decided by the owner on 2026-12-15.
 
 Operators, from loosest to tightest binding: `..`, which only separates the bounds of a range in a `for` loop, a quantifier or a pattern, and `..=`, which only separates the bounds of a closed range pattern (@patterns), so `0 .. length(xs) - 1` needs no parentheses; `||`; `&&`; the comparisons `== != < <= > >=` and the variant test `is`, which do not chain (`is` beside another comparison, as in `a is p == b` or `a < b is true`, is `BONE-PARSE-001`; add parentheses); `+ -`; `* / %`; unary `!` and `-`; then the postfix forms: calls, field access `.name` and `.0`, indexing `[e]` and record update `with { … }` (@record-update), so `result == old(order) with { total = 0 }` compares `result` with the updated record. `&&` and `||` evaluate their right operand only when needed. Arithmetic is on `Int64` and is checked: overflow, division by zero and remainder by zero are runtime errors. Every result outside the range of `Int64`, whatever the operator (including `-` of the smallest `Int64` and the smallest `Int64` divided by or taken the remainder of by `-1`), stops with `BONE-RUNTIME-INTEGER-OVERFLOW` and the message `checked Int64 arithmetic overflow`; a zero divisor for `/` or `%` stops with `BONE-RUNTIME-DIVISION-BY-ZERO` and the message `integer division by zero`. `+` also joins two texts (@text) and two lists of one type (@lists). `<`, `<=`, `>` and `>=` apply to `Int64` and `Text`; `==` and `!=` apply to every type with structural equality (@equality).
 
-*Integers.* Besides the operators, the prelude has these functions on `Int64`. The bit operations act on the 64-bit two's complement pattern of their operands and never overflow; they are intrinsics, one machine operation each in both back ends.
+*Integers.* Besides the operators, the prelude has these functions on `Int64`. The bit operations act on the 64-bit two's complement pattern of their operands and never overflow; they are intrinsics, one machine operation each in WebAssembly.
 
 #spec-table(
   (1.3fr, 2.4fr),
@@ -560,7 +562,7 @@ A text is a value: an immutable sequence of Unicode characters encoded in UTF-8.
 - `length(text)` is the number of Unicode scalar values (characters), not the number of bytes: `length("héllo")` is 5.
 - `to_text(n)` writes an `Int64` in decimal, with a leading `-` when it is negative. `to_int(text)` returns `Option<Int64>`: `Option.some` of the value when the text is an optional `-` followed by one or more ASCII digits and nothing else, and the value fits in `Int64`; otherwise `Option.none`. There is no leading `+`, no space and no other base.
 
-Text from the host is not validated. Every text operation is defined on the bytes, so a text that is not valid UTF-8 behaves identically in both back ends: equality and ordering compare bytes (for valid UTF-8 that is code point order), `length` counts the bytes that are not UTF-8 continuation bytes (`10xxxxxx`), and `+` joins the bytes.
+Text from the host is not validated. Every text operation is defined on the bytes, so a text that is not valid UTF-8 has defined behavior: equality and ordering compare bytes (for valid UTF-8 that is code point order), `length` counts the bytes that are not UTF-8 continuation bytes (`10xxxxxx`), and `+` joins the bytes.
 
 Building a text piece by piece with `+=` takes time in proportion to the bytes added; writing `text = text + more` builds a new text each time.
 
@@ -587,7 +589,7 @@ test "text operations" {
 }
 ```)
 
-*Positions in a text are byte offsets.* `byte_length(text)` is the number of bytes in the UTF-8 encoding, and every function below that takes or returns a position counts it in bytes from 0. An offset `p` is a _boundary_ of `text` when `0 <= p <= byte_length(text)` and `p` is 0, `p` is `byte_length(text)`, or the byte at `p` is not a continuation byte (`10xxxxxx`). The _character_ at a boundary `p < byte_length(text)` is the bytes from `p` up to the next boundary. Every definition is on the bytes, so a text that is not valid UTF-8 behaves identically in both back ends; for valid UTF-8 a boundary is exactly a position between two Unicode scalar values, and a character is one scalar value. Decided by the owner on 2026-12-14.
+*Positions in a text are byte offsets.* `byte_length(text)` is the number of bytes in the UTF-8 encoding, and every function below that takes or returns a position counts it in bytes from 0. An offset `p` is a _boundary_ of `text` when `0 <= p <= byte_length(text)` and `p` is 0, `p` is `byte_length(text)`, or the byte at `p` is not a continuation byte (`10xxxxxx`). The _character_ at a boundary `p < byte_length(text)` is the bytes from `p` up to the next boundary. Every definition is on the bytes, so a text that is not valid UTF-8 has defined behavior; for valid UTF-8 a boundary is exactly a position between two Unicode scalar values, and a character is one scalar value. Decided by the owner on 2026-12-14.
 
 #spec-table(
   (1.7fr, 2.4fr),
@@ -673,24 +675,26 @@ test "identifiers and bytes" {
 
 A record is a nominal product type with named fields. It is constructed with every field given, by name; `Point { x, y }` is shorthand for `Point { x = x, y = y }`. The `{` is on the line of the type name (@lexical). Fields are read with `.`. Records are values: copying a record copies its contents, and two records are equal when their fields are equal.
 
+The fields of a record literal may be written in any order. Their values are evaluated in the order they are written, whatever order the record declares, and a field written as its name alone is evaluated where it is written: in `Entry { text = take(inout rest), rest }`, `rest` is read after the call has changed it. The record itself is the same whichever order the literal uses. Decided by the owner on 2026-12-21.
+
 === Record update <record-update>
 
 `order with { status = Status.settled, total = 0 }` is a new record equal to `order` except in the fields it names. It is an expression and may appear wherever one may, including contracts: `ensures { result == old(order) with { status = Status.settled } }` says that a function changes the status and nothing else. Decided by the owner on 2026-12-14, including that `with` applies directly to a distinct or refined type over a record.
 
-- The left side is a value of a record type, or of a distinct or refined type whose representation is a record type (@distinct, @refined), and it holds no capability and no function (`BONE-TYPE-011` otherwise). A wrapper over a wrapper, such as a refined type over a distinct type over a record, is updated through its `.value`.
+- The left side is a value of a record type that holds no capability and no function, or of a distinct or refined type whose representation is a record type that holds no function (@distinct, @refined); `BONE-TYPE-011` otherwise. A wrapper over a wrapper, such as a refined type over a distinct type over a record, is updated through its `.value`.
 - On a distinct or refined value the update changes the record it wraps, and the result has the same distinct or refined type: for `pair: OrderedPair`, `pair with { right = 9 }` is an `OrderedPair`. A refined type's predicate is checked on the new record, exactly as at its construction: if it does not hold, the program stops with `BONE-RUNTIME-REFINEMENT-VIOLATION`.
 - *Validating update.* When the type names an error with `fails` (@refined), `try p with { … }` is an operation that can fail, exactly as `try` construction is: when the predicate is false it fails with that error, which the enclosing function declares with `fails<E>` (or has inferred) or handles with `recover`. With `account: Account` and `type Account = refined Ledger where self.balance >= 0 fails BankError.overdrawn`, `return try account with { balance = account.value.balance - amount }` fails with `BankError.overdrawn` instead of building a negative balance. Without `try` a false predicate remains a defect. `try` on an update of a plain record, a distinct type, or a refined type that names no error is `BONE-FAIL-002`. Decided by the owner on 2026-12-14.
 - `try` covers the outermost operation of its operand only (@calling-try): in `try load(id) with { … }` it covers the update, so if `load` can fail it needs its own `try`, `try (try load(id)) with { … }` (`BONE-FAIL-001` otherwise). An update nested in another's braces is an operand of the outer one and needs its own `try` as well.
 - A contract cannot use `try` (@purity). An update in a contract that builds an invalid refined value stops the program with `BONE-RUNTIME-REFINEMENT-VIOLATION`; it does not make the clause false.
 - The braces name at least one field (`BONE-PARSE-001`), each a field of the record, at most once, with a value of the field's type (`BONE-TYPE-013`). `{ total }` is shorthand for `{ total = total }`, as in a record literal. The result has the type of the left side, including its type arguments.
-- The left side is evaluated first, then the new values, in the order the record declares its fields, as in a record literal, then a refined type's predicate. The left side is used by value, like any operand.
+- The left side is evaluated first, then the new values, in the order they are written, as in a record literal, then a refined type's predicate. The left side is used by value, like any operand. The order of the new values was decided by the owner on 2026-12-21.
 - `with` is postfix and binds like a call or field access, tighter than every binary and unary operator: `a with { x = 1 } == b` compares the updated record with `b`, and `a.inner with { x = 1 }` updates `a.inner`. Since `with` is a keyword, its braces are read as the update even where a record literal needs parentheses, such as an `if` condition. Updates nest: `a with { inner = a.inner with { x = 1 } }`.
 
-A record MUST NOT contain itself, directly or through other records, tuples, distinct types or generic types that store their argument, since such a type has no finite values (`BONE-TYPE-031`). The same holds for an enum none of whose variants avoids containing it. Recursion through an enum that has another variant is allowed: `enum Chain { end, link(head: Int64, tail: Chain) }`, or a field `next: Option<Node>`. A field `children: List<Node>` is allowed as well, since the empty list is a finite value. Such values may nest as deep as the program builds them: the run's budgets bound how many values it builds, and the interpreter bounds their depth no further, so a value a hundred thousand levels deep is copied, compared, passed, returned, failed with and rendered like any other. The WebAssembly back end compares and renders values on a stack sized from the call-depth limit, which bounds the depth it handles (@wasm).
+A record MUST NOT contain itself, directly or through other records, tuples, distinct types or generic types that store their argument, since such a type has no finite values (`BONE-TYPE-031`). The same holds for an enum none of whose variants avoids containing it. Recursion through an enum that has another variant is allowed: `enum Chain { end, link(head: Int64, tail: Chain) }`, or a field `next: Option<Node>`. A field `children: List<Node>` is allowed as well, since the empty list is a finite value. Such values may nest as deep as the program builds them: the memory limit bounds how much data a run holds (@execution-limits), and their depth is bounded no further, so a value a hundred thousand levels deep is copied, compared, passed, returned, failed with and rendered like any other. Comparing, hashing and rendering them uses a work stack in memory, so depth costs memory, not stack; the one exception, a map key whose type nests maps keyed by itself, is listed with the limits of the data layer (@data-gaps).
 
 == Enums <enums>
 
-An enum is a nominal sum type: a closed list of variants, each with zero or more named payload fields. A variant is constructed as `Shape.circle(radius = 2)` or positionally as `Shape.circle(2)`; a payloadless variant is written `State.active`. Matching an enum must cover every variant (@patterns).
+An enum is a nominal sum type: a closed list of variants, each with zero or more named payload fields. A variant is constructed as `Shape.circle(radius = 2)` or positionally as `Shape.circle(2)`; a payloadless variant is written `State.active`. An enum variant with a payload is not a value: it can only be called. `Shape.circle` without arguments is `BONE-TYPE-020`; wrap the call in a lambda, `function(radius: Int64) -> Shape { Shape.circle(radius) }`. A variant without a payload, `Shape.empty`, is a value of its enum. Decided by the owner on 2026-12-20. Matching an enum must cover every variant (@patterns).
 
 #listing([Records, enums and matching.], ```bone
 module geometry
@@ -741,6 +745,8 @@ public function first(pair: (Int64, Bool)) -> Int64 effects { pure } {
 == Distinct types <distinct>
 
 `type UserId = distinct Int64` declares a new nominal type with the representation of `Int64`. A `UserId` is constructed explicitly, `UserId(7)`, and is never implicitly converted to or from `Int64`. Distinct types may be generic: `type Id<T> = distinct Int64`.
+
+The representation of a distinct or refined type holds no capability: one that is or holds a capability is `BONE-TYPE-024`, and so is a distinct or refined type whose representation is, through other distinct and refined types, itself. A construction takes exactly one positional argument of the representation's type (`BONE-TYPE-024`). A generic distinct or refined type is constructed with its type arguments written, `Id<Bool>(7)`; `Id(7)` is `BONE-TYPE-016`. Decided by the owner on 2026-12-20.
 
 `id.value` reads the underlying value of a distinct or refined value: for a `UserId` it is the `Int64`. It is read-only. Assigning to it (`id.value = 8`) is `BONE-TYPE-025` and passing it as an `inout` argument is `BONE-OWNERSHIP-004`; to change the value, construct a new one. `UserId.value`, on the type name, is `BONE-TYPE-033`.
 
@@ -798,7 +804,7 @@ test "construction with try can fail" {
 
 == Generics <generics>
 
-Records, enums, distinct and refined types, and functions may have type parameters. In a type position every parameter is given explicitly (`Box<Int64>`). At a call, type arguments are inferred from the arguments, or all are given explicitly.
+Records, enums, distinct and refined types, and functions may have type parameters. Trait methods, implementation methods and capability operations have no type parameters and no effect-row parameter (`BONE-PARSE-018`). Decided by the owner on 2026-12-20. A function with type parameters or an effect-row parameter cannot call itself by name, directly or through other functions it calls by name (`BONE-TYPE-019`, @recursion). Decided by the owner on 2026-12-20. In a type position every parameter is given explicitly (`Box<Int64>`). At a call, type arguments are inferred from the arguments, or all are given explicitly.
 
 A value of a generic record or enum may be written without type arguments: `Option.some(3)`, `Option.none`, `Box { value = 1 }`. Each type parameter is taken from the expected type when that is an instance of the same generic type; a parameter still unknown is fixed by the first field or payload argument, in source order, whose declared type mentions it; a parameter still unknown after that is an error (`BONE-TYPE-016`). The expected type comes from a `return` or a body's final expression, a declared parameter, field or payload type, the target of an assignment, an annotated `let name: Type = value`, the other operand of `==` or `!=`, the other branch of an `if`, or an earlier arm of a `match` or `recover`. So `let empty = Option.none` is an error and `let empty: Option<Int64> = Option.none` is not.
 
@@ -824,7 +830,7 @@ public function three() -> Int64 effects { pure } {
 
 == Traits <traits>
 
-A trait names operations on data: equality-like comparisons, ordering, display. An `implementation` provides every operation of a trait for one concrete type. A type parameter may carry one trait bound, `<T: Display>`, and a call on a bounded value is resolved statically. Trait methods take their receiver first and declare their effects. The receiver is `self: Self`, `self: borrow Self` or `self: inout Self`, and the rules of parameter modes (@parameter-modes) give each its meaning: a call on an `inout` receiver is written `inout value.method()`, and its receiver must be a place. An implementation's method takes its receiver in the mode of the trait's method (`BONE-TYPE-023`). Decided by the owner on 2026-12-15. Traits are for operations on data; abstraction over providers of authority uses capabilities (Chapter 6).
+A trait names operations on data: equality-like comparisons, ordering, display. An `implementation` provides every operation of a trait for one concrete type. Only a function's type parameter may carry a trait bound (`BONE-PARSE-018`), and it carries at most one, `<T: Display>`; a call on a bounded value is resolved statically. Trait methods and implementation methods have no type parameters and no effect-row parameter (@generics). Decided by the owner on 2026-12-20. Trait methods take their receiver first and declare their effects. The receiver is `self: Self`, `self: borrow Self` or `self: inout Self`, and the rules of parameter modes (@parameter-modes) give each its meaning: a call on an `inout` receiver is written `inout value.method()`, and its receiver must be a place. An implementation's method takes its receiver in the mode of the trait's method (`BONE-TYPE-023`). Decided by the owner on 2026-12-15. Traits are for operations on data; abstraction over providers of authority uses capabilities (Chapter 6).
 
 #listing([A trait-bounded generic function.], ```bone
 module display
@@ -845,6 +851,8 @@ public function render<T: Display>(value: T) -> Text effects { pure } {
 ```)
 
 Traits are not generic, have no default methods, and each bound names one trait.
+
+*`Self`.* In a trait `Self` is the type that implements it, kept abstract (@abstraction-contracts). In an `implementation` `Self` is the type written after `for`, wherever a type may be written: in the signatures, clauses and bodies of its methods and in the lambdas in them, by itself, as a type argument or inside another type, and as the bare type name of a `recover` arm or a `fails` line (@recover). In an implementation for `Int64`, `let copy: Self = self` and `let copy: Int64 = self` say the same, and a method's signature may write either where its trait writes `Self`, except that the receiver is written `Self`. Every rule for the type holds for `Self`: in an implementation for a type that holds a capability, `List<Self>` is `BONE-TYPE-032`. A message names the type, `Int64`, not `Self`. The type after `for` cannot name `Self` (`BONE-TYPE-023`). Decided by the owner on 2026-12-21.
 
 *Coherence.* An implementation is declared in the package that declares the trait or in the package that declares the type (`BONE-TYPE-040`); a builtin type, a tuple and a type of the prelude belong to no package, so their implementations go with the trait. Two packages therefore never implement one trait for one type, and a program can always tell which implementation a call reaches (@packages). (Agreed with the owner on December 14, 2026.)
 
@@ -1055,7 +1063,7 @@ public function launch(index: Int64) -> Int64 effects { pure } {
 }
 ```)
 
-#listing([`bone run bounds.bone -- 3`, and the same with `--wasm`: an index out of range is a defect, and the run exits with status 1.], ```text
+#listing([`bone run bounds.bone -- 3`: an index out of range is a defect, and the run exits with status 1.], ```text
 bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] bounds.bone:6:12: index 3 is out of range for a list of length 3
 ```)
 
@@ -1064,8 +1072,8 @@ bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] bounds.bone:6:12: index 3 
 `Map<K, V>` associates keys of one data type `K` with values of one data type `V`, each key at most once. It is a generic type of the prelude like `List`.
 
 - `[k1: v1, k2: v2]` is a map literal and `[:]` the empty map (@literals). A key written twice in a literal keeps the position of its first occurrence and the value of its last.
-- A map remembers insertion order, and iteration (`for (k, v) in m`, quantifiers) and `keys(m)` follow it, so a program visits entries in the same order in every run and in both back ends. Replacing the value of a key keeps its position; removing a key keeps the order of the others; inserting a removed key again puts it at the end.
-- Keys are compared with `==`, so a key may be of any data type: `Int64`, `Text`, a record, an enum, a tuple, even a list. Maps are hashed: looking up, inserting or replacing a key takes expected constant time, in both back ends; `remove` takes time linear in the number of entries, since it keeps the order of the others. The hash is internal to each back end and never observable: it agrees with `==` and does not affect iteration order. Decided by the owner on 2026-12-15.
+- A map remembers insertion order, and iteration (`for (k, v) in m`, quantifiers) and `keys(m)` follow it, so a program visits entries in the same order in every run. Replacing the value of a key keeps its position; removing a key keeps the order of the others; inserting a removed key again puts it at the end.
+- Keys are compared with `==`, so a key may be of any data type: `Int64`, `Text`, a record, an enum, a tuple, even a list. Maps are hashed: looking up, inserting or replacing a key takes expected constant time; `remove` takes time linear in the number of entries, since it keeps the order of the others. The hash is internal to the back end and never observable: it agrees with `==` and does not affect iteration order. Decided by the owner on 2026-12-15.
 - `m[k]` is the value for key `k`. Reading a key the map does not hold is a defect: the program stops with `BONE-RUNTIME-KEY-NOT-FOUND` and the message `the map has no entry for this key`, located at the `m[k]` expression.
 - `m[k] = v` inserts the entry, or replaces its value, in a map held in a `var` local or an `inout` parameter. `m[k] += 1`, `m[k].field = v` and `m[k][i] = v` read the entry first, so they need the key to be present (a defect otherwise).
 - `get(m, k)` returns `Option<V>`; `remove(m, k)` returns the map without the key's entry (the same map when it has none); `length(m)` is the number of entries; `keys(m)` is a `List<K>` of the keys in insertion order.
@@ -1106,9 +1114,9 @@ A literal's element type (or key and value types) comes from the type the contex
 
 A list or a map is a value like a record (Chapter 5). Assigning, passing, returning or storing one gives an independent copy, and changing the copy never affects the original, at any depth of nesting: lists in records, records in lists, lists of lists, maps of lists, lists passed to a function or as `inout` arguments. Changing an element of a list in a `var` builds, as far as the program can observe, a new list and stores it in the variable.
 
-An implementation MAY update a list, a map or a text in place, without copying, when no other value can observe the change; it MUST NOT let two values share a change. Both back ends do this (@runtime-representation), and the language guarantees the cost it allows: in a `var` local, appending to a list with `+=` and assigning one element by index take amortized constant time per element, and appending to a text or bytes with `+=` takes time in proportion to the bytes added, in the interpreter and in WebAssembly. The same holds through `inout`: a whole `var` local or `inout` parameter passed as an `inout` argument to a call that cannot fail is not copied, so a function that appends one element, or one text, per call to an `inout` argument takes amortized constant time per element. A call that can fail leaves its `inout` arguments as they were (@calling-try), so its callee writes to a copy, made once per call; so does a callee whose contract takes `old(…)` of the parameter, unless the contract reads it only as `length(old(p))` or `byte_length(old(p))`: then the snapshot keeps the length alone, which is the same value, and the parameter is not copied (@data-gaps).
+An implementation MAY update a list, a map or a text in place, without copying, when no other value can observe the change; it MUST NOT let two values share a change. The WebAssembly back end does this (@runtime-representation), and the language guarantees the cost it allows: in a `var` local, appending to a list with `+=` and assigning one element by index take amortized constant time per element, and appending to a text or bytes with `+=` takes time in proportion to the bytes added. The same holds through `inout`: a whole `var` local or `inout` parameter passed as an `inout` argument to a call that cannot fail is not copied, so a function that appends one element, or one text, per call to an `inout` argument takes amortized constant time per element. A call that can fail leaves its `inout` arguments as they were (@calling-try), so its callee writes to a copy, made once per call; so does a callee whose contract takes `old(…)` of the parameter, unless the contract reads it only as `length(old(p))` or `byte_length(old(p))`: then the snapshot keeps the length alone, which is the same value, and the parameter is not copied (@data-gaps).
 
-In WebAssembly the memory of a value that no variable, parameter, `old(...)` snapshot, value under construction or pending result can reach any more is reused before memory grows, so a loop whose live values stay bounded runs in bounded memory. Whether a program exhausts memory (`BONE-RUNTIME-VALUE-LIMIT`) depends on how much data it holds at once, not on how much it has built. Freeing takes time in proportion to the objects freed, and that time is charged as engine fuel like any other work; the interpreter's step and value budgets are unchanged, since they meter work, not live data. Decided by the owner on 2026-12-14.
+The memory of a value that no variable, parameter, `old(...)` snapshot, value under construction or pending result can reach any more is reused before memory grows, so a loop whose live values stay bounded runs in bounded memory. Whether a program exhausts memory (`BONE-RUNTIME-VALUE-LIMIT`) depends on how much data it holds at once, not on how much it has built. Freeing takes time in proportion to the objects freed, and that time counts toward the step limit like any other work (@execution-limits). Decided by the owner on 2026-12-14.
 
 == Type annotations
 
@@ -1146,8 +1154,8 @@ This is the language's rule for data:
 - *Data is copied.* Assigning a value, passing it, returning it or storing it in a record produces an independent copy. No two variables ever observe each other's changes.
 - *Aggregates are immutable.* A record, enum value, tuple, text, list or map never changes once built. "Changing a field" of a `var` record, or an element of a `var` list, builds a new value and stores it in that variable. An implementation may do this in place when no other value can observe it (@collection-values).
 - *Mutation is local.* Only `var` bindings and `inout` parameters can be assigned, and only `inout` parameters carry a change back to the caller.
-- *Only capabilities are move-only*, together with records, enums, tuples and distinct types that hold one in a field declared with a capability type, and bound capability operations: `console.write` taken as a value carries the authority of `console`, so it, and a tuple or record that holds it, is move-only too. Using a move-only value by value moves it out of its local, and any later use of that local is an error (`BONE-OWNERSHIP-001`). Moving a field or tuple element of capability type out of a local, including calling a bound operation held in a field, moves the whole local: there are no partly moved values. Reading a data field before that copies it and moves nothing. A moved local cannot be given a value again, since no assignment replaces a capability.
-- *Function values are data.* A function value that is not bound to a capability --- a named function, a lambda (@lambdas), a function-typed parameter or field --- may be copied, stored, called any number of times and assigned again, like an `Int64`. It still has no equality and is not a type argument (@generics), so it cannot be an element of a list or a map. A generic function is not a value (`BONE-TYPE-020`: call it, or wrap the call in a function with concrete types), and neither are the prelude's intrinsic functions and the functions it declares several times (`BONE-TYPE-034`, @prelude).
+- *Only capabilities are move-only*, together with records, enums and tuples that hold one in a field declared with a capability type, and bound capability operations: `console.write` taken as a value carries the authority of `console`, so it, and a tuple or record that holds it, is move-only too. Using a move-only value by value moves it out of its local, and any later use of that local is an error (`BONE-OWNERSHIP-001`). Moving a field or tuple element of capability type out of a local, including calling a bound operation held in a field, moves the whole local: there are no partly moved values. Reading a data field before that copies it and moves nothing. A moved local cannot be given a value again (`BONE-OWNERSHIP-001`); which values may replace a capability a local still holds is stated in @mutation.
+- *Function values are data.* A function value that is not bound to a capability --- a named function, a lambda (@lambdas), a function-typed parameter or field --- may be copied, stored, called any number of times and assigned again, like an `Int64`. It still has no equality and is not a type argument (@generics), so it cannot be an element of a list or a map. A generic function is not a value (`BONE-TYPE-020`: call it, or wrap the call in a function with concrete types), nor is an enum variant with a payload (@enums), and neither are the prelude's intrinsic functions and the functions it declares several times (`BONE-TYPE-034`, @prelude).
 - *There is no memory management in the language.* There are no reference values, no lifetimes, no destructors and no user-visible allocation. The runtime owns memory; because aggregates are immutable it may share them freely, so a copy costs nothing observable.
 
 #listing([A copy is independent of the original.], ```bone
@@ -1216,8 +1224,6 @@ test "a function value is data" {
 
 *`let … else`.* `let pattern = e else { … }` accepts any pattern, including a refutable one. When the value matches, the names are bound as above. When it does not match, the block runs, and the block MUST NOT complete normally: like the block of `require … else` (@defects), it ends with `return`, `fail`, `panic`, `break` or `continue` (`BONE-TYPE-002`). The names are not visible in the block. If the pattern always matches, the block is unreachable (`BONE-MATCH-001`); so is the block after a plain name, `let x = e else { … }`. At the top of the pattern a bare name binds, so a payloadless variant is written `empty()`. Like `require`, `let … else` is a termination statement, which a contract or predicate block does not contain (`BONE-CONTRACT-002`).
 
-Matching counts toward the interpreter's step limit in the same way as matching a `match` arm.
-
 #listing([Destructuring with `let`, and `let … else`.], ```bone
 module spans
 
@@ -1258,6 +1264,21 @@ Assignment targets a _place_: a `var` local or an `inout` parameter, or a path o
 *Evaluation order.* In `p = e`, the index expressions of `p` are evaluated first, from left to right, then `e`; then the place is checked (list bounds; map keys on the path) and written. In `p op= e`, the index expressions are evaluated, the place is read (bounds checked), then `e` is evaluated, and the place is written (bounds checked again). `p op= e` therefore means `p = p op e` with `p` read before `e` runs: if `e` itself changes `p`, the result is still the old `p` combined with `e`. A map place written with `=` inserts a missing key; every other step through a map needs the key to be present.
 
 An element of a list or map cannot be passed as an `inout` argument (`BONE-OWNERSHIP-004`): pass the whole collection, or assign the element afterwards. What else cannot be passed as `inout` is listed in @parameter-modes. An element passed as a `borrow` argument, or as a receiver a method takes by `borrow`, is copied, since `borrow` of data is the same as by value (@parameter-modes): the call does not take its place, so another argument of the call may change the list or map, and the callee receives the element as it was when the argument was evaluated. Decided by the owner on 2026-12-15.
+
+*Places that hold a capability.* An assignment MUST NOT lose track of where the authority it stores comes from (`BONE-AUTHORITY-001`). The _sources_ of a value are the capability parameters of its function, and in a wrapper's operation the wrapper's source, that the capabilities and bound operations it holds derive from:
+
+- a capability parameter is its own source, and a local has the sources of the value it holds;
+- a capability built from nothing, `FixedClock {}`, has none, and a wrapper has the sources of the capability it is built from (@wrappers);
+- a call whose callee declares `authority { result derives_from p }` has the sources of its argument for `p`, and an operation declared `derives_from Self` those of its receiver; a bound operation has the sources of its capability;
+- a tuple, and each of its elements, has the sources of all its elements, and a block, `if`, `match` or `try` those of every value it may produce;
+- the sources of a record or enum value that holds a capability, and of a capability read from a field of one, are not known, and neither are those of a tuple, block, `if`, `match` or `try` with a part whose sources are not known.
+
+A place whose type holds a capability or a bound operation is assigned under these rules:
+
+- A field or tuple element of a place cannot be assigned: `target.root = source.root`, where `target` is an `inout` parameter of a record type with a field `root: capability Root`, is an error, and so is `pair.0 = console`.
+- A whole `var` local or `inout` parameter may be assigned only a value whose sources are known and are those of the value it holds. Its capabilities and its bound operations are compared apart. So `var clock = FixedClock {}` followed by `clock = FixedClock {}` is allowed, and so is `var narrow = root.restrict()` followed by `narrow = root.restrict()`; `var value = left` followed by `value = right`, where `left` and `right` are capability parameters, is an error, and so is `target = source`, where both are of a record type that holds a capability.
+
+Assignments of data are not restricted. Decided by the owner on 2026-12-20.
 
 Record update, `p with { field = value }`, builds a new record equal to an existing one except for the named fields; it is the compact way for an `ensures` clause to say "everything else is unchanged" (@record-update).
 
@@ -1342,7 +1363,7 @@ Effect names are dotted lowercase paths that name a resource and an action (`con
 
 == Declared and inferred rows <rows>
 
-A public function MUST declare its row. A private function's row is inferred from its body, including through recursion. A declared row MUST contain every effect the body performs. A call performs the callee's row with its capability parameters replaced by the actual arguments.
+A public function MUST declare its row. A private function's row is inferred from its body, including through recursion. A declared row MUST contain every effect the body performs. A call performs the callee's row with its capability parameters replaced by the actual arguments. A call that performs effects its caller does not declare is one `BONE-EFFECT-002`, at the call; its message names those effects in the order of the callee's row: `call performs panic and diverge, which quiet does not declare`. Decided by the owner on 2026-12-20.
 
 `pure` means only "no effects". A pure function may still stop with a runtime error such as overflow; that is a defect, not an effect.
 
@@ -1389,7 +1410,7 @@ function fixed_elapsed(start: Int64) -> Int64 effects { pure } {
 - *Substitution.* A parameter, field or result of type `capability Clock` accepts a `Clock` the host supplies or any capability that implements `Clock`. Nothing else converts: one implementation does not stand in for another.
 - *Effects.* An implementation's operation may declare fewer effects than the interface's, never more (`BONE-EFFECT-011`). Both rows are compared with `Self` standing for the implementing capability and the parameters matched by position. A call through the interface is charged the interface's row: `elapsed` above performs `clock.read<clock>` whichever implementation it is given.
 - *Contracts.* The interface's `requires`, `ensures` and `fails` bind every implementation, as a trait's clauses bind its implementations (@abstraction-contracts). They are checked at whichever implementation a call reaches, before the implementation's own. An implementation may add `ensures` and `fails` lines, which a caller that knows the implementation can rely on, but not `requires` (`BONE-PARSE-019`).
-- *Dispatch.* A capability value carries the capability it was built as, and a call through an interface runs that capability's operation, decided at run time. A capability the host supplied runs the host's operation. Both back ends do this the same way (@wasm).
+- *Dispatch.* A capability value carries the capability it was built as, and a call through an interface runs that capability's operation, decided at run time. A capability the host supplied runs the host's operation (@wasm).
 
 The host recognizes its capabilities by type (@host). A Bone implementation of `Console` is an ordinary capability of the program: it can be passed wherever a `Console` is expected, and `bone run` never supplies one.
 
@@ -1420,7 +1441,7 @@ public function launch(console: capability Console) -> () effects { console.writ
 
 A capability wrapper is built from exactly one source capability, named after `from`; its operations are Bone code that uses the source. It restricts authority without inventing any: `Self` effects of the wrapper count as effects on the source it was built from. A wrapper may implement an interface, `capability ReadOnlyFiles: ReadFiles from source: capability Files { … }`, or none, `capability Logged from source: capability Files { … }`. The source may be given as the interface's type, in which case any implementation of it may be passed.
 
-A function that returns a capability states where it comes from with `authority { result derives_from p }`, and the checker verifies that the returned value derives from exactly that parameter.
+A function that returns a capability states where it comes from with `authority { result derives_from p }`, and the checker verifies that the returned value derives from exactly that parameter: its sources (@mutation) are `p` alone (`BONE-AUTHORITY-001`). An operation of a wrapper declared `derives_from Self` returns a value whose sources are the wrapper's source alone. Decided by the owner on 2026-12-20.
 
 #listing([A read-only view of a file capability, as an implementation of a read-only interface.], ```bone
 module files
@@ -1450,7 +1471,7 @@ effects { pure }
 
 == Callbacks and the effect-row parameter <callbacks>
 
-A function type is written `function(A, B) -> R effects { … }`. A function may take one effect-row parameter, `<effects E>`, use it in the rows of its callback parameters, and include it in its own row; a call infers `E` from the callbacks it passes.
+A function type is written `function(A, B) -> R effects { … }`. A function may take one effect-row parameter, `<effects E>`, use it in the rows of its callback parameters, and include it in its own row; a call infers `E` from the callbacks it passes. A trait method, an implementation method and a capability operation take none (@generics). Decided by the owner on 2026-12-20.
 
 #listing([An effect-polymorphic higher-order function.], ```bone
 module callbacks
@@ -1524,7 +1545,7 @@ test "lambdas capture values" {
 
 *Recursion.* A lambda is a node of the call graph of its own. Lambdas that call each other in a cycle with no function on it need `diverge` on the function that contains them, and at run time a lambda passes on the measure of its cycle's most recent activation (@recursion).
 
-*Execution.* Evaluating a lambda copies its captured values in the order they first occur in its body. In the interpreter this counts one value and one step for each captured name, as building a tuple does (@data-gaps). Calling a lambda is a call. It counts toward the call depth and is charged like a call of a named function. Both back ends behave identically (@wasm).
+*Execution.* Evaluating a lambda copies its captured values in the order they first occur in its body. Calling a lambda is a call. It counts toward the call depth and is charged like a call of a named function (@wasm).
 
 #status-table((
   ([Lambda expressions; capture by value; inferred or written rows], [Implemented]),
@@ -1537,6 +1558,7 @@ test "lambdas capture values" {
 - Every public signature shows the effects a call may have and the capability each one is performed on. Pure code cannot log, read a clock or consult configuration.
 - Imports grant names, never authority, and there is no hidden clock, locale, environment or global state.
 - Contracts, including those on capability operations, are checked on every call.
+- No declaration outside a capability's boundary holds it (@boundaries). The compiler checks this for every path through the program, without running it. It does not promise that code outside a boundary cannot _cause_ the capability's operations to run: a holder may expose them through a wrapper or an interface, and the boundary makes the holder's code the place to review. Decided by the owner on 2026-12-19.
 
 #status-table((
   ([Effect rows, `pure`, `panic`, `diverge`, capability-parameterized effects], [Implemented]),
@@ -1793,7 +1815,7 @@ The contract view shows the `fails` atoms and the `fails` block, so a reader lea
 
 == Unhandled failure <unhandled>
 
-An entry point may declare `fails<E>`. A failure that reaches the host ends the run with the runtime error `BONE-RUNTIME-UNHANDLED-FAILURE` at the `fail` statement or guard line that raised it (for a guard, the start of its error), with the message `unhandled failure: ` followed by the error value. A test whose expression fails is a failed test, reported with the same location and message. Both back ends render the value identically:
+An entry point may declare `fails<E>`. A failure that reaches the host ends the run with the runtime error `BONE-RUNTIME-UNHANDLED-FAILURE` at the `fail` statement or guard line that raised it (for a guard, the start of its error), with the message `unhandled failure: ` followed by the error value. A test whose expression fails is a failed test, reported with the same location and message. The value is rendered as follows:
 
 #spec-table(
   (1fr, 2.6fr),
@@ -1890,13 +1912,13 @@ A declaration has at most one `requires` and one `ensures` block (`BONE-PARSE-00
 
 == Contract purity <purity>
 
-A contract condition, the condition and the error of a `fails` guard, a refinement predicate, a `match` or `recover` guard, a loop specification and the body of a quantifier (@quantifiers) are _predicates_. A predicate MAY call only functions and capability operations whose rows are empty, MUST NOT call a function or operation that takes an `inout` argument, and MUST NOT declare a `var`, assign, loop, `break`, `continue`, `return`, `fail`, `try`, or stop at a defect with `panic`, `require` or `unreachable` (@defects). Every violation of this rule is `BONE-CONTRACT-002`, wherever the predicate is written and however predicates nest: a guard inside the body of a quantifier inside a contract condition is held to it, and reported, as the condition is. Decided by the owner on 2026-12-15.
+A contract condition, the condition and the error of a `fails` guard, a refinement predicate and the `fails` error of a refined type (@refined), a `match` or `recover` guard, a loop specification and the body of a quantifier (@quantifiers) are _predicates_. A predicate MAY call only functions and capability operations whose rows are empty, MUST NOT call a function or operation that takes an `inout` argument, and MUST NOT declare a `var`, assign, loop, `break`, `continue`, `return`, `fail`, `try`, or stop at a defect with `panic`, `require` or `unreachable` (@defects). Every violation of this rule is `BONE-CONTRACT-002`, wherever the predicate is written and however predicates nest: a guard inside the body of a quantifier inside a contract condition is held to it, and reported, as the condition is. Decided by the owner on 2026-12-15. A refined type's `fails` error is held to every part of the rule as its predicate is, and a call that can fail in it is `BONE-FAIL-008`, as in any predicate. Decided by the owner on 2026-12-19.
 
 *Statements the parser rejects.* In every predicate, a contract clause (`requires`, `ensures`, `fails` and a function's `decreases`), a refinement predicate and its `fails` error, the body of a quantifier, a `match` or `recover` guard, and a loop's `invariant` and `decreases` clauses, eight statements are `BONE-PARSE-022` instead: `return`, `fail`, `panic`, `loop`, `while`, `for`, `break` and `continue`. They are rejected at any depth, in a block, an `if` or a `match` arm there, but not in the body of a lambda, which is a function body of its own (@lambdas). Each is reported once: a `break` or `continue` there is not also `BONE-PARSE-001`, even in the clauses of the loop it would leave. Everything else that breaks the rule there, `unreachable`, `require`, `let … else`, `var`, assignment and every call that is not allowed among them, is `BONE-CONTRACT-002`. Decided by the owner on 2026-12-15. A predicate may use quantifiers, which are pure. A predicate can still stop with a runtime error, for example overflow; that is reported as the runtime error, not as a false condition.
 
 == Checking
 
-Contracts are always checked at run time, in the interpreter and in WebAssembly, in every run:
+Contracts are always checked at run time, in every run:
 
 + On entry, the `requires` conditions are evaluated in order. A false one stops the program with a precondition violation at that clause.
 + The guards of a `fails` block are tried in order; the first whose condition holds makes the function fail at once, without the following steps (@failure-contracts).
@@ -1911,11 +1933,12 @@ There is no mode in which accepted clauses are skipped. Loop clauses are checked
 
 == Contracts on abstractions <abstraction-contracts>
 
-Every declaration with a body takes the clauses a top-level function takes, `requires`, `ensures`, `fails` and `decreases`, and they are checked the same way, in both back ends: a capability operation with a body, and a method of an `implementation`. The one exception is `requires` on an implementation method (below). A method's clauses are checked whichever way it is called, directly or through a generic call such as `item.price()` that reaches it. An operation the host provides has no body: it takes `requires`, `ensures` and `fails`, and no `decreases` (`BONE-PARSE-019`).
+Every declaration with a body takes the clauses a top-level function takes, `requires`, `ensures`, `fails` and `decreases`, and they are checked the same way: a capability operation with a body, and a method of an `implementation`. The one exception is `requires` on an implementation method (below). A method's clauses are checked whichever way it is called, directly or through a generic call such as `item.price()` that reaches it. An operation the host provides has no body: it takes `requires`, `ensures` and `fails`, and no `decreases` (`BONE-PARSE-019`).
 
 *Trait methods.* A trait's method declaration takes `requires`, `ensures` and `fails`. They are the contract of every implementation of that method: a reader of the trait knows what any implementation does without opening one. A declaration has no body, so it takes no `decreases` (`BONE-PARSE-019`); a measure belongs to an implementation.
 
-- *Typing.* A trait's clauses are typed once, against the trait's declaration: its parameters, its result for `result`, and `Self` kept abstract. `Self` is bounded by the trait, so a clause may call the trait's methods on a value of type `Self`, as in `self.count()`; it cannot use what only some implementing types have, such as a field. A `Self` value cannot yet be passed to a generic function (`BONE-TYPE-022`).
+- *Typing.* A trait's clauses are typed once, against the trait's declaration: its parameters, its result for `result`, and `Self` kept abstract. `Self` is bounded by the trait, so a clause may call the trait's methods on a value of type `Self`, as in `self.count()`; it cannot use what only some implementing types have, such as a field.
+- *`Self` as a type argument.* A clause may pass a `Self` value to a generic function. There `Self` is a type argument that satisfies the trait's own bound and no other: in a clause of `Ordered`, `same(self, other)` may call `function same<T: Ordered>(a: T, b: T)` or a function whose parameter has no bound, and a call of a function that needs another bound is `BONE-TYPE-022`, even when every implementing type has the other trait. A type that contains `Self`, such as `List<Self>`, satisfies no bound. When the clause is checked at an implementation, `Self` is the implementation's type, and the call is a call of the function for that type. Since a type argument is data (@generics), a trait with a clause in which `Self` is, or is inside, a type argument, written or inferred, as in such a call, `[self]` or `Option.some(self)`, cannot be implemented for a type that is or holds a capability or a function (`BONE-TYPE-032`, at the implementation). A call of the trait's methods in the generic function may reach any implementation, so a clause that calls a generic function that calls the clause's own method is a cycle through a contract (@recursion). Decided by the owner on 2026-12-21.
 - *Checking.* The clauses are checked at whichever implementation a call reaches, directly or through a generic call: on entry the trait's `requires`, then its `fails` guards, then the implementation's guards; on a normal return the trait's `ensures`, then the implementation's; on a failure the error must match a pattern line of the trait or of the implementation, when either has one. The trait's parameters stand for the implementation's by position, whatever the implementation names them, and a call on `Self` in a clause reaches the same implementation's method.
 - *Implementations.* An implementation method may add `ensures`, `fails` lines and `decreases`, which a caller that knows the concrete type can rely on. It may not declare `requires` (`BONE-PARSE-019`): a caller that sees only the trait cannot know about an extra requirement, so the trait's `requires` is the whole precondition of every implementation.
 
@@ -2062,7 +2085,7 @@ test "insert keeps the list sorted" insert([1, 3, 5], 4) == [1, 3, 4, 5]
 
 A `for` loop always ends and takes no clauses (@for). A `while` or `loop` may carry an `invariant { … }` clause, a list of conditions that hold on entry to the loop and after every iteration, followed by a `decreases { e }` clause, an `Int64` measure that is non-negative and strictly smaller after every iteration. A loop that can repeat MUST have `decreases` unless its function's effect row, declared or inferred (@rows), includes `diverge`. Decided by the owner on 2026-12-15.
 
-Both clauses are checked at run time, in both back ends:
+Both clauses are checked at run time:
 
 - The invariant's conditions are evaluated in order at the head of the loop: on entry, before a `while` condition is first evaluated, and each time an iteration ends and the loop goes round again. A false one stops the program with `BONE-RUNTIME-INVARIANT-VIOLATION` and the message `loop invariant was not satisfied`, located at that condition. A loop that ends by `break`, `return` or a failure is not checked again on the way out.
 - The measure is evaluated each time the body is about to run, after a `while` condition that holds. When the body runs again, the measure must have been non-negative when the body last began, and must be smaller now. Otherwise the program stops with `BONE-RUNTIME-DECREASES-VIOLATION` and the message `decreases measure was negative` or `decreases measure did not get smaller`, located at the measure. A run of the body that ends the loop is not held to the bound: `loop decreases { limit - index } { if index >= limit { break } … }` may begin its last run with a negative measure, because no run follows it.
@@ -2108,7 +2131,7 @@ So a function that passes itself, or anything that calls it, as a value is recur
 
 *Names known to hold a lambda.* A name is _known to hold a lambda_ when a `let` binds it to a lambda, or when a lambda captures it from a name known to hold a lambda: a capture is an immutable copy (@lambdas), so it holds the same lambda. Calling such a name runs that lambda, so the call's edge goes to that lambda only. Decided by the owner on 2026-12-15.
 
-*Matching types.* A call through any other function value can run only a function, operation or lambda that was stored in a value of the called value's type, and a value of a function type holds only what is assignable to that type: the same number of parameters, each with the same mode and an equal type, and an equal result type; the row may be smaller. So the edges go only to those whose type matches. The type of a function named as a value, of an operation taken as a value and of a lambda is its parameters with their modes, its result type and its row. A function type _matches_ another when they have the same number of parameters, each parameter has the same mode in both, and the parameter types and the result types match in turn. Two other types match when they are the same type, or have the same constructor (the same declared type, or both tuples of the same length) and arguments that match in turn. A type parameter, `Self` and `Never` match any type, on either side: a lambda in a generic function may be called through a value whose type has the type argument in place of the parameter, and a function whose result is `Never` may be stored where any result is expected. Effect rows are not compared, so no edge depends on which effects, or which capabilities' effects, a row names. Matching keeps every edge a real call can follow, because whatever a value holds was assignable to its type where it was stored. Decided by the owner on 2026-12-15.
+*Matching types.* A call through any other function value can run only a function, operation or lambda that was stored in a value of the called value's type, and a value of a function type holds only what is assignable to that type: the same number of parameters, each with the same mode and an equal type, and an equal result type; the row may be smaller. So the edges go only to those whose type matches. The type of a function named as a value, of an operation taken as a value and of a lambda is its parameters with their modes, its result type and its row. A function type _matches_ another when they have the same number of parameters, each parameter has the same mode in both, and the parameter types and the result types match in turn. Two other types match when they are the same type, or have the same constructor (the same declared type, or both tuples of the same length) and arguments that match in turn. A type parameter, the `Self` of a trait and `never` match any type, on either side: a lambda in a generic function may be called through a value whose type has the type argument in place of the parameter, and a function whose result is `never` may be stored where any result is expected. Effect rows are not compared, so no edge depends on which effects, or which capabilities' effects, a row names. Matching keeps every edge a real call can follow, because whatever a value holds was assignable to its type where it was stored. Decided by the owner on 2026-12-15.
 
 *Open callbacks.* A function value whose type's row is the effect-row parameter of the function making the call, or of the function of the lambda making it, is an _open callback_. The row parameter occurs in no result type and in no type argument, so an open callback can only hold a value the caller passed in, or a lambda whose row is that parameter, created by the function or one of its lambdas. So the edge for calling it is placed where the value is chosen, and the call itself has none:
 
@@ -2123,6 +2146,8 @@ Higher-order functions written with `<effects E>` are therefore not recursive me
 
 Every recursive function MUST declare a measure, `decreases { e }`, or the `diverge` effect (`BONE-CONTRACT-006`), with one exception below. The measure follows the `requires`, `ensures` and `fails` clauses and comes before the body. It is a single pure `Int64` expression over the parameters; it cannot name `result` or use `old`. A method of an `implementation` and a capability operation with a body declare one in the same place, and the same rules apply to them (@abstraction-contracts).
 
+*Generic functions.* A function with type parameters or an effect-row parameter MUST NOT call itself by name: neither directly, as `count(values, at + 1)` in the body of `count<T>` does, nor through functions it calls by name, as when `count` calls `helper` and `helper` calls `count` (`BONE-TYPE-019`, at the function's name). Only a call that names a function declaration counts, in a function's body or clauses; a call inside a lambda belongs to the lambda. So a cycle that passes through a call of a trait method or a capability operation, through a lambda or through a function value is allowed, and needs a measure or `diverge` like any other. Decided by the owner on 2026-12-20.
+
 #listing([A measure for recursion.], ```bone
 module sums
 
@@ -2136,7 +2161,7 @@ decreases { n }
 }
 ```)
 
-The measure is checked at run time, in both back ends, as a loop's is. It is evaluated on entry, after `requires` and the `fails` guards hold. When the function was called from the body of a function on the same cycle that has a measure, or from a lambda on the cycle that passes one on (below), that caller's measure must have been non-negative, and the new measure must be smaller than it. Otherwise the program stops with `BONE-RUNTIME-DECREASES-VIOLATION` and the message `decreases measure was negative` or `decreases measure did not get smaller`, located at the callee's measure. Functions on one cycle compare their measures on one scale, so mutually recursive functions choose measures that agree. A call that recurses no further is not held to the bound: as with a loop, the last call may begin with a negative measure. Calls made while a function's contracts are evaluated, and calls from a function without a measure, are not compared. A function on no cycle, such as `map` called from a measured function, passes the measure of the body that called it on to what it calls, so a call that comes back to the cycle through it is compared like a direct one.
+The measure is checked at run time, as a loop's is. It is evaluated on entry, after `requires` and the `fails` guards hold. When the function was called from the body of a function on the same cycle that has a measure, or from a lambda on the cycle that passes one on (below), that caller's measure must have been non-negative, and the new measure must be smaller than it. Otherwise the program stops with `BONE-RUNTIME-DECREASES-VIOLATION` and the message `decreases measure was negative` or `decreases measure did not get smaller`, located at the callee's measure. Functions on one cycle compare their measures on one scale, so mutually recursive functions choose measures that agree. A call that recurses no further is not held to the bound: as with a loop, the last call may begin with a negative measure. Calls made while a function's contracts are evaluated, and calls from a function without a measure, are not compared. A function on no cycle, such as `map` called from a measured function, passes the measure of the body that called it on to what it calls, so a call that comes back to the cycle through it is compared like a direct one.
 
 *Lambdas at run time.* A call of a lambda on a cycle is an _activation_ of that cycle, as a call of a function on it is. A lambda has no measure of its own. When it is entered, it passes on the measure of its cycle's most recent activation on the call stack, if that activation is a function running its body with a measure or a lambda that passes one on, and its calls into the cycle are compared with that measure, as calls from a measured body are. So a lambda cannot carry the larger measure of the activation that created it into a later one. A lambda may be entered while the most recent activation of its cycle is a lambda only when the graph has a path from that lambda to it on which every node is a lambda, and, when it lies on a cycle of lambdas alone, only when it is not already running above the cycle's most recent activation of a function on the call stack, or anywhere on it when none is running; otherwise the program stops with `BONE-RUNTIME-DECREASES-VIOLATION` and the message `decreases measure did not get smaller`, located at the lambda entered. A lambda that calls a lambda it contains has an edge to it, so being contained is one such path. A cycle's lambdas form no cycle among themselves unless a function that contains them declares `diverge` (above), so the paths between them never lead back, and between two activations of functions of a cycle each lambda of the cycle runs at most once: the functions' measures bound every run around the cycle. In a function that declares `diverge`, a cycle of lambdas alone stops when one of its lambdas is entered while it is still running, with no function of the cycle in between. Decided by the owner on 2026-12-15.
 
@@ -2210,7 +2235,7 @@ Together with the rules for loops and `for` (@for), a function without `diverge`
 
 == Tests <tests>
 
-`test "label" expression` declares a test; the expression, often a block, has type `Bool`. Tests are private, take no parameters, and have their effects inferred. `bone test` runs every test in a package: `true` passes; `false`, a runtime error, a violated contract or an unhandled failure fails. When a test is false, `bone test` says which part: it evaluates the test again in the interpreter, which gives the same result since a test receives no capabilities, and reports the first false conjunct (@patterns) of the test's final expression --- the expression itself, or a block's last expression, taken again when that is a block --- with its location. When that conjunct is a comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`), the report also gives the values of both operands, written as in diagnostics (@entry). If the second evaluation is not false, as when a WebAssembly run met a limit the interpreter does not, the report says so instead. The report never changes a result. A test has no row to declare errors in, so it may `fail` with, and let propagate, any error type. Tests receive no capabilities.
+`test "label" expression` declares a test; the expression, often a block, has type `Bool`. Tests are private, take no parameters, and have their effects inferred. A test takes no modifier and no annotation: `public`, `private` or an annotation before `test` is `BONE-PARSE-021`. Decided by the owner on 2026-12-20. `bone test` runs every test in a package: `true` passes; `false`, a runtime error, a violated contract or an unhandled failure fails. When a test is false, `bone test` says which part: it reports the first false conjunct (@patterns) of the test's final expression --- the expression itself, or a block's last expression, taken again when that is a block --- with its location and its source, the span of the conjunct (@diagnostics). When that conjunct is a comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`), the report also gives the values of both operands, written as in diagnostics (@entry). The module of tests finds that conjunct as it runs the test, and leaves the report for the host (@wasm). The report never changes a result. A test has no row to declare errors in, so it may `fail` with, and let propagate, any error type. Tests receive no capabilities.
 
 ```text
 FAIL "formats" (examples/json/tests.bone): 157:9 is false: format(value) == expected
@@ -2222,7 +2247,7 @@ Test reports decided by the owner on 2026-12-15.
 
 == Evidence status <evidence-status>
 
-Every clause the compiler accepts is checked as the program runs, in both back ends; no clause is only declared. "Checked" means, for each kind of clause:
+Every clause the compiler accepts is checked as the program runs; no clause is only declared. "Checked" means, for each kind of clause:
 
 - `requires`: on every call, before the body runs.
 - `ensures`: on every normal return, with `result` and `old` bound.
@@ -2232,7 +2257,7 @@ Every clause the compiler accepts is checked as the program runs, in both back e
 
 A violation stops the run with the code for its kind of clause (@runtime-errors).
 
-`bone contracts --evidence` (@bone-contracts) also shows what running a function showed about its contract. Above each function that states a `requires`, `ensures` or `fails` clause it prints one line. The line starts `runtime-checked` and says what happened when the function was run, with every contract checked, on the calls the package's tests make to it and on inputs generated from its parameter types that its `requires` admits (the inputs `bone diff` uses, @bone-diff). Methods of implementations are not run yet and get no line:
+`bone contracts --evidence` (@bone-contracts) also shows what running a function showed about its contract. Above each function that states a `requires`, `ensures` or `fails` clause it prints one line, after the line `--targets` writes. The line starts `runtime-checked` and says what happened when the function was run, with every contract checked, on the calls the package's tests make to it and on inputs generated from its parameter types that its `requires` admits (@diff-inputs). Methods of implementations are not run yet and get no line:
 
 ```text
 // evidence: runtime-checked; held on 1 test call and 200 generated inputs
@@ -2240,19 +2265,25 @@ A violation stops the run with the code for its kind of clause (@runtime-errors)
 // evidence: runtime-checked; stopped on a defect on 2 inputs, tried on 200 generated inputs; no test calls it; with point = Point { x = -2, y = 0 }, dx = -9223372036854775807: stopped: checked Int64 arithmetic overflow
 ```
 
-_held_ means that no input tried broke a contract or stopped the function; when the function states no `ensures`, the line says so, because then it says only that the function did not stop. _broken_ means some input broke a contract the function is held to: its own `ensures` or `fails`, a refinement, the `requires` of something it calls, or a loop clause. _stopped on a defect_ means some input stopped it on a fault no contract describes, such as an overflow. Either line shows one such input and what happened. _not run_ gives the reason, for example that no generated input satisfied its `requires`. _no test calls it_ marks a function whose evidence comes from generated inputs alone. Inputs are generated as for `bone diff` (@diff-inputs): boundary values first, among them those at the bounds a refinement states, then random ones, and the input shown is shrunk to a smallest one that fails in the same way. `--seed N` draws other inputs; the view then starts with `// evidence: generated inputs from seed N`. Like `bone diff`, this is evidence, not proof: a contract broken only on inputs that neither the tests nor the generator reach is not found. Proof is not planned.
+_held_ means that no input tried broke a contract or stopped the function; when the function states no `ensures`, the line says so, because then it says only that the function did not stop. When the function failed on some of them, with errors its contract allows, the line says how many it returned on, as in `held on 200 generated inputs, 69 of which returned`: a function that failed on every input showed nothing about its `ensures`. Decided by the owner on 2026-12-20. _broken_ means some input broke a contract the function is held to: its own `ensures` or `fails`, a refinement, the `requires` of something it calls, or a loop clause. When the contract is that of another function, the line names it, as in `stopped: requires contract was not satisfied (in pay_for)`. _stopped on a defect_ means that no input broke a contract and some input stopped the function on a fault no contract describes, such as an overflow. Either line shows one such input, the shortest found, and what happened. The input is written as in diagnostics, `name = value` for each parameter. It is shown after `with (from a test)` when a test makes that call, so that a reader knows the package itself produces it; any other is an input the signature admits. An input longer than 240 bytes is cut and ends in `...`. Decided by the owner on 2026-12-20.
+
+A function that takes no arguments is run once: `held when run (it takes no arguments)`. _not run_ gives the reason in parentheses: the function takes a capability, a function, or a type parameter with a trait bound; no value of a parameter's type could be generated, `no value of Load could be generated`, which names the first such type; no generated input satisfied its `requires`; or it did not finish on any input. _no test calls it_ marks a function whose evidence comes from generated inputs alone. It is not said of a function with type parameters, whose test calls are not kept (@diff-inputs), nor of one that tests call only with inputs its `requires` refuses.
+
+An input on which the function does not finish within the limits of a call (@diff-inputs) is no evidence for or against its contract, and is not among the inputs counted. The line gives the number of them: `held on 99 generated inputs; did not finish on 19 more inputs`. When the inputs of a function reach their common step limit, `(stopped at its step limit)` follows the count. When a test does not finish while its calls are recorded, a line on standard error says so: `bone: recording the calls of 2 tests did not finish; calls they would have made are not among the inputs`. Recording takes steps too, so such a test may well pass in `bone test`; the line's wording was decided by the owner on 2026-12-21. Decided by the owner on 2026-12-20.
+
+Inputs are generated as @diff-inputs says: boundary values first, among them those at the bounds a refinement states, then random ones, and the input shown is shrunk to a smallest one that fails in the same way. `--seed N` draws other inputs; for an N other than 0 the output then starts with the line `// evidence: generated inputs from seed N` and a blank line, before any boundary lines (@bone-contracts). Decided by the owner on 2026-12-21. Like `bone diff`, this is evidence, not proof: a contract broken only on inputs that neither the tests nor the generator reach is not found. Proof is not planned. When the functions cannot be run at all, the command prints the reason and no view, and exits with status 1.
 
 == Status of contract features
 
 #status-table((
   ([`requires`, `ensures`, `result`, `old`, purity rules], [Implemented]),
-  ([Runtime checking in both back ends, always on], [Implemented]),
+  ([Runtime checking, always on], [Implemented]),
   ([Contracts on capability operations], [Implemented]),
   ([Contracts, including `decreases`, on implementation methods and capability operations with a body], [Implemented]),
   ([Contracts on trait method declarations, binding every implementation], [Implemented]),
   ([Contracts on capability-interface operations, binding every implementation], [Implemented]),
-  ([`invariant`, `decreases`, checked at run time in both back ends], [Implemented]),
-  ([Measures for recursion, checked at run time in both back ends], [Implemented]),
+  ([`invariant`, `decreases`, checked at run time], [Implemented]),
+  ([Measures for recursion, checked at run time], [Implemented]),
   ([Recursion without a measure on parts of a parameter, through `let`, branches, helpers, calls that pass a parameter on, and one-field variants], [Implemented]),
   ([`test` declarations, `bone test`], [Implemented]),
   ([`bone test` names the first false conjunct of a false test, with the operands of a comparison], [Implemented]),
@@ -2285,19 +2316,91 @@ dependency ledger = "../ledger"
 dependency money = "vendor/money"
 ```
 
-The name is an identifier; the path, in double quotes, is the dependency's directory relative to the manifest (an absolute path is allowed). Blank lines are allowed; nothing else is, not even a comment. The manifest is not Bone source. A package with no manifest has no dependencies, which is how single files and plain directories work. A manifest that cannot be read, a malformed line, a name declared twice, a path that is not a directory or holds no `.bone` file, and a cycle of dependencies stop the load with a message naming the manifest and line, like any other package that cannot be loaded (a `bone.cli-error` of kind `load` in JSON).
+The name is an identifier; the path, in double quotes, is the dependency's directory relative to the manifest (an absolute path is allowed). Blank lines and the `confine` and `deny` lines of boundaries (@boundaries) are allowed; nothing else is, not even a comment. The manifest is not Bone source, but it MUST be well-formed UTF-8, as a source file must: a line that holds a byte that is not part of a well-formed sequence is a malformed line, whose message names the first such byte and its column. Decided by the owner on 2026-12-21. A package with no manifest has no dependencies, which is how single files and plain directories work. A manifest that cannot be read, a malformed line, a name declared twice, a path that is not a directory or holds no `.bone` file, and a cycle of dependencies stop the load with a message naming the manifest and line, like any other package that cannot be loaded (a `bone.cli-error` of kind `load` in JSON).
 
 *Naming.* A module of a dependency is reached with the dependency's name as the first segment of a `use` path: `use ledger.book.Account`, or grouped, `use ledger.book.{Account, Entry}`. As within a package, only `public` declarations can be imported (`BONE-RESOLVE-010`). Each package's module paths are its own, so a dependency may have a module of the same name as one of the root's. A path whose first segment names no dependency is a path within the importing package; when it names no module there either, it is `BONE-RESOLVE-008`. A module path that begins with the name of one of its package's dependencies would make such imports ambiguous and is `BONE-RESOLVE-015`.
 
 *Transitive dependencies.* A package names only its direct dependencies: if `app` depends on `ledger` and `ledger` on `money`, all three are compiled into the program, but `app` cannot write `use money.coin.Money` until its own manifest names `money`. Dependencies may not form a cycle.
 
-*One package, reached twice.* A package is the directory its path resolves to, after symbolic links. When it is reached by several paths --- `app` and `ledger` both depend on `money`, perhaps under different names --- it is loaded and compiled once, so its types are the same type everywhere and its declarations have one identity.
+*One package, reached twice.* A package is the directory its path resolves to, after symbolic links, as the operating system resolves it: a `..` after a symbolic link names the parent of the link's target, not the directory the link is in, a dependency's path is resolved from the directory its manifest is in, and the path a command is given may itself be a symbolic link. Diagnostics still name the files by the paths as written. Decided by the owner on 2026-12-20. When it is reached by several paths --- `app` and `ledger` both depend on `money`, perhaps under different names --- it is loaded and compiled once, so its types are the same type everywhere and its declarations have one identity.
 
 *What belongs to the root.* The package a command is given is the root; the others are compiled in. Only the root's `@entry` is the program's entry point: a dependency's entry point is checked but is an ordinary public function. `bone test` runs only the root's tests, `bone fmt` formats only the root's files, `bone contracts`, `bone show`, `bone diff` and `bone patch` show and change only the root's declarations, and `bone inspect` lists every compiled file. `bone merge` merges the root's source files only: the manifest is not merged, the merged package is checked with the dependencies `ours` names, and a merge written to a new directory does not copy the manifest. A module built by `bone build` carries no source and reads none when it is run, the root's or a dependency's; failures in a dependency are located in the dependency's files. (Agreed with the owner on December 14, 2026.)
 
+== Boundaries <boundaries>
+
+A manifest may also say which parts of the source may hold a capability: a _boundary_. A reviewer then reads the manifest and the signatures, not the bodies, to know where a capability can be reached, and source edits cannot widen a boundary, since only the manifest draws it. The checker enforces boundaries, and `bone diff` and `bone merge` report changes to them (@tooling). Decided by the owner on 2026-12-19.
+
+```
+dependency payments = "../payments"
+confine Directory to app
+confine billing.refunds::Refunds, payments.api::Payments to app, billing.refunds, web.refunds
+deny Directory, ReadDirectory in ui.*
+deny Directory in "src/ui"
+```
+
+*Lines.* Beside `dependency`, a manifest has two kinds of line, in any order:
+
+```text
+line         := dependency | confine | deny
+confine      := "confine" capabilities "to" places
+deny         := "deny" capabilities "in" places
+capabilities := capability ("," capability)*
+capability   := NAME                    a capability of the prelude
+              | path "::" NAME          a capability declared in that module
+places       := place ("," place)*
+place        := path                    exactly that module
+              | path ".*"               that module and every module below it
+              | TEXT                    every file of the package under that directory
+```
+
+`NAME` is an identifier and `path` a dotted module path, as in `use`: its first segment may be the name of a dependency the manifest declares, and then the rest of the path is a module path of that dependency (@packages), so `ledger.book::Entry` is the capability `Entry` of the module `book` of the dependency `ledger`, and `ledger.*` is every module of `ledger`. A bare `NAME` is one of the prelude's capabilities (@host). A directory, in double quotes, is relative to the manifest's directory and written as names separated by `/`; it is not absolute, and no name is empty, `.` or `..`, so it lies inside the package. Spaces and tabs may surround every token. A line that does not have this form, such as `confine` with no `to`, an empty list of capabilities or places, or a directory with `..`, is a malformed line: it stops the load, as a malformed `dependency` line does.
+
+*Meaning.* A line constrains which declarations may hold the capabilities it names (below):
+
+- `confine C to P`: a declaration may hold `C` only if it lies in one of the places `P`. Several `confine` lines of one manifest for the same `C` allow the union of their places.
+- `deny C in P`: no declaration that lies in one of the places `P` may hold `C`. A `deny` wins over a `confine`.
+- A capability that no line names may be held anywhere.
+- The module that declares `C` may always hold it; it needs no `confine` line. A `deny` that covers that module, or any of its files, is `BONE-BOUNDARY-005`.
+
+A declaration _lies in_ a module place when its module is that module, or, for `path.*`, that module or one whose path begins with the path and a dot. It lies in a directory place when its file belongs to the manifest's own package and is under that directory. A module whose files are in two directories is matched file by file.
+
+*Scope.* A manifest's lines govern the declarations of its own package and of every package it depends on, directly or not. Its places name only modules of its own package and of its direct dependencies, so a place never covers a declaration the manifest cannot name, and such a declaration may not hold a capability the manifest confines: `confine Console to app` in the root's manifest keeps `Console` from every dependency. A dependency's lines never govern the packages that depend on it. Where several manifests govern a declaration, every one of them must allow what it holds. The prelude is governed by no manifest, and a single file has no manifest, so no boundaries.
+
+*What holding is.* The declarations that hold are the top-level functions, including the entry point; capabilities, together with their operations; implementations, together with their methods; and tests. A lambda is part of the declaration it is written in. A declaration _holds_ `C` when `C` occurs in the type of any of these:
+
+- a parameter, in any mode (by value, `borrow`, `inout`), including the entry point's capabilities the host supplies;
+- its result;
+- a local, however bound: by `let` or `var`, by a pattern of `let`, `for`, `match`, `recover` or `is`, including the parts of a pattern written `_`;
+- an expression in its body, its contracts or its clauses: the result of a call, a field read, a capability literal, an argument passed onward (`f(g())` holds what `g` returns), the receiver of an operation call;
+- for a capability, its source: `capability W from s: capability C { … }` holds `C` at its `from` clause.
+
+`C` _occurs in_ a type when the type is `capability C`, a bound operation of a `C`, or a record, enum or tuple type with a field or payload in which `C` occurs. Type arguments are data (@generics), so a generic type hides nothing, and a function type holds nothing, since its callers supply what it takes. Records, enums, distinct and refined types, traits and interfaces hold nothing themselves: the declarations that handle their values do.
+
+*Wrappers count by their own type.* Holding a `ReadOnlyFiles` (@wrappers) is not holding the `Files` inside it. The wrapper's own declaration holds `Files`, by its `from` clause and in its operations, and so does a function that builds it from a `Files`. So the boundary on `Files` decides where wrappers of it may be declared and built, and the boundary on the wrapper decides where it may go. This is what makes a wrapper useful across a boundary.
+
+*Interfaces count by the type held.* A capability `C` that implements an interface `I` may stand where a `capability I` is expected (@interfaces). An expression of type `capability C` that stands where a `capability I` is expected is `BONE-BOUNDARY-002` unless every place of the program that may hold `I` may hold `C`: every module, file by file, of every package of the program but the prelude. A capability that no line names passes always. A boundary on an interface does not cover its implementations: each type is judged on its own, and this rule keeps an implementation from leaving its boundary as the interface.
+
+*When.* Boundaries are checked when the types check, before effects. The manifests' own errors, `BONE-BOUNDARY-003` to `-005`, come first, the root's manifest first and then the dependencies' in package order, each in line order. When there are any, nothing else about boundaries is reported. Errors in `bone.package` files come before every diagnostic in a source file. Then `BONE-BOUNDARY-001` and `-002` follow, in source order (@diagnostics). A declaration that breaks one line for one capability is reported once, at the first place in source order where it holds the capability; the message names the declaration and the line: `function web.files::serve holds capability Directory, which bone.package:3 confines to app`, or `…, which bone.package:4 denies in ui.*`, the declaration named by its kind and `module::name` as `bone diff` names it (@bone-diff) and the capability and places as the line writes them. For `BONE-BOUNDARY-002` the message names the first place, in package order, that may hold the interface and not the capability: `capability store::Disk given as capability store::Store, which ui.panel may hold, where bone.package:3 confines store::Disk to app`. A manifest is named by its path relative to the root package's directory. The manifest line is a second location of the diagnostic, in the file `bone.package`; with `--diagnostic-format=json` it is an ordinary location of that file with the role `secondary`. A boundary changes nothing at run time.
+
+#spec-table(
+  (1.25fr, 2.6fr),
+  ([Code], [When, and where it is located]),
+  (
+    ([`BONE-BOUNDARY-001`], [A declaration holds a capability that a manifest line does not allow where it lies. At the first place in source order where the declaration holds it, with the manifest line as second location.]),
+    ([`BONE-BOUNDARY-002`], [An expression of a capability type stands where an interface is expected, and the interface may be held in a place where the capability may not. At the expression, with the manifest line that does not allow the capability there as second location.]),
+    ([`BONE-BOUNDARY-003`], [A manifest line names no capability: a path that names no module, a module that declares no such name, a declaration that is not a capability, or a bare name that is not one of the prelude's capabilities. At the name in the manifest.]),
+    ([`BONE-BOUNDARY-004`], [A module place matches no module of the packages the manifest names, or a directory place holds no source file of the manifest's package. At the place in the manifest.]),
+    ([`BONE-BOUNDARY-005`], [A `deny` line covers the module that declares a capability it names. At the manifest line.]),
+  ),
+)
+
+#status-table((
+  ([`confine` and `deny` lines in `bone.package`; `BONE-BOUNDARY-001` to `-005`], [Implemented]),
+))
+
 == Declaration identity <identity>
 
-Every top-level declaration has a semantic identity, printed as `sem:1:` followed by 32 hexadecimal digits. By default it is derived from the module path, the declaration kind and the name, so moving a declaration to another file or reordering a file does not change it. A public named declaration may instead carry `@stable("token")`; its identity is then derived from the token, so it survives renaming and moving to another module. Tokens are unique within a package.
+Every top-level declaration has a semantic identity, printed as `sem:1:` followed by 32 hexadecimal digits. By default it is derived from the module path, the declaration kind and the name, so moving a declaration to another file or reordering a file does not change it. A public named declaration may instead carry `@stable("token")`; its identity is then derived from the token, so it survives renaming and moving to another module. Tokens are unique within a package. A declaration whose name, or a test whose label, repeats an earlier one of its module in package order is `BONE-RESOLVE-001`, at the later one, which is otherwise not checked: it has no identity and is not an entry point. `BONE-IDENTITY-003` reports two `@stable` tokens that are equal within a package. Decided by the owner on 2026-12-20.
 
 #listing([A stable identity.], ```bone
 module billing
@@ -2317,15 +2420,15 @@ Identities are what the contract tools match declarations by (Chapter 11). Priva
 
 == The prelude and the standard library <prelude>
 
-There is one prelude, a Bone source file (module `bone.prelude`, `src/prelude.bone` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `bone.prelude` is reserved (`BONE-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console`, `ErrorConsole` and `Configuration` (@host), the directory capabilities `ReadDirectory` and `Directory` with the types of their operations `FileError`, `EntryKind` and `Entry` and `valid_path` (@host-files), the integer functions (@expressions), the text functions (@text), `List` (@lists) and `Map` (@maps), the list functions `map`, `filter`, `fold` and `sort_by`, which take a function value such as a lambda (@lambdas), and `slice` on lists. `sort_by` is stable, and since it is fixed Bone code, a comparator that is not a consistent order gives the same permutation in both back ends.
+There is one prelude, a Bone source file (module `bone.prelude`, `prelude/prelude.bone` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. `Int64`, `Bool` and `Text` are not in the prelude: they name the primitive types in every module, and a record, enum, distinct or refined type, capability or trait declared with one of these names is `BONE-RESOLVE-001`. Decided by the owner on 2026-12-20. The module name `bone.prelude` is reserved (`BONE-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console`, `ErrorConsole` and `Configuration` (@host), the directory capabilities `ReadDirectory` and `Directory` with the types of their operations `FileError`, `EntryKind` and `Entry` and `valid_path` (@host-files), the integer functions (@expressions), the text functions (@text), `List` (@lists) and `Map` (@maps), the list functions `map`, `filter`, `fold` and `sort_by`, which take a function value such as a lambda (@lambdas), and `slice` on lists. `sort_by` is stable, and since it is fixed Bone code, a comparator that is not a consistent order gives the same permutation in every run.
 
-*Intrinsics.* What cannot be written in Bone is declared in the prelude as an ordinary declaration marked `@intrinsic("name")`, which the compiler implements once in the interpreter and once in WebAssembly. An intrinsic type, such as `List<T>`, is declared without a body; an intrinsic function has a signature, an effect row and contracts but no body. Its contracts are checked like any other function's, and a call to it counts toward the call depth. `@intrinsic` applies only to a function or a type (`BONE-PARSE-028`) and only in the prelude (`BONE-RESOLVE-014`). Everything else in the prelude is ordinary Bone: `get` on a list and `keys` are written in Bone on top of the intrinsics. The operators and syntax of the data layer --- `+`, `+=` and ordering on texts and bytes, `+` on lists, literals, indexing, `for` and quantifiers --- are compiled directly, not as calls.
+*Intrinsics.* What cannot be written in Bone is declared in the prelude as an ordinary declaration marked `@intrinsic("name")`, which the compiler implements once, in WebAssembly. An intrinsic type, such as `List<T>`, is declared without a body; an intrinsic function has a signature, an effect row and contracts but no body. Its contracts are checked like any other function's, and a call to it counts toward the call depth. `@intrinsic` applies only to a function or a type (`BONE-PARSE-028`) and only in the prelude (`BONE-RESOLVE-014`). Everything else in the prelude is ordinary Bone: `get` on a list and `keys` are written in Bone on top of the intrinsics. The operators and syntax of the data layer --- `+`, `+=` and ordering on texts and bytes, `+` on lists, literals, indexing, `for` and quantifiers --- are compiled directly, not as calls.
 
 *One name, several declarations.* Only the prelude may declare a name more than once: `length` for `Text`, `Bytes`, `List<T>` and `Map<K, V>`; `get` for `Bytes`, `List<T>` and `Map<K, V>`; `slice` for `Text`, `Bytes` and `List<T>`; `find` and `find_from` for `Text` and `Bytes`; and `to_text` for `Int64` and `Bytes`. Each declaration has its own `@stable` identity. A call chooses the declaration by the type of its first argument; a first argument of any other type is `BONE-TYPE-034`. A declaration of the same name in a module, function or local variable, shadows all of them. A prelude function that is intrinsic or declared several times is not a value: it can only be called (`BONE-TYPE-034`). A generic one, like `keys`, is not a value either, like any generic function (`BONE-TYPE-020`).
 
 `bone contracts` does not list the prelude: it is the same for every program, and this section documents it. The prelude, in full:
 
-#listing([`src/prelude.bone`, the standard prelude. It is compiled with every package; as a user package it would be rejected, since `bone.prelude` and `@intrinsic` are reserved.], ```bone
+#listing([`prelude/prelude.bone`, the standard prelude. It is compiled with every package; as a user package it would be rejected, since `bone.prelude` and `@intrinsic` are reserved.], ```bone
 module bone.prelude
 
 public enum Option<T> {
@@ -3139,19 +3242,23 @@ ensures { length(result) == length(map) }
 
 = Execution
 
-== The reference interpreter
+== Execution limits <execution-limits>
 
-The checked program is lowered to one typed intermediate representation. The reference interpreter executes it and defines the meaning of every program: where this document and the interpreter disagree, one of them has a bug, and the program corpus is the arbiter. The intermediate representation, the compilation API, the compiler's resource limits, and the analyses behind the checks (such as tracking which capability parameter a value may derive from, and the table of contract obligations) are internal to the compiler and documented with its code.
+The checked program is lowered to one typed intermediate representation. The intermediate representation, the compilation API, the compiler's resource limits, and the analyses behind the checks (such as tracking which capability parameter a value may derive from, and the table of contract obligations) are internal to the compiler and documented with its code.
 
-Execution is bounded. The interpreter limits steps, call depth, the number of live values, text bytes and host calls; `bone run` and `bone test` accept `--max-steps=N` and `--max-depth=N`. Exceeding a limit is a runtime error.
+Execution is bounded by three limits: steps, call depth and memory. `bone run` and `bone test` accept `--max-steps=N`, `--max-depth=N` and `--max-memory=N`. Exceeding a limit is a runtime error. Decided by the owner on 2026-12-19.
 
-The data layer is charged against the same budgets. Reading a value out of a variable counts one value, whatever its size, since the value is shared rather than copied (@runtime-representation). The storage of a list or map counts as one value; building or copying one counts one value and one step per item; a map lookup counts one step per key compared; each iteration of a `for` loop or a quantifier counts one step, plus its body; `==` and `!=` count one step for each pair of parts they compare below the two values. For texts, `a + b` counts the bytes of its result against the text budget, and `+=` counts the bytes it adds, plus the bytes it copies when the text is shared (the whole result when the right-hand side itself assigns to the target). `slice` counts the bytes of its result. `Bytes` counts against the text budget as texts do: building, joining, slicing and appending count the bytes of the result or the bytes added, and copying a shared one counts its bytes. `to_bytes` counts nothing beyond the call; `to_text` of bytes counts one step per 64 bytes it validates. A search counts one step for each position at which it compares the needle, and `matches_at` one step; `split`, `join`, `trim`, `replace` and the other text functions written in Bone are charged as Bone. The WebAssembly back end has no step or text budget: it has the call-depth limit and the memory limit (@wasm).
+*Step limit.* `--max-steps=N`, a positive decimal number, limits the steps a run takes; with `bone test` it limits each test. A step is one unit of the engine's fuel, about one WebAssembly instruction. Without the option the limit is 160,000,000,000 steps. Exceeding it is `BONE-RUNTIME-STEP-LIMIT` with the message `step limit exceeded`, reported at the entry point's declaration, or at the test for `bone test`, since the engine does not say where it stopped. The number of steps a program takes depends on the code the compiler emits for it, and may change when that code changes. Decided by the owner on 2026-12-20. N is from 1 through the largest `Int64`, 9,223,372,036,854,775,807 (2^63 − 1); a larger value is a usage error (exit status 2). Decided by the owner on 2026-12-20.
+
+*Call depth.* `--max-depth=N`, a decimal number from 1 through 1,000,000, limits how many calls may be active at once; without the option the limit is 10,000. Exceeding it is `BONE-RUNTIME-CALL-DEPTH-LIMIT`.
+
+*Memory limit.* `--max-memory=N` sets a memory limit of N MiB, a decimal number from 1 through 4096: a MiB is a whole number of 64 KiB WebAssembly pages, and 4096 MiB is all a WebAssembly memory can address (@wasm). The module's memory may not grow beyond N MiB, below the maximum the module declares. Exceeding the limit is `BONE-RUNTIME-VALUE-LIMIT` with the message `memory limit exceeded`. It is reported at the entry point, or at the test for `bone test`, as the step limit is. The limit bounds the data a run holds at once, not the data it has built (@collection-values). Without the option the memory may grow to the module's maximum. Decided by the owner on 2026-12-16. The message and its report at the entry point stand. Decided by the owner on 2026-12-19.
 
 == Entry points <entry>
 
-An application has exactly one entry point, a public function marked `@entry`, with no type parameters and a declared row. Its result is `()` or `Int64`. A `()` result means exit status 0; an `Int64` result from 0 to 255 is the exit status, and any other value is an error rather than a wrapped status. Nothing prints the returned value. Libraries and test packages need no entry point.
+An application has exactly one entry point, a public function marked `@entry`, with no type parameters and a declared row. An `@entry` function that is not public, has type parameters, has no body or has no declared closed row is `BONE-ENTRY-001`, and is not counted as an entry point. Each valid `@entry` function after the first, in package order, is `BONE-ENTRY-002`. Decided by the owner on 2026-12-20. Its result is `()` or `Int64`. A `()` result means exit status 0; an `Int64` result from 0 to 255 is the exit status, and any other value is an error rather than a wrapped status. Nothing prints the returned value. Libraries and test packages need no entry point.
 
-*Exit status.* The entry point chooses the exit status with its result: `()` is status 0, an `Int64` from 0 to 255 is that status, and any other `Int64` is `BONE-RUN-002` with status 1. A runtime error or an unhandled failure is status 1. This is the same for `bone run`, `bone run --wasm`, `bone run module.wasm` and `main` in `host/bone.mjs` (@wasm). A tool that recovers from an error and still wants to say so returns a status of its own, as `return if skipped == 0 { 0 } else { 3 }` does, and reports the error with `ErrorConsole` (@host). The entry point stays an ordinary function: no prelude `ExitStatus` type and no `fails<Exit>`. Decided by the owner on 2026-12-14.
+*Exit status.* The entry point chooses the exit status with its result: `()` is status 0, an `Int64` from 0 to 255 is that status, and any other `Int64` is `BONE-RUN-002` with status 1. A runtime error or an unhandled failure is status 1. This is the same for `bone run`, `bone run module.wasm` and `main` in `host/bone.mjs` (@wasm). A tool that recovers from an error and still wants to say so returns a status of its own, as `return if skipped == 0 { 0 } else { 3 }` does, and reports the error with `ErrorConsole` (@host). The entry point stays an ordinary function: no prelude `ExitStatus` type and no `fails<Exit>`. Decided by the owner on 2026-12-14.
 
 The entry point's parameters are the program's inputs, and every one is owned. A parameter whose type is a root capability is supplied by the host (@host). Every other parameter has a data type, any data type, and is bound to a program argument: the arguments given after `--`, in order, go to the data parameters in declaration order. Capability and data parameters may be mixed. No type is special, so an entry point is declared like any other function and can be called by tests like one.
 
@@ -3198,16 +3305,17 @@ effects { console.write<console> } {
   ),
 )
 
-The last rows are the operations of `ReadDirectory` and `Directory` (@host-files); `Directory` has all of them, `ReadDirectory` those that only read. There is no console input, network, clock, randomness or environment in the host profile, and a file is reachable only through a root (@host-files). A program whose entry point needs other capabilities is hosted by embedding: through the compiler's C interface, or by a WebAssembly host that provides the imports.
+The last rows are the operations of `ReadDirectory` and `Directory` (@host-files); `Directory` has all of them, `ReadDirectory` those that only read. There is no console input, network, clock, randomness or environment in the host profile, and a file is reachable only through a root (@host-files). A program whose entry point needs other capabilities is hosted by a WebAssembly host that provides the imports (@wasm).
 
 *Standard error.* `ErrorConsole` is a capability of its own, not an operation of `Console`, so a function handed standard output cannot write to standard error, and a Bone implementation of `Console` is unaffected. Decided by the owner on 2026-12-14. Standard error is shared with the driver: what a program writes with `ErrorConsole` comes before any runtime error the driver prints. With `--diagnostic-format=json` the program's writes go to neither stream: they are the base64 fields `console` and `error_console` of the `bone.run-result` object (@diagnostics).
 
 ```text
-bone run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N]
-        [--config=KEY=VALUE ...] [--dir=NAME=PATH ...] <file.bone|package|module.wasm> [-- arguments...]
+bone run [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N]
+        [--max-memory=N] [--config=KEY=VALUE ...] [--dir=NAME=PATH ...]
+        <file.bone|package|module.wasm> [-- arguments...]
 ```
 
-Given a module that `bone build` wrote, `bone run` runs it as built, with the same arguments, directories, limits, output, exit status and diagnostics as `bone run --wasm` on the program it was built from. Diagnostics name that program, whose source the module carries.
+Given a module that `bone build` wrote, `bone run` runs it as built, with the same arguments, directories, limits, output, exit status and diagnostics as `bone run` on the program it was built from. Diagnostics name that program, whose source the module carries.
 
 == Files and directories <host-files>
 
@@ -3236,7 +3344,7 @@ Given a module that `bone build` wrote, `bone run` runs it as built, with the sa
 
 *Attenuation.* `read_only()` and `subdirectory(path)` return a new capability, minted by the host, whose authority derives from the receiver (@wrappers): an effect performed on it counts as an effect on the receiver's source, as a wrapper's does. The receiver is borrowed, so a program keeps its `Directory` and can give a library a `ReadDirectory` of one subdirectory. `subdirectory` fails unless `path` names a directory; operations through the new capability resolve their paths from that directory and cannot reach above it. Decided by the owner on 2026-12-14. A program may implement `ReadDirectory` or `Directory` in Bone (@interfaces), as a fixed tree in a test for example; its `subdirectory` can only fail, since a capability written in Bone cannot mint one that derives from `Self`.
 
-*Budgets.* Each host operation counts one host call. In the interpreter the texts and bytes it returns count against the text budget, and each `Entry` of `entries` counts one value and one step; in WebAssembly they count against the memory limit (@wasm).
+*Limits.* The texts, bytes and entries a host operation returns count against the memory limit (@execution-limits).
 
 #listing([A tool with two roots. `bone run bundle.bone --dir=source=notes --dir=target=out` writes `out/bundle.txt` and exits with 0, or with 3 when it skipped a file it may not read. If `out/bundle.txt` is a directory, the run stops with `unhandled failure: FileError.not_a_file("bundle.txt")` at the call of `write_text`.], ```bone
 module bundle
@@ -3268,36 +3376,36 @@ effects { filesystem.read<source>, filesystem.write<target>, error_console.write
 
 == Runtime errors <runtime-errors>
 
-A defect (@defects) or an exhausted limit stops the run: nothing is caught, unwound into user code or retried. `bone run` prints the error, with its code and `file:line:column`, to standard error and exits with status 1. The location is always in the program's source: a runtime error whose place is in the prelude's own code --- a violated `requires` (@text), an overflow, an index out of range, an exhausted limit --- is located at the call that entered the prelude, the innermost call made from the program's code that is still running. So an overflow in a lambda that `sort_by` calls is located in the lambda, and the call depth limit met when `sort_by` calls it is located at the call of `sort_by`. The message is the error's own. Codes include precondition, postcondition, `fails`, refinement, loop invariant and loop measure violations, `panic`, overflow, division by zero, an index out of range (`BONE-RUNTIME-INDEX-OUT-OF-RANGE`), a byte out of range (`BONE-RUNTIME-BYTE-OUT-OF-RANGE`), a missing map key (`BONE-RUNTIME-KEY-NOT-FOUND`), an unmatched case, reaching `unreachable`, and each exhausted limit. A failure that reaches the host is reported the same way (@unhandled). The message is printed whole in both back ends: a `panic` message, the rendering of an unhandled failure and every other message that includes program text are never shortened, so a multi-byte character is never split. With `--diagnostic-format=json` the message is one JSON string.
+A defect (@defects) or an exhausted limit stops the run: nothing is caught, unwound into user code or retried. `bone run` prints the error, with its code and `file:line:column`, to standard error and exits with status 1. The location is always in the program's source: a runtime error whose place is in the prelude's own code --- a violated `requires` (@text), an overflow, an index out of range, an exhausted limit --- is located at the call that entered the prelude, the innermost call made from the program's code that is still running. So an overflow in a lambda that `sort_by` calls is located in the lambda, and the call depth limit met when `sort_by` calls it is located at the call of `sort_by`. The message is the error's own. Codes include precondition, postcondition, `fails`, refinement, loop invariant and loop measure violations, `panic`, overflow, division by zero, an index out of range (`BONE-RUNTIME-INDEX-OUT-OF-RANGE`), a byte out of range (`BONE-RUNTIME-BYTE-OUT-OF-RANGE`), a missing map key (`BONE-RUNTIME-KEY-NOT-FOUND`), reaching `unreachable`, and each exhausted limit. A failure that reaches the host is reported the same way (@unhandled). The message is printed whole: a `panic` message, the rendering of an unhandled failure and every other message that includes program text are never shortened, so a multi-byte character is never split. With `--diagnostic-format=json` the message is one JSON string.
 
 == WebAssembly <wasm>
 
-The WebAssembly backend compiles the same typed representation the interpreter executes and mirrors the interpreter construct by construct. It is correct when `bone run --wasm` produces the same standard output, standard error and exit status as `bone run` for every program; the program corpus, the examples and the conformance program check this. The model in brief (the design and module interface are in `docs/wasm-backend.md`):
+The WebAssembly backend, written in Bone, compiles the checked program's typed representation construct by construct, and `bone run` and `bone test` run every program as the module it builds. The program corpus, the examples and the conformance program check the standard output, standard error and exit status of the programs it builds. The model in brief (the design and module interface are in `docs/wasm-backend.md`):
 
 - *Instances.* Generic functions are monomorphized from the entry point; trait calls are resolved statically.
 - *Values.* Every Bone value is one Wasm `i64`: integers and Booleans directly, everything else as a pointer to a heap object (text, bytes, records, tuples, enums, function values, lists, maps). Bytes have the representation of text, `[length: i64][bytes…]`, so `to_bytes` returns its argument. Every heap object carries a count of the references to it, kept in a header before the address the value holds, so the layout of the object itself is the one `docs/wasm-backend.md` gives. Copying a value that something may keep adds a reference; dropping a variable, a field or a temporary removes one. A lambda's value is a function value whose receiver is an immutable object holding its captured values (`docs/wasm-backend.md`); no function value crosses the module interface, which a lambda does not change. Records, tuples, enum values and function values are immutable objects; texts, bytes, lists and maps may be extended or written in place under the rules of @runtime-representation. Decided by the owner on 2026-12-14.
 - *Mutation.* `var` locals are Wasm locals; assigning through a place writes each object along the path in place when the place alone holds it and a one-level copy otherwise (@runtime-representation); an `inout` argument is passed through a cell that is written back when the call returns; for a call that cannot fail, a whole local passed `inout` gives its reference to the cell, so the callee holds the value alone.
-- *Memory.* One exported linear memory. An object whose last reference is removed is freed, and what it refers to loses a reference in turn; freed memory is reused before memory grows. Freeing a value of any depth takes no Wasm stack. The heap is reset at the start of each entry call. Exhausting memory is a runtime error, `BONE-RUNTIME-VALUE-LIMIT` with the message `Wasm memory limit exceeded`. Decided by the owner on 2026-12-14.
-- *Contracts* are checked exactly where the interpreter checks them.
+- *Memory.* One exported linear memory. An object whose last reference is removed is freed, and what it refers to loses a reference in turn; freed memory is reused before memory grows. Freeing a value of any depth takes no Wasm stack. The heap is reset at the start of each entry call. Exhausting memory is a runtime error, `BONE-RUNTIME-VALUE-LIMIT` with the message `memory limit exceeded`, reported at the entry point. Decided by the owner on 2026-12-14. The memory is a 32-bit memory whose maximum is 65,536 pages (4 GiB), all it can address; `--max-memory=N` lowers the limit for a run to N MiB (@execution-limits). Decided by the owner on 2026-12-16.
+- *Contracts* are checked where @evidence-status says.
 - *Capabilities.* A capability value is a two-word object: the capability it was built as, and its payload, which is the host's handle, the wrapper's source or nothing. A call through an interface compares the first word with each implementation's and calls that implementation's operation, or the host import when the program's entry point takes a parameter of that interface (@interfaces).
 - *Failure as an effect.* `fail`, and a guard whose condition holds, record the error in internal globals and return; after every call that can fail the caller tests them before reading the result or writing back `inout` arguments, and branches to the `recover` arms or to its own failure exit. No Wasm exception handling is used.
-- *Runtime errors.* A runtime error stores its code, source span and message in exported globals and traps; the host reads them and reports the same error the interpreter would.
-- *Host.* A host-provided capability operation is an import in module `bone` named `Capability.operation`; only reachable operations are imported. `bone run --wasm` serves them with the same host profile and admission checks as the interpreter. The exported entry point takes the handles of its capability parameters and boxes each into a capability value; it gets each data parameter from the import `bone:argument`, which the host serves with the value in the module's representation; `bone run` reads it from the program arguments with the reader the interpreter uses. The module then checks the refined values among the arguments itself, in the order and with the failure the interpreter uses (@entry), so a host only places values.
-- *Differences.* The step limit is enforced with engine fuel, so a runaway program stops at a different point; the interpreter's value and text limits correspond to the memory limit. Equality, hashing and the rendering of an unhandled failure walk a value with a work stack in linear memory, so a value of any depth takes no Wasm stack, only memory, which counts against the memory limit. The one exception is a map key whose type nests maps keyed by values of its own type: each level of that nesting takes one walk on the Wasm stack, sized from the call-depth limit, so keys nested that way several hundred thousand levels deep can exhaust it, which is reported as an internal error (`docs/wasm-backend.md`, Limits). The interpreter's value and text budgets count what a run builds; the WebAssembly memory limit bounds what it holds at once.
+- *Runtime errors.* A runtime error stores its code, source span and message in exported globals and traps; the host reads them and reports the error (@runtime-errors).
+- *Host.* A host-provided capability operation is an import in module `bone` named `Capability.operation`; only reachable operations are imported. `bone run` serves them with the host profile and its admission checks (@host). The exported entry point takes the handles of its capability parameters and boxes each into a capability value; it gets each data parameter from the import `bone:argument`, which the host serves with the value in the module's representation; `bone run` reads it from the program arguments (@entry). The module then checks the refined values among the arguments itself, in the order and with the failure @entry gives, so a host only places values.
 
-`bone build [-O] <package> -o out.wasm` writes a module; `bone run --wasm` and `bone test --wasm` compile in memory and execute, and `bone run out.wasm` runs a module that `bone build` wrote. Besides its code, such a module has a custom section named `bone` that describes its program: the entry point's parameters and their types, the source files' paths and line table for locating failures, and its stack frame size, but not the program's source. `bone run` runs a built module from that description alone, and `bone run --wasm` builds the same module in memory and runs it the same way. `bone build` refuses an entry point that takes a capability other than `Console`, `ErrorConsole`, `Configuration`, `ReadDirectory` and `Directory`; a module's roots are granted when it runs, with `--dir` as for a program. `-O` runs Binaryen's optimizer without changing behavior. The backend is present in builds configured with `BONE_ENABLE_WASM_BACKEND=ON`. The module interface is stable (version 2, which extends version 1; a host of version 2 runs both): the entry export under its Bone name, its memory and allocator, the failure globals and the numbered failure codes, the imports `bone:argument`, `Console.write`, `ErrorConsole.write`, `Configuration.read` and one `ReadDirectory.<operation>` or `Directory.<operation>` per operation the program can reach, and the description's format are specified in `docs/wasm-backend.md` (Module interface). An import of an operation that can fail returns an object `[tag][value]`: tag 0 with the result, or tag k with an error of the k-th error type of its row, which the module makes the call's failure exactly as a `fail` at the call would (@host-failure). A host needs no WASI. `host/bone.mjs`, one dependency-free ES module, is such a host for Node.js and browsers: it reads the description, converts JavaScript values to the entry point's parameter types, serves `Console`, `ErrorConsole`, `Configuration` and directories (as Node paths, or as `Map`s from paths to bytes for browsers and tests), throws a failure with the code, message and source location `bone run` reports, and with `main` returns the exit status `bone run` would use (@entry).
+`bone build <package> -o out.wasm` writes a module; `bone run` and `bone test` compile in memory and execute, and `bone run out.wasm` runs a module that `bone build` wrote. Besides its code, such a module has a custom section named `bone` that describes its program: the entry point's parameters and their types, the source files' paths and line table for locating failures, and its stack frame size, but not the program's source. `bone run` runs a built module from that description alone, and, given a program, builds the same module in memory and runs it the same way. `bone build` refuses an entry point that takes a capability other than `Console`, `ErrorConsole`, `Configuration`, `ReadDirectory` and `Directory`; a module's roots are granted when it runs, with `--dir` as for a program. The compiler that builds modules is written in Bone (`compiler/`): `bone` embeds it, built from the current sources by a seed, a module of the compiler committed with them, and the embedded compiler checks a program and reports its diagnostics for `bone check`, `bone build`, `bone run` and `bone test` before it builds the module, and formats the source files for `bone fmt`. The embedded compiler reads a package's source files following symbolic links, as a package's path is followed (@packages): the host resolves the path of each package, the root's and each dependency's, before the compiler sees it, so the compiler knows a package by the path it resolves to, adding no operation to the language; the rule that no symbolic link below a root is followed (@host-files) governs a program's roots, not the compiler's reading of the sources it is given. The host serves the embedded compiler, and no other program, two capabilities that `compiler/` declares: one that resolves package paths, and one that runs the modules `bone` builds to try a program's functions. Decided by the owner on 2026-12-21. A module names its source files by normalized paths (`x.bone`, not `./x.bone`). Decided by the owner on 2026-12-20. The backend written in C and Binaryen were removed when the compiler in Bone first built itself, decided by the owner on 2026-12-19. There is no optimizer yet, so `bone build`, `bone run` and `bone test` refuse `-O`, decided by the owner on 2026-12-16; it is a usage error (exit status 2). Every build has the backend. The module interface is stable (version 3; version 2 extended version 1, and version 3 changes only the WebAssembly features a module may use, so a host of version 3 runs all three): the entry export under its Bone name, its memory and allocator, the failure globals and the numbered failure codes, the imports `bone:argument`, `Console.write`, `ErrorConsole.write`, `Configuration.read` and one `ReadDirectory.<operation>` or `Directory.<operation>` per operation the program can reach, and the description's format are specified in `docs/wasm-backend.md` (Module interface). An import of an operation that can fail returns an object `[tag][value]`: tag 0 with the result, or tag k with an error of the k-th error type of its row, which the module makes the call's failure exactly as a `fail` at the call would (@host-failure). A host needs no WASI. `host/bone.mjs`, one dependency-free ES module, is such a host for Node.js and browsers: it reads the description, converts JavaScript values to the entry point's parameter types, serves `Console`, `ErrorConsole`, `Configuration` and directories (as Node paths, or as `Map`s from paths to bytes for browsers and tests), throws a failure with the code, message and source location `bone run` reports, and with `main` returns the exit status `bone run` would use (@entry). It takes no memory limit: the WebAssembly API cannot lower the maximum of a memory a module defines, so a module's memory may grow to the maximum it declares. Decided by the owner on 2026-12-16.
+
+A module of version 3 may use the WebAssembly 2.0 feature set (sign-extension operators, non-trapping float-to-int conversions, multi-value, bulk memory, reference types and fixed-width SIMD, besides exported mutable globals), tail calls and exception handling with `exnref`, so a host's engine must accept all of them; `docs/wasm-backend.md` (Module interface) lists the minimum engines. Allowing a feature does not mean using it: the back end uses one where it is measured to pay, today `memory.copy` and `memory.fill`, and using exception handling for failure would change the rule above that none is used. A module that adopts tail calls or exception handling keeps version 3. Decided by the owner on 2026-12-16.
 
 == Representation and in-place update <runtime-representation>
 
-Values are immutable (@value-semantics), and the back ends avoid copying them when no copy can be observed. In the interpreter, which is the reference, every value refers to what it is built from (the bytes of a text, the fields of a record, tuple or enum value, the value inside a distinct value, the storage of a list or map) through a shared, reference-counted block, and copying the value, by reading it out of a variable, passing it or storing it, adds a reference. A write through a place first makes every block on the path exclusively held, copying it (one level, not what it refers to) when it is shared, and then writes in place; `xs += more` appends in place when the place alone holds the storage, doubling its capacity as needed. `p += e` on a text or bytes extends its bytes in place, doubling their room as needed, when the place alone holds them and the right-hand side cannot assign to the variable the place is in (the compiler decides this statically; otherwise it builds a new text, so `p += e` is always the old `p` followed by `e`).
-
-WebAssembly uses the same rule as the interpreter. A write through a place first makes every object on the path held by that place alone, copying it (one level) when its reference count is above one, and then writes in place; `xs += more` appends in place when the place alone holds the storage and it has room, doubling the room as needed; `p += e` on a text extends its bytes in place under the same condition as in the interpreter. The layout of lists and maps is in `docs/wasm-backend.md`. Decided by the owner on 2026-12-14.
+Values are immutable (@value-semantics), and the WebAssembly back end avoids copying them when no copy can be observed. A text, bytes, a record, tuple or enum value, a function value, a list or a map is a heap object that carries a count of the references to it (@wasm), and copying the value, by reading it out of a variable, passing it or storing it, adds a reference. A write through a place first makes every object on the path held by that place alone, copying it (one level, not what it refers to) when its reference count is above one, and then writes in place; `xs += more` appends in place when the place alone holds the storage and it has room, doubling the room as needed. `p += e` on a text or bytes extends its bytes in place, doubling their room as needed, when the place alone holds them and the right-hand side cannot assign to the variable the place is in (the compiler decides this statically; otherwise it builds a new text, so `p += e` is always the old `p` followed by `e`). The layout of lists and maps is in `docs/wasm-backend.md`. Decided by the owner on 2026-12-14.
 
 A value never refers to itself, directly or through other values. A value is built only from values that already exist, and a write in place stores only into an object that nothing but the written place holds: the value being stored was computed before the write, so if it held that object the object's count would be above one and the write would go to a copy. Counting references therefore frees every value the program can no longer reach.
 
 == Limits of the data layer <data-gaps>
 
-- An `inout` argument is copied once in each call that writes it, in both back ends, when the call can fail, when the argument is part of a variable (`inout order.items`), or when the callee's contract takes `old(…)` of it other than as the argument of `length` or `byte_length`: appending one element per such call is quadratic over many calls.
+- An `inout` argument is copied once in each call that writes it, when the call can fail, when the argument is part of a variable (`inout order.items`), or when the callee's contract takes `old(…)` of it other than as the argument of `length` or `byte_length`: appending one element per such call is quadratic over many calls.
+- A map key whose type nests maps keyed by values of its own type is compared and hashed with one walk on the Wasm stack per level of that nesting, a stack sized from the call-depth limit, so keys nested that way several hundred thousand levels deep can exhaust it, which is reported as an internal error (`docs/wasm-backend.md`, Limits). Every other value of any depth is compared, hashed and rendered with a work stack in memory.
 - Memory freed during an entry call is reused but never returned to the host: a WebAssembly memory does not shrink, so the module keeps the size its largest moment needed until the instance is discarded.
 - Nesting `for` loops, `while` loops and quantifiers about 20 deep makes compilation very slow, as it already did for `while`. A chain of more than about 250 `+` terms, or of any other binary operator, field access or call, exceeds the compiler's semantic traversal limit (`BONE-RESOLVE-004`).
 
@@ -3308,8 +3416,8 @@ A value never refers to itself, directly or through other values. A value is bui
   ([Command], [Purpose]),
   (
     ([`bone check`], [Parse and check a file or package; report diagnostics.]),
-    ([`bone run`], [Run the entry point in the interpreter or, with `--wasm`, in WebAssembly.]),
-    ([`bone test`], [Run every `test` of the package, not of its dependencies (`--wasm` for WebAssembly); JSON results with `--diagnostic-format=json`.]),
+    ([`bone run`], [Build the program's WebAssembly module and run its entry point, or run a module `bone build` wrote.]),
+    ([`bone test`], [Build the package's module of tests and run every `test` of the package, not of its dependencies; JSON results with `--diagnostic-format=json`.]),
     ([`bone build`], [Write a WebAssembly module.]),
     ([`bone fmt`], [Format to the canonical form (@canonical).]),
     ([`bone contracts`, `bone diff`, `bone show`, `bone patch`, `bone merge`, `bone merge-file`], [Contract tooling (Chapter 11).]),
@@ -3318,18 +3426,18 @@ A value never refers to itself, directly or through other values. A value is bui
 )
 
 #status-table((
-  ([Reference interpreter, limits], [Implemented]),
+  ([Execution limits: steps, call depth, memory], [Implemented]),
   ([`@entry`, capability and typed data parameters bound to program arguments, exit status], [Implemented]),
   ([Host profile: `Console`, `ErrorConsole` and `Configuration`, declared in the prelude], [Implemented]),
-  ([Directories: `ReadDirectory`, `Directory` and `--dir`, in both back ends and `host/bone.mjs`], [Implemented]),
-  ([WebAssembly backend, `bone build`, `--wasm`, `-O`], [Implemented (optional build)]),
-  ([Budgets for texts, lists, maps, `for` and quantifiers], [Implemented]),
-  ([In-place update of lists, maps and texts in both back ends], [Implemented]),
-  ([Memory reclamation within an entry call in WebAssembly; bounded memory for bounded live data], [Implemented]),
-  ([Hashed map lookup, insertion and update in both back ends], [Implemented]),
+  ([Directories: `ReadDirectory`, `Directory` and `--dir`, in `bone` and `host/bone.mjs`], [Implemented]),
+  ([WebAssembly backend in Bone, embedded in `bone` and built from a seed: `bone build`, `bone run`, `bone test`], [Implemented]),
+  ([An optimizer (`-O`)], [Not supported]),
+  ([In-place update of lists, maps and texts], [Implemented]),
+  ([Memory reclamation within an entry call; bounded memory for bounded live data], [Implemented]),
+  ([Hashed map lookup, insertion and update], [Implemented]),
   ([No copy for every `inout` argument], [Not supported (known gap, @data-gaps)]),
   ([Stable module interface; self-describing built modules], [Implemented]),
-  ([Refined entry arguments checked by the program, in both back ends], [Implemented]),
+  ([Refined entry arguments checked by the program], [Implemented]),
   ([JavaScript host for built modules (`host/bone.mjs`)], [Implemented]),
 ))
 
@@ -3355,7 +3463,14 @@ A declaration's text is its canonical source including the `///` comments direct
 // function bank.account::withdraw  sem:1:3eabaf7c0d73dc38fa2b0bc8233aa013  base fp:8256822041afb648
 ```
 
-`--evidence` runs each function that states a contract on its test calls and on generated inputs and precedes it with one `// evidence:` line saying whether its contract held (@evidence-status); with `--stats` it also counts the functions whose contract held, broke, stopped on a defect or could not be run, and those no test calls. The rest of the view is unchanged. `--seed N` draws other generated inputs (@diff-inputs).
+When the root's manifest has boundary lines (@boundaries), every view begins with them (after the line that names a seed, @evidence-status), the lines that govern the root package: each as a `//` comment, in the manifest's order and in canonical form, `confine` or `deny`, the capabilities separated by `, `, `to` or `in`, and the places separated by `, `, a directory in double quotes. A blank line follows them. Decided by the owner on 2026-12-19.
+
+```text
+// confine Directory to app
+// deny Directory, ReadDirectory in ui.*
+```
+
+`--evidence` runs each function shown that states a contract on its test calls and on generated inputs and precedes it with one `// evidence:` line saying whether its contract held (@evidence-status). With `--stats` it also counts the functions whose contract held, and how many of those state no `ensures`, those whose contract broke, that stopped on a defect or that were not run, and those no test calls: `contracts: 22 functions with a contract: 8 held (2 without ensures), 7 broken, 1 stopped on a defect, 6 not run; 15 not called by a test`. The rest of the view is unchanged. `--seed N` draws other generated inputs (@diff-inputs); without `--evidence` it changes nothing.
 
 === One declaration and what it depends on <contracts-selection>
 
@@ -3430,35 +3545,41 @@ Doc comments in the contract view are the package's documentation; there is no s
   ),
 )
 
+*Boundaries.* The boundary lines of the two root manifests are compared too (@boundaries). A capability is _widened_ when some module or file of either version may hold it under the new lines and not under the old ones, and _narrowed_ when the reverse is true. Both are judged on the modules and files of both versions, so lines reordered, or rewritten with the same meaning, report nothing. When a capability is widened or narrowed, the report begins with an entry `changed manifest bone.package`: the lines only the new manifest has, each as `boundary added:` in canonical form (@bone-contracts), those only the old one has as `boundary removed:`, then a line `widened: C (modules)` or `narrowed: C (modules)` for each capability, in the order the lines name them, with the modules in byte order whose files changed. A capability may be both, in different modules. Decided by the owner on 2026-12-19.
+
+*Holding.* Each declaration has a facet for the capabilities it holds (@boundaries): `holds added:` and `holds removed:` list the capabilities it holds only in the new version and only in the old one. A declaration whose name changed (`name was:`) and that holds capabilities lists them all as `holds:`, so that a reviewer sees authority move. An added declaration that holds capabilities lists them all as `holds:` too, those it holds in the new version, and a removed one those it held in the old version; the line follows the header line. Decided by the owner on 2026-12-20. A capability is named as the root's manifest would name it: bare for the prelude's, `module::Name` for the root's own, with the dependency's name as the first segment of the module for a direct dependency's, and for a package the root does not name, `module::Name` after the package's directory relative to the root and a colon (`../money:coin::Coins`). Decided by the owner on 2026-12-19.
+
 Error types and `fails` lines added and removed, compared as text, are reported as a facet of their own, `failure:`: a change that only removes them is `fails less (compatible for callers)`, one that only adds them is `fails more (may break callers)`, and any other is `changed (unknown)`. Guards are tried in order, so two more changes are `changed (unknown)`: the guards both versions have are in a different order (reported as `fails order: guards reordered`), or a guard was removed from before a guard that stays, which now takes the cases the removed guard took.
 
 The facet lines say how a contract changed. They do not say whether the code honors it, and they say nothing about a change to a body. The rest of an entry is there for those two questions, in this order: the new version run against its own contract, the two versions run against each other, and, where neither settles the matter, the changed lines.
 
 === The contract on test and generated inputs
 
-Every `requires`, `ensures` and `fails` clause and every refinement is checked as a program runs (Chapter 8), so running a function is a test of its contract. When any declaration differs, each changed or added top-level function is run in the new version on inputs that its `requires` admits: the calls the tests of the new version make to it, and up to 200 generated inputs. Each distinct input is run and counted once. The entry then says one of:
+Every `requires`, `ensures` and `fails` clause and every refinement is checked as a program runs (Chapter 8), so running a function is a test of its contract. When any declaration differs, each changed or added top-level function, and each unchanged one that takes a type that may accept more values (below), is run in the new version on inputs that its `requires` admits: the calls the tests of the new version make to it, and up to 200 generated inputs. Each distinct input is run and counted once. The entry then says one of:
 
-- `contract honored: on n generated inputs`: the function returned, or failed with an error its contract allows, on every one of them. When some of the inputs are calls the tests make, the line reads `on n inputs (t from the tests)`, here and in the lines below.
+- `contract honored: on n generated inputs`: the function returned, or failed with an error its contract allows, on every one of them. When some of the inputs are calls the tests make, the line reads `on n inputs (t from the tests)`, here and in the lines below. When the function failed on some of them, the line goes on `, r of which returned`, as `behavior: same` does. A function without parameters is run once: `contract honored: when run (it takes no arguments)`. Decided by the owner on 2026-12-20.
 - `contract broken: on b of n generated inputs`, with an input (`with:`) and what happened (`result:`). Broken means that the run stopped on a contract: the function's `ensures` or `fails` clause, a refinement, or the `requires` or `ensures` of something it calls, which is then named, as in `stopped: requires contract was not satisfied (in pay_for)`. When the comparison below shows an input on which the new version stops in the same way, the line gives no input of its own, and neither does a contract broken only as before the change (below).
 - No line for a function that states no `ensures` and did not stop: nothing about its result was promised, so nothing is said to be honored. The summary counts it.
-- `not run:` with the reason.
+- `not run:` with the reason: those of `--evidence` (@evidence-status), as in `not run: no value of Load could be generated`, or `past the limit of 100 functions` (below). Decided by the owner on 2026-12-20.
 
-Where the function also stopped on a defect that no contract describes, such as an overflow, the line says on how many inputs; for a function without `ensures` that is a line of its own, `stopped on a defect: on d of n generated inputs`.
+Where the function also stopped on a defect that no contract describes, such as an overflow, the line says on how many inputs; for a function without `ensures` that is a line of its own, `stopped on a defect: on d of n generated inputs`, with an input and its `result:` when no comparison shows one.
+
+An input shown is written after `with (from a test):` when a test of either version makes that call, so that a reader knows the package itself produces it; any other is an input the signature admits. An input or an outcome longer than 240 bytes is cut and ends in `...`. When the inputs of a function reach their common step limit (@diff-inputs), `(stopped at its step limit)` follows the count. Decided by the owner on 2026-12-20.
 
 Where the old version has the same function with the same signature, each input the new version stops on is given to the old version too. What the old version also stopped on, in the same way, is reported as `as before the change`: it is a hole in the contract, usually a `requires` that admits values the body cannot handle, and not the work of the change under review, so no input is shown for it (`bone contracts --evidence` shows one). @diff-honored shows an unchanged function stopped by what it calls, the body that breaks its postcondition, and a function whose contract was already broken.
 
 #listing([Contracts checked on generated inputs, in a package without tests (the entries of `bone diff --no-source`).], ```text
 affected public function shop.prices::checkout
-  contract broken: on 121 of 131 generated inputs
-  behavior: differs on 121 of 131 generated inputs; 121 break a contract
-    with: price = 12
-    was: returned 12
+  contract broken: on 108 of 118 generated inputs
+  behavior: differs on 108 of 118 generated inputs; 108 break a contract
+    with: price = 10
+    was: returned 10
     now: stopped: ensures contract was not satisfied (in discount)
 changed public function shop.prices::discount (body)
-  contract broken: on 125 of 135 generated inputs
-  behavior: differs on 125 of 135 generated inputs; 125 break a contract
-    with: price = 11
-    was: returned 10
+  contract broken: on 115 of 125 generated inputs
+  behavior: differs on 115 of 125 generated inputs; 115 break a contract
+    with: price = 10
+    was: returned 9
     now: stopped: ensures contract was not satisfied
 changed public function shop.prices::ratio (body)
   contract broken: on 74 of 200 generated inputs, as before the change
@@ -3467,20 +3588,30 @@ changed public function shop.prices::ratio (body)
 
 === Behavior on test and generated inputs
 
-A contract can be honored by two bodies that do different things. So every top-level function that both versions have with the same signature is also run in both versions on the same inputs, the calls the tests of the old version make to it and up to 200 generated inputs, and what each call did is compared: the value it returned together with what each `inout` argument holds afterward, the error it failed with, or the defect that stopped it.
+A contract can be honored by two bodies that do different things. So every top-level function that both versions have with the same signature, and that a change reaches (below), is also run in both versions on the same inputs, the calls the tests of the old version make to it and up to 200 generated inputs, and what each call did is compared: the value it returned together with what each `inout` argument holds afterward, the error it failed with, or the defect that stopped it.
 
-A changed function gets a `behavior:` line: `differs on d of n generated inputs` with one input (`with:`) and what the old and the new version did with it (`was:` and `now:`; an input on which both returned, when there is one, and the shortest of those); `same on n generated inputs`, followed by how many of them returned when not all did, since a comparison in which nearly every call failed says little about the calls that succeed; or `not compared:` with the reason, left out when it is the reason the function was `not run`. Of two long outcomes that differ in a part, `was:` and `now:` show that part, with `...` for what both share before and after it. A function whose text is unchanged is listed, as `affected`, only when it was seen to behave differently, which happens when something it calls changed.
+A changed function gets a `behavior:` line: `differs on d of n generated inputs` with one input (`with:`) and what the old and the new version did with it (`was:` and `now:`; an input on which both returned, when there is one, and the shortest of those); `same on n generated inputs`, followed by how many of them returned when not all did, since a comparison in which nearly every call failed says little about the calls that succeed; or `not compared:` with the reason, left out when it is the reason the function was `not run`. Of two long outcomes that differ in a part, `was:` and `now:` show that part, with `...` for what both share before and after it. A function whose text is unchanged is listed, as `affected`, only when it was seen to behave differently, which happens when something it calls changed, or when the new version did not finish where the old one did (below), or when a type it takes may accept more values and its check finds a contract broken or a defect (below).
+
+*What is not compared.* A function whose signature changed is `not compared: its signature changed`. The type of a parameter has changed when some value of the old type is not written the same in the new version: a field added, removed, renamed or of another type, a variant removed or changed, or the type renamed. A variant added, or another predicate, changes no old value, so such a function is still compared: an old input that the new predicate refuses counts as `refused` by the new version. Otherwise the line is `not compared: the types of its parameters changed (T)`, naming the innermost declared type that changed. A result whose type changed so would differ on every input, which says nothing of behavior: `not compared: the type of its result changed (T)`, and so for the type of an error, `not compared: the type of its error changed (E)`. A result or an error that holds a function or a capability has no text that says what it is: `not compared: its result holds a function` (or `a capability`). The check against the contract still runs. Decided by the owner on 2026-12-20.
+
+*Calls that do not finish.* An input on which a version does not finish within the limits of a call (@diff-inputs) is no difference, breaks no contract and rejects no patch, but it is not left unsaid. After the counts comes `did not finish: on 12 more inputs` for inputs on which both versions, or the new version in its check, did not finish, and `did not finish: the new version on 3 inputs the old one finished on`, with the shortest of them (`with:`), for those on which only the new version did not finish. Such a function is not settled, and one whose text is the same is listed as `affected`. Decided by the owner on 2026-12-20.
+
+*What is run.* A function whose text is the same in both versions, and from which no declaration is reached that is not the same, is the same code on the same inputs: it is counted as `same` without a run, for every input and not only those tried. A declaration reaches what it refers to: the functions it calls, in its body, its contracts and its lambdas, the functions it uses as values, the types it names with their predicates, and every implementation of a trait or an interface it calls through; the declarations of dependencies count. A declaration is the same when its text, without comments, is the same and each name in it refers to a declaration of the same name. At most 100 functions are run in one `bone diff`: the changed and added ones first, then the others by how many references away from a change they are, ties in the order of the report. A changed or added function past the limit has the line `not run: past the limit of 100 functions`, and the summary counts the functions past it (below). Decided by the owner on 2026-12-20.
+
+*Types that accept more values.* A type _may accept more values_ in the new version when it is an enum with a variant added, a refined type whose predicate is written differently (its text, without comments) or removed, or a type that holds one: in a field, a variant's payload, the items of a list, the keys or values of a map, the elements of a tuple, or as the type a distinct or refined type is made from. A function whose text is the same in both versions and that takes such a type, directly or inside the types of its parameters, is checked against its contract in the new version, on inputs generated from the new types, as an added function is: the values only the new type accepts are inputs that the comparison, drawn from the old types, never gives it. It is not compared on those inputs, as the old version may refuse the new values. Unless its comparison shows a difference (above), such a function is listed, as `affected`, only when its check breaks a contract or stops on a defect other than as before the change; one whose check finds neither is counted in the summary and has no entry, as a settled function. These functions count toward the limit of 100, after the changed and added ones and before the others a change reaches. In `bone patch` a contract that such a check newly breaks rejects the patch, as any other. Decided by the owner on 2026-12-21.
+
+Such a type is declared in a changed declaration, so the function reaches a change and is compared on the inputs of the old types as well (above); an input of its check that the old version cannot take is never `as before the change`. A narrowed predicate is written differently too, and the comparison shows the old inputs that the new type refuses. A distinct type that becomes refined accepts no more values. A type whose old values are not written the same in the new version has changed (_What is not compared_, above): a function that takes one is not compared, and this rule does not apply to it.
 
 After `differs`, the line says what the contract makes of the difference. The differing inputs are counted by what the new version did: it broke a contract, it refused the input (its `requires`, or a refined type the input no longer satisfies), it stopped on a defect, or it did something its contract allows, as in `; 3 break a contract, 2 allowed by the contract`. When all of them are of the last kind the contract cannot see the difference: `; all allowed by the contract`, or, for a function without `ensures`, `; no ensures to tell them apart`. Such a difference is either wanted, or it shows what the contract should state and does not. @diff-behavior is a boundary that moved under a postcondition too weak to notice.
 
 #listing([`bone diff` for a change to one body.], ```text
 changed public function payroll.pay::overtime_minutes (body)
-  contract honored: on 129 generated inputs
-  behavior: differs on 1 of 129 generated inputs; allowed by the contract
+  contract honored: on 136 generated inputs
+  behavior: differs on 1 of 136 generated inputs; allowed by the contract
     with: minutes = 2400
     was: returned 0
     now: returned 30
-  (3 unchanged lines)
+  (4 unchanged lines)
  requires { minutes >= 0 }
  ensures { result >= 0 }
  {
@@ -3492,28 +3623,30 @@ changed public function payroll.pay::overtime_minutes (body)
  }
 affected public function payroll.pay::overtime_pay
   stopped on a defect: on 1 of 200 generated inputs
-  behavior: differs on 16 of 200 generated inputs; no ensures to tell them apart
-    with: minutes = 2400, rate = 5
+  behavior: differs on 17 of 200 generated inputs; no ensures to tell them apart
+    with: minutes = 2400, rate = 1
     was: returned 0
-    now: returned 150
+    now: returned 30
 ```) <diff-behavior>
 
 === Where inputs come from <diff-inputs>
 
-The tests of both versions are run once, and the arguments of every call they make to a top-level function, directly or through other functions, are kept: up to 40 distinct calls of each function. These are inputs a person chose. The values inside them are kept too, by type, and serve the generator: for a type with an invariant that no value put together at random satisfies, the values the tests built are the well-formed ones there are. A test that fails or does not finish still shows the calls it made before that. Calls of generic functions and calls that pass a capability or a function are not kept.
+`bone contracts --evidence`, `bone diff` and `bone patch` (@bone-patch) run functions on the inputs described here. The tests of the package, or of both versions, are run once, and the arguments of every call they make to a top-level function, directly or through other functions, are kept: up to 40 distinct calls of each function. These are inputs a person chose. The values inside them are kept too, by type, and serve the generator: for a type with an invariant that no value put together at random satisfies, the values the tests built are the well-formed ones there are. A test that fails or does not finish still shows the calls it made before that. Calls of generic functions and calls that pass a capability or a function are not kept, and neither is a call whose arguments are longer than 64 KiB as text, nor one after the 400th of a function in one test. Decided by the owner on 2026-12-20.
 
-The other inputs are generated from the parameter types: of the new version for the check of its contract, of the old version for the comparison.
+The other inputs are generated from the parameter types, up to 200 distinct ones that `requires` admits: in `bone diff` from those of the new version for the check of its contract, and of the old version for the comparison. When the parameter types show that there are no more than 200 combinations of values, as those of a function that takes an enum and a `Bool` do, each combination is an input. Decided by the owner on 2026-12-21. Otherwise:
 
-- The first 40 are built from boundary values: an `Int64` is 0, 1, -1, the least or the greatest value, and a text, list or map is empty. A value of a refined type is also one at or next to each bound its predicate states: a comparison of `self` with an integer literal gives that integer and the integers one less and one more, and a comparison of `length(self)` gives texts, lists and maps of those lengths. Comparisons joined by `&&` and `||` are read; a predicate written another way, such as a call of a function, gives no bounds of its own. A refined value still satisfies its predicate, so of `refined Int64 where self >= 0 && self < 100` the boundary values tried are 0, 1 and 99.
+- The first 40 are built from boundary values: an `Int64` is 0, 1, -1, the least or the greatest value, and a text, list or map is empty. A value of a refined type is also one at or next to each bound its predicate states: a comparison of `self` with an integer literal gives that integer and the integers one less and one more, and a comparison of `length(self)` gives texts, bytes, lists and maps of those lengths, when they are at most 4,096 characters or bytes, or 64 items or entries (limits decided by the owner on 2026-12-21). A comparison of a field, `self.f`, `self.f.value` or `length(self.f)`, to any depth, bounds that part of the value in the same way. Decided by the owner on 2026-12-20. Comparisons joined by `&&` and `||` are read; a predicate written another way, such as a call of a function, gives no bounds of its own. A refined value still satisfies its predicate, so of `refined Int64 where self >= 0 && self < 100` the boundary values tried are 0, 1 and 99. In the first of these inputs every part with a least bound is at it, and in the second every part with a greatest bound, so that a result that is largest when all are, such as a product, is tried; the other parts are 0 or empty in the first, and 1 or of length 1 in the second. In the third every part is 0 or empty, or as near to that as its bounds allow.
 - The rest are drawn at random. Integers and texts are drawn from small values, from the literals written in the function, in the functions it calls and in both programs, each integer also one more and one less, and from values the input already holds. So the boundaries the code tests are likely to be tried, and the parts of an input are related: a key that is in the map, an id that one of the records has.
 - A record, an enum value or a distinct value is built field by field, repeats one the input already holds, is one the tests built, or is the result of calling a function of the same program that returns the type. A value of a refined type always satisfies its predicate; when none can be built that does, one the tests built is used.
 - An input that `requires` refuses is discarded: it is outside the contract. In the comparison that is the `requires` of the old version, and an input that only the new version refuses counts as a difference.
 
 The input shown for a broken contract, a defect or a difference is shrunk before it is reported: integers move toward 0, texts, lists and maps lose characters or entries (the keys of a map are kept), an enum value becomes a variant with fewer fields, and a change is kept only when the input still satisfies its refinements and `requires` and still fails in the same way: the same contract (or the same defect) at the same place, or, in the comparison, a difference of the same kind (@diff-behavior). Shrinking stops after 500 runs. So `requires { x >= 0 } ensures { result < 1000 }` over the body `x * 2` is reported broken `with x = 500`, whatever input first showed it. The counts are of the inputs generated, not of those tried while shrinking.
 
-The inputs of a function are drawn from its identity and a seed, so they are the same on every run and a report is repeatable. The seed is 0 unless `--seed N` gives another (`bone contracts --evidence`, `bone diff`, `bone patch`); another seed draws other random inputs, and the report names it, so that it can be run again. An input that was tried already is not tried or counted again, so a function over a small domain, such as one that takes an enum, is run on as many inputs as there are. A call may take 100,000 steps; an input on which the function does not finish is discarded.
+The inputs of a function are drawn from its identity and a seed, so they are the same on every run and a report is repeatable. The seed is 0 unless `--seed N` gives another (`bone contracts --evidence`, `bone diff`, `bone patch`); another seed draws other random inputs, and the report names it, so that it can be run again. An input that was tried already is not tried or counted again, so a function over a small domain, such as one that takes an enum, is run on as many inputs as there are. After 800 generated inputs no more are generated, however few of them were new and admitted by `requires`. Decided by the owner on 2026-12-21.
 
-Not run are a function that takes a capability or a function, one with a type parameter that has a trait bound (other type parameters are given `Int64`), and one for which no input satisfied `requires`. A function whose signature or parameter types changed is checked against its contract and not compared. Methods of implementations are not run, and a test is run only for the calls it makes: whether it passes is for `bone test` to say.
+*Limits.* A call may take 1,600,000 steps (@execution-limits), be 10,000 calls deep and use 64 MiB of memory; an input on which the function does not finish within them is discarded, and the report says how many there were (@evidence-status). A test whose calls are recorded may take 160,000,000 steps and use 256 MiB. The inputs of one function, with the calls that make values for them, may take 160,000,000 steps together, and after 40 inputs on which it did not finish no more are tried. Decided by the owner on 2026-12-20. In `bone diff` and `bone patch` the check of a function against its contract and its comparison have these limits each. All of these are counts, not times, so the report is the same on every machine.
+
+Not run are a function that takes a capability or a function, one with a type parameter that has a trait bound (other type parameters are given `Int64`), one for which no input satisfied `requires`, and one for which no value of a parameter's type could be built. A function whose signature or parameter types changed is checked against its contract and not compared. Methods of implementations are not run, and a test is run only for the calls it makes: whether it passes is for `bone test` to say.
 
 All of this is evidence, not proof. `honored` and `same` mean that no input tried showed otherwise; a contract broken, or a difference, only on inputs that neither the tests nor the generator reach is not found. `broken` and `differs` are facts about the input shown. `differs` says nothing about whether the difference is wanted; a change that adds a feature differs on purpose. `--no-behavior` leaves both the check and the comparison out. `bone patch` runs them on the patch it applies; `bone merge` does not run them.
 
@@ -3525,7 +3658,7 @@ A function's changed body is settled when the two versions behaved the same on t
 
 === Summary
 
-A summary ends the report, with a line for each facet callers depend on that changed: public API, effects, authority, contracts and failure (each as compatible, may break callers, unknown). Facets that did not change, and what the entries alone show, such as how many bodies, documentation comments or tests changed, get no line. Two lines are about the runs. `honored:` counts the changed, added and affected functions that honor their contracts on the inputs tried and, where there are any, those that break one, that break one only as before the change, that state no `ensures`, that stop on a defect, and that were not checked. `behavior:` counts the functions that differ, how many of those differ only where the contract is silent, and the functions that are the same and, where there are any, that were not compared. `same behavior, contract kept, not listed:` names the changed functions whose entries were left out. With `--seed N` other than 0, a last line `seed: N` names the seed the inputs were drawn from (@diff-inputs). Without the runs the summary says `behavior: unknown (not analyzed)`. Two packages with the same declarations give the one line `no declaration changes` and no summary. Anything the tool cannot decide is reported as unknown, never as compatible.
+A summary ends the report, with a line for each facet callers depend on that changed: public API, effects, authority, contracts and failure (each as compatible, may break callers, unknown). The `authority:` line counts the capability parameters and the holds added and removed. A line `boundaries:` follows it when the boundaries changed, naming each capability widened or narrowed and the modules: `boundaries: widened for Directory (web.upload); narrowed for Console (ui)`. Facets that did not change, and what the entries alone show, such as how many bodies, documentation comments or tests changed, get no line. Two lines are about the runs. `honored:` counts the changed, added and affected functions, and the unchanged ones checked because a type they take may accept more values, that honor their contracts on the inputs tried and, where there are any, those that break one, that break one only as before the change, that state no `ensures`, that stop on a defect, and that were not checked. `behavior:` counts the functions that differ, how many of those differ only where the contract is silent, and the functions that are the same and, where there are any, those that agreed on the inputs both finished on but finished on fewer in the new version (`1 finishes on fewer inputs`), that were not compared, and that were not run, past the limit of 100 functions (`214 not run`). `same behavior, contract kept, not listed:` names the changed functions whose entries were left out. When a test did not finish while its calls were recorded, in either version, a line says so: `recording the calls of 2 tests did not finish; calls they would have made are not among the inputs`. With `--seed N` other than 0, a last line `seed: N` names the seed the inputs were drawn from (@diff-inputs). Without the runs, with `--no-behavior`, the summary says `behavior: unknown (not analyzed)`. Two packages with the same declarations, those of their dependencies included, and the same boundaries give the one line `no declaration changes` and no summary. When the functions cannot be run at all, `bone diff` prints the reason and no report, and exits with status 1. Anything the tool cannot decide is reported as unknown, never as compatible.
 
 == `bone show`
 
@@ -3555,17 +3688,21 @@ remove <target>
 base fp:<16 hex digits>
 ```
 
-Applying a patch verifies every base fingerprint, splices the operations into the files by declaration span, formats the changed files, and checks the whole patched package. Files are written only if everything succeeds; otherwise nothing is written. The report lists each operation with its old and new fingerprints, the files written, and the contract delta of the change in the format of `bone diff --no-source`: the facet lines, then for each function the patch replaces or adds whether it honors its contract (`contract honored` or `contract broken`, with an input) and, for a replaced one, whether it behaves as before; an unchanged function that behaves differently because of what it calls is listed as `affected`, and a replaced function that kept its contract and behaved as before is named in the summary only. Source lines are never printed: the patch holds the new text. `--no-behavior` leaves the runs out, giving the report of `bone diff --no-source --no-behavior`. A patch that newly breaks a contract is rejected: a function it replaces, adds or affects stops on a contract on an input on which the old version did not stop in the same way. The report is printed in full, with the input, followed by `bone: patch rejected: it breaks the contract of <function> (--accept-broken writes it anyway); nothing was written`. A contract the old version already broke on the same inputs (`as before the change`) does not reject the patch, nor do a difference in behavior, a defect or a function that was not run; those are only reported. `--accept-broken` writes the patch anyway. With `--no-behavior` nothing is run, so nothing is rejected for a contract. `--dry-run` reports, and rejects, the same without writing. A stale fingerprint, an unknown target, a patched package that does not check or a newly broken contract rejects the patch (exit status 1); a malformed patch exits with 2. Two patches that touch different declarations do not conflict; a real conflict shows up as a stale fingerprint or a failed check.
+Applying a patch verifies every base fingerprint, splices the operations into the files by declaration span, formats the changed files, and checks the whole patched package. Files are written only if everything succeeds; otherwise nothing is written. The report lists each operation with its old and new fingerprints, the files written, and the contract delta of the change in the format of `bone diff --no-source`: the facet lines, then for each function the patch replaces or adds whether it honors its contract (`contract honored` or `contract broken`, with an input) and, for a replaced one, whether it behaves as before; an unchanged function that behaves differently because of what it calls, or whose check finds a contract broken on values that a type it takes newly accepts, is listed as `affected`, and a replaced function that kept its contract and behaved as before is named in the summary only. Source lines are never printed: the patch holds the new text. `--no-behavior` leaves the runs out, giving the report of `bone diff --no-source --no-behavior`. A patch that newly breaks a contract is rejected: a function it replaces, adds or affects stops on a contract on an input on which the old version did not stop in the same way. The report is printed in full, with the input, followed by `bone: patch rejected: it breaks the contract of <function> (--accept-broken writes it anyway); nothing was written`. A contract the old version already broke on the same inputs (`as before the change`) does not reject the patch, nor do a difference in behavior, a defect or a function that was not run; those are only reported. `--accept-broken` writes the patch anyway. With `--no-behavior` nothing is run, so nothing is rejected for a contract. `--dry-run` reports, and rejects, the same without writing. The functions run, their inputs and their limits are those of `bone diff` with the package before the patch as the old version and the patched package as the new (@diff-inputs): at most 100 functions in one patch, so a function past the limit is not run and does not reject it, and the summary counts it. Decided by the owner on 2026-12-20. A stale fingerprint, an unknown target, a patched package that does not check or a newly broken contract rejects the patch (exit status 1); a malformed patch exits with 2. Two patches that touch different declarations do not conflict; a real conflict shows up as a stale fingerprint or a failed check. A patch addresses declarations only, so it cannot change the manifest, and a patched package that breaks a boundary (@boundaries) does not check and is rejected like any other.
 
 == `bone merge` and `bone merge-file`
 
 `bone merge [--dry-run] <base> <ours> <theirs> -o <directory>` merges two changes to a package by declaration. Declarations are matched by identity: a declaration changed on one side is taken from that side, identical changes merge, additions and removals carry over, and a declaration changed differently on both sides, or removed on one side and changed on the other, or added on both sides with different text, is a conflict. `use` lines are merged as a set of imported names per file. The merged package is formatted and checked; if it does not check, that is a _semantic conflict_, reported with the declaration each error is in and the side that last changed it. Conflicts are reported in program terms, with each side's contract delta; nothing is written unless the merge is clean.
 
+Under a declaration that a side of a conflict added or removed, the report has the line `holds:` with every capability the declaration holds, as `bone diff` prints it for one that is only in the new or only in the old version: for one added, what it holds in that side; for one removed, what it held in base. A declaration that holds none has no such line. Decided by the owner on 2026-12-21.
+
+The merged package is checked with ours' manifest, so a declaration that breaks one of its boundaries (@boundaries) is a semantic conflict like the others. The manifest is not merged (@packages), so changes to the boundaries are reported instead: when the boundary lines of ours or of theirs widen or narrow a capability relative to base's, judged as `bone diff` judges them on the modules and files of all three versions, the merge reports it, and when theirs changed the boundaries and ours' do not mean the same as theirs', that is a conflict, since theirs' change would be lost. `bone merge-file` cannot see manifests; the check after a git merge enforces them. Decided by the owner on 2026-12-19.
+
 `bone merge-file <base> <ours> <theirs> [<path>]` is the same merge for one file, parse-only, for use as a git merge driver (`*.bone merge=bone` in `.gitattributes`). Conflicting declarations appear whole between conflict markers. Because it cannot see other files, a package must be checked after every git merge. `docs/merging.md` gives the complete rules.
 
 == Inspection and diagnostics <inspection>
 
-`bone inspect` prints the checked program as JSON: syntax, resolved names, types, effects and contract obligations. It is a debugging aid, not an interface: its shape follows the compiler and may change in any version.
+`bone inspect` prints what the compiler found out about a program that checks, as one JSON object: its files, those of its dependencies included; its declarations and lambdas, with the effect row of each function, lambda, test, capability operation and method, declared or inferred; its locals, with their types; every reference, with what it refers to; and the type of every expression, written as source writes types. The prelude's own are left out. A place is a file and byte offsets into it. For a program that does not check, it prints the diagnostics as JSON, as `bone check --diagnostic-format=json` does. It is a debugging aid, not an interface: its shape follows the compiler and may change in any version.
 
 Diagnostics have a stable code, a severity, a message and source locations, in human form or as JSON with `--diagnostic-format=json` (@diagnostics).
 
@@ -3582,10 +3719,12 @@ Diagnostics have a stable code, a severity, a message and source locations, in h
   ([`bone contracts` with `--all`, `--stats`, `--targets`, `--evidence`, `--seed`], [Implemented]),
   ([One declaration and its dependencies: `bone contracts <package> <target>…`, `--calls`], [Implemented]),
   ([`bone diff`, `bone show`, `bone patch`, `bone merge`, `bone merge-file`], [Implemented]),
-  ([Contract check and behavior comparison in `bone diff` and `bone patch`; rejecting a patch that newly breaks a contract], [Implemented]),
+  ([Contract check and behavior comparison in `bone diff`], [Implemented]),
+  ([Contract check and behavior comparison in `bone patch`; rejecting a patch that newly breaks a contract], [Implemented]),
   ([Contract check and behavior comparison in `bone merge`; running methods of implementations], [Planned]),
   ([`bone inspect` as an unversioned debugging aid], [Implemented]),
   ([Diagnostic codes, human and JSON output], [Implemented]),
+  ([Boundaries in `bone contracts`, `bone diff`, `bone patch` and `bone merge`], [Implemented]),
 ))
 
 = Later <later>
@@ -3604,14 +3743,14 @@ These are neither designed nor planned for now. Each line says what the item is 
     ([Graphemes], [User-perceived characters. Code points exist (@text); waits on a program that needs them.]),
     ([Record invariants], [A predicate over a record's fields, checked at construction, like a refined type. `.value` and refined `fails` exist; waits on a design for construction and field assignment.]),
     ([Effect aliases], [One name for a group of effects. Waits on signatures becoming long in real programs.]),
-    ([Package capability policy], [Allowing or denying effects per dependency. Path dependencies exist (@packages); waits on programs that depend on code their authors do not control.]),
+    ([Package capability policy], [Allowing or denying effects per dependency. Boundaries confine capabilities to modules and directories, dependencies included (@boundaries); waits on programs that depend on code their authors do not control.]),
     ([Static proof], [Proving contracts for all executions instead of checking them in each. Waits on the contract surface settling; no prover is planned.]),
     ([Structured concurrency], [Concurrent child tasks with a bounded lifetime, and suspension as an effect. Waits on a WebAssembly host that needs asynchrony.]),
     ([Dependency-qualified identities], [Declaration identities that span forks and vendored copies. A dependency's identities are qualified by its directory relative to the root (@identity); waits on a package registry.]),
     ([Versioned data schemas], [Records with wire-format versions and migrations. Files are a host boundary that persists data (@host-files); waits on programs whose stored data outlives a change of its types.]),
     ([Package registry], [Publishing, signing and fetching packages. Path dependencies exist (@packages); waits on packages shared beyond one repository.]),
     ([Reproducible builds], [Bit-identical outputs from identical inputs, stated as a guarantee. Waits on a release process that needs it.]),
-    ([WebAssembly Component Model], [Interfaces and worlds as the host boundary. The module interface is stable (version 2, @wasm); waits on a host that needs the Component Model.]),
+    ([WebAssembly Component Model], [Interfaces and worlds as the host boundary. The module interface is stable (version 3, @wasm); waits on a host that needs the Component Model.]),
     ([Incremental compilation], [Recompiling only what changed. Waits on compile times that need it.]),
     ([Validated deserialization], [Reading external data into typed values. Refined types that fail with an error exist (@refined), and files deliver texts and bytes (@host-files); waits on a design for parsing them into typed values.]),
     ([Diagnostic repairs], [Machine-applicable repair candidates in diagnostics. Waits on stable diagnostic subjects.]),
@@ -3654,23 +3793,24 @@ type_decl       := "type" NAME type_params? "="
                  | "type" NAME type_params?                 (intrinsic only)
 type_params     := "<" NAME ("," NAME)* ","? ">"
 
-trait           := "trait" NAME "{" (signature effects contract*)* "}"
+trait           := "trait" NAME "{" (member effects contract*)* "}"
 implementation  := "implementation" NAME "for" type
-                   "{" (signature effects contract* measure? block)* "}"
+                   "{" (member effects contract* measure? block)* "}"
 capability      := "capability" NAME (":" NAME)? ("from" NAME ":" "capability" NAME)?
-                   "{" (signature effects contract* (measure? block)?)* "}"
+                   "{" (member authority? effects contract* (measure? block)?)* "}"
                                          (all operations have a block, or none)
 
 function        := signature authority? effects? contract* measure? block
                  | signature effects contract*              (intrinsic only)
 measure         := "decreases" "{" expression "}"
 signature       := "function" NAME fn_params? "(" param_list? ")" "->" type
+member          := "function" NAME "(" param_list? ")" "->" type
 fn_params       := "<" fn_param ("," fn_param)* ","? ">"
 fn_param        := NAME (":" NAME)? | "effects" NAME
 param_list      := param ("," param)* ","?
 param           := NAME ":" mode? type
 mode            := "borrow" | "inout"
-authority       := "authority" "{" "result" "derives_from" NAME "}"
+authority       := "authority" "{" "result" "derives_from" (NAME | "Self") "}"
 effects         := "effects" "{" effect* "}"
 effect          := "pure" | "panic" | "diverge" | NAME
                  | "fails" "<" type ">"
@@ -3852,11 +3992,13 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - Open callbacks in the recursion check: a lambda belongs to its function, and a call through an effect-row callback adds no edge (@recursion).
 - Self-describing built modules, `bone run module.wasm`, and a stable module interface, version 1 (@wasm).
 - A JavaScript host for built modules, `host/bone.mjs` (@wasm).
-- `main` in `host/bone.mjs`, which returns the exit status `bone run` would use, so all four hosts agree on it (@entry).
+- `main` in `host/bone.mjs`, which returns the exit status `bone run` would use, so every host agrees on it (@entry).
 - Standard error: the prelude capability `ErrorConsole`, served by `bone run`, built modules (the import `ErrorConsole.write`, added to module interface version 1) and `host/bone.mjs`, and the field `error_console` of the JSON run result, which is now version 2 (@host, @wasm).
 - Failure raised by the host: a host operation may fail with an error of its row, and may return a capability it mints that derives from its receiver (@host-failure).
 - Directories: the prelude capabilities `ReadDirectory` and `Directory`, granted by name with `bone run --dir=NAME=PATH`, with paths that cannot leave the directory and symbolic links never followed; `subdirectory` and `read_only` attenuate one with a capability the host mints (@host, @host-files).
 - Module interface version 2: an import of an operation that can fail returns an outcome object, a capability the host mints is a handle the module boxes, and the imports of the directory operations; version 1 modules still run (@wasm).
+- Module interface version 3: a module may use the WebAssembly 2.0 feature set, tail calls and exception handling, and its memory's default maximum is 4 GiB instead of 1 GiB; modules of versions 1 and 2 still run (@wasm).
+- `--max-memory=N` for `bone run` and `bone test`: a memory limit of N MiB on the WebAssembly memory. Exceeding the memory limit is reported as `memory limit exceeded` at the entry point, where it was `Wasm memory limit exceeded` at the start of the program's first file (@execution-limits, @wasm).
 - A violated `requires` of an operation of a prelude capability is reported at the program's call (@text).
 - `bone contracts --evidence`: whether each function's contract held when it was run (@evidence-status).
 - `bone contracts --stats` names contracts that say nothing and public functions with no postcondition (@empty-contracts).
@@ -3872,6 +4014,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - The integer functions `bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`, `shift_right_logical`, `min`, `max`, `abs` and `clamp` (@expressions), and the text functions `pad_start` and `ascii_upper` (@text).
 - `bone test` names the false part of a false test, with the operands of a comparison (@tests).
 - `slice(list, start, end)`, a copy of part of a list, written in Bone in the prelude (@lists).
+- Boundaries: `confine` and `deny` lines in `bone.package` say which modules and directories may hold a capability, checked by the compiler (`BONE-BOUNDARY-001` to `-005`) and reported by `bone contracts`, `bone diff` and `bone merge`; decided by the owner on 2026-12-19 (@boundaries).
 
 == Changed
 
@@ -3880,9 +4023,9 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - Failure as an effect and the prelude `Option`, agreed in v0.3, are implemented (@failure, @option).
 - A `fails` line with `when` is a guard, tried in order on entry, whose error is written in full (`AccountError.frozen`); the body no longer restates it (@failure-contracts).
 - `try` covers the outermost operation of its operand only (@calling-try).
-- Loop `invariant` and `decreases` clauses are checked at run time in both back ends (@loops).
+- Loop `invariant` and `decreases` clauses are checked at run time (@loops).
 - An entry point's parameters are the program's inputs: capabilities supplied by the host, and data parameters of any type read from the program arguments (@entry).
-- A refined entry argument is checked by the program itself, in both back ends, and a false predicate is `BONE-RUNTIME-REFINEMENT-VIOLATION` (@entry).
+- A refined entry argument is checked by the program itself, and a false predicate is `BONE-RUNTIME-REFINEMENT-VIOLATION` (@entry).
 - `Console` and `Configuration` are declared in the prelude; the host recognizes them by type, and an entry point that takes another capability does not start (`BONE-RUN-003`, @host).
 - The separators are enforced: a newline between statements, a newline or a comma between `match` and `recover` arms, effect-row entries and contract conditions (@lexical).
 - A line that begins with `-` starts a new `match` or `recover` arm (@patterns).
@@ -3892,7 +4035,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - Function values not bound to a capability are copyable data (@value-semantics).
 - A record, or an enum with no base case, that contains itself is rejected (@records).
 - A text literal's bytes must be well-formed UTF-8, and an escape must name a Unicode scalar value (@lexical).
-- A rendered text writes the control characters other than line feed, carriage return and tab as `\u{h}`, in both back ends and the JavaScript host (@unhandled).
+- A rendered text writes the control characters other than line feed, carriage return and tab as `\u{h}`, in `bone` and the JavaScript host (@unhandled).
 - Every `Int64` overflow, including negating the smallest value, reports `checked Int64 arithmetic overflow` (@expressions).
 - `panic` and failure messages are printed whole (@runtime-errors).
 - A value may be dropped where nothing uses it, including at the end of a loop body, an `if` without `else` and a `()` function; a dropped value that is not `()` and that no call that passes `inout` or has effects produced is rejected (`BONE-TYPE-043`, @expressions).
@@ -3901,7 +4044,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - `bone test` runs the root package's tests only (@packages).
 - Native back ends are left open, without LLVM, instead of ruled out (@later).
 - Callbacks that use capabilities, which v0.3 planned, are deferred past v0.1 (@callbacks, @not-part).
-- The WebAssembly back end frees memory during an entry call by counting references, and decides in-place update by the same rule as the interpreter (@wasm, @runtime-representation, @collection-values).
+- The WebAssembly back end frees memory during an entry call by counting references, and decides in-place update by the rule of @runtime-representation (@wasm, @collection-values).
 - A runtime error in the prelude's own code is located at the call that entered the prelude, in the program's source, as a violated prelude `requires` already was (@runtime-errors).
 - More recursion needs no measure: a name bound by `let` or `let … else` from a part, the value of a `match`, `if` or block whose branches are parts, a call of a pure helper that returns a part of its argument, a call that passes the chosen parameter on unchanged as long as such calls form no cycle, and a one-field variant built around a strict part are parts of a parameter (@recursion).
 - Every violation of the purity rule for predicates is `BONE-CONTRACT-002`, also in a guard and the body of a quantifier, which reported `BONE-EFFECT-010` (@purity).
@@ -3915,6 +4058,14 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - A capability operation with a body taken as a value, other than as the callee of a call, counts as naming a function in the recursion check, through an interface every operation that implements it, decided by the owner on 2026-12-15; passing `counter.next` to a function that calls it put no edge in the graph (@recursion).
 - The recursion check reports reaching its search limit as `BONE-CONTRACT-007`, which `BONE-CONTRACT-006` reported (@recursion).
 - A refined type's predicate is a node of the recursion check's call graph, with an edge to it from every construction and record update of the type and from an entry point whose arguments can hold it. A cycle through a predicate is `BONE-CONTRACT-006` at the type; a predicate that constructed its own type ran until the call-depth limit in the interpreter and was `BONE-WASM-001` in the WebAssembly back end. Decided by the owner on 2026-12-15 (@recursion).
+
+- The WebAssembly backend is the compiler written in Bone, which `bone` embeds, built from a seed; the backend written in C and Binaryen are removed, and so is the front end written in C, and with them `-O`, which `bone build`, `bone run` and `bone test` now refuse until there is an optimizer (@wasm). A false test's conjunct is reported from the module of tests (@tests). Decided by the owner on 2026-12-16 and 2026-12-19.
+- Rules the compilers enforced without this document saying so are stated, decided by the owner on 2026-12-20: trait methods, implementation methods and capability operations have no type parameters and no effect-row parameter, and only a function's type parameter carries a trait bound (@generics, @traits); a function with type parameters or an effect-row parameter cannot call itself by name (`BONE-TYPE-019`, @recursion); and an assignment cannot lose the sources of the capabilities it stores, and a tuple with a part whose sources are not known has none known (`BONE-AUTHORITY-001`, @mutation).
+- `bone run` and `bone test` run WebAssembly only: `bone run` checks the program with the compiler `bone` embeds, builds the module `bone build` would write and runs it, and `bone test` builds the package's module of tests and runs each test; the option `--wasm` is removed, and passing it is a usage error like any unknown option. Decided by the owner on 2026-12-20 (@wasm, @tests).
+- A step of `--max-steps` is one unit of the engine's fuel, about one WebAssembly instruction, and the default limit is 160,000,000,000 steps; the step limit is reported at the entry point, or at the test for `bone test`, and a call of `bone diff` may take 1,600,000 steps. Decided by the owner on 2026-12-20 (@execution-limits, @diff-inputs).
+- `bone patch` runs functions as WebAssembly, as `bone diff` does: only those that a change reaches, and at most 100. Decided by the owner on 2026-12-20 (@bone-patch, @bone-diff).
+- `bone diff` runs functions as WebAssembly. It runs only those that a change reaches, and at most 100; it says on how many inputs a function did not finish, and where only the new version did not; it does not compare a function whose types of parameters, result or error changed, or whose result holds a function or a capability; and it marks an input that a test makes. Decided by the owner on 2026-12-20 (@bone-diff, @diff-inputs).
+- `bone contracts --evidence` runs functions as WebAssembly. It runs those that take `Bytes` too, reads the bounds a refinement states on fields, says on how many inputs a function did not finish or returned, marks an input that a test makes, and has the limits of @diff-inputs. Decided by the owner on 2026-12-20 (@evidence-status, @diff-inputs).
 
 == Removed
 
@@ -3930,6 +4081,9 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - `region` blocks, `open enum` and the `edition` line (@not-part).
 - The interpreter's contract-ignoring policy (@not-part).
 - The `bone effects` command and versioned `bone inspect` schemas (@inspection).
+- The reference interpreter, and with it `bone run --wasm` and `bone test --wasm`: the specification and the program corpus's expected outputs are the reference (@execution-limits, @wasm).
+- The interpreter's value, text and host-call budgets, and the codes `BONE-RUNTIME-NO-MATCH`, `BONE-RUNTIME-TEXT-LIMIT` and `BONE-RUNTIME-HOST-CALL-LIMIT`: matching is exhaustive and the pattern of a `let` without `else` irrefutable, so no value goes unmatched, and `BONE-RUNTIME-VALUE-LIMIT` is the memory limit alone. Decided by the owner on 2026-12-20 (@execution-limits, @codes).
+- Embedding through the compiler's C interface; a program whose entry point needs other capabilities is hosted by a WebAssembly host (@host).
 
 = Diagnostics and conventions <diagnostics>
 
@@ -3943,6 +4097,18 @@ Every diagnostic has a code of the form `BONE-AREA-NNN` (for example `BONE-PARSE
   "locations":[{"file":"chain.bone","start":{"line":2,"column":56},
                 "end":{"line":2,"column":65},"role":"primary"}]}]
 ```
+
+*Spans.* A location covers the span of source it names: for an expression, from its first byte to its last. The span of a parenthesized expression includes its parentheses, so a diagnostic or runtime error at `(a + 1)` in `(a + 1) * 2` is located at the `(`, the multiplication spans from the `(` to the `2`, and the false conjunct `(1 < 2) == (3 < 2)` of a test is shown whole (@tests). Decided by the owner on 2026-12-19. It applies to references too: a name in parentheses is a parenthesized expression, whether it names a local, as `(x)` does, or a declaration, as `(read)` does in `(read)(x)`, so a diagnostic at it, such as an unresolved name, is located at the `(`, and so is the reference to it that `bone inspect` lists (@inspection). Decided by the owner on 2026-12-19.
+
+*Reporting.* Every diagnostic is reported; there is no limit on their number. No two diagnostics have the same code, location and message. An expression whose type cannot be determined because of an error already reported takes any type without further error. An operator, `return` or condition with such an operand reports nothing more: where `e` is such an expression, `e && 5` reports nothing. In a call such an argument fits its parameter, and the rest of the call is still checked: in `f(e, "x")` a wrong `"x"` is reported. Of a call whose callee is such an expression, only the errors inside its arguments are reported. Decided by the owner on 2026-12-21. A written type with an error in it takes any type as well, and so does what is declared with it: the representation of a `distinct` or `refined` type, the target of an implementation, and the errors of an effect row with a wrong `fails<E>`. So none of these is reported when only the wrong type causes it: an entry point's parameter or result (`BONE-ENTRY-003`); the receiver of a method (`BONE-TYPE-021`), or the signature of a method or operation compared with its trait's or interface's (`BONE-TYPE-023`); a method that no type but the wrong target of an implementation has (`BONE-TYPE-021`), or a bound that only such an implementation may satisfy (`BONE-TYPE-022`); a `try`, `fail`, `recover` arm or `fails` line that does not agree with a row that has a wrong `fails<E>` (`BONE-FAIL-002` to `BONE-FAIL-007`); and a `match` without arms on a value whose type may be empty, depending on the wrong type (`BONE-MATCH-001`). What is an error whatever the wrong type stands for is still reported, such as a `borrow` parameter of an entry point, a parameter too many, or a `match` with arms that misses a value. Decided by the owner on 2026-12-21. A command reports its diagnostics in source order: by file in package order (the root package's files, then each dependency's, each package's files in byte order of their paths), then by line and column of the primary location; diagnostics at one location are ordered by code, then by message. Decided by the owner on 2026-12-20.
+
+*Phases.* A package is checked in phases: loading and syntax; names; types, and then boundaries; effects; contracts; dropped values and ownership; recursion. When a phase reports an error, the later phases do not run, so every diagnostic is about the program as written rather than a consequence of an earlier error. Each code belongs to a phase, listed with the code (@codes). Decided by the owner on 2026-12-20.
+
+*Ownership.* Ownership is checked in every function, test and lambda. Each error is reported, except that a moved local is reported once, at its first use after the move. Decided by the owner on 2026-12-20.
+
+*Syntax errors.* After a lexical or syntax error, nothing more is reported, and parsing resumes, at the next line that begins in column 1 with `public`, `private`, `@`, `record`, `enum`, `type`, `capability`, `trait`, `implementation`, `test`, or `function` not followed by `(`. A declaration word that does not start in column 1, such as the `function` of a method in a trait, an implementation or a capability, begins no such line. The part of a file between two such lines therefore has at most one lexical or syntax error, the first one found: a lexical error when there is one, since a file is read into tokens before it is parsed. An error found at the first token of such a line, as when a function's body is missing, is in the part before that line, and parsing resumes at the line. A text, character or raw text literal whose bytes are not well-formed UTF-8 is one `BONE-LEX-007`, at the first byte that is not part of a well-formed sequence. A syntax error's message ends with what was found at its location, `found =`, or `found end of file` at the end; the end of the file is located just after its last byte, at column 1 of the next line when the file ends with a line feed. Decided by the owner on 2026-12-20.
+
+*Words.* A message names a type as source writes it, `Point`, `Option<Int64>`, `()`, `T`, `function(Int64) -> Bool effects { pure }`, and the type of expressions that do not complete as `never`. Messages use the words of this specification. Decided by the owner on 2026-12-20.
 
 Among the type checker's codes, `BONE-TYPE-030` reports named arguments out of declaration order, `BONE-TYPE-031` a record or enum that contains itself, `BONE-TYPE-032` a type argument that is or holds a capability or a function, `BONE-TYPE-033` a type name used as a value, `BONE-TYPE-039` an `inout` marker missing where an argument or receiver is `inout`, or written where it is not, and `BONE-TYPE-040` an implementation declared in neither the package of its trait nor the package of its type (@packages). `BONE-RESOLVE-015` reports a module path that begins with the name of a dependency of its package. `BONE-PARSE-031` reports `inout` written somewhere other than before a call argument or a method call. `BONE-EFFECT-009` reports an implementation method with an effect its trait's method does not declare, and `BONE-EFFECT-011` an operation with an effect its interface's operation does not declare (@traits, @interfaces); `BONE-TYPE-023` reports a capability that does not conform to the interface it names. `BONE-CONTRACT-006` reports a loop that can repeat, or a recursive function, with neither a measure nor `diverge`, lambdas that call each other in a cycle in a function without `diverge`, and a refined type whose predicate lies on a cycle of calls (@loops, @recursion). `BONE-RUN-003` reports an entry point that takes a capability `bone run` does not supply (@host). Among the contract codes, `BONE-CONTRACT-002` reports an impure predicate, including one that calls a function or operation that takes an `inout` argument.
 
@@ -3994,12 +4160,12 @@ Texts, bytes, lists, maps, `for` and quantifiers have these codes:
     ([`BONE-LEX-004`], [A malformed hexadecimal literal.]),
     ([`BONE-LEX-005`], [A malformed character literal: empty, more than one character, or no closing quote on its line.]),
     ([`BONE-LEX-006`], [A malformed `\u{…}` escape, or one whose value is a surrogate or above `0x10FFFF`.]),
-    ([`BONE-LEX-007`], [A text, character or raw text literal whose bytes are not well-formed UTF-8.]),
+    ([`BONE-LEX-007`], [A text, character or raw text literal whose bytes are not well-formed UTF-8: one for the literal, at its first such byte.]),
     ([`BONE-PARSE-028`], [`@intrinsic` on something other than a function or a type.]),
     ([`BONE-PARSE-029`], [A list or map literal that mixes elements and `key: value` entries.]),
     ([`BONE-PARSE-030`], [A malformed `for` or quantifier header, among them a range written with `..=`.]),
     ([`BONE-RESOLVE-014`], [`@intrinsic` outside the prelude.]),
-    ([`BONE-TYPE-020`], [A generic function used as a value.]),
+    ([`BONE-TYPE-020`], [A generic function, or an enum variant with a payload, used as a value.]),
     ([`BONE-TYPE-034`], [A prelude function that is intrinsic or declared several times used as a value; no declaration of an overloaded prelude name such as `length` or `get` takes a first argument of the given type.]),
     ([`BONE-TYPE-035`], [The element, key or value type of a literal cannot be told, an element does not have it, or `[]` and `[:]` are confused.]),
     ([`BONE-TYPE-036`], [Indexing something other than a list, map or bytes, or with an index of the wrong type.]),
@@ -4084,6 +4250,31 @@ Predicates and the arguments a call takes `inout` (decided by the owner on 2026-
   ),
 )
 
+Boundaries (@boundaries, decided by the owner on 2026-12-19) have a family of codes of their own. A malformed `confine` or `deny` line is not one of them: it stops the load, as a malformed `dependency` line does.
+
+#spec-table(
+  (1.25fr, 2.6fr),
+  ([Code], [Meaning]),
+  (
+    ([`BONE-BOUNDARY-001`], [A declaration holds a capability that a manifest line does not allow where it lies.]),
+    ([`BONE-BOUNDARY-002`], [A capability given as an interface that may be held in a place where the capability may not.]),
+    ([`BONE-BOUNDARY-003`], [A manifest line names no capability.]),
+    ([`BONE-BOUNDARY-004`], [A module place matches no module of the packages the manifest names, or a directory place no source file of its package.]),
+    ([`BONE-BOUNDARY-005`], [A `deny` covers the module that declares the capability.]),
+  ),
+)
+
+Type parameters, the recursion of generic functions and the authority of returned values and of places (decided by the owner on 2026-12-20) have these codes:
+
+#spec-table(
+  (1.25fr, 2.6fr),
+  ([Code], [Meaning]),
+  (
+    ([`BONE-PARSE-018`], [A malformed or misplaced list of type parameters and an effect-row parameter: an empty one; a default; `_` as a name; a second effect-row parameter, or a type parameter after it; any on a trait, a capability, a trait method, an implementation method or a capability operation; an effect-row parameter on anything but a function; a trait bound on anything but a function's type parameter, or on an effect-row parameter (@generics, @traits).]),
+    ([`BONE-TYPE-019`], [A function with type parameters or an effect-row parameter that calls itself by name, directly or through functions it calls by name. At the function's name (@recursion).]),
+    ([`BONE-AUTHORITY-001`], [A returned capability whose sources are not exactly the parameter its `authority` clause names, or for `derives_from Self` in a wrapper the wrapper's source (@wrappers); an assignment to a field or tuple element that holds a capability or a bound operation; an assignment to a whole `var` local or `inout` parameter whose type holds one, of a value whose sources are not known or are not those of the value it replaces (@mutation).]),
+  ),
+)
 Reaching a limit of the compiler has a code of its own in each area, as `BONE-RESOLVE-004`, `BONE-EFFECT-004` and `BONE-CONTRACT-004` do for the depth of an expression. The recursion check (decided by the owner on 2026-12-15) has this code:
 
 #spec-table(
@@ -4094,9 +4285,191 @@ Reaching a limit of the compiler has a code of its own in each area, as `BONE-RE
   ),
 )
 
-A mistake is reported once: a function whose body misuses failure is not also reported at its callers. `BONE-FAIL-001`, `-002`, `-003` and `-008` are decided when every function's errors are known, so they follow a file's other type errors, in source order among themselves.
+A mistake is reported once: a function whose body misuses failure is not also reported at its callers. `BONE-FAIL-001`, `-002`, `-003` and `-008` are decided when every function's errors are known.
 
 `bone run` with JSON output prints one `bone.run-result` object, version 2 (outcome, exit status, the program's standard output and standard error in base64 as `console` and `error_console`, diagnostic); `bone test` prints one `bone.test-results` object, version 1 (each test's label, status and diagnostic, and totals; a `false` test also has `"conjunct"`: the `offset`, `line` and `column` of its first false conjunct and, for a comparison, the `operator` and the rendered `left` and `right` operands, or `null` when the second evaluation finds none false). Load and usage failures use `bone.cli-error`.
+
+== Codes <codes>
+
+Every code a command reports is listed here once, with the phase that reports it, or each phase when more than one does, and its meaning, which is the one any table above gives it. Decided by the owner on 2026-12-20.
+
+#spec-table(
+  (1.25fr, 1fr, 2.6fr),
+  ([Code], [Phase], [Meaning]),
+  (
+    ([`BONE-LEX-001`], [loading and syntax], [A byte that begins no token, outside a literal or comment; a NUL byte anywhere, in a literal or comment as well; in a comment, the first byte that is not part of a well-formed UTF-8 sequence (@lexical).]),
+    ([`BONE-LEX-002`], [loading and syntax], [A text literal with no closing quote on its line; a malformed or unterminated raw text literal.]),
+    ([`BONE-LEX-003`], [loading and syntax], [An unknown escape; an unterminated block comment.]),
+    ([`BONE-LEX-004`], [loading and syntax], [A malformed hexadecimal literal.]),
+    ([`BONE-LEX-005`], [loading and syntax], [A malformed character literal: empty, more than one character, or no closing quote on its line.]),
+    ([`BONE-LEX-006`], [loading and syntax], [A malformed `\u{…}` escape, or one whose value is not a Unicode scalar value.]),
+    ([`BONE-LEX-007`], [loading and syntax], [A literal whose bytes are not well-formed UTF-8: one per literal, at the first byte not part of a well-formed sequence.]),
+    ([`BONE-PACKAGE-001`], [loading and syntax], [A package with no source file (@packages).]),
+    ([`BONE-PARSE-001`], [loading and syntax], [A token other than the one the grammar requires, and every other syntax error no code below names: two statements on one line, `is` beside another comparison, an annotation argument that is not a quoted text, a record update or import group that names nothing, a `break` or `continue` outside a loop or not last in its block.]),
+    ([`BONE-PARSE-002`], [loading and syntax], [A `{` without its `}`.]),
+    ([`BONE-PARSE-003`], [loading and syntax], [Something other than a declaration at the top level of a file.]),
+    ([`BONE-PARSE-004`], [loading and syntax], [A file that does not begin with its `module` line.]),
+    ([`BONE-PARSE-006`], [loading and syntax], [An empty list of type arguments, `<>`.]),
+    ([`BONE-PARSE-008`], [loading and syntax], [A clause written twice.]),
+    ([`BONE-PARSE-009`], [loading and syntax], [A function's clauses out of the order `authority`, `effects`, `requires`, `ensures`, `fails`, `decreases`.]),
+    ([`BONE-PARSE-010`], [loading and syntax], [Types nested deeper than the compiler's limit of 256.]),
+    ([`BONE-PARSE-011`], [loading and syntax], [An expression missing where one is required, including a refinement predicate or its error; a `for` or a range `a .. b` used as a value.]),
+    ([`BONE-PARSE-012`], [loading and syntax], [An `if` used as a value without `else`.]),
+    ([`BONE-PARSE-013`], [loading and syntax], [Expressions nested deeper than the compiler's limit of 256.]),
+    ([`BONE-PARSE-016`], [loading and syntax; types], [A malformed pattern (@patterns); a malformed `authority` clause: written twice, on a function whose result is not a capability, or naming something other than a capability parameter or `Self`; a capability's source that is not a capability. The type checker reports a type name among the alternatives of a `recover` arm, and an alternative that matches none of the call's error types.]),
+    ([`BONE-PARSE-017`], [loading and syntax], [`old` or `result` outside an `ensures` clause, or in a `fails` guard; a malformed contract block, or a `fails` block with no line.]),
+    ([`BONE-PARSE-018`], [loading and syntax], [A malformed or misplaced list of type parameters (@generics).]),
+    ([`BONE-PARSE-019`], [loading and syntax], [A clause the declaration cannot have: `authority` on a trait or implementation method; `requires` on an implementation method or on an operation of a capability that implements an interface; `decreases` without a body; a trait or implementation method without `effects`; a capability some of whose operations have bodies and some not.]),
+    ([`BONE-PARSE-020`], [loading and syntax], [A malformed `invariant` or `decreases` clause: empty, badly separated, a measure of more than one expression, a loop with two of either, `invariant` after `decreases`; two `@stable` or two `@intrinsic` annotations on one declaration.]),
+    ([`BONE-PARSE-021`], [loading and syntax], [`borrow` or `inout` anywhere but before a parameter's type; `public`, `private` or an annotation before `test`.]),
+    ([`BONE-PARSE-022`], [loading and syntax], [A statement the parser rejects in a predicate (@purity).]),
+    ([`BONE-PARSE-024`], [loading and syntax], [A tuple type or expression with one element, named elements or more than 16 elements; a tuple index with a leading zero.]),
+    ([`BONE-PARSE-025`], [loading and syntax], [`@entry` with an argument.]),
+    ([`BONE-PARSE-026`], [loading and syntax], [Two `@entry` annotations on one declaration.]),
+    ([`BONE-PARSE-027`], [loading and syntax], [`try` not directly before a call or record update; `recover` without arms (@failure).]),
+    ([`BONE-PARSE-028`], [loading and syntax], [`@intrinsic` on something other than a function or a type.]),
+    ([`BONE-PARSE-029`], [loading and syntax], [A list or map literal that mixes elements and `key: value` entries.]),
+    ([`BONE-PARSE-030`], [loading and syntax], [A malformed `for` or quantifier header.]),
+    ([`BONE-PARSE-031`], [loading and syntax], [`inout` written somewhere other than before a whole call argument or a method call.]),
+    ([`BONE-PARSE-032`], [loading and syntax], [A pattern after `var`.]),
+    ([`BONE-PARSE-033`], [loading and syntax], [A malformed lambda (@lambdas).]),
+    ([`BONE-PARSE-034`], [loading and syntax], [A pattern after `is` that binds names where the test is not a conjunct.]),
+    ([`BONE-RESOLVE-001`], [names], [A declaration whose name, or a test whose label, repeats an earlier one of its module; a record, enum, distinct or refined type, capability or trait named `Int64`, `Bool` or `Text`.]),
+    ([`BONE-RESOLVE-002`], [names; types], [A name that names nothing in scope, including `_` read as a value. The type checker reports a bare name at the top of a `match` arm that is not a variant.]),
+    ([`BONE-RESOLVE-003`], [names], [Two bindings of one name in one scope: two parameters, two names in one pattern, two tests of one expression.]),
+    ([`BONE-RESOLVE-004`], [names], [An expression nested deeper than the compiler's limit of 256, or lambdas nested deeper than 64.]),
+    ([`BONE-RESOLVE-005`], [names], [Two type parameters, or a type parameter and the effect-row parameter, of one declaration with one name.]),
+    ([`BONE-RESOLVE-006`], [names], [A function type whose row names an effect-row parameter its function does not declare.]),
+    ([`BONE-RESOLVE-007`], [names], [An interface, a trait of an implementation or a trait bound that names no capability or trait.]),
+    ([`BONE-RESOLVE-008`], [names], [An import of a module that does not exist.]),
+    ([`BONE-RESOLVE-009`], [names], [An import of a name its module does not declare, or declares ambiguously.]),
+    ([`BONE-RESOLVE-010`], [names], [An import of a private declaration.]),
+    ([`BONE-RESOLVE-011`], [names], [A name imported twice, or ambiguously.]),
+    ([`BONE-RESOLVE-012`], [names], [An imported name that the importing module also declares.]),
+    ([`BONE-RESOLVE-013`], [names], [A module named `bone.prelude`.]),
+    ([`BONE-RESOLVE-014`], [names], [`@intrinsic` outside the prelude, or naming nothing the compiler supplies.]),
+    ([`BONE-RESOLVE-015`], [names], [A module path that begins with the name of a dependency of its package.]),
+    ([`BONE-IDENTITY-001`], [names], [`@stable` on a declaration that is not named and public (@identity).]),
+    ([`BONE-IDENTITY-002`], [names], [A `@stable` token that is empty or holds a character other than an ASCII letter, a digit, `.`, `_`, `-`, `:` or `/`.]),
+    ([`BONE-IDENTITY-003`], [names], [Two `@stable` tokens equal within a package.]),
+    ([`BONE-ENTRY-001`], [names], [An `@entry` function that is not public, has type parameters, has no body or has no declared closed row; it is not counted as an entry point (@entry).]),
+    ([`BONE-ENTRY-002`], [names], [Each valid `@entry` function after the first, in package order.]),
+    ([`BONE-ENTRY-003`], [types], [An entry point whose result is neither `()` nor `Int64`, or with a parameter that is `borrow` or `inout`, or neither a root capability nor data.]),
+    ([`BONE-TYPE-002`], [types], [A value whose type does not fit where it is used: an initializer, an assigned value, an operand; a `panic` message that is not `Text`; a `let … else` block that does not leave.]),
+    ([`BONE-TYPE-003`], [types], [A condition of `if`, `while` or `require`, or a guard, that is not `Bool`.]),
+    ([`BONE-TYPE-004`], [types], [A returned value, or a body, whose type is not the result type; a bare `return` in a function whose result type is not `()`.]),
+    ([`BONE-TYPE-005`], [types], [An argument whose type is not its parameter's.]),
+    ([`BONE-TYPE-006`], [types], [A call with the wrong number of arguments.]),
+    ([`BONE-TYPE-007`], [types], [Expressions, or loops, nested deeper than the compiler's limit of 256.]),
+    ([`BONE-TYPE-008`], [types], [Branches of an `if` or arms of a `match` that do not produce one type.]),
+    ([`BONE-TYPE-009`], [types], [A type that names no type, `_` as a type, type arguments on a type parameter or of the wrong number, a generic type named without them, or `capability` before something other than a capability.]),
+    ([`BONE-TYPE-010`], [types], [A call of something that is not a function.]),
+    ([`BONE-TYPE-011`], [types], [A record literal of a type that is not a record; `with` on a value that is not a record, or a distinct or refined type over one, or that holds a capability or a function.]),
+    ([`BONE-TYPE-012`], [types], [A named argument that names no parameter, a parameter given twice, a positional argument after a named one, or a named argument in a call of a function value.]),
+    ([`BONE-TYPE-013`], [types], [A record field declared twice; a record literal or update with a field that is unknown, missing, given twice or of the wrong type.]),
+    ([`BONE-TYPE-014`], [types], [A variant, or a payload field, declared twice; an unknown variant; a payload argument that is unknown, missing, extra, given twice, of the wrong type or positional after a named one.]),
+    ([`BONE-TYPE-015`], [types], [An operation, or an operation's parameter, declared twice; an unknown operation; an interface constructed; a capability constructed with the wrong source, or whose sources form a cycle (@capabilities, @wrappers).]),
+    ([`BONE-TYPE-016`], [types], [Type arguments that cannot be inferred, written for a declaration that has none, or of the wrong number; a generic distinct or refined type constructed without type arguments.]),
+    ([`BONE-TYPE-017`], [types], [Two different types inferred for one type parameter of a call.]),
+    ([`BONE-TYPE-018`], [types], [A type parameter of a generic call that is not inferred.]),
+    ([`BONE-TYPE-019`], [types], [A function with type parameters or an effect-row parameter that calls itself by name (@recursion).]),
+    ([`BONE-TYPE-020`], [types], [A generic function, or an enum variant with a payload, used as a value.]),
+    ([`BONE-TYPE-021`], [types], [A method call with no trait method for its receiver, or more than one, or whose receiver does not match; a trait method used other than in a call; a trait method whose first parameter is not `self`; a tuple index out of range or not written as a number, or a number used as a record field.]),
+    ([`BONE-TYPE-022`], [types], [A type argument that does not implement the trait of its bound; in a trait's clauses, `Self` for a bound other than the trait (@abstraction-contracts).]),
+    ([`BONE-TYPE-023`], [types], [An implementation that misses a method of its trait, adds one, declares one twice or changes its signature, repeats another implementation, or is for something other than one concrete type: `Int64`, `Bool`, `Text`, `()`, a tuple of concrete types, or a record, enum, distinct or refined type whose type arguments are concrete; a capability that does not conform to the interface it names (@interfaces).]),
+    ([`BONE-TYPE-024`], [types], [A distinct or refined type whose representation is or holds a capability, or is itself through other distinct and refined types; a construction that does not take exactly one positional argument of the representation's type (@distinct, @refined).]),
+    ([`BONE-TYPE-025`], [types], [An assignment to a place not rooted in a `var` or an `inout` parameter (@mutation).]),
+    ([`BONE-TYPE-027`], [types], [Equality of capabilities, of functions, or of values that hold one (@equality).]),
+    ([`BONE-TYPE-028`], [types], [A pattern that binds a name to a value that is not data.]),
+    ([`BONE-TYPE-029`], [types], [An integer literal outside the range of `Int64`.]),
+    ([`BONE-TYPE-030`], [types], [Named arguments out of declaration order.]),
+    ([`BONE-TYPE-031`], [types], [A record or enum that contains itself so that no value of it can exist.]),
+    ([`BONE-TYPE-032`], [types], [A type argument that is or holds a capability or a function; an implementation for such a type of a trait with a clause in which `Self` is, or is inside, a type argument (@abstraction-contracts).]),
+    ([`BONE-TYPE-033`], [types], [A type name used as a value.]),
+    ([`BONE-TYPE-034`], [types], [A prelude function that cannot be a value used as one; an overloaded prelude name with no declaration for the first argument's type.]),
+    ([`BONE-TYPE-035`], [types], [A collection literal whose element, key or value type cannot be told or does not fit, or `[]` and `[:]` confused.]),
+    ([`BONE-TYPE-036`], [types], [Indexing something other than a list, map or bytes, or with an index of the wrong type.]),
+    ([`BONE-TYPE-037`], [types], [A malformed `for` or quantifier source, binding or body (@for, @quantifiers).]),
+    ([`BONE-TYPE-038`], [types], [A list or map written or matched as a record.]),
+    ([`BONE-TYPE-039`], [types], [An `inout` marker missing where an argument or receiver is `inout`, or written where it is not.]),
+    ([`BONE-TYPE-040`], [types], [An implementation declared in neither the package of its trait nor that of its type.]),
+    ([`BONE-TYPE-041`], [types], [An element of a bytes literal, or of `+=` on bytes, that is not an `Int64`, a constant outside 0 to 255, or a character literal of 128 or more (@bytes).]),
+    ([`BONE-TYPE-042`], [types], [A lambda that captures, takes or returns a capability, a bound operation, or a value that holds one.]),
+    ([`BONE-TYPE-043`], [dropped values and ownership], [A value dropped in statement position that may not be dropped silently.]),
+    ([`BONE-MATCH-001`], [types], [A pattern that cannot match the type it is matched against; a `match` that is not exhaustive; an unreachable arm or alternative; an `is` test that always holds (@patterns).]),
+    ([`BONE-MATCH-002`], [types], [A pattern nested deeper than the compiler's limit of 64, or a `match` whose analysis exceeds the compiler's limit.]),
+    ([`BONE-MATCH-003`], [names; types], [Alternatives of a pattern that bind different names (names) or one name with different types (types).]),
+    ([`BONE-MATCH-004`], [types], [A pattern that can fail to match where only an irrefutable one is allowed.]),
+    ([`BONE-FAIL-001`], [types], [A call that can fail not marked with `try` (@failure).]),
+    ([`BONE-FAIL-002`], [types], [`try` on a call or record update that cannot fail.]),
+    ([`BONE-FAIL-003`], [types], [An error that propagates out of a function that does not declare it.]),
+    ([`BONE-FAIL-004`], [types], [`fail`, or the error of a `fails` guard, with a type the function does not declare.]),
+    ([`BONE-FAIL-005`], [types], [`recover` arms not exhaustive for an error type they mention.]),
+    ([`BONE-FAIL-006`], [types], [A `recover` arm that neither yields the call's result type nor leaves, or arms with no common type.]),
+    ([`BONE-FAIL-007`], [types], [An error pattern or `recover` arm that fits no error type of the call, or more than one; a `fails` block on something that cannot fail.]),
+    ([`BONE-FAIL-008`], [types], [A call that can fail where the code must be pure.]),
+    ([`BONE-FAIL-009`], [types], [A type that cannot be an error type.]),
+    ([`BONE-FAIL-010`], [types], [`recover` on a call whose errors are still being inferred.]),
+    ([`BONE-FAIL-011`], [types], [A `recover` arm that names a type that is both the result type and an error type of the call.]),
+    ([`BONE-FAIL-012`], [types], [A guard on the success arm.]),
+    ([`BONE-AUTHORITY-001`], [types], [A returned capability or an assignment whose authority is not the one required (@wrappers, @mutation).]),
+    ([`BONE-BOUNDARY-001`], [boundaries], [A declaration that holds a capability a manifest line does not allow where it lies (@boundaries).]),
+    ([`BONE-BOUNDARY-002`], [boundaries], [A capability given as an interface that may be held where the capability may not.]),
+    ([`BONE-BOUNDARY-003`], [boundaries], [A manifest line that names no capability.]),
+    ([`BONE-BOUNDARY-004`], [boundaries], [A place in a manifest line that matches no module or source file.]),
+    ([`BONE-BOUNDARY-005`], [boundaries], [A `deny` that covers the module that declares the capability.]),
+    ([`BONE-EFFECT-001`], [types; effects], [A malformed row: an effect listed twice, or `pure` with another effect or with an argument.]),
+    ([`BONE-EFFECT-002`], [effects], [A call, or a `panic`, with effects its caller does not declare: one per call, naming them.]),
+    ([`BONE-EFFECT-003`], [effects], [An argument whose effects depend on a capability whose source is not a known capability parameter.]),
+    ([`BONE-EFFECT-004`], [effects], [Expressions nested deeper than the compiler's limit of 256.]),
+    ([`BONE-EFFECT-005`], [effects], [A public function, a capability operation, or a trait or implementation method without an `effects` clause (@rows).]),
+    ([`BONE-EFFECT-006`], [effects], [A function value whose row is not contained in the row its expected type allows (@callbacks).]),
+    ([`BONE-EFFECT-007`], [effects], [A row argument, or a function value given for a function type with a closed row, whose effects depend on a capability.]),
+    ([`BONE-EFFECT-008`], [effects], [A misused effect-row parameter: in a result type, not in its function's row, given an authority, not determined or inferable from a parameter of function type; a callee's row that is still unknown and not in the caller's declared row (@callbacks).]),
+    ([`BONE-EFFECT-009`], [effects], [An implementation method with an effect its trait's method does not declare; a trait method whose effects depend on its parameters or `Self`.]),
+    ([`BONE-EFFECT-010`], [types; effects], [An effect whose authority is missing or is not a capability parameter, such as a path to a declaration.]),
+    ([`BONE-EFFECT-011`], [effects], [An operation with an effect its interface's operation does not declare.]),
+    ([`BONE-CONTRACT-001`], [types; contracts], [A contract condition or loop invariant that is not `Bool`; a measure that is not one `Int64`.]),
+    ([`BONE-CONTRACT-002`], [effects; contracts], [A predicate that breaks the purity rule (@purity).]),
+    ([`BONE-CONTRACT-003`], [loading and syntax; types; effects; contracts], [`old` or `result` where it does not apply: outside `ensures`, in a loop clause, a refinement or a lambda, `old` nested or of `result`; `old(…)` that mentions a name the contract binds.]),
+    ([`BONE-CONTRACT-004`], [effects; contracts], [A predicate nested deeper than the compiler's limit of 256.]),
+    ([`BONE-CONTRACT-006`], [contracts; recursion], [A loop that can repeat with neither a measure nor `diverge` (contracts); recursion with neither, or a cycle through a predicate (@loops, @recursion).]),
+    ([`BONE-CONTRACT-007`], [recursion], [The recursion check's search exceeded the compiler's limit (@recursion).]),
+    ([`BONE-OWNERSHIP-001`], [dropped values and ownership], [A use of a local after its value was moved, or a moved local given a value again (@value-semantics).]),
+    ([`BONE-OWNERSHIP-002`], [dropped values and ownership], [Overlapping places in one call where one is `inout` (@parameter-modes).]),
+    ([`BONE-OWNERSHIP-003`], [dropped values and ownership], [An argument that assigns to, or moves a capability out of, a place its call takes.]),
+    ([`BONE-OWNERSHIP-004`], [dropped values and ownership], [An argument or receiver passed `inout` that is not a place that may be written.]),
+    ([`BONE-OWNERSHIP-005`], [dropped values and ownership], [A capability or bound operation moved in a guard.]),
+    ([`BONE-OWNERSHIP-006`], [dropped values and ownership], [A capability or bound operation moved out of a `borrow` or `inout` parameter.]),
+    ([`BONE-RUN-001`], [`bone run`, `bone build`], [A program with no `@entry` function.]),
+    ([`BONE-RUN-002`], [`bone run`], [An entry point's `Int64` result outside 0 to 255 (@entry).]),
+    ([`BONE-RUN-003`], [`bone run`, `bone build`], [An entry point that takes a capability the host does not supply (@host).]),
+    ([`BONE-FMT-001`], [`bone fmt`], [The formatter's output does not lex, changes the tokens or is not stable: a fault of the formatter.]),
+    ([`BONE-INTERNAL-…`], [any], [A fault of the compiler, including running out of memory, not of the program.]),
+    ([`BONE-RUNTIME-REQUIRE-VIOLATION`], [running], [A `requires` condition that is false at a call.]),
+    ([`BONE-RUNTIME-ENSURE-VIOLATION`], [running], [An `ensures` condition that is false when the function returns.]),
+    ([`BONE-RUNTIME-FAILS-VIOLATION`], [running], [A body that failed with an error no line of its `fails` block allows (@failure-contracts).]),
+    ([`BONE-RUNTIME-REFINEMENT-VIOLATION`], [running], [A value that does not satisfy the predicate of its refined type (@refined).]),
+    ([`BONE-RUNTIME-INVARIANT-VIOLATION`], [running], [A loop's `invariant` that is false at the head of the loop (@loops).]),
+    ([`BONE-RUNTIME-DECREASES-VIOLATION`], [running], [A loop's or a recursion's measure that is negative or no smaller (@loops, @recursion).]),
+    ([`BONE-RUNTIME-PANIC`], [running], [`panic` (@defects).]),
+    ([`BONE-RUNTIME-REACHED-UNREACHABLE`], [running], [Reaching `unreachable` (@defects).]),
+    ([`BONE-RUNTIME-INTEGER-OVERFLOW`], [running], [`Int64` arithmetic whose result does not fit (@expressions).]),
+    ([`BONE-RUNTIME-DIVISION-BY-ZERO`], [running], [`/` or `%` by zero.]),
+    ([`BONE-RUNTIME-INDEX-OUT-OF-RANGE`], [running], [An index or a position outside a list or text (@lists, @text).]),
+    ([`BONE-RUNTIME-BYTE-OUT-OF-RANGE`], [running], [A byte value outside 0 to 255 (@bytes).]),
+    ([`BONE-RUNTIME-KEY-NOT-FOUND`], [running], [Reading a key a map does not hold (@maps).]),
+    ([`BONE-RUNTIME-UNHANDLED-FAILURE`], [running], [A failure that reached the host (@unhandled).]),
+    ([`BONE-RUNTIME-TYPE-INVARIANT`], [running], [A host operation's result or error that is not of a type the operation returns or fails with (@host).]),
+    ([`BONE-RUNTIME-HOST-ERROR`], [running], [A host operation the host could not carry out, with no error the operation declares.]),
+    ([`BONE-RUNTIME-STEP-LIMIT`], [running], [The step limit exceeded (@execution-limits).]),
+    ([`BONE-RUNTIME-CALL-DEPTH-LIMIT`], [running], [The call depth limit exceeded (@execution-limits).]),
+    ([`BONE-RUNTIME-VALUE-LIMIT`], [running], [The memory limit exceeded (@execution-limits).]),
+    ([`BONE-RUNTIME-INTERNAL`], [running], [A fault of the back end or the host, not of the program.]),
+  ),
+)
+
+The "running" phase is `bone run` and `bone test` (@runtime-errors).
 
 == Exit status
 
@@ -4110,7 +4483,7 @@ A mistake is reported once: a function whose body misuses failure is not also re
   ),
 )
 
-An entry point that returns 1 or 2 overlaps with the driver's own statuses; the diagnostic, or the JSON outcome, distinguishes them. A runtime error or an unhandled failure is status 1, and an `Int64` result outside 0 to 255 is `BONE-RUN-002` with status 1, in `bone run`, `bone run --wasm`, `bone run module.wasm` and `main` in `host/bone.mjs` alike.
+An entry point that returns 1 or 2 overlaps with the driver's own statuses; the diagnostic, or the JSON outcome, distinguishes them. A runtime error or an unhandled failure is status 1, and an `Int64` result outside 0 to 255 is `BONE-RUN-002` with status 1, in `bone run`, `bone run module.wasm` and `main` in `host/bone.mjs` alike.
 
 == Naming conventions
 

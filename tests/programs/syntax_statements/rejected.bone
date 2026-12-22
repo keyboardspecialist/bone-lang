@@ -1,0 +1,70 @@
+module programs.syntax_statements.rejected
+
+// test_region_and_modify_are_names: the removed `region` block
+function f() -> () { region outer { let value = 1 } }
+
+// the removed `modify` block
+function f(value: Int64) -> Int64 { modify value { value += 1 } return value }
+
+// test_var_requires_initializer: a typed `var` without an initializer
+function f() -> Int64 { var value: Int64
+value = 1
+return value }
+
+// a typed `var` without an initializer at the end of a block
+function f() -> () { var value: Int64 }
+
+// test_projected_mutation_frontend: a typed `let`, and a `var` without its value
+function annotated() -> () { let value: Int64 = 1 }
+function missing() -> () { var value }
+
+// test_loop_statement_syntax: malformed loops and loop clauses (at least 12 errors)
+function outside() -> () { break continue }
+function payload() -> () { loop { break 1 } }
+function nonfinal() -> () { loop { continue let value = 1 } }
+function missing_body(ready: Bool) -> () { while ready }
+function empty_invariant() -> () { loop invariant {} {} }
+function empty_decreases() -> () { loop decreases {} {} }
+function many_decreases() -> () { loop decreases { 1, 2 } {} }
+function duplicate() -> () { loop invariant { true } invariant { true } {} }
+function order() -> () { loop decreases { 1 } invariant { true } {} }
+function separator() -> () { loop invariant { true false } {} }
+function trailing() -> () { loop invariant { true, } {} }
+
+// test_sequence_separators: the only error: expected a newline between statements
+function f() -> Int64 { let x = 1 return x }
+
+// the only error: expected a newline between statements
+function f(b: Bool) -> Int64 { if b { return 1 } 2 }
+
+// the only error: expected a newline between statements
+function f() -> Int64 { let x = { let y = 1 y } return x }
+
+// the only error: expected a newline or ',' between arms
+function f(b: Bool) -> Bool { match b { true => false false => true } }
+
+// the only error: expected a newline or ',' between arms
+enum E { a, b }
+function g() -> Int64 effects { fails<E> } { fail E.a }
+function f() -> Int64 { try g() recover { a => 1 b => 2 } }
+
+// the only error: expected a newline or ',' between effects
+function f() -> () effects { panic diverge } { panic "x" }
+
+// the only error: expected a newline or ',' between effects
+function f(g: function() -> () effects { panic diverge }) -> () {}
+
+// a comma does not separate statements
+function f() -> Int64 { let x = 1, return x }
+
+// a malformed statement is reported for what it is, not also for the separator before it
+function f() -> () { let r = 0 .. 3 }
+
+// test_for_statement_syntax: a malformed for header
+function f(xs: List<Int64>) -> () { for x xs { } }
+
+// a malformed for header
+function f(xs: List<Int64>) -> () { for in xs { } }
+
+// a malformed for header
+function f(xs: List<Int64>) -> () { for 1 in xs { } }

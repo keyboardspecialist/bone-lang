@@ -1,0 +1,20 @@
+module primitive_names
+
+record Int64 {
+    value: Bool
+}
+
+enum Bool { yes, no }
+
+type Text = distinct Int64
+
+trait Int64 {}
+
+function make() -> Int64 effects { pure } {
+    return 1
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return make()
+}

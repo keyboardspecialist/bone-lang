@@ -1,0 +1,34 @@
+module programs.syntax_generics.accepted
+
+// test_generic_syntax_and_comparison_disambiguation: type arguments and comparisons
+record Box<T> { value: T }
+enum Either<L, R> { left(value: L), right(value: R) }
+function identity<T>(value: T) -> T { return value }
+function sample(a: Int64, b: Int64, c: Int64) -> Bool {
+    let box = Box<Int64> { value = identity<Int64>(1) }
+    let left = Either<Int64, Text>.left(value = box.value)
+    return a < b && b > c
+}
+function function_head(
+    callback: function(Int64) -> Int64 effects { pure },
+) -> Int64 {
+    return identity<function(Int64) -> Int64 effects { pure }>(callback)(1)
+}
+
+// test_effect_row_generic_syntax: effect parameters and effect row tails
+function identity<T>(value: T) -> T effects { pure } { return value }
+function apply<T, effects E>(value: T, callback: function(T) -> T effects E) -> T
+effects { E, service.fixed } { return callback(value) }
+function retain<effects E>(callback: function() -> Int64 effects E) -> Int64
+effects { E } { return identity<function() -> Int64 effects E>(callback)() }
+
+// test_generic_lookahead_recovery_and_spans: `identity<Option<Int64>>(...)` is an application, `a<b && b>c` two comparisons
+function identity<T>(value: T) -> T { return value }
+function comparisons(a: Int64, b: Int64, c: Int64) -> Bool {
+    let value = identity<Option<Int64>>(some(1))
+    return a < b && b > c
+}
+
+// `identity<Int64(1)` is the comparison `identity < Int64(1)`
+function identity<T>(value: T) -> T { return value }
+function sample() -> Int64 { return identity < Int64(1) }

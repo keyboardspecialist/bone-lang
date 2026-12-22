@@ -1,0 +1,2 @@
+generic_recursion_rejected/mutual.bone:3:10: error[BONE-TYPE-019]: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+generic_recursion_rejected/mutual.bone:11:10: error[BONE-TYPE-019]: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name

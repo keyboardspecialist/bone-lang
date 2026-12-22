@@ -26,14 +26,15 @@
       "name": "quote_unescaped",
       "program": "quote_unescaped.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "literal_characters_rejected/quote_unescaped.bone:4:17: error[BONE-LEX-005]: a character literal holds one character; write a text in double quotes\n"
     },
     {
       "name": "nul_escape",
       "program": "nul_escape.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "literal_characters_rejected/nul_escape.bone:4:18: error[BONE-LEX-003]: unsupported escape\n"
+      "stderr": "literal_characters_rejected/nul_escape.bone:4:18: error[BONE-LEX-003]: unknown escape; the escapes are \\n, \\r, \\t, \\\\, \\\", \\' and \\u{h}\n"
     },
     {
       "name": "surrogate",

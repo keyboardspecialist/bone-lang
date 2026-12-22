@@ -1,0 +1,34 @@
+module programs.trait_self_type_rejected.not_named
+
+trait Steps {
+    function step(self: Self) -> Int64 effects { pure }
+}
+
+record Box<T> {
+    content: T,
+}
+
+// The type after `for` is what `Self` stands for, so it cannot name it.
+implementation Steps for Self {
+    function step(self: Self) -> Int64 effects { pure } { return 1 }
+}
+
+implementation Steps for Box<Self> {
+    function step(self: Self) -> Int64 effects { pure } {
+        let other: Self = 1
+        return other
+    }
+}
+
+// `Self` is a whole type: it has no type arguments, and it is no
+// capability's name.
+implementation Steps for Box<Int64> {
+    function step(self: Self) -> Int64 effects { pure } {
+        let other: Self<Int64> = self
+        let named: capability Self = self
+        return 1
+    }
+}
+
+// Outside a trait and an implementation it is no type.
+function outside(value: Self) -> Int64 effects { pure } { return 1 }

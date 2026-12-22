@@ -18,28 +18,19 @@ meaning. [docs/ai-native-workflow-notes.pdf](docs/ai-native-workflow-notes.pdf)
 is the original vision; the specification narrowed it and rejects its process
 layer (attestations, evidence envelopes, `bone verify`; Appendix B).
 
+## v0.1 is done when (owner, 2026-12-20)
+
+- Probes bring back the behavior checks of `diff` and `patch` (done).
+
 ## Now: self-hosting
 
 The focus (owner, 2026-12-15). Each language feature is designed in
 `docs/design/`, approved by the owner, recorded in the specification, then
-built in both back ends with programs in `tests/programs`.
+built with programs in `tests/programs`.
 
 1. **Language features the compiler needs**, as it finds them. Later:
    Swift's rule for `try`, so one `try` covers every failing call in its
    operand.
-2. **The front end in Bone** (`compiler/`), compared with the C compiler on
-   every corpus file (`tests/compiler_front_end.py`). Every check the C
-   front end reports is ported and agrees on the corpus (stages in
-   `compiler/README.md`); the IR itself is not built in Bone yet.
-3. **A back end in Bone** that writes Wasm directly, without Binaryen
-   (draft: `docs/design/bone-wasm-backend.md` on `backend-design`, awaiting the owner).
-   Bootstrap: the C compiler builds the Bone compiler, which rebuilds itself
-   until the output stops changing.
-4. **Real tools** around it, each in both back ends and timed: `grep`, `awk`,
-   `wc`, `sed`, `sort`, `uniq`, `cut`, `head`/`tail`, each compared with the
-   system tool on the same inputs. First a host design: streaming standard
-   input, files over 64 MiB, and no 256-argument limit. `awk` waits on
-   `Float64`.
 
 ## Proposals waiting on the owner
 
@@ -51,7 +42,7 @@ built in both back ends with programs in `tests/programs`.
   call-site `requires` and ranges hold at compile time, no SMT; then an
   authoring experiment on semantic patches (C6).
 - **Stronger contract enforcement** (noted 2026-12-15, not designed): the
-  Bone compiler in `compiler/` is a C transliteration that states almost no
+  compiler in `compiler/` was transliterated from C and states almost no
   contracts (2 of 36 public functions) and threads one `inout` context
   everywhere. Candidates: an `inout` record's write set inferred, shown and
   declared on public functions; public functions state `ensures` or say
@@ -66,37 +57,33 @@ that break a contract only on inputs no caller produces (static checks
 address that). Open:
 
 - `bone merge` does not run the behavior check or merge manifests.
-- `--evidence` and `bone diff` do not run methods, or functions taking a
-  capability or function value.
+- Methods of implementations are not run
+  ([docs/design/probes.md](docs/design/probes.md)); after v0.1.
 - Contract clauses are compared as text; private declarations have no
   identity that survives a rename.
 
-## Known gaps
-
-- Wasm: map keys whose type nests maps keyed by itself still use stack per
-  level; entry arguments nest at most 64 levels; `--max-steps` uses engine
-  fuel, so step limits differ from the interpreter; memory never shrinks.
-- Record-literal fields are evaluated in declaration order, not written
-  order (record literals not yet decided).
-- A trait clause cannot pass a `Self` value to a generic function.
-- The interpreter still moves values the checker marked as moves (`local_use`
-  and its validator); under value semantics both can go.
-- `bone run` accepts at most 256 arguments.
-- No Linux Wasm CI job (Binaryen's Linux release ships only a C++ static
-  library).
-
 ## After v0.1
 
-- **Internal authority** (a later language version, owner, 2026-12-15):
-  capabilities defined by the program, created only by their module,
-  carrying data (a refund limit for one account), narrowed as they are passed
-  down, and flagged by `bone diff` when they spread. It includes callbacks
-  and lambdas that use capabilities. A major direction, designed after
-  self-hosting.
+- **Probes:** comparing two compilers (stage 6), then methods
+  ([docs/design/probes.md](docs/design/probes.md)).
+- **Speed of `bone diff` on `compiler/`** (8.6 s, was 4.5 s): build the two
+  modules in parallel, run functions on several threads (owner, 2026-12-21).
+- **Limits** (owner, 2026-12-21): map keys whose type nests maps keyed by
+  itself use stack per level; entry arguments nest at most 64 levels; Wasm
+  memory never shrinks; `bone run` accepts at most 256 arguments.
+- **Real tools** (`grep`, `wc`, `sed`, `sort`, `uniq`, `cut`, `head`/`tail`,
+  `awk`), each timed against the system tool, after a host design: streaming
+  standard input, files over 64 MiB, no 256-argument limit. `awk` waits on
+  `Float64`. Not part of v0.1 (owner, 2026-12-20).
+- **Internal authority** ([docs/design/internal-authority.md](docs/design/internal-authority.md),
+  decided 2026-12-19): minting in the declaring module, a root `Authority`,
+  data on capabilities, narrowing by contracts, capabilities in callbacks and
+  lambdas. Built after the bootstrap; boundaries are in.
 - Hot reload: the host swaps in a new module between entry calls, refused
   when `bone diff` shows a contract broken; handing state over mid-run later.
-- A mid-level IR of our own, when we want what Binaryen cannot do on linear
-  memory (unboxing, eliding copies, removing redundant checks).
+- An optimizer (`-O`), when the language is feature complete: an IR of our
+  own for unboxing, eliding copies and removing redundant checks, or
+  Binaryen on the back end's output.
 - A native back end; LLVM ruled out.
 - Solver-backed proofs, ghost state, units, concurrency, protocols, FFI and
   the rest of the specification's chapter "Later" and Appendix B.
@@ -105,10 +92,8 @@ address that). Open:
 
 - No formal validation regime: done means it works, has a test and the fast
   suite passes.
-- Until the bootstrap the interpreter defines the semantics; the Wasm backend
-  is tested against it, and compiles the typed IR directly. After it, the
-  specification and the corpus's expected outputs are the reference, and no
-  implementation is privileged (owner, 2026-12-15).
+- The specification and the corpus's expected outputs are the reference, and
+  no implementation is privileged (owner, 2026-12-15).
 - WebAssembly is the first target, not the only one. A second back end is when
   a shared lowered form is introduced.
 - Failure is an effect (`fails<E>`, `try`, `recover`), not a value
@@ -120,7 +105,8 @@ address that). Open:
   reset per entry call.
 - An entry point's non-capability parameters are the program's arguments, in
   order; a bad argument exits 2 before the program starts.
-- After the bootstrap the C compiler stays only as a benchmark to measure the
-  Bone compiler against (owner, 2026-12-15); the Bone compiler is the product.
+- The compiler is written in Bone, and the only C is the host that embeds it;
+  the command line is rewritten in Bone eventually (owner, 2026-12-16). No
+  Wasm GC; an optimizer waits until the language is feature complete.
 - The specification's version is the language's (v0.1). Work happens on
   `v0.1-dev`; `master` moves with the owner's agreement.

@@ -1,0 +1,15 @@
+// A `for` or quantifier header whose source is in parentheses: `bone fmt`
+// sets it off from `in`, which is not a callee there.
+module programs.header_source_in_parentheses
+
+@entry
+public function main(console: capability Console, values: List<Int64>) -> Int64
+effects { console.write<console> } {
+    var total = 0
+    for value in (values) { total += value }
+    for (index, value) in ([(1, 10), (2, 20)]) { total += index * value }
+    for i in (0) .. (3) { total += i }
+    if all value in (values) { value > 0 } { total += 1000 }
+    console.write(to_text(total) + "\n")
+    return 0
+}

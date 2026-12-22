@@ -1,0 +1,30 @@
+module programs.trait_self_type_rejected.holder
+
+// `Self` is a type that holds a capability, with every rule of that type.
+trait Kept {
+    function kept(self: Self) -> Int64 effects { pure }
+}
+
+record Holder {
+    console: capability Console,
+    count: Int64,
+}
+
+function count<T>(value: T) -> Int64 effects { pure } { return 1 }
+
+implementation Kept for Holder {
+    function kept(self: Self) -> Int64 effects { pure } {
+        let none_yet: List<Self> = []
+        let optional = Option<Self>.none
+        let read = function(value: Self) -> Int64 effects { pure } { value.count }
+        return count<Self>(self)
+    }
+}
+
+// The same, with the type written.
+function kept(self: Holder) -> Int64 effects { pure } {
+    let none_yet: List<Holder> = []
+    let optional = Option<Holder>.none
+    let read = function(value: Holder) -> Int64 effects { pure } { value.count }
+    return count<Holder>(self)
+}

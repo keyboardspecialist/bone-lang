@@ -1,0 +1,4 @@
+module programs.session_rejections.entry_borrowed_parameter
+
+capability Console {}
+@entry public function run(console: borrow capability Console) -> () effects { pure } { () }

@@ -1,0 +1,850 @@
+module typecheck
+
+use lexer.{Diagnostic, comes_before}
+use load.{BoundaryItem, BoundaryLine, Manifest}
+use resolved.DeclarationKind
+use syntax.{Span, Type, type_span}
+use types.Ty
+
+// The boundary check (specification, "Boundaries"): once the types check, the
+// `confine` and `deny` lines of the manifests of the package and its
+// dependencies are resolved (BONE-BOUNDARY-003 to -005), and when they all
+// resolve, each declaration that holds a capability where a line does not
+// allow it is reported (-001), and so is each capability given as an
+// interface that may be held where the capability may not (-002).
+
+/// An error of the boundary check, located in a source file or a manifest
+/// by that file's path and bytes, with, for BONE-BOUNDARY-001 and -002, the
+/// manifest line it breaks as a second location: (path, bytes, offset).
+public record Bounded { path: Text, bytes: Bytes, diagnostic: Diagnostic, second: Option<(Text, Bytes, Span)> }
+
+/// The errors of the boundary check, which come in source order of their
+/// files and locations, with those at one location ordered as comes_before
+/// orders them, of those with the same code, location and message only the
+/// first.
+function boundaries_in_source_order(boundaries: List<Bounded>) -> List<Bounded> effects { pure } {
+    let before = function(first: Bounded, second: Bounded) -> Bool { comes_before(first.diagnostic, second.diagnostic) }
+    var ordered: List<Bounded> = []
+    var group: List<Bounded> = []
+    for bounded in boundaries {
+        if length(group) != 0 && (bounded.path != group[0].path || bounded.diagnostic.start != group[0].diagnostic.start) {
+            ordered += sort_by(group, before)
+            group = []
+        }
+        group += [bounded]
+    }
+    ordered += sort_by(group, before)
+    // Of errors with the same code, location and message, only the first.
+    var kept: List<Bounded> = []
+    for bounded in ordered {
+        let last = length(kept) - 1
+        if last < 0 || kept[last].path != bounded.path || before(kept[last], bounded) { kept += [bounded] }
+    }
+    return kept
+}
+
+/// A source file outside the prelude as boundaries see it: its package,
+/// its module and its path below its package's directory.
+record Placed { package: Int64, module_name: Text, path: Text }
+
+/// A capability or a place of a manifest line, resolved: a capability's
+/// declaration, or -1; a module place's package and module path, with
+/// star; a directory place's directory.
+record Resolved { capability_id: Int64, package: Int64, module_name: Text, directory: Option<Text>, star: Bool }
+
+/// What the check works with: the files, and per package, per line, the
+/// line's capabilities and then its places, resolved; reaches[a][b] when
+/// package a depends on b, directly or not, or is b; the capabilities each
+/// type declaration's values hold, once computed.
+record Bounds {
+    files: List<Placed>,
+    resolved: List<List<List<Resolved>>>,
+    reaches: List<List<Bool>>,
+    known: Map<Int64, List<Int64>>,
+}
+
+/// A capability a declaration holds, at an offset of its source.
+record Hold { item: Int64, capability_id: Int64, source: Int64, at: Span }
+
+/// A line a declaration breaks, before the errors are ordered.
+record Violation { source: Int64, at: Span, unit: Int64, line: Int64, code: Int64, message: Text }
+
+/// Checks the boundaries of a build whose types check.
+function check_boundaries(c: inout Checker) -> () effects { pure } {
+    if !(any package in c.build.packages { package.manifest is some(manifest) && length(manifest.boundaries) != 0 }) {
+        return
+    }
+    var b = Bounds { files = placed_files(c), resolved = [], reaches = reaches_of(c), known = [:] }
+    resolve_boundaries(inout c, inout b)
+    if length(c.boundaries) != 0 { return }
+    let holds = collect_holds(c, inout b)
+    report_boundaries(inout c, b, holds)
+}
+
+function placed_files(c: Checker) -> List<Placed> effects { pure } {
+    var files: List<Placed> = []
+    for index in 0 .. c.prelude {
+        let source = c.build.sources[index]
+        var parts: List<Text> = []
+        for span in source.file.module_path { parts += [slice(source.text, span.start, span.end)] }
+        // A lone file is no package: its path is its own.
+        let directory = if source.package >= 0 && source.package < length(c.build.packages) {
+            c.build.packages[source.package].directory + "/"
+        } else {
+            ""
+        }
+        let path = if starts_with(source.path, directory) {
+            slice(source.path, byte_length(directory), byte_length(source.path))
+        } else {
+            source.path
+        }
+        files += [Placed { package = source.package, module_name = join(parts, "."), path }]
+    }
+    return files
+}
+
+function reaches_of(c: Checker) -> List<List<Bool>> effects { pure } {
+    let count = length(c.build.packages)
+    var reaches: List<List<Bool>> = []
+    for from in 0 .. count {
+        var row: List<Bool> = []
+        for to in 0 .. count { row += [from == to] }
+        reaches += [row]
+    }
+    var changed = true
+    var rounds = 0
+    while changed && rounds <= count decreases { count + 1 - rounds } {
+        changed = false
+        rounds += 1
+        for from in 0 .. count {
+            for (_, to) in c.build.packages[from].dependencies {
+                for target in 0 .. count {
+                    if reaches[to][target] && !reaches[from][target] {
+                        reaches[from][target] = true
+                        changed = true
+                    }
+                }
+            }
+        }
+    }
+    return reaches
+}
+
+// Resolving the lines.
+
+function manifest_text(manifest: Manifest, span: Span) -> Text effects { pure } {
+    return slice(manifest.text, span.start, span.end)
+}
+
+/// text cut to at most limit bytes.
+function clipped(text: Text, limit: Int64) -> Text effects { pure } {
+    if byte_length(text) <= limit { return text }
+    var end = limit
+    while end > 0 && !is_boundary(text, end) decreases { end } { end -= 1 }
+    return slice(text, 0, end)
+}
+
+function boundary_error(c: inout Checker, manifest: Manifest, span: Span, code: Text, message: Text) -> ()
+effects { pure }
+{
+    c.boundaries += [Bounded {
+        path = manifest.shown,
+        bytes = manifest.bytes,
+        diagnostic = Diagnostic { code, start = span.start, end = span.end, message = clipped(message, 255) },
+        second = Option.none,
+    }]
+}
+
+/// The package and the module path a path of the manifest of unit names:
+/// a dependency's name first names that dependency.
+function path_package(c: Checker, unit: Int64, path: Text) -> (Int64, Text) effects { pure } {
+    let first = match find(path, ".") {
+        some(at) => at
+        none => byte_length(path)
+    }
+    for (name, package) in c.build.packages[unit].dependencies {
+        if name == slice(path, 0, first) {
+            let rest = if first < byte_length(path) { slice(path, first + 1, byte_length(path)) } else { "" }
+            return (package, rest)
+        }
+    }
+    return (unit, path)
+}
+
+function module_matches(module_name: Text, path: Text, star: Bool) -> Bool effects { pure } {
+    if module_name == path { return true }
+    if !star { return false }
+    return path == "" || starts_with(module_name, path + ".")
+}
+
+function directory_covers(file: Text, directory: Text) -> Bool effects { pure } {
+    return starts_with(file, directory + "/")
+}
+
+function module_exists(b: Bounds, package: Int64, module_name: Text, star: Bool) -> Bool effects { pure } {
+    return any file in b.files { file.package == package && module_matches(file.module_name, module_name, star) }
+}
+
+function place_covers(place: Resolved, unit: Int64, package: Int64, module_name: Text, file: Text) -> Bool effects { pure } {
+    if place.directory is some(directory) { return package == unit && directory_covers(file, directory) }
+    return package == place.package && module_matches(module_name, place.module_name, place.star)
+}
+
+/// The declaration of module in package named name, other than a lambda, a
+/// test or an implementation, or -1.
+function find_declared(c: Checker, b: Bounds, package: Int64, module_name: Text, name: Text) -> Int64 effects { pure } {
+    for id in 0 .. length(c.entries) {
+        let declared = c.entries[id].declared
+        if declared.lambda || declared.kind is test_ | implementation_ || declared.source == c.prelude { continue }
+        let file = b.files[declared.source]
+        if file.package == package && file.module_name == module_name && declared.name == name { return id }
+    }
+    return -1
+}
+
+function prelude_capability(c: Checker, name: Text) -> Int64 effects { pure } {
+    for id in 0 .. length(c.entries) {
+        let declared = c.entries[id].declared
+        if declared.source != c.prelude || declared.lambda || declared.kind != DeclarationKind.capability_ { continue }
+        if declared.exported && declared.name == name { return id }
+    }
+    return -1
+}
+
+function kind_word(kind: DeclarationKind) -> Text effects { pure } {
+    return match kind {
+        record_ => "record"
+        enum_ => "enum"
+        type_ => "type"
+        capability_ => "capability"
+        trait_ => "trait"
+        implementation_ => "implementation"
+        function_ => "function"
+        test_ => "test"
+    }
+}
+
+/// Resolves the lines of every manifest, in package and line order, and
+/// reports what they name that is not there.
+function resolve_boundaries(c: inout Checker, b: inout Bounds) -> () effects { pure } {
+    for unit in 0 .. length(c.build.packages) {
+        let some(manifest) = c.build.packages[unit].manifest else {
+            b.resolved += [[]]
+            continue
+        }
+        var lines: List<List<Resolved>> = []
+        for line in manifest.boundaries {
+            var items: List<Resolved> = []
+            for item in line.capabilities { items += [resolve_capability(inout c, b, unit, manifest, item)] }
+            for item in line.places { items += [resolve_place(inout c, b, unit, manifest, item)] }
+            lines += [items]
+            if !line.confine { deny_declaring(inout c, b, unit, manifest, line, items) }
+        }
+        b.resolved += [lines]
+    }
+}
+
+function unresolved() -> Resolved effects { pure } {
+    return Resolved { capability_id = -1, package = -1, module_name = "", directory = Option.none, star = false }
+}
+
+function resolve_capability(c: inout Checker, b: Bounds, unit: Int64, manifest: Manifest, item: BoundaryItem) -> Resolved
+effects { pure }
+{
+    let path = manifest_text(manifest, item.path)
+    let name = manifest_text(manifest, item.name)
+    let at = item.span
+    var capability_id = -1
+    if path == "" {
+        capability_id = prelude_capability(c, name)
+        if capability_id < 0 {
+            boundary_error(inout c, manifest, at, "BONE-BOUNDARY-003",
+                name + " is not a capability of the prelude; a declared capability is named module::" + name)
+        }
+    } else {
+        let (target, rest) = path_package(c, unit, path)
+        if rest == "" || !module_exists(b, target, rest, false) {
+            boundary_error(inout c, manifest, at, "BONE-BOUNDARY-003",
+                "no module " + path + " for the capability " + path + "::" + name)
+        } else {
+            let found = find_declared(c, b, target, rest, name)
+            if found < 0 {
+                boundary_error(inout c, manifest, at, "BONE-BOUNDARY-003", "module " + path + " declares no " + name)
+            } else if kind_of(c, found) != DeclarationKind.capability_ {
+                boundary_error(inout c, manifest, at, "BONE-BOUNDARY-003",
+                    path + "::" + name + " is a " + kind_word(kind_of(c, found)) + ", not a capability")
+            } else {
+                capability_id = found
+            }
+        }
+    }
+    return unresolved() with { capability_id }
+}
+
+function resolve_place(c: inout Checker, b: Bounds, unit: Int64, manifest: Manifest, item: BoundaryItem) -> Resolved
+effects { pure }
+{
+    let path = manifest_text(manifest, item.path)
+    let at = item.span
+    if item.directory {
+        if !(any file in b.files { file.package == unit && directory_covers(file.path, path) }) {
+            boundary_error(inout c, manifest, at, "BONE-BOUNDARY-004",
+                "no source file of the package is under \"" + path + "\"")
+        }
+        return unresolved() with { directory = Option.some(path) }
+    }
+    let (target, rest) = path_package(c, unit, path)
+    if !((rest != "" || item.star) && module_exists(b, target, rest, item.star)) {
+        boundary_error(inout c, manifest, at, "BONE-BOUNDARY-004",
+            if item.star { "no module is " + path + " or below it" } else { "no module " + path })
+    }
+    return unresolved() with { package = target, module_name = rest, star = item.star }
+}
+
+/// Reports each capability a `deny` line names whose declaring module the
+/// line covers.
+function deny_declaring(c: inout Checker, b: Bounds, unit: Int64, manifest: Manifest, line: BoundaryLine,
+    items: List<Resolved>) -> ()
+effects { pure }
+{
+    let count = length(line.capabilities)
+    for offset in 0 .. count {
+        let capability_id = items[offset].capability_id
+        if capability_id < 0 || in_prelude(c, capability_id) { continue }
+        let declaring = b.files[c.entries[capability_id].declared.source]
+        var covered = false
+        for place in slice(items, count, length(items)) {
+            for file in b.files {
+                if covered || file.package != declaring.package || file.module_name != declaring.module_name { continue }
+                covered = place_covers(place, unit, declaring.package, declaring.module_name, file.path)
+            }
+        }
+        if covered {
+            boundary_error(inout c, manifest, line.span, "BONE-BOUNDARY-005",
+                "this line denies " + manifest_text(manifest, line.capabilities[offset].span)
+                + " in its declaring module " + declaring.module_name + ", which may always hold it")
+        }
+    }
+}
+
+// What declarations hold.
+
+/// How deep types may nest where the check looks into them: a limit no
+/// real type reaches.
+function nesting() -> Int64 effects { pure } {
+    return 4096
+}
+
+/// value added to the ascending set.
+function added(set: List<Int64>, value: Int64) -> List<Int64> effects { pure } {
+    var at = 0
+    while at < length(set) && set[at] < value decreases { length(set) - at } { at += 1 }
+    if at < length(set) && set[at] == value { return set }
+    return slice(set, 0, at) + [value] + slice(set, at, length(set))
+}
+
+function united(set: List<Int64>, more: List<Int64>) -> List<Int64> effects { pure } {
+    var result = set
+    for value in more { result = added(result, value) }
+    return result
+}
+
+/// Whether a top-level declaration holds anything: a function, an
+/// implementation, a test or a capability that is not an interface,
+/// outside the prelude.
+function holder(c: Checker, item: Int64) -> Bool effects { pure } {
+    if item < 0 || in_prelude(c, item) || c.entries[item].declared.lambda { return false }
+    return match kind_of(c, item) {
+        function_ | implementation_ | test_ => true
+        capability_ => !is_interface(c, item)
+        _ => false
+    }
+}
+
+/// The type a type is written as in the source of a declaration, as the
+/// checker resolved it.
+function written_of(c: Checker, declaration: Int64, written: Type) -> Ty effects { pure } {
+    let span = type_span(written)
+    return match get(c.written, (c.entries[declaration].declared.source, span.start, span.end)) {
+        some(ty) => ty
+        none => Ty.unknown
+    }
+}
+
+/// The capabilities the fields, payloads or representation of a type
+/// declaration hold; active are the declarations being looked into.
+function definition_capabilities(c: Checker, declaration: Int64, active: List<Int64>, depth: Int64) -> List<Int64>
+effects { pure }
+decreases { depth }
+{
+    if depth <= 0 { return [] }
+    if declaration < 0 || declaration >= length(c.entries) || any other in active { other == declaration } { return [] }
+    if kind_of(c, declaration) == DeclarationKind.capability_ { return [declaration] }
+    if c.entries[declaration].declared.lambda { return [] }
+    let inner = active + [declaration]
+    var set: List<Int64> = []
+    match c.entries[declaration].tree.item {
+        record_item(_, _, fields) => {
+            for field in fields {
+                set = united(set, inner_capabilities(c, written_of(c, declaration, field.written), inner, depth - 1))
+            }
+        }
+        enum_item(_, _, variants) => {
+            for variant in variants {
+                let some(fields) = variant.fields else { continue }
+                for field in fields {
+                    set = united(set, inner_capabilities(c, written_of(c, declaration, field.written), inner, depth - 1))
+                }
+            }
+        }
+        type_item(_, _, _) => { set = inner_capabilities(c, c.representations[declaration], inner, depth - 1) }
+        _ => ()
+    }
+    return set
+}
+
+/// The capabilities that occur in a type written in a type declaration.
+function inner_capabilities(c: Checker, ty: Ty, active: List<Int64>, depth: Int64) -> List<Int64>
+effects { pure }
+decreases { depth }
+{
+    if depth <= 0 { return [] }
+    return match ty {
+        nominal(declaration) | applied(declaration, _) => definition_capabilities(c, declaration, active, depth - 1)
+        tuple(elements) => {
+            var set: List<Int64> = []
+            for element in elements { set = united(set, inner_capabilities(c, element, active, depth - 1)) }
+            set
+        }
+        operation(declaration, _) => [declaration]
+        _ => []
+    }
+}
+
+/// The capabilities that occur in a type a declaration holds: type arguments
+/// are data.
+function capabilities_of(c: Checker, b: inout Bounds, ty: Ty, depth: Int64) -> List<Int64>
+effects { pure }
+decreases { depth }
+{
+    if depth <= 0 { return [] }
+    return match ty {
+        nominal(declaration) | applied(declaration, _) => {
+            if get(b.known, declaration) is some(known) {
+                known
+            } else {
+                let found = definition_capabilities(c, declaration, [], nesting())
+                b.known[declaration] = found
+                found
+            }
+        }
+        tuple(elements) => {
+            var set: List<Int64> = []
+            for element in elements { set = united(set, capabilities_of(c, inout b, element, depth - 1)) }
+            set
+        }
+        operation(declaration, _) => [declaration]
+        _ => []
+    }
+}
+
+/// The holds of a type at a span of the source of item, a top-level
+/// declaration.
+function holds_of(c: Checker, b: inout Bounds, item: Int64, ty: Ty, at: Span) -> List<Hold> effects { pure } {
+    if !holder(c, item) { return [] }
+    var holds: List<Hold> = []
+    let source = c.entries[item].declared.source
+    for capability_id in capabilities_of(c, inout b, ty, nesting()) { holds += [Hold { item, capability_id, source, at }] }
+    return holds
+}
+
+/// The top-level declaration of source written around start, or -1.
+function top_at(tops: Map<Int64, List<(Int64, Int64, Int64)>>, source: Int64, start: Int64) -> Int64 effects { pure } {
+    let some(written) = get(tops, source) else { return -1 }
+    for (first, end, id) in written {
+        if start >= first && start < end { return id }
+    }
+    return -1
+}
+
+function top_declarations(c: Checker) -> Map<Int64, List<(Int64, Int64, Int64)>> effects { pure } {
+    var tops: Map<Int64, List<(Int64, Int64, Int64)>> = [:]
+    for id in 0 .. length(c.entries) {
+        let declared = c.entries[id].declared
+        if declared.lambda { continue }
+        let known = match get(tops, declared.source) {
+            some(list) => list
+            none => []
+        }
+        tops[declared.source] = known + [(declared.whole.start, declared.whole.end, id)]
+    }
+    return tops
+}
+
+/// What every declaration outside the prelude holds, each capability once,
+/// where it first holds it, ordered by declaration and capability: the types
+/// of its expressions, its locals and the parts of its patterns written `_`,
+/// its results, its operations' and methods' results and its source.
+function collect_holds(c: Checker, b: inout Bounds) -> List<Hold> effects { pure } {
+    let tops = top_declarations(c)
+    var holds: List<Hold> = []
+    for ((source, start, end), (_, ty)) in c.expressions {
+        if source == c.prelude || !(ty is nominal(_) | applied(_, _) | tuple(_) | operation(_, _)) { continue }
+        holds += holds_of(c, inout b, top_at(tops, source, start), ty, Span { start, end })
+    }
+    for id in 0 .. length(c.resolution.locals) {
+        let local = c.resolution.locals[id]
+        if local.source == c.prelude || local.owner < 0 { continue }
+        holds += holds_of(c, inout b, c.entries[local.owner].owner, c.locals[id], local.span)
+    }
+    // The parts of a pattern written `_`, which bind no local.
+    for ((source, start, end), (ty, _, _)) in c.patterns {
+        if source == c.prelude || end != start + 1 || slice(c.build.sources[source].text, start, end) != "_" {
+            continue
+        }
+        if !(ty is nominal(_) | applied(_, _) | tuple(_) | operation(_, _)) { continue }
+        holds += holds_of(c, inout b, top_at(tops, source, start), ty, Span { start, end })
+    }
+    for id in 0 .. length(c.entries) {
+        let entry = c.entries[id]
+        if entry.declared.source == c.prelude { continue }
+        if entry.declared.lambda || entry.tree.item is function_item(_) {
+            let result = function_of(c, id).result
+            holds += holds_of(c, inout b, entry.owner, c.definitions[id], type_span(result))
+            continue
+        }
+        let members = match entry.tree.item {
+            capability_item(_, _, written_source, operations) => {
+                if written_source is some(parameter) {
+                    holds += holds_of(c, inout b, id, written_of(c, id, parameter.written), parameter.name)
+                }
+                operations
+            }
+            trait_item(_, methods) | implementation_item(_, _, methods) => methods
+            _ => []
+        }
+        for member in members {
+            holds += holds_of(c, inout b, id, written_of(c, id, member.result), type_span(member.result))
+        }
+    }
+    let ordered = sort_by(holds, function(left: Hold, right: Hold) -> Bool effects { pure } {
+        left.item < right.item || (left.item == right.item && (left.capability_id < right.capability_id
+            || (left.capability_id == right.capability_id && left.at.start < right.at.start)))
+    })
+    var kept: List<Hold> = []
+    for hold in ordered {
+        let count = length(kept)
+        if count != 0 && kept[count - 1].item == hold.item && kept[count - 1].capability_id == hold.capability_id { continue }
+        kept += [hold]
+    }
+    return kept
+}
+
+// Reporting.
+
+/// The lines that do not allow capability in the file of the source at index
+/// file, in package and line order.
+function broken_lines(c: Checker, b: Bounds, capability_id: Int64, file: Int64) -> List<(Int64, Int64)> effects { pure } {
+    let place = b.files[file]
+    if !in_prelude(c, capability_id) {
+        let declaring = b.files[c.entries[capability_id].declared.source]
+        if declaring.package == place.package && declaring.module_name == place.module_name { return [] }
+    }
+    var broken: List<(Int64, Int64)> = []
+    for unit in 0 .. length(c.build.packages) {
+        let some(manifest) = c.build.packages[unit].manifest else { continue }
+        if length(manifest.boundaries) == 0 || !b.reaches[unit][place.package] { continue }
+        var inside = false
+        var naming: List<(Int64, Bool, Bool)> = []
+        for index in 0 .. length(manifest.boundaries) {
+            let line = manifest.boundaries[index]
+            let items = b.resolved[unit][index]
+            let count = length(line.capabilities)
+            if !(any offset in 0 .. count { items[offset].capability_id == capability_id }) { continue }
+            let covers = any offset in count .. length(items) {
+                place_covers(items[offset], unit, place.package, place.module_name, place.path)
+            }
+            if line.confine { inside = inside || covers }
+            naming += [(index, line.confine, covers)]
+        }
+        for (index, confine, covers) in naming {
+            let breaks = if confine { !inside } else { covers }
+            if breaks { broken += [(unit, index)] }
+        }
+    }
+    return broken
+}
+
+/// The manifest's name in messages: its path relative to the root
+/// package's directory.
+function manifest_name(c: Checker, unit: Int64) -> Text effects { pure } {
+    if unit == 0 { return "bone.package" }
+    return relative_path(c.build.packages[0].directory, c.build.packages[unit].directory) + "/bone.package"
+}
+
+/// The path of to relative to from, both directories named the same way.
+function relative_path(from: Text, to: Text) -> Text effects { pure } {
+    let left = split(from, "/")
+    let right = split(to, "/")
+    var common = 0
+    while common < length(left) && common < length(right) && left[common] == right[common]
+    decreases { length(left) - common } {
+        common += 1
+    }
+    var parts: List<Text> = []
+    for _ in common .. length(left) { parts += [".."] }
+    return join(parts + slice(right, common, length(right)), "/")
+}
+
+/// The text of a line from its first place to its last.
+function places_text(manifest: Manifest, line: BoundaryLine) -> Text effects { pure } {
+    let first = line.places[0].span.start
+    let last = line.places[length(line.places) - 1].span.end
+    return slice(manifest.text, first, last)
+}
+
+/// The capability as the line writes it.
+function written_capability(manifest: Manifest, line: BoundaryLine, items: List<Resolved>, capability_id: Int64) -> Text
+effects { pure }
+{
+    for offset in 0 .. length(line.capabilities) {
+        if items[offset].capability_id == capability_id { return manifest_text(manifest, line.capabilities[offset].span) }
+    }
+    return "?"
+}
+
+/// `module::name`, or the bare name of a declaration of the prelude: a
+/// test by its label as written, an implementation by the words after
+/// `implementation`.
+function declaration_name(c: Checker, b: Bounds, item: Int64) -> Text effects { pure } {
+    let declared = c.entries[item].declared
+    let text = slice(c.build.sources[declared.source].text, declared.span.start, declared.span.end)
+    if declared.source == c.prelude { return text }
+    let name = if declared.kind == DeclarationKind.test_ { text } else { collapsed(text, declared.kind) }
+    return b.files[declared.source].module_name + "::" + name
+}
+
+/// The text with each run of blanks one space and none around it, and an
+/// implementation's keyword left out.
+function collapsed(text: Text, kind: DeclarationKind) -> Text effects { pure } {
+    let bytes = to_bytes(text)
+    var start = 0
+    let keyword = "implementation"
+    if kind == DeclarationKind.implementation_ && length(bytes) > byte_length(keyword) && starts_with(text, keyword)
+        && bytes[byte_length(keyword)] is ' ' | '\t' | '\r' | '\n' {
+            start = byte_length(keyword)
+        }
+    var words: List<Text> = []
+    var word = start
+    for index in start .. length(bytes) + 1 {
+        if index < length(bytes) && !(bytes[index] is ' ' | '\t' | '\r' | '\n') { continue }
+        if word < index { words += [slice(text, word, index)] }
+        word = index + 1
+    }
+    return join(words, " ")
+}
+
+/// Reports the lines declarations break by what they hold, and the
+/// capabilities given as interfaces held where they may not be, in source
+/// order.
+function report_boundaries(c: inout Checker, b: Bounds, holds: List<Hold>) -> () effects { pure } {
+    var violations: List<Violation> = []
+    for hold in holds {
+        let file = c.entries[hold.item].declared.source
+        let name = clipped(declaration_name(c, b, hold.item), 159)
+        for (unit, index) in broken_lines(c, b, hold.capability_id, file) {
+            let some(manifest) = c.build.packages[unit].manifest else { continue }
+            let line = manifest.boundaries[index]
+            let written = clipped(written_capability(manifest, line, b.resolved[unit][index], hold.capability_id), 127)
+            let rule = clipped(clipped(manifest_name(c, unit), 127) + ":" + to_text(line.number)
+                + (if line.confine { " confines to " } else { " denies in " })
+                + clipped(places_text(manifest, line), 159), 199)
+            violations += [Violation {
+                source = hold.source,
+                at = hold.at,
+                unit,
+                line = index,
+                code = 1,
+                message = clipped(kind_word(kind_of(c, hold.item)) + " " + name + " holds capability " + written
+                    + ", which " + rule, 255),
+            }]
+        }
+    }
+    for (source, at, interface, capability_id) in c.interface_coercions {
+        if source == c.prelude || !named(c, b, capability_id) { continue }
+        for file in 0 .. length(b.files) {
+            if length(broken_lines(c, b, interface, file)) != 0 { continue }
+            let broken = broken_lines(c, b, capability_id, file)
+            if length(broken) == 0 { continue }
+            let (unit, index) = broken[0]
+            let some(manifest) = c.build.packages[unit].manifest else { break }
+            let line = manifest.boundaries[index]
+            let written = clipped(written_capability(manifest, line, b.resolved[unit][index], capability_id), 127)
+            violations += [Violation {
+                source,
+                at,
+                unit,
+                line = index,
+                code = 2,
+                message = clipped("capability " + written + " given as capability "
+                    + clipped(declaration_name(c, b, interface), 159) + ", which " + b.files[file].module_name
+                    + " may hold, where " + clipped(manifest_name(c, unit), 127) + ":" + to_text(line.number)
+                    + (if line.confine { " confines " } else { " denies " }) + written
+                    + (if line.confine { " to " } else { " in " }) + clipped(places_text(manifest, line), 159), 255),
+            }]
+            break
+        }
+    }
+    let ordered = sort_by(violations, function(left: Violation, right: Violation) -> Bool effects { pure } {
+        if left.source != right.source { return left.source < right.source }
+        if left.at.start != right.at.start { return left.at.start < right.at.start }
+        if left.unit != right.unit { return left.unit < right.unit }
+        if left.line != right.line { return left.line < right.line }
+        return left.code < right.code
+    })
+    for violation in ordered {
+        let some(manifest) = c.build.packages[violation.unit].manifest else { continue }
+        let source = c.build.sources[violation.source]
+        c.boundaries += [Bounded {
+            path = source.shown,
+            bytes = source.bytes,
+            diagnostic = Diagnostic {
+                code = if violation.code == 1 { "BONE-BOUNDARY-001" } else { "BONE-BOUNDARY-002" },
+                start = violation.at.start,
+                end = violation.at.end,
+                message = violation.message,
+            },
+            second = Option.some((manifest.shown, manifest.bytes, manifest.boundaries[violation.line].span)),
+        }]
+    }
+}
+
+/// Whether some line names the capability.
+function named(c: Checker, b: Bounds, capability_id: Int64) -> Bool effects { pure } {
+    return any lines in b.resolved { any items in lines { any item in items { item.capability_id == capability_id } } }
+}
+
+// What the contract tools need: what declarations hold, and what the root's
+// lines mean.
+
+/// A capability a top-level declaration of the root package holds: the
+/// declaration, by its source and its place among the declarations of the
+/// source, and the capability, named as the root's manifest would name it.
+public record HeldBy { source: Int64, index: Int64, name: Text }
+
+/// A file outside the prelude as the root's lines see it: the qualifier of
+/// its package (its directory relative to the root's, empty for the root),
+/// its module, its path below its package's directory, and its module as
+/// the root's manifest names it.
+public record FilePlace { qualifier: Text, module_name: Text, path: Text, shown: Text }
+
+/// A capability a line of the root's manifest names: its name, and for
+/// one not of the prelude the qualifier and the module of its declaration.
+public record NamedCapability { name: Text, declared: Option<(Text, Text)> }
+
+/// A place of a line of the root's manifest: a directory of the root
+/// package, or a module of the package with qualifier, with star.
+public record LinePlace { qualifier: Text, module_name: Text, directory: Option<Text>, star: Bool }
+
+/// A line of the root's manifest, resolved: whether it confines, the
+/// capabilities it names, as indexes into BoundaryFacts.capabilities, and
+/// its places.
+public record LineMeaning { confine: Bool, capabilities: List<Int64>, places: List<LinePlace> }
+
+/// What a program's boundaries are to the contract tools: what each
+/// top-level declaration of the root package holds, ordered by declaration
+/// and capability; the capabilities the root's lines name, in the order
+/// they first name them; the lines, in manifest order; the files outside
+/// the prelude.
+public record BoundaryFacts {
+    held: List<HeldBy>,
+    capabilities: List<NamedCapability>,
+    lines: List<LineMeaning>,
+    files: List<FilePlace>,
+}
+
+/// The facts of a build whose types and boundaries check.
+function boundary_facts(c: Checker) -> BoundaryFacts effects { pure } {
+    var b = Bounds { files = placed_files(c), resolved = [], reaches = reaches_of(c), known = [:] }
+    var held: List<HeldBy> = []
+    for hold in collect_holds(c, inout b) {
+        let declared = c.entries[hold.item].declared
+        if c.build.sources[declared.source].package != 0 { continue }
+        held += [HeldBy { source = declared.source, index = declared.index, name = capability_name(c, b, hold.capability_id) }]
+    }
+    var files: List<FilePlace> = []
+    for file in b.files {
+        files += [FilePlace {
+            qualifier = qualifier_of(c, file.package),
+            module_name = file.module_name,
+            path = file.path,
+            shown = module_as_root_names_it(c, file.package, file.module_name),
+        }]
+    }
+    var capabilities: List<NamedCapability> = []
+    var lines: List<LineMeaning> = []
+    if length(c.build.packages) != 0 && c.build.packages[0].manifest is some(manifest) && length(manifest.boundaries) != 0 {
+        var scratch = c
+        resolve_boundaries(inout scratch, inout b)
+        for index in 0 .. length(manifest.boundaries) {
+            let line = manifest.boundaries[index]
+            let items = b.resolved[0][index]
+            let count = length(line.capabilities)
+            var named: List<Int64> = []
+            for offset in 0 .. count {
+                let capability_id = items[offset].capability_id
+                let name = capability_name(c, b, capability_id)
+                var found = 0
+                while found < length(capabilities) && capabilities[found].name != name decreases { length(capabilities) - found } {
+                    found += 1
+                }
+                if found == length(capabilities) {
+                    let declared = if in_prelude(c, capability_id) { Option.none } else {
+                        let file = b.files[c.entries[capability_id].declared.source]
+                        Option.some((qualifier_of(c, file.package), file.module_name))
+                    }
+                    capabilities += [NamedCapability { name, declared }]
+                }
+                named += [found]
+            }
+            var places: List<LinePlace> = []
+            for offset in count .. length(items) {
+                let item = items[offset]
+                places += [match item.directory {
+                    some(directory) => LinePlace { qualifier = "", module_name = "", directory = Option.some(directory), star = item.star }
+                    none => LinePlace { qualifier = qualifier_of(c, item.package), module_name = item.module_name, directory = Option.none, star = item.star }
+                }]
+            }
+            lines += [LineMeaning { confine = line.confine, capabilities = named, places }]
+        }
+    }
+    return BoundaryFacts { held, capabilities, lines, files }
+}
+
+/// The qualifier of a package: its directory relative to the root's, or
+/// empty for the root.
+function qualifier_of(c: Checker, unit: Int64) -> Text effects { pure } {
+    if unit <= 0 || unit >= length(c.build.packages) { return "" }
+    return relative_path(c.build.packages[0].directory, c.build.packages[unit].directory)
+}
+
+/// A module of a package as the root's manifest names it: by the
+/// dependency's name for a direct dependency, else after its qualifier and a
+/// colon.
+function module_as_root_names_it(c: Checker, unit: Int64, module_name: Text) -> Text effects { pure } {
+    if unit == 0 || length(c.build.packages) == 0 { return module_name }
+    for (name, package) in c.build.packages[0].dependencies {
+        if package != unit { continue }
+        return if module_name == "" { name } else { name + "." + module_name }
+    }
+    return qualifier_of(c, unit) + ":" + module_name
+}
+
+/// A capability as the root's manifest would name it: bare for the prelude's,
+/// else `module::Name`, its module as the root names it.
+function capability_name(c: Checker, b: Bounds, capability_id: Int64) -> Text effects { pure } {
+    let declared = c.entries[capability_id].declared
+    if in_prelude(c, capability_id) { return declared.name }
+    let file = b.files[declared.source]
+    return module_as_root_names_it(c, file.package, file.module_name) + "::" + declared.name
+}

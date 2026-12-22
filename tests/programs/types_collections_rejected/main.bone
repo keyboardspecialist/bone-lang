@@ -1,0 +1,156 @@
+module types_collections_rejected
+
+function prelude_overload() -> Int64 effects { pure } {
+    return length(5)
+}
+
+function prelude_value() -> Int64 effects { pure } {
+    let g = get
+    return 0
+}
+
+function empty_list() -> Int64 effects { pure } {
+    let xs = []
+    return 0
+}
+
+function empty_map() -> Int64 effects { pure } {
+    let m = [:]
+    return 0
+}
+
+function empty_equality() -> Bool effects { pure } {
+    return [] == []
+}
+
+function mixed_list() -> Int64 effects { pure } {
+    let xs = [1, "a"]
+    return 0
+}
+
+function mixed_map() -> Int64 effects { pure } {
+    let m = ["a": 1, "b": true]
+    return 0
+}
+
+function map_for_list() -> Int64 effects { pure } {
+    let xs: List<Int64> = [:]
+    return 0
+}
+
+function list_for_map() -> Int64 effects { pure } {
+    let m: Map<Text, Int64> = []
+    return 0
+}
+
+function index_integer(n: Int64) -> Int64 effects { pure } {
+    return n[0]
+}
+
+function index_list_text(xs: List<Int64>) -> Int64 effects { pure } {
+    return xs["a"]
+}
+
+function index_map_integer(m: Map<Text, Int64>) -> Int64 effects { pure } {
+    return m[0]
+}
+
+function for_text(t: Text) -> () effects { pure } {
+    for c in t {}
+}
+
+function for_option(o: Option<Int64>) -> () effects { pure } {
+    for x in o {}
+}
+
+function for_tuple(p: (Int64, Int64)) -> () effects { pure } {
+    for x in p {}
+}
+
+function g() -> Int64 effects { pure } {
+    return 1
+}
+
+function for_function() -> () effects { pure } {
+    for x in g {}
+}
+
+function for_map_single(m: Map<Text, Int64>) -> () effects { pure } {
+    for x in m {}
+}
+
+function for_pair_of_integers(xs: List<Int64>) -> () effects { pure } {
+    for (a, b) in xs {}
+}
+
+function for_refutable(xs: List<(Int64, Bool)>) -> () effects { pure } {
+    for (n, true) in xs {}
+}
+
+function sum_refutable(xs: List<Option<Int64>>) -> Int64 effects { pure } {
+    return sum some(x) in xs { x }
+}
+
+function range_text(t: Text) -> () effects { pure } {
+    for i in 0 .. t {}
+}
+
+function all_integer(xs: List<Int64>) -> Bool effects { pure } {
+    return all x in xs { x }
+}
+
+function count_integer(xs: List<Int64>) -> Int64 effects { pure } {
+    return count x in xs { 1 }
+}
+
+function sum_text(xs: List<Text>) -> Int64 effects { pure } {
+    return sum x in xs { x }
+}
+
+function list_record() -> Int64 effects { pure } {
+    let xs = List<Int64> {}
+    return 0
+}
+
+function list_record_pattern(xs: List<Int64>) -> Int64 effects { pure } {
+    return match xs { List {} => 0 }
+}
+
+function assign_loop_variable(xs: List<Int64>) -> () effects { pure } {
+    for x in xs {
+        x = 1
+    }
+}
+
+function assign_map_value(m: Map<Text, Int64>) -> () effects { pure } {
+    for (k, v) in m {
+        v = 1
+    }
+}
+
+function assign_let_element() -> () effects { pure } {
+    let xs = [1, 2]
+    xs[0] = 3
+}
+
+function append_let() -> () effects { pure } {
+    let xs = [1, 2]
+    xs += [3]
+}
+
+function assign_parameter_element(xs: List<Int64>) -> () effects { pure } {
+    xs[0] = 3
+}
+
+function assign_let_entry() -> () effects { pure } {
+    let m = ["a": 1]
+    m["a"] = 2
+}
+
+capability Console {}
+
+function capability_elements(c: List<capability Console>) -> () effects { pure } {}
+
+function function_elements(c: List<function(Int64) -> Int64 effects { pure }>) -> () effects { pure } {}
+
+function function_values(c: Map<Text, function() -> Int64 effects { pure }>) -> () effects { pure } {}

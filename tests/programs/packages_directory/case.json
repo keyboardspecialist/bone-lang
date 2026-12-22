@@ -1,0 +1,12 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "check",
+      "command": "check",
+      "status": 0,
+      "stdout": "checked packages_directory: 7 files, 14 declarations\n",
+      "stderr": ""
+    }
+  ]
+}

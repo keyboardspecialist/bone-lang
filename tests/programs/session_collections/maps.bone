@@ -1,0 +1,55 @@
+module programs.session_collections.maps
+
+// Maps and the quantifiers.
+function order(m: Map<Text, Int64>) -> Text effects { pure } {
+    var out = ""
+    for (k, v) in m { out += k + "=" + to_text(v) + " " }
+    return out
+}
+function stocked() -> Map<Text, Int64> effects { pure } {
+    var stock = ["apple": 3, "pear": 0]
+    stock["plum"] = 7
+    stock["apple"] += 10
+    return stock
+}
+function reinserted() -> Map<Text, Int64> effects { pure } {
+    var m = remove(stocked(), "apple")
+    m["apple"] = 1
+    return m
+}
+function joined(xs: List<Text>) -> Text effects { pure } {
+    var out = ""
+    for x in xs { out += x }
+    return out
+}
+function divides(xs: List<Int64>) -> Bool effects { pure } {
+    return any x in xs { 10 / x == 5 }
+}
+function guarded(xs: List<Int64>) -> Bool effects { pure } {
+    return all x in xs { 10 / x > 1 }
+}
+test "insertion order" order(stocked()) == "apple=13 pear=0 plum=7 "
+test "read" stocked()["plum"] == 7 && length(stocked()) == 3
+test "get" match get(stocked(), "pear") { some(v) => v == 0, none => false }
+    && match get(stocked(), "fig") { some(v) => false, none => true }
+test "remove keeps order" order(remove(stocked(), "pear")) == "apple=13 plum=7 "
+test "remove absent" remove(stocked(), "fig") == stocked()
+test "reinsert goes last" order(reinserted()) == "pear=0 plum=7 apple=1 "
+test "keys" joined(keys(stocked())) == "applepearplum"
+test "duplicate literal key" order(["a": 1, "b": 2, "a": 3]) == "a=3 b=2 "
+test "equality ignores order" ["x": 1, "y": 2] == ["y": 2, "x": 1]
+    && ["x": 1, "y": 2] != ["y": 2, "x": 3] && ["x": 1] != ["x": 1, "y": 2]
+function none() -> Map<Text, Int64> effects { pure } { return [:] }
+function nothing() -> List<Int64> effects { pure } { return [] }
+test "empty map" length(none()) == 0 && length(keys(none())) == 0 && order(none()) == ""
+test "all" all x in [1, 2, 3] { x > 0 } && !all x in [1, -2, 3] { x > 0 }
+test "any" any x in [1, 2, 3] { x == 2 } && !any x in [1, 2, 3] { x == 4 }
+test "count" count x in [1, 5, 9, 12] { x > 4 } == 3
+test "sum" sum x in [1, 2, 3] { x * 10 } == 60
+test "range" sum i in 0 .. 5 { i } == 10 && count i in 3 .. 1 { true } == 0
+test "map quantifiers" all (k, v) in stocked() { v >= 0 } && any (k, _) in stocked() { k == "plum" }
+    && count (k, v) in stocked() { v > 2 } == 2 && sum (_, v) in stocked() { v } == 20
+test "empty sources" all x in nothing() { false } && !any x in nothing() { true }
+    && count x in nothing() { true } == 0 && sum x in nothing() { 1 } == 0
+    && all (k, v) in none() { false } && sum i in 4 .. 4 { i } == 0
+test "short circuit" divides([2, 0]) && !guarded([20, 0])

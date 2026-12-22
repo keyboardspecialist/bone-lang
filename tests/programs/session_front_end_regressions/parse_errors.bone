@@ -1,0 +1,10 @@
+module programs.session_front_end_regressions.parse_errors
+
+// An 'if' without 'else' is not a value.
+function chosen_value(n: Int64) -> Int64 effects { pure } {
+    let chosen = if n > 0 { 1 }
+    return chosen
+}
+function returned_value(n: Int64) -> Int64 effects { pure } {
+    return if n > 0 { 1 }
+}

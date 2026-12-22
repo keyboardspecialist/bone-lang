@@ -1,7 +1,9 @@
 module memory_reset
 
 // `bone test --wasm` runs every test in one instance of the module. A test
-// that runs out of memory must leave the next one a fresh heap.
+// that runs out of memory must leave the next one a fresh heap. Run with
+// --max-memory=256: `churn` builds 512 MiB and holds 64 KiB at a time, and
+// `hoard` keeps 512 MiB.
 
 function churn(rounds: Int64) -> Int64 effects { pure } {
     var chunk = "x"
@@ -28,6 +30,6 @@ function hoard(rounds: Int64) -> Int64 effects { pure } {
     return length(kept)
 }
 
-test "churn before" churn(20000) == 1310808890
-test "hoard" hoard(100000) == 100000
-test "churn after" churn(20000) == 1310808890
+test "churn before" churn(8192) == 536902570
+test "hoard" hoard(8192) == 8192
+test "churn after" churn(8192) == 536902570

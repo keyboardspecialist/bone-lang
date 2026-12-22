@@ -1,0 +1,2269 @@
+@ examples/expense_policy errors
+visible_tests.bone:37:38: BONE-TYPE-005: function argument type does not match parameter type
+@ examples/expense_policy/visible_tests.bone errors
+19:18: BONE-RESOLVE-002: unresolved name
+19:25: BONE-RESOLVE-002: unresolved name
+@ examples/json errors
+read.bone:145:54: BONE-PARSE-001: expected ',' between arguments; found true
+tests.bone:54:24: BONE-PARSE-001: expected ',' between arguments; found true
+write.bone:24:47: BONE-PARSE-001: expected a newline between statements; found true
+@ examples/json/read.bone errors
+145:54: BONE-PARSE-001: expected ',' between arguments; found true
+@ examples/json/tests.bone errors
+54:24: BONE-PARSE-001: expected ',' between arguments; found true
+@ examples/json/write.bone errors
+24:47: BONE-PARSE-001: expected a newline between statements; found true
+@ examples/word_count errors
+count.bone:40:13: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+@ examples/word_count/count.bone errors
+40:13: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+@ tests/programs/bit_operations errors
+main.bone:20:11: BONE-TYPE-003: while condition must have type Bool
+main.bone:23:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+main.bone:24:20: BONE-TYPE-003: if condition must have type Bool
+@ tests/programs/bit_operations/main.bone errors
+20:11: BONE-TYPE-003: while condition must have type Bool
+23:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+24:20: BONE-TYPE-003: if condition must have type Bool
+@ tests/programs/bool_equality errors
+main.bone:10:8: BONE-TYPE-002: invalid operand types for binary operator
+@ tests/programs/bool_equality/main.bone errors
+10:8: BONE-TYPE-002: invalid operand types for binary operator
+@ tests/programs/bytes_leb128 errors
+main.bone:28:11: BONE-TYPE-003: while condition must have type Bool
+main.bone:33:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+main.bone:34:20: BONE-TYPE-003: if condition must have type Bool
+@ tests/programs/bytes_leb128/main.bone errors
+28:11: BONE-TYPE-003: while condition must have type Bool
+33:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+34:20: BONE-TYPE-003: if condition must have type Bool
+@ tests/programs/call_mutual_recursion errors
+main.bone:4:21: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/call_mutual_recursion/main.bone errors
+4:21: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/capability_host_text_values errors
+main.bone:6:39: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/capability_host_text_values/main.bone errors
+6:39: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/collections_graph_reachability errors
+main.bone:21:41: BONE-TYPE-035: the keys of a map have one type and its values have one type, but this one does not have type Bool
+@ tests/programs/collections_graph_reachability/main.bone errors
+21:41: BONE-TYPE-035: the keys of a map have one type and its values have one type, but this one does not have type Bool
+@ tests/programs/collections_group_words_by_length errors
+main.bone:45:43: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+@ tests/programs/collections_group_words_by_length/main.bone errors
+45:43: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+@ tests/programs/conformance_e6 errors
+core.bone:34:42: BONE-MATCH-001: a text pattern requires an exact Text value
+main.bone:11:31: BONE-TYPE-005: function argument type does not match parameter type
+@ tests/programs/conformance_e6/core.bone errors
+45:9: BONE-RESOLVE-002: unresolved name: the error of a fails line is a value, written as after 'fail' (an enum variant as Type.variant)
+47:19: BONE-RESOLVE-002: unresolved name
+48:16: BONE-RESOLVE-002: unresolved name
+48:30: BONE-RESOLVE-002: unresolved name
+48:55: BONE-RESOLVE-002: unresolved name
+51:26: BONE-RESOLVE-002: unresolved name
+53:18: BONE-RESOLVE-002: unresolved name
+57:20: BONE-RESOLVE-002: unresolved name
+62:19: BONE-RESOLVE-002: unresolved name
+@ tests/programs/conformance_e6/main.bone errors
+8:38: BONE-RESOLVE-002: unresolved name
+11:20: BONE-RESOLVE-002: unresolved name
+18:5: BONE-RESOLVE-002: unresolved name
+19:12: BONE-RESOLVE-002: unresolved name
+23:20: BONE-RESOLVE-002: unresolved name
+26:23: BONE-RESOLVE-002: unresolved name
+46:9: BONE-RESOLVE-002: unresolved name
+51:26: BONE-RESOLVE-002: unresolved name
+@ tests/programs/contract_ensures_skipped_when_body_fails errors
+main.bone:14:32: BONE-TYPE-005: function argument type does not match parameter type
+@ tests/programs/contract_ensures_skipped_when_body_fails/main.bone errors
+14:32: BONE-TYPE-005: function argument type does not match parameter type
+@ tests/programs/contracts_checked errors
+parse.bone:11:26: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
+parse.bone:14:9: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
+parse.bone:16:12: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
+parse.bone:17:42: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
+parse.bone:18:53: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
+parse.bone:20:40: BONE-PARSE-011: expected an expression; found var
+parse.bone:21:49: BONE-PARSE-011: expected an expression; found var
+parse.bone:24:36: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
+parse.bone:27:45: BONE-PARSE-011: expected an expression; found loop
+parse.bone:28:43: BONE-PARSE-011: expected an expression; found loop
+@ tests/programs/contracts_checked/accepted.bone errors
+42:58: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/contracts_checked/parse.bone errors
+11:26: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
+14:9: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
+16:12: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
+17:42: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
+18:53: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
+20:40: BONE-PARSE-011: expected an expression; found var
+21:49: BONE-PARSE-011: expected an expression; found var
+24:36: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
+27:45: BONE-PARSE-011: expected an expression; found loop
+28:43: BONE-PARSE-011: expected an expression; found loop
+@ tests/programs/contracts_checked/predicates.bone errors
+52:15: BONE-TYPE-003: if condition must have type Bool
+@ tests/programs/contracts_checked/quantifiers.bone errors
+10:62: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/contracts_checked/rejected.bone errors
+11:12: BONE-CONTRACT-001: contract predicate must have type Bool
+13:9: BONE-FAIL-007: this function cannot fail: its effects declare no fails<...>
+13:16: BONE-FAIL-007: this function cannot fail: its effects declare no fails<...>
+15:18: BONE-FAIL-007: this pattern matches none of the error types this function can fail with
+15:27: BONE-FAIL-007: this pattern matches none of the error types this function can fail with
+17:30: BONE-CONTRACT-001: contract predicate must have type Bool
+18:36: BONE-CONTRACT-001: contract predicate must have type Bool
+20:15: BONE-CONTRACT-003: nested old expressions are not allowed
+20:41: BONE-CONTRACT-003: old(result) is not a valid entry-state snapshot
+22:58: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+24:16: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Failure
+25:15: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Failure
+26:34: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Failure
+@ tests/programs/contracts_checked/scope.bone errors
+6:12: BONE-RESOLVE-002: unresolved name
+11:14: BONE-RESOLVE-002: unresolved name
+16:16: BONE-RESOLVE-002: unresolved name
+16:26: BONE-RESOLVE-002: unresolved name
+@ tests/programs/contracts_rejected errors
+lambdas.bone:57:1: BONE-ENTRY-002: a package may declare at most one @entry function
+let_else.bone:32:1: BONE-ENTRY-002: a package may declare at most one @entry function
+loops.bone:108:1: BONE-ENTRY-002: a package may declare at most one @entry function
+nested.bone:45:1: BONE-ENTRY-002: a package may declare at most one @entry function
+predicates.bone:157:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@ tests/programs/contracts_rejected/guards.bone errors
+31:14: BONE-TYPE-003: match guard must have exact type Bool
+@ tests/programs/contracts_rejected/lambdas.bone errors
+6:11: BONE-TYPE-003: while condition must have type Bool
+@ tests/programs/contracts_rejected/let_else.bone errors
+25:9: BONE-TYPE-008: match arms must produce the same type
+@ tests/programs/contracts_rejected/loops.bone errors
+41:11: BONE-TYPE-003: while condition must have type Bool
+@ tests/programs/contracts_rejected/nested.bone errors
+15:13: BONE-TYPE-008: match arms must produce the same type
+@ tests/programs/contracts_rejected/predicates.bone errors
+42:5: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/declarations_tests errors
+recovery.bone:2:1: BONE-PARSE-021: test declarations do not accept annotations or modifiers
+recovery.bone:3:6: BONE-PARSE-001: expected a text literal as the test label; found integer
+@ tests/programs/declarations_tests/duplicates.bone errors
+3:6: BONE-RESOLVE-001: duplicate test label in module
+4:34: BONE-RESOLVE-002: unresolved name
+@ tests/programs/declarations_tests/recovery.bone errors
+2:1: BONE-PARSE-021: test declarations do not accept annotations or modifiers
+3:6: BONE-PARSE-001: expected a text literal as the test label; found integer
+@ tests/programs/declarations_tests/tests.bone errors
+2:1: BONE-TYPE-004: function body type mismatch: expected Bool, found Text
+@ tests/programs/dropped_values errors
+main.bone:25:9: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/dropped_values/main.bone errors
+25:9: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@follow-on tests/programs/effects_rows errors
+accepted.bone:9:51: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+accepted.bone:343:76: BONE-TYPE-021: method call is ambiguous across trait implementations
+callback_authority.bone:5:67: BONE-EFFECT-010: callback effects require an explicit lexical capability authority
+callback_authority.bone:7:82: BONE-EFFECT-010: static authority is unavailable in callback function types
+callback_authority.bone:14:63: BONE-EFFECT-010: static authority is unavailable in callback function types
+rejected.bone:123:25: BONE-MATCH-001: match expression is not exhaustive
+rejected.bone:123:38: BONE-MATCH-001: a text pattern requires an exact Text value
+rejected.bone:159:74: BONE-TYPE-021: method call is ambiguous across trait implementations
+@ tests/programs/effects_rows/accepted.bone errors
+9:51: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/effects_rows/rejected.bone errors
+123:25: BONE-MATCH-001: match expression is not exhaustive
+123:38: BONE-MATCH-001: a text pattern requires an exact Text value
+@ tests/programs/example_expense_policy errors
+visible_tests.bone:37:38: BONE-TYPE-005: function argument type does not match parameter type
+@ tests/programs/example_expense_policy/visible_tests.bone errors
+19:18: BONE-RESOLVE-002: unresolved name
+19:25: BONE-RESOLVE-002: unresolved name
+@ tests/programs/failure_fails_clause_patterns errors
+main.bone:12:12: BONE-MATCH-001: a text pattern requires an exact Text value
+@ tests/programs/failure_fails_clause_patterns/main.bone errors
+12:12: BONE-MATCH-001: a text pattern requires an exact Text value
+@ tests/programs/failure_guard_inout errors
+main.bone:99:40: BONE-TYPE-005: function argument type does not match parameter type
+@ tests/programs/failure_guard_inout/main.bone errors
+99:40: BONE-TYPE-005: function argument type does not match parameter type
+@ tests/programs/failure_inferred_recursion errors
+recover_in_cycle.bone:24:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@ tests/programs/failure_inferred_recursion/main.bone errors
+8:21: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/failure_inferred_recursion/recover_in_cycle.bone errors
+8:21: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+15:12: BONE-FAIL-010: the errors of this call are still being inferred, because the function it calls is in a recursive group without effects clauses; declare that function's effects to recover from it
+@ tests/programs/failure_recover_patterns errors
+main.bone:63:55: BONE-TYPE-013: record field value has the wrong type
+@ tests/programs/failure_recover_patterns/main.bone errors
+63:55: BONE-TYPE-013: record field value has the wrong type
+@ tests/programs/failure_recover_success_arm errors
+main.bone:45:9: BONE-FAIL-006: the arms of a recover block that takes the call's result must all produce the same type or leave the function
+@ tests/programs/failure_recover_success_arm/main.bone errors
+45:9: BONE-FAIL-006: the arms of a recover block that takes the call's result must all produce the same type or leave the function
+@ tests/programs/failure_rejected_impure_contexts errors
+main.bone:17:40: BONE-FAIL-008: a refinement predicate cannot fail, but this call can fail with Problem
+main.bone:20:16: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Problem
+main.bone:26:15: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Problem
+main.bone:32:30: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Problem
+main.bone:39:9: BONE-MATCH-001: a text pattern requires an exact Text value
+main.bone:39:23: BONE-FAIL-008: a guard cannot fail, but this call can fail with Problem
+main.bone:46:20: BONE-FAIL-008: a guard cannot fail, but this call can fail with Problem
+main.bone:53:41: BONE-FAIL-008: a loop invariant cannot fail, but this call can fail with Problem
+main.bone:53:72: BONE-FAIL-008: a loop measure cannot fail, but this call can fail with Problem
+@ tests/programs/failure_rejected_impure_contexts/main.bone errors
+17:40: BONE-FAIL-008: a refinement predicate cannot fail, but this call can fail with Problem
+20:16: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Problem
+26:15: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Problem
+32:30: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Problem
+39:9: BONE-MATCH-001: a text pattern requires an exact Text value
+39:23: BONE-FAIL-008: a guard cannot fail, but this call can fail with Problem
+46:20: BONE-FAIL-008: a guard cannot fail, but this call can fail with Problem
+53:41: BONE-FAIL-008: a loop invariant cannot fail, but this call can fail with Problem
+53:72: BONE-FAIL-008: a loop measure cannot fail, but this call can fail with Problem
+@ tests/programs/failure_rejected_recover_arms errors
+main.bone:20:12: BONE-FAIL-005: recover arms are not exhaustive for the error type Problem
+main.bone:27:9: BONE-FAIL-007: this pattern matches none of the error types this call can fail with
+main.bone:32:12: BONE-FAIL-005: recover arms are not exhaustive for the error type Problem
+main.bone:40:9: BONE-FAIL-006: a recover arm must produce a value of the call's result type or leave the function
+@ tests/programs/failure_rejected_recover_arms/main.bone errors
+20:12: BONE-FAIL-005: recover arms are not exhaustive for the error type Problem
+27:9: BONE-FAIL-007: this pattern matches none of the error types this call can fail with
+32:12: BONE-FAIL-005: recover arms are not exhaustive for the error type Problem
+40:9: BONE-FAIL-006: a recover arm must produce a value of the call's result type or leave the function
+@ tests/programs/failure_rejected_recover_typed errors
+typed_binding_in_match.bone:6:15: BONE-PARSE-001: expected '=>' after match pattern; found :
+@ tests/programs/failure_rejected_recover_typed/arm_types_differ_with_success_arm.bone errors
+18:9: BONE-FAIL-006: the arms of a recover block that takes the call's result must all produce the same type or leave the function
+@ tests/programs/failure_rejected_recover_typed/guarded_success_arm.bone errors
+16:32: BONE-FAIL-012: the arm for the call's result cannot have a guard: it takes every result
+17:9: BONE-FAIL-006: the arms of a recover block that takes the call's result must all produce the same type or leave the function
+@ tests/programs/failure_rejected_recover_typed/second_success_arm.bone errors
+17:9: BONE-FAIL-006: the arms of a recover block that takes the call's result must all produce the same type or leave the function
+18:9: BONE-MATCH-001: recover arm is structurally unreachable
+@ tests/programs/failure_rejected_recursive_recover errors
+main.bone:9:21: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+main.bone:15:12: BONE-FAIL-010: the errors of this call are still being inferred, because the function it calls is in a recursive group without effects clauses; declare that function's effects to recover from it
+@ tests/programs/failure_rejected_recursive_recover/main.bone errors
+9:21: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+15:12: BONE-FAIL-010: the errors of this call are still being inferred, because the function it calls is in a recursive group without effects clauses; declare that function's effects to recover from it
+@ tests/programs/failure_rejected_syntax errors
+clause_order.bone:9:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+clause_order.bone:16:1: BONE-PARSE-008: duplicate function clause
+fail_in_predicate.bone:7:67: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
+fail_in_predicate.bone:10:41: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
+fails_condition.bone:8:26: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
+fails_condition.bone:15:26: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
+fails_condition.bone:22:9: BONE-PARSE-017: a fails clause needs at least one line; found }
+recover_without_arms.bone:14:35: BONE-PARSE-027: a recover block needs at least one arm; found }
+try_not_call.bone:13:12: BONE-PARSE-027: 'try' must be written directly before a call or a record update
+try_not_call.bone:17:12: BONE-PARSE-027: 'try' must be written directly before a call or a record update
+try_not_call.bone:21:12: BONE-PARSE-027: 'try' must be written directly before a call or a record update
+@ tests/programs/failure_rejected_syntax/fail_in_predicate.bone errors
+7:67: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
+10:41: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
+@ tests/programs/failure_test_declarations errors
+main.bone:45:1: BONE-TYPE-004: test body type mismatch: expected Bool, found Text
+@ tests/programs/failure_test_declarations/main.bone errors
+45:1: BONE-TYPE-004: test body type mismatch: expected Bool, found Text
+@ tests/programs/failure_unhandled_scalar ok
+@ tests/programs/failure_unhandled_scalar/main.bone ok
+@ tests/programs/files_bytes_round_trip errors
+main.bone:18:35: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+main.bone:21:22: BONE-TYPE-003: if condition must have type Bool
+@ tests/programs/files_bytes_round_trip/main.bone errors
+18:35: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+21:22: BONE-TYPE-003: if condition must have type Bool
+@corpus tests/programs/follow_on_errors_rejected errors
+ambiguous_methods.bone:83:74: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:85:69: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:87:70: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:89:79: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:91:76: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:94:67: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:97:74: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:97:80: BONE-TYPE-002: invalid operand types for binary operator
+ambiguous_methods.bone:97:101: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:100:72: BONE-TYPE-021: no trait method candidate for receiver type
+calls.bone:24:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:24:31: BONE-TYPE-005: function argument type does not match parameter type
+calls.bone:28:12: BONE-TYPE-006: function call has the wrong number of arguments
+calls.bone:28:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:32:21: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:32:36: BONE-TYPE-005: function argument type does not match parameter type
+calls.bone:36:21: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:36:36: BONE-TYPE-005: method argument type does not match parameter type
+calls.bone:40:29: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:40:44: BONE-TYPE-014: variant payload has the wrong type
+calls.bone:40:64: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:40:87: BONE-TYPE-013: record field value has the wrong type
+calls.bone:46:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:46:31: BONE-TYPE-002: invalid operand types for binary operator
+calls.bone:51:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:51:39: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:12:36: BONE-TYPE-009: type arguments do not match the type parameters of the type
+main.bone:25:53: BONE-TYPE-034: no function of this name takes a first argument of type Text
+main.bone:30:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:34:8: BONE-TYPE-010: expression is not callable
+main.bone:35:11: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:40:18: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:47:17: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:54:39: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:61:13: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:62:43: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:67:26: BONE-TYPE-010: expression is not callable
+main.bone:68:16: BONE-TYPE-010: expression is not callable
+types.bone:13:37: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:13:75: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:13:100: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:17:40: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:21:36: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:22:27: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:31:23: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:40:26: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:44:26: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:55:27: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:61:22: BONE-TYPE-024: type representations cannot contain capabilities
+types.bone:68:23: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:73:57: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:80:77: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:87:68: BONE-TYPE-009: type arguments do not match the type parameters of the type
+@corpus tests/programs/follow_on_errors_rejected/ambiguous_methods.bone errors
+83:74: BONE-TYPE-021: method call is ambiguous across trait implementations
+85:69: BONE-TYPE-021: method call is ambiguous across trait implementations
+87:70: BONE-TYPE-021: method call is ambiguous across trait implementations
+89:79: BONE-TYPE-021: method call is ambiguous across trait implementations
+91:76: BONE-TYPE-021: method call is ambiguous across trait implementations
+94:67: BONE-TYPE-021: method call is ambiguous across trait implementations
+97:74: BONE-TYPE-021: method call is ambiguous across trait implementations
+97:80: BONE-TYPE-002: invalid operand types for binary operator
+97:101: BONE-TYPE-021: method call is ambiguous across trait implementations
+100:72: BONE-TYPE-021: no trait method candidate for receiver type
+@corpus tests/programs/follow_on_errors_rejected/main.bone errors
+12:36: BONE-TYPE-009: type arguments do not match the type parameters of the type
+25:53: BONE-TYPE-034: no function of this name takes a first argument of type Text
+30:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+34:8: BONE-TYPE-010: expression is not callable
+35:11: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+40:18: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+47:17: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+54:39: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+61:13: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+62:43: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+67:26: BONE-TYPE-010: expression is not callable
+68:16: BONE-TYPE-010: expression is not callable
+@ tests/programs/for_break_continue errors
+main.bone:53:15: BONE-TYPE-003: while condition must have type Bool
+@ tests/programs/for_break_continue/main.bone errors
+53:15: BONE-TYPE-003: while condition must have type Bool
+@ tests/programs/for_pure_without_decreases errors
+main.bone:12:5: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/for_pure_without_decreases/main.bone errors
+12:5: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/for_rejected errors
+break_not_last.bone:7:9: BONE-PARSE-001: 'break' must be the final statement in its block; found let
+c_style_header.bone:5:10: BONE-PARSE-016: expected a match pattern; found var
+continue_not_last.bone:8:13: BONE-PARSE-001: 'continue' must be the final statement in its block; found let
+for_as_a_value.bone:5:13: BONE-PARSE-011: expected an expression; found for
+for_in_a_refinement.bone:4:5: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found for
+for_in_a_requires_block.bone:5:5: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found for
+for_in_requires.bone:4:12: BONE-PARSE-011: expected an expression; found for
+literal_as_name.bone:5:9: BONE-PARSE-030: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
+missing_body.bone:6:5: BONE-PARSE-001: expected a block; found return
+missing_in.bone:5:11: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found [
+range_as_a_value.bone:5:15: BONE-PARSE-011: expected an expression; found ..
+range_as_an_argument.bone:7:20: BONE-PARSE-001: expected ',' between arguments; found ..
+record_pattern_header.bone:10:9: BONE-PARSE-030: a record pattern does not name the elements of a loop; write a name and destructure it with 'let' in the body; found identifier
+three_dots.bone:5:18: BONE-PARSE-011: expected an expression; found .
+@ tests/programs/for_rejected/bool_upper_bound.bone errors
+5:14: BONE-TYPE-037: the two bounds of a range 'a .. b' have type Int64
+@ tests/programs/for_rejected/for_in_a_requires_block.bone errors
+5:5: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found for
+@ tests/programs/formatting_commas errors
+commas.bone:57:9: BONE-RESOLVE-002: unresolved name
+commas.bone:79:12: BONE-RESOLVE-002: unresolved name
+commas.bone:83:8: BONE-RESOLVE-001: duplicate declaration in module
+commas.bone:84:6: BONE-RESOLVE-001: duplicate declaration in module
+commas.bone:85:10: BONE-RESOLVE-001: duplicate declaration in module
+commas.bone:87:29: BONE-RESOLVE-002: unresolved name
+commas.bone:94:10: BONE-RESOLVE-001: duplicate declaration in module
+commas.bone:115:8: BONE-RESOLVE-001: duplicate declaration in module
+commas.bone:119:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:2:5: BONE-RESOLVE-008: import refers to an unknown module
+formatted.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
+formatted.bone:4:5: BONE-RESOLVE-008: import refers to an unknown module
+formatted.bone:9:5: BONE-RESOLVE-008: import refers to an unknown module
+formatted.bone:68:9: BONE-RESOLVE-002: unresolved name
+formatted.bone:90:12: BONE-RESOLVE-002: unresolved name
+formatted.bone:94:8: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:95:6: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:96:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:98:29: BONE-RESOLVE-002: unresolved name
+formatted.bone:105:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:126:8: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:130:10: BONE-RESOLVE-001: duplicate declaration in module
+imports.bone:2:5: BONE-RESOLVE-008: import refers to an unknown module
+imports.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
+imports.bone:4:5: BONE-RESOLVE-008: import refers to an unknown module
+imports.bone:9:5: BONE-RESOLVE-008: import refers to an unknown module
+@ tests/programs/formatting_commas/commas.bone errors
+57:9: BONE-RESOLVE-002: unresolved name
+79:12: BONE-RESOLVE-002: unresolved name
+83:8: BONE-RESOLVE-001: duplicate declaration in module
+84:6: BONE-RESOLVE-001: duplicate declaration in module
+85:10: BONE-RESOLVE-001: duplicate declaration in module
+87:29: BONE-RESOLVE-002: unresolved name
+94:10: BONE-RESOLVE-001: duplicate declaration in module
+115:8: BONE-RESOLVE-001: duplicate declaration in module
+119:10: BONE-RESOLVE-001: duplicate declaration in module
+@ tests/programs/formatting_commas/formatted.bone errors
+68:9: BONE-RESOLVE-002: unresolved name
+90:12: BONE-RESOLVE-002: unresolved name
+94:8: BONE-RESOLVE-001: duplicate declaration in module
+95:6: BONE-RESOLVE-001: duplicate declaration in module
+96:10: BONE-RESOLVE-001: duplicate declaration in module
+98:29: BONE-RESOLVE-002: unresolved name
+105:10: BONE-RESOLVE-001: duplicate declaration in module
+126:8: BONE-RESOLVE-001: duplicate declaration in module
+130:10: BONE-RESOLVE-001: duplicate declaration in module
+@ tests/programs/formatting_layout errors
+formatted.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
+formatted.bone:11:18: BONE-RESOLVE-002: unresolved name
+formatted.bone:13:9: BONE-RESOLVE-002: unresolved name
+formatted.bone:62:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:81:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:99:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:106:12: BONE-RESOLVE-002: unresolved name
+formatted.bone:113:12: BONE-RESOLVE-002: unresolved name
+indentation.bone:42:10: BONE-RESOLVE-001: duplicate declaration in module
+indentation.bone:61:10: BONE-RESOLVE-001: duplicate declaration in module
+indentation.bone:79:10: BONE-RESOLVE-001: duplicate declaration in module
+indentation.bone:86:8: BONE-RESOLVE-002: unresolved name
+indentation.bone:93:8: BONE-RESOLVE-002: unresolved name
+line_ends.bone:4:5: BONE-RESOLVE-008: import refers to an unknown module
+line_ends.bone:8:8: BONE-RESOLVE-001: duplicate declaration in module
+line_ends.bone:12:10: BONE-RESOLVE-001: duplicate declaration in module
+line_ends.bone:14:13: BONE-RESOLVE-002: unresolved name
+line_ends.bone:16:3: BONE-RESOLVE-002: unresolved name
+@ tests/programs/formatting_layout/formatted.bone errors
+11:18: BONE-RESOLVE-002: unresolved name
+13:9: BONE-RESOLVE-002: unresolved name
+62:10: BONE-RESOLVE-001: duplicate declaration in module
+81:10: BONE-RESOLVE-001: duplicate declaration in module
+99:10: BONE-RESOLVE-001: duplicate declaration in module
+106:12: BONE-RESOLVE-002: unresolved name
+113:12: BONE-RESOLVE-002: unresolved name
+@ tests/programs/formatting_layout/indentation.bone errors
+42:10: BONE-RESOLVE-001: duplicate declaration in module
+61:10: BONE-RESOLVE-001: duplicate declaration in module
+79:10: BONE-RESOLVE-001: duplicate declaration in module
+86:8: BONE-RESOLVE-002: unresolved name
+93:8: BONE-RESOLVE-002: unresolved name
+@ tests/programs/formatting_spacing errors
+formatted.bone:36:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:37:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:46:8: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:50:19: BONE-RESOLVE-002: unresolved name
+formatted.bone:53:22: BONE-RESOLVE-002: unresolved name
+formatted.bone:54:15: BONE-RESOLVE-002: unresolved name
+formatted.bone:55:14: BONE-RESOLVE-002: unresolved name
+formatted.bone:65:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:97:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:108:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:124:6: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:126:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:138:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:153:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:165:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:175:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:176:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:183:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:190:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:190:99: BONE-RESOLVE-002: unresolved name
+formatted.bone:191:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:195:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:200:14: BONE-RESOLVE-002: unresolved name
+formatted.bone:203:8: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:204:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:205:12: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:206:12: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:207:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:2:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:27:8: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:28:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:29:12: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:30:12: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:31:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:36:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:37:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:46:8: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:47:6: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:48:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:50:13: BONE-RESOLVE-002: unresolved name
+spacing.bone:53:12: BONE-RESOLVE-002: unresolved name
+spacing.bone:54:5: BONE-RESOLVE-002: unresolved name
+spacing.bone:55:4: BONE-RESOLVE-002: unresolved name
+spacing.bone:58:6: BONE-RESOLVE-001: duplicate test label in module
+spacing.bone:59:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:64:6: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:65:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:79:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:87:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:91:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:97:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:108:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:117:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:123:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:124:6: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:125:8: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:126:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:137:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:138:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:152:8: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:153:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:164:8: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:165:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:175:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:176:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:183:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:190:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:190:97: BONE-RESOLVE-002: unresolved name
+spacing.bone:191:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:195:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:200:14: BONE-RESOLVE-002: unresolved name
+@ tests/programs/formatting_spacing/formatted.bone errors
+36:10: BONE-RESOLVE-001: duplicate declaration in module
+37:10: BONE-RESOLVE-001: duplicate declaration in module
+46:8: BONE-RESOLVE-001: duplicate declaration in module
+50:19: BONE-RESOLVE-002: unresolved name
+53:22: BONE-RESOLVE-002: unresolved name
+54:15: BONE-RESOLVE-002: unresolved name
+55:14: BONE-RESOLVE-002: unresolved name
+65:10: BONE-RESOLVE-001: duplicate declaration in module
+97:10: BONE-RESOLVE-001: duplicate declaration in module
+108:10: BONE-RESOLVE-001: duplicate declaration in module
+124:6: BONE-RESOLVE-001: duplicate declaration in module
+126:10: BONE-RESOLVE-001: duplicate declaration in module
+138:10: BONE-RESOLVE-001: duplicate declaration in module
+153:10: BONE-RESOLVE-001: duplicate declaration in module
+165:10: BONE-RESOLVE-001: duplicate declaration in module
+175:10: BONE-RESOLVE-001: duplicate declaration in module
+176:10: BONE-RESOLVE-001: duplicate declaration in module
+183:10: BONE-RESOLVE-001: duplicate declaration in module
+190:10: BONE-RESOLVE-001: duplicate declaration in module
+190:99: BONE-RESOLVE-002: unresolved name
+191:10: BONE-RESOLVE-001: duplicate declaration in module
+195:10: BONE-RESOLVE-001: duplicate declaration in module
+200:14: BONE-RESOLVE-002: unresolved name
+203:8: BONE-RESOLVE-001: duplicate declaration in module
+204:10: BONE-RESOLVE-001: duplicate declaration in module
+205:12: BONE-RESOLVE-001: duplicate declaration in module
+206:12: BONE-RESOLVE-001: duplicate declaration in module
+207:10: BONE-RESOLVE-001: duplicate declaration in module
+@ tests/programs/formatting_spacing/spacing.bone errors
+36:10: BONE-RESOLVE-001: duplicate declaration in module
+37:10: BONE-RESOLVE-001: duplicate declaration in module
+46:8: BONE-RESOLVE-001: duplicate declaration in module
+50:13: BONE-RESOLVE-002: unresolved name
+53:12: BONE-RESOLVE-002: unresolved name
+54:5: BONE-RESOLVE-002: unresolved name
+55:4: BONE-RESOLVE-002: unresolved name
+65:10: BONE-RESOLVE-001: duplicate declaration in module
+97:10: BONE-RESOLVE-001: duplicate declaration in module
+108:10: BONE-RESOLVE-001: duplicate declaration in module
+124:6: BONE-RESOLVE-001: duplicate declaration in module
+126:10: BONE-RESOLVE-001: duplicate declaration in module
+138:10: BONE-RESOLVE-001: duplicate declaration in module
+153:10: BONE-RESOLVE-001: duplicate declaration in module
+165:10: BONE-RESOLVE-001: duplicate declaration in module
+175:10: BONE-RESOLVE-001: duplicate declaration in module
+176:10: BONE-RESOLVE-001: duplicate declaration in module
+183:10: BONE-RESOLVE-001: duplicate declaration in module
+190:10: BONE-RESOLVE-001: duplicate declaration in module
+190:97: BONE-RESOLVE-002: unresolved name
+191:10: BONE-RESOLVE-001: duplicate declaration in module
+195:10: BONE-RESOLVE-001: duplicate declaration in module
+200:14: BONE-RESOLVE-002: unresolved name
+@ tests/programs/generic_type_inference errors
+main.bone:35:19: BONE-MATCH-001: match expression is not exhaustive
+main.bone:36:9: BONE-MATCH-001: a text pattern requires an exact Text value
+@ tests/programs/generic_type_inference/main.bone errors
+35:19: BONE-MATCH-001: match expression is not exhaustive
+36:9: BONE-MATCH-001: a text pattern requires an exact Text value
+@ tests/programs/index_rejected errors
+empty_index.bone:6:15: BONE-PARSE-011: expected an expression; found ]
+two_indexes.bone:6:16: BONE-PARSE-001: expected ']' after the index; found ,
+@ tests/programs/index_rejected/bool_index.bone errors
+6:15: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+@ tests/programs/is_binding errors
+main.bone:106:25: BONE-PARSE-001: expected a newline between statements; found true
+@ tests/programs/is_binding/main.bone errors
+106:25: BONE-PARSE-001: expected a newline between statements; found true
+@ tests/programs/let_destructure_tuple ok
+@ tests/programs/let_destructure_tuple/main.bone ok
+@ tests/programs/limits_nesting errors
+binding_tests.bone:6:2308: BONE-RESOLVE-004: expression structure exceeds the semantic traversal limit of 256
+parenthesized.bone:7:10: BONE-RESOLVE-001: duplicate declaration in module
+within.bone:4:10: BONE-RESOLVE-001: duplicate declaration in module
+@ tests/programs/limits_nesting/binding_tests.bone errors
+6:2308: BONE-RESOLVE-004: expression structure exceeds the semantic traversal limit of 256
+@ tests/programs/list_rejected errors
+element_then_entry.bone:5:19: BONE-PARSE-029: a list element cannot be followed by ':'; a map gives every entry as 'key: value'; found :
+empty_element.bone:5:18: BONE-PARSE-011: expected an expression; found ,
+entry_then_element.bone:5:21: BONE-PARSE-029: expected ':' and a value after the key of a map entry; found ]
+list_pattern.bone:6:9: BONE-PARSE-016: expected a match pattern; found [
+unclosed_literal.bone:6:5: BONE-PARSE-001: expected ',' or ']' after a list element; found return
+@ tests/programs/list_rejected/compare_different_types.bone errors
+5:8: BONE-TYPE-002: invalid operand types for binary operator
+@ tests/programs/literal_patterns errors
+main.bone:61:9: BONE-TYPE-008: match arms must produce the same type
+@ tests/programs/literal_patterns/main.bone errors
+61:9: BONE-TYPE-008: match arms must produce the same type
+@ tests/programs/lowering_accepted errors
+main.bone:9:80: BONE-PARSE-001: expected a newline between statements; found true
+@ tests/programs/lowering_accepted/main.bone errors
+9:80: BONE-PARSE-001: expected a newline between statements; found true
+@ tests/programs/lowering_rejected errors
+guard_move_true.bone:2:46: BONE-PARSE-003: expected a declaration; found text
+@ tests/programs/lowering_rejected/guard_move_false.bone errors
+10:1: BONE-TYPE-008: match arms must produce the same type
+@ tests/programs/lowering_rejected/guard_move_true.bone errors
+2:46: BONE-PARSE-003: expected a declaration; found text
+@ tests/programs/lowering_rejected/loop_restore.bone errors
+8:4: BONE-TYPE-003: if condition must have type Bool
+@ tests/programs/lowering_rejected/match_move.bone errors
+8:14: BONE-MATCH-001: match expression is not exhaustive
+8:27: BONE-MATCH-001: a text pattern requires an exact Text value
+@ tests/programs/lowering_rejected/short_move.bone errors
+6:53: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/map_equality errors
+main.bone:8:46: BONE-PARSE-001: expected ',' between arguments; found true
+@ tests/programs/map_equality/main.bone errors
+8:46: BONE-PARSE-001: expected ',' between arguments; found true
+@follow-on tests/programs/map_key_types errors
+main.bone:27:35: BONE-TYPE-035: the keys of a map have one type and its values have one type, but this one does not have type Text
+@follow-on tests/programs/map_key_types/main.bone errors
+27:35: BONE-TYPE-035: the keys of a map have one type and its values have one type, but this one does not have type Text
+@ tests/programs/map_literals_and_empty errors
+main.bone:34:33: BONE-TYPE-035: the keys of a map have one type and its values have one type, but this one does not have type Text
+@ tests/programs/map_literals_and_empty/main.bone errors
+34:33: BONE-TYPE-035: the keys of a map have one type and its values have one type, but this one does not have type Text
+@ tests/programs/map_rejected errors
+entry_then_list_element.bone:5:21: BONE-PARSE-029: expected ':' and a value after the key of a map entry; found ]
+list_element_then_entry.bone:5:18: BONE-PARSE-029: a list element cannot be followed by ':'; a map gives every entry as 'key: value'; found :
+@ tests/programs/map_rejected/quantifier_one_name_over_map.bone errors
+5:12: BONE-TYPE-037: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'
+5:26: BONE-TYPE-037: the body of 'all', 'any' and 'count' is a condition of type Bool
+@ tests/programs/match_bool_and_tuple_patterns errors
+main.bone:4:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:5:10: BONE-MATCH-001: a text pattern requires an exact Text value
+@ tests/programs/match_bool_and_tuple_patterns/main.bone errors
+4:12: BONE-MATCH-001: match expression is not exhaustive
+5:10: BONE-MATCH-001: a text pattern requires an exact Text value
+@ tests/programs/match_record_patterns errors
+main.bone:11:28: BONE-MATCH-001: a text pattern requires an exact Text value
+@ tests/programs/match_record_patterns/main.bone errors
+11:28: BONE-MATCH-001: a text pattern requires an exact Text value
+@ tests/programs/memory_binding_tests errors
+main.bone:17:11: BONE-TYPE-003: while condition must have type Bool
+@ tests/programs/memory_binding_tests/main.bone errors
+17:11: BONE-TYPE-003: while condition must have type Bool
+@ tests/programs/memory_loop_rebinding errors
+main.bone:21:11: BONE-TYPE-003: while condition must have type Bool
+@ tests/programs/memory_loop_rebinding/main.bone errors
+21:11: BONE-TYPE-003: while condition must have type Bool
+@ tests/programs/names_rejected errors
+bindings.bone:11:21: BONE-MATCH-003: every alternative binds the same names, but this one does not bind 'r'
+bindings.bone:21:37: BONE-RESOLVE-002: unresolved name
+bindings.bone:25:54: BONE-RESOLVE-002: unresolved name
+bindings.bone:30:12: BONE-RESOLVE-002: unresolved name
+bindings.bone:34:42: BONE-RESOLVE-002: unresolved name
+bindings.bone:38:42: BONE-RESOLVE-003: duplicate name in the same lexical scope
+bindings.bone:46:9: BONE-RESOLVE-002: unresolved name: the error of a fails line is a value, written as after 'fail' (an enum variant as Type.variant)
+bindings.bone:52:28: BONE-RESOLVE-002: unresolved name
+depth.bone:4:12: BONE-RESOLVE-004: expression structure exceeds the semantic traversal limit of 256
+exact_module/main.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
+main.bone:5:8: BONE-RESOLVE-001: duplicate declaration in module
+main.bone:8:12: BONE-RESOLVE-002: unresolved name
+main.bone:13:9: BONE-RESOLVE-003: duplicate name in the same lexical scope
+main.bone:20:12: BONE-RESOLVE-002: unresolved name
+main.bone:30:12: BONE-RESOLVE-002: unresolved name
+main.bone:33:15: BONE-RESOLVE-005: duplicate generic parameter name
+main.bone:39:36: BONE-RESOLVE-003: duplicate name in the same lexical scope
+main.bone:47:16: BONE-RESOLVE-002: unresolved name
+primitive_names.bone:3:8: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+primitive_names.bone:7:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+primitive_names.bone:9:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+primitive_names.bone:11:7: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+@ tests/programs/names_rejected/bindings.bone errors
+11:21: BONE-MATCH-003: every alternative binds the same names, but this one does not bind 'r'
+21:37: BONE-RESOLVE-002: unresolved name
+25:54: BONE-RESOLVE-002: unresolved name
+30:12: BONE-RESOLVE-002: unresolved name
+34:42: BONE-RESOLVE-002: unresolved name
+38:42: BONE-RESOLVE-003: duplicate name in the same lexical scope
+46:9: BONE-RESOLVE-002: unresolved name: the error of a fails line is a value, written as after 'fail' (an enum variant as Type.variant)
+52:28: BONE-RESOLVE-002: unresolved name
+@ tests/programs/names_rejected/main.bone errors
+5:8: BONE-RESOLVE-001: duplicate declaration in module
+8:12: BONE-RESOLVE-002: unresolved name
+13:9: BONE-RESOLVE-003: duplicate name in the same lexical scope
+20:12: BONE-RESOLVE-002: unresolved name
+30:12: BONE-RESOLVE-002: unresolved name
+33:15: BONE-RESOLVE-005: duplicate generic parameter name
+39:36: BONE-RESOLVE-003: duplicate name in the same lexical scope
+47:16: BONE-RESOLVE-002: unresolved name
+@ tests/programs/newline_before_paren_and_brace errors
+main.bone:7:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:8:10: BONE-MATCH-001: a text pattern requires an exact Text value
+@ tests/programs/newline_before_paren_and_brace/main.bone errors
+7:12: BONE-MATCH-001: match expression is not exhaustive
+8:10: BONE-MATCH-001: a text pattern requires an exact Text value
+@ tests/programs/or_patterns_rejected errors
+alternatives_in_a_fails_line.bone:10:12: BONE-PARSE-016: a fails line is one pattern without alternatives; write one line for each alternative; found |
+double_bar.bone:11:13: BONE-PARSE-016: '||' is not a pattern; separate alternatives with '|'; found ||
+@ tests/programs/or_patterns_rejected/double_bar.bone errors
+11:13: BONE-PARSE-016: '||' is not a pattern; separate alternatives with '|'; found ||
+@ tests/programs/or_patterns_rejected/not_exhaustive.bone errors
+10:12: BONE-MATCH-001: match expression is not exhaustive
+12:9: BONE-TYPE-008: match arms must produce the same type
+@ tests/programs/or_patterns_rejected/unreachable_alternative.bone errors
+12:9: BONE-TYPE-008: match arms must produce the same type
+12:17: BONE-MATCH-001: this alternative is unreachable: every value it matches is matched before it
+@ tests/programs/or_patterns_rejected/unreachable_nested_alternative.bone errors
+11:22: BONE-MATCH-001: this alternative is unreachable: every value it matches is matched before it
+12:9: BONE-TYPE-008: match arms must produce the same type
+@ tests/programs/ownership_rejected errors
+borrow_as_inout.bone:10:1: BONE-ENTRY-002: a package may declare at most one @entry function
+capture_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+dropped_values.bone:17:1: BONE-ENTRY-002: a package may declare at most one @entry function
+holder_moved.bone:8:1: BONE-ENTRY-002: a package may declare at most one @entry function
+inout_and_borrow.bone:8:1: BONE-ENTRY-002: a package may declare at most one @entry function
+inout_receiver_temporary.bone:16:1: BONE-ENTRY-002: a package may declare at most one @entry function
+inout_temporary.bone:10:1: BONE-ENTRY-002: a package may declare at most one @entry function
+let_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_before_break.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_from_inout.bone:13:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_in_arm.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_in_binding_test.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_in_condition.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_in_guard.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_in_one_branch.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_in_recover.bone:11:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_in_while.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_while_borrowed.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+overlapping_inout.bone:8:1: BONE-ENTRY-002: a package may declare at most one @entry function
+parameter_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+pattern_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@corpus tests/programs/ownership_rejected/each_error.bone errors
+9:50: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/ownership_rejected/moved_in_binding_test.bone errors
+3:1: BONE-TYPE-004: function body type mismatch: expected Bool, found Text
+@ tests/programs/ownership_rejected/moved_in_condition.bone errors
+3:1: BONE-TYPE-004: function body type mismatch: expected Bool, found Text
+@ tests/programs/ownership_rejected/moved_in_guard.bone errors
+3:1: BONE-TYPE-004: function body type mismatch: expected Bool, found Text
+@ tests/programs/predicate_statements errors
+in_a_contract.bone:10:29: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found return
+in_a_contract.bone:46:21: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found for
+in_a_contract.bone:52:18: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found loop
+in_a_contract.bone:61:21: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found while
+in_a_guard.bone:17:28: BONE-PARSE-022: this statement is not allowed in a match guard; found return
+in_a_loop.bone:10:20: BONE-PARSE-022: this statement is not allowed in a loop invariant; found return
+in_a_quantifier.bone:11:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found return
+@ tests/programs/predicate_statements/in_a_contract.bone errors
+10:29: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found return
+46:21: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found for
+52:18: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found loop
+61:21: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found while
+@ tests/programs/predicate_statements/in_a_guard.bone errors
+17:28: BONE-PARSE-022: this statement is not allowed in a match guard; found return
+@ tests/programs/predicate_statements/in_a_loop.bone errors
+10:20: BONE-PARSE-022: this statement is not allowed in a loop invariant; found return
+@ tests/programs/predicate_statements/in_a_quantifier.bone errors
+11:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found return
+@ tests/programs/predicate_statements/lambdas_accepted.bone errors
+49:18: BONE-TYPE-003: match guard must have exact type Bool
+@ tests/programs/prelude_functions_on_each_type ok
+@ tests/programs/prelude_functions_on_each_type/main.bone ok
+@ tests/programs/quantifier_bytes errors
+main.bone:22:25: BONE-PARSE-001: expected a newline between statements; found true
+@ tests/programs/quantifier_bytes/main.bone errors
+22:25: BONE-PARSE-001: expected a newline between statements; found true
+@ tests/programs/quantifier_empty_sources errors
+main.bone:4:21: BONE-PARSE-001: expected a newline between statements; found true
+@ tests/programs/quantifier_empty_sources/main.bone errors
+4:21: BONE-PARSE-001: expected a newline between statements; found true
+@ tests/programs/quantifier_nested errors
+main.bone:4:21: BONE-PARSE-001: expected a newline between statements; found true
+@ tests/programs/quantifier_nested/main.bone errors
+4:21: BONE-PARSE-001: expected a newline between statements; found true
+@ tests/programs/quantifier_over_lists_maps_ranges errors
+main.bone:6:21: BONE-PARSE-001: expected a newline between statements; found true
+@ tests/programs/quantifier_over_lists_maps_ranges/main.bone errors
+6:21: BONE-PARSE-001: expected a newline between statements; found true
+@ tests/programs/quantifier_rejected errors
+break_inside.bone:8:39: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
+fail_inside.bone:9:37: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found fail
+for_inside.bone:7:9: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found for
+header_missing_body.bone:7:1: BONE-PARSE-001: expected a block; found }
+header_missing_in.bone:6:18: BONE-PARSE-001: expected a newline between statements; found identifier
+header_pair_without_comma.bone:5:21: BONE-PARSE-001: expected ',' between tuple pattern elements; found identifier
+nested_statements.bone:9:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found return
+panic_inside.bone:6:37: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found panic
+range_outside_quantifier.bone:5:15: BONE-PARSE-011: expected an expression; found ..
+return_inside.bone:6:37: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found return
+while_inside.bone:7:9: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found while
+@ tests/programs/quantifier_rejected/assignment.bone errors
+7:25: BONE-TYPE-037: the body of 'all', 'any' and 'count' is a condition of type Bool
+@ tests/programs/quantifier_rejected/header_missing_in.bone errors
+6:18: BONE-PARSE-001: expected a newline between statements; found identifier
+@ tests/programs/quantifier_rejected/header_pair_without_comma.bone errors
+5:21: BONE-PARSE-001: expected ',' between tuple pattern elements; found identifier
+@ tests/programs/quantifier_rejected/list_named_as_pair.bone errors
+6:18: BONE-MATCH-001: tuple pattern requires an exact structural tuple value
+6:31: BONE-TYPE-037: the body of 'all', 'any' and 'count' is a condition of type Bool
+@ tests/programs/quantifier_rejected/map_named_once.bone errors
+5:18: BONE-TYPE-037: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'
+5:36: BONE-TYPE-037: the body of 'all', 'any' and 'count' is a condition of type Bool
+@ tests/programs/quantifier_rejected/range_bound_not_int.bone errors
+5:23: BONE-TYPE-037: the two bounds of a range 'a .. b' have type Int64
+5:34: BONE-TYPE-037: the body of 'all', 'any' and 'count' is a condition of type Bool
+@ tests/programs/quantifier_rejected/range_named_as_pair.bone errors
+5:18: BONE-MATCH-001: tuple pattern requires an exact structural tuple value
+5:35: BONE-TYPE-037: the body of 'all', 'any' and 'count' is a condition of type Bool
+@ tests/programs/quantifier_rejected/source_is_a_function.bone errors
+9:23: BONE-TYPE-037: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type function value
+9:29: BONE-TYPE-037: the body of 'all', 'any' and 'count' is a condition of type Bool
+@ tests/programs/quantifier_rejected/source_is_a_tuple.bone errors
+5:22: BONE-TYPE-037: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type (Int64, Int64)
+5:29: BONE-TYPE-037: the body of 'all', 'any' and 'count' is a condition of type Bool
+@ tests/programs/quantifier_rejected/source_is_an_integer.bone errors
+5:23: BONE-TYPE-037: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type Int64
+5:25: BONE-TYPE-037: the body of 'all', 'any' and 'count' is a condition of type Bool
+@ tests/programs/quantifier_rejected/source_is_an_option.bone errors
+5:23: BONE-TYPE-037: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type Option<Int64>
+5:38: BONE-TYPE-037: the body of 'all', 'any' and 'count' is a condition of type Bool
+@ tests/programs/quantifier_rejected/source_is_text.bone errors
+5:23: BONE-TYPE-037: a quantifier goes through a list, bytes, a map or a range 'a .. b', but this value has type Text; go through to_bytes(text) or code_points(text)
+5:29: BONE-TYPE-037: the body of 'all', 'any' and 'count' is a condition of type Bool
+@ tests/programs/quantifier_short_circuit ok
+@ tests/programs/quantifier_short_circuit/main.bone ok
+@ tests/programs/quantifier_sorted_insert errors
+main.bone:21:13: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+@ tests/programs/quantifier_sorted_insert/main.bone errors
+21:13: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+@ tests/programs/quantifier_words_are_ordinary_names errors
+main.bone:23:21: BONE-PARSE-001: expected a newline between statements; found true
+@ tests/programs/quantifier_words_are_ordinary_names/main.bone errors
+23:21: BONE-PARSE-001: expected a newline between statements; found true
+@ tests/programs/range_patterns errors
+main.bone:27:21: BONE-MATCH-001: a text pattern requires an exact Text value
+@ tests/programs/range_patterns/main.bone errors
+27:21: BONE-MATCH-001: a text pattern requires an exact Text value
+@ tests/programs/record_equality errors
+main.bone:15:75: BONE-TYPE-013: record field value has the wrong type
+@ tests/programs/record_equality/main.bone errors
+15:75: BONE-TYPE-013: record field value has the wrong type
+@corpus tests/programs/recursion_graph_rejected errors
+function_values.bone:36:1: BONE-ENTRY-002: a package may declare at most one @entry function
+helpers.bone:46:1: BONE-ENTRY-002: a package may declare at most one @entry function
+known_lambda.bone:30:1: BONE-ENTRY-002: a package may declare at most one @entry function
+lambda_values.bone:11:1: BONE-ENTRY-002: a package may declare at most one @entry function
+methods.bone:36:1: BONE-ENTRY-002: a package may declare at most one @entry function
+search_limit.bone:57:1: BONE-ENTRY-002: a package may declare at most one @entry function
+separate_cycles.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+trait_clauses.bone:33:1: BONE-ENTRY-002: a package may declare at most one @entry function
+uncalled_methods.bone:61:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@ tests/programs/recursion_graph_rejected/contract_calls_back.bone errors
+18:17: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/recursion_let_parts errors
+main.bone:58:65: BONE-TYPE-005: function argument type does not match parameter type
+@ tests/programs/recursion_let_parts/main.bone errors
+58:65: BONE-TYPE-005: function argument type does not match parameter type
+@ tests/programs/recursion_measure errors
+main.bone:14:17: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/recursion_measure/main.bone errors
+14:17: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/recursion_predicate_rejected errors
+own_type.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+through_function.bone:16:1: BONE-ENTRY-002: a package may declare at most one @entry function
+two_types.bone:9:1: BONE-ENTRY-002: a package may declare at most one @entry function
+update.bone:23:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@ tests/programs/recursion_predicate_rejected/lambda.bone errors
+5:41: BONE-CONTRACT-001: contract predicate must have type Bool
+5:60: BONE-TYPE-005: function argument type does not match parameter type
+5:60: BONE-TYPE-017: generic argument inference produced conflicting exact types
+@ tests/programs/recursion_predicate_rejected/update.bone errors
+20:5: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/refined_fails_recover errors
+main.bone:33:9: BONE-FAIL-006: the arms of a recover block that takes the call's result must all produce the same type or leave the function
+@ tests/programs/refined_fails_recover/main.bone errors
+33:9: BONE-FAIL-006: the arms of a recover block that takes the call's result must all produce the same type or leave the function
+@ tests/programs/refinement_predicate_lambdas errors
+main.bone:27:5: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/refinement_predicate_lambdas/main.bone errors
+27:5: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/runtime_blocks_and_loops errors
+main.bone:33:14: BONE-FAIL-004: the enclosing function does not declare this error: add fails<Text> to its effects
+@ tests/programs/runtime_blocks_and_loops/main.bone errors
+33:14: BONE-FAIL-004: the enclosing function does not declare this error: add fails<Text> to its effects
+@ tests/programs/runtime_contracts_and_guards errors
+generic_refined_fails.bone:23:1: BONE-ENTRY-002: a package may declare at most one @entry function
+main.bone:124:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@ tests/programs/runtime_contracts_and_guards/generic_refined.bone errors
+4:36: BONE-CONTRACT-001: contract predicate must have type Bool
+@ tests/programs/runtime_contracts_and_guards/main.bone errors
+130:42: BONE-TYPE-005: function argument type does not match parameter type
+@ tests/programs/runtime_data_and_dispatch errors
+guard_moves.bone:8:10: BONE-PARSE-001: expected a function name; found text
+@ tests/programs/runtime_data_and_dispatch/guard_moves.bone errors
+8:10: BONE-PARSE-001: expected a function name; found text
+@ tests/programs/runtime_data_and_dispatch/main.bone errors
+79:54: BONE-TYPE-022: type argument does not satisfy its trait bound
+@ tests/programs/runtime_primitives_and_places ok
+@ tests/programs/runtime_primitives_and_places/main.bone ok
+@ tests/programs/session_collections errors
+lists.bone:68:66: BONE-TYPE-008: match arms must produce the same type
+maps.bone:34:56: BONE-TYPE-008: match arms must produce the same type
+@ tests/programs/session_collections/lists.bone errors
+68:66: BONE-TYPE-008: match arms must produce the same type
+@ tests/programs/session_collections/maps.bone errors
+34:56: BONE-TYPE-008: match arms must produce the same type
+@ tests/programs/session_data_layer errors
+own_declarations.bone:7:28: BONE-TYPE-005: function argument type does not match parameter type
+@ tests/programs/session_data_layer/own_declarations.bone errors
+7:28: BONE-TYPE-005: function argument type does not match parameter type
+@ tests/programs/session_front_end_regressions errors
+parse_errors.bone:6:5: BONE-PARSE-012: an expression-valued 'if' requires an 'else' branch; found return
+parse_errors.bone:10:1: BONE-PARSE-012: an expression-valued 'if' requires an 'else' branch; found }
+@ tests/programs/session_front_end_regressions/accepted.bone errors
+49:18: BONE-TYPE-005: function argument type does not match parameter type
+@ tests/programs/session_method_contracts errors
+parse_errors.bone:9:58: BONE-PARSE-019: an implementation method cannot declare requires; state the precondition on the trait method; found requires
+parse_errors.bone:17:68: BONE-PARSE-019: only a declaration with a body can declare decreases; found decreases
+@ tests/programs/session_method_contracts/parse_errors.bone errors
+9:58: BONE-PARSE-019: an implementation method cannot declare requires; state the precondition on the trait method; found requires
+17:68: BONE-PARSE-019: only a declaration with a body can declare decreases; found decreases
+@ tests/programs/session_recursion_measures errors
+operation_measure.bone:5:5: BONE-PARSE-019: only a declaration with a body can declare decreases; found function
+@ tests/programs/session_recursion_measures/rejected.bone errors
+38:91: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@ tests/programs/session_rejections errors
+annotations.bone:3:7: BONE-PARSE-025: @entry does not accept arguments
+annotations.bone:4:9: BONE-PARSE-026: a declaration may have only one @entry annotation
+missing_module.bone:1:1: BONE-PARSE-004: a Bone source file must begin with a module declaration; found record
+truncated.bone:2:9: BONE-PARSE-001: expected a function name; found end of file
+@ tests/programs/session_rejections/entry_bool_result.bone errors
+3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+3:1: BONE-TYPE-004: function body type mismatch: expected Bool, found Text
+@ tests/programs/session_rejections/type_error.bone errors
+3:34: BONE-TYPE-002: invalid operand types for binary operator
+@ tests/programs/stage1_less_than_parses errors
+main.bone:23:27: BONE-TYPE-005: function argument type does not match parameter type
+@ tests/programs/stage1_less_than_parses/main.bone errors
+23:27: BONE-TYPE-005: function argument type does not match parameter type
+@ tests/programs/syntax_contracts errors
+refinement_fails_at_end.bone:5:1: BONE-PARSE-011: expected the error a failed refinement fails with; found end of file
+rejected.bone:6:5: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
+rejected.bone:17:1: BONE-PARSE-001: expected a function body; found function
+rejected.bone:21:49: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+rejected.bone:26:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+rejected.bone:30:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+rejected.bone:35:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+rejected.bone:38:20: BONE-PARSE-001: expected 'function'; found identifier
+rejected.bone:40:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+rejected.bone:43:20: BONE-PARSE-001: expected 'function'; found identifier
+rejected.bone:49:17: BONE-PARSE-008: duplicate function clause
+rejected.bone:52:56: BONE-PARSE-017: expected a newline or ',' between contract conditions; found when
+rejected.bone:55:53: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =>
+rejected.bone:59:41: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
+rejected.bone:63:1: BONE-PARSE-011: expected the error a failed refinement fails with; found function
+rejected.bone:67:1: BONE-PARSE-011: expected the error a failed refinement fails with; found type
+@ tests/programs/syntax_contracts/accepted.bone errors
+7:15: BONE-TYPE-002: invalid operand types for binary operator
+19:5: BONE-FAIL-004: the function does not declare this error: add fails<Text> to its effects
+@ tests/programs/syntax_contracts/refinement_fails_at_end.bone errors
+5:1: BONE-PARSE-011: expected the error a failed refinement fails with; found end of file
+@ tests/programs/syntax_contracts/rejected.bone errors
+6:5: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
+17:1: BONE-PARSE-001: expected a function body; found function
+21:49: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+26:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+30:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+35:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+38:20: BONE-PARSE-001: expected 'function'; found identifier
+40:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+43:20: BONE-PARSE-001: expected 'function'; found identifier
+49:17: BONE-PARSE-008: duplicate function clause
+52:56: BONE-PARSE-017: expected a newline or ',' between contract conditions; found when
+55:53: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =>
+59:41: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
+63:1: BONE-PARSE-011: expected the error a failed refinement fails with; found function
+67:1: BONE-PARSE-011: expected the error a failed refinement fails with; found type
+@ tests/programs/syntax_declarations errors
+missing_module.bone:2:1: BONE-PARSE-004: a Bone source file must begin with a module declaration; found record
+rejected.bone:4:5: BONE-PARSE-001: an import path must include a module and symbol; found identifier
+rejected.bone:11:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+rejected.bone:15:1: BONE-PARSE-001: expected ',' between entries; found function
+rejected.bone:18:534: BONE-PARSE-010: type nesting exceeds the compiler limit of 256
+rejected.bone:22:1: BONE-PARSE-001: expected a type name; found function
+rejected.bone:25:50: BONE-PARSE-001: expected 'effects' after function return type; found )
+rejected.bone:30:11: BONE-PARSE-001: expected ':' after the parameter name; found identifier
+rejected.bone:39:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
+rejected.bone:44:33: BONE-PARSE-001: expected a type name; found effects
+rejected.bone:51:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier
+rejected.bone:55:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier
+rejected.bone:61:12: BONE-PARSE-028: @intrinsic applies only to a function or to a type the compiler provides
+rejected.bone:64:12: BONE-PARSE-028: @intrinsic applies only to a function or to a type the compiler provides
+rejected.bone:67:34: BONE-PARSE-003: expected a declaration; found =
+rejected.bone:70:17: BONE-PARSE-018: only a function's type parameter may carry a trait bound; found identifier
+rejected.bone:71:24: BONE-PARSE-018: only a function may take an effect-row parameter; found identifier
+rejected.bone:72:18: BONE-PARSE-018: a generic parameter has no default; found =
+rejected.bone:73:24: BONE-PARSE-001: expected a type name; found refined
+rejected.bone:74:29: BONE-PARSE-001: 'using' is not part of Bone; a refined type states its predicate after 'where'; found identifier
+rejected.bone:75:37: BONE-PARSE-001: distinct type declarations cannot have refinement predicates; found where
+rejected.bone:77:1: BONE-PARSE-011: expected a refinement predicate; found type
+rejected.bone:81:21: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+rejected.bone:82:28: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found inout
+rejected.bone:83:26: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+rejected.bone:84:35: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+rejected.bone:86:31: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+rejected.bone:87:51: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+@ tests/programs/syntax_declarations/accepted.bone errors
+20:12: BONE-RESOLVE-001: duplicate declaration in module
+56:42: BONE-RESOLVE-002: unresolved name
+64:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+@ tests/programs/syntax_declarations/rejected.bone errors
+4:5: BONE-PARSE-001: an import path must include a module and symbol; found identifier
+11:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+15:1: BONE-PARSE-001: expected ',' between entries; found function
+18:534: BONE-PARSE-010: type nesting exceeds the compiler limit of 256
+22:1: BONE-PARSE-001: expected a type name; found function
+25:50: BONE-PARSE-001: expected 'effects' after function return type; found )
+30:11: BONE-PARSE-001: expected ':' after the parameter name; found identifier
+39:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
+44:33: BONE-PARSE-001: expected a type name; found effects
+51:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier
+55:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier
+61:12: BONE-PARSE-028: @intrinsic applies only to a function or to a type the compiler provides
+64:12: BONE-PARSE-028: @intrinsic applies only to a function or to a type the compiler provides
+67:34: BONE-PARSE-003: expected a declaration; found =
+70:17: BONE-PARSE-018: only a function's type parameter may carry a trait bound; found identifier
+71:24: BONE-PARSE-018: only a function may take an effect-row parameter; found identifier
+72:18: BONE-PARSE-018: a generic parameter has no default; found =
+73:24: BONE-PARSE-001: expected a type name; found refined
+74:29: BONE-PARSE-001: 'using' is not part of Bone; a refined type states its predicate after 'where'; found identifier
+75:37: BONE-PARSE-001: distinct type declarations cannot have refinement predicates; found where
+77:1: BONE-PARSE-011: expected a refinement predicate; found type
+81:21: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+82:28: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found inout
+83:26: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+84:35: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+86:31: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+87:51: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+@ tests/programs/syntax_expressions errors
+rejected.bone:4:41: BONE-PARSE-011: expected an expression; found }
+rejected.bone:7:5149: BONE-PARSE-013: expression nesting exceeds the compiler limit of 256
+rejected.bone:10:45: BONE-PARSE-011: expected an expression; found }
+rejected.bone:13:54: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
+rejected.bone:17:17: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
+rejected.bone:21:54: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
+rejected.bone:27:37: BONE-PARSE-011: expected an expression; found with
+rejected.bone:31:49: BONE-PARSE-001: expected a newline between statements; found identifier
+rejected.bone:34:67: BONE-PARSE-001: expected a record field name; found integer
+rejected.bone:37:63: BONE-PARSE-011: expected an expression; found with
+rejected.bone:40:54: BONE-PARSE-024: single-element tuple expressions are reserved; found )
+rejected.bone:41:39: BONE-PARSE-024: single-element tuple types are reserved; found )
+rejected.bone:42:24: BONE-PARSE-024: tuple type elements cannot be named; found identifier
+rejected.bone:43:81: BONE-PARSE-024: tuple expressions cannot contain more than 16 elements; found )
+rejected.bone:44:134: BONE-PARSE-024: tuple types cannot contain more than 16 elements; found )
+rejected.bone:45:70: BONE-PARSE-024: tuple projection indices cannot contain leading zeros; found integer
+rejected.bone:46:45: BONE-PARSE-001: expected ',' between tuple expression elements; found ]
+rejected.bone:50:37: BONE-PARSE-029: a list element cannot be followed by ':'; a map gives every entry as 'key: value'; found :
+rejected.bone:53:40: BONE-PARSE-029: expected ':' and a value after the key of a map entry; found ]
+rejected.bone:58:5: BONE-PARSE-001: expected ',' between arguments; found (
+rejected.bone:65:9: BONE-PARSE-001: expected '=>' after match pattern; found (
+@ tests/programs/syntax_expressions/accepted.bone errors
+9:13: BONE-RESOLVE-002: unresolved name
+11:29: BONE-RESOLVE-002: unresolved name
+14:13: BONE-RESOLVE-002: unresolved name
+19:8: BONE-RESOLVE-001: duplicate declaration in module
+21:15: BONE-RESOLVE-002: unresolved name
+43:10: BONE-RESOLVE-001: duplicate declaration in module
+64:10: BONE-RESOLVE-001: duplicate declaration in module
+76:10: BONE-RESOLVE-001: duplicate declaration in module
+83:10: BONE-RESOLVE-001: duplicate declaration in module
+89:10: BONE-RESOLVE-001: duplicate declaration in module
+95:10: BONE-RESOLVE-001: duplicate declaration in module
+108:8: BONE-RESOLVE-001: duplicate declaration in module
+@ tests/programs/syntax_failures errors
+rejected.bone:4:55: BONE-PARSE-001: expected '=>' after match pattern; found :
+rejected.bone:8:13: BONE-PARSE-027: 'try' must be written directly before a call or a record update
+rejected.bone:17:68: BONE-PARSE-011: expected an expression; found }
+rejected.bone:21:16: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
+rejected.bone:25:9: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
+rejected.bone:29:26: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
+rejected.bone:33:16: BONE-PARSE-011: expected an expression; found }
+rejected.bone:37:19: BONE-PARSE-001: expected 'when' and a condition after the error of a fails line; found }
+rejected.bone:42:13: BONE-PARSE-001: expected 'when' and a condition after the error of a fails line; found }
+rejected.bone:46:15: BONE-PARSE-001: expected 'when' and a condition after the error of a fails line; found identifier
+rejected.bone:49:39: BONE-PARSE-001: expected '<' and an error type after 'fails'; found }
+rejected.bone:52:39: BONE-PARSE-001: expected a type name; found >
+rejected.bone:55:30: BONE-PARSE-011: expected an expression; found }
+rejected.bone:58:40: BONE-PARSE-011: expected an expression; found }
+rejected.bone:59:48: BONE-PARSE-001: expected 'else' after require condition; found {
+rejected.bone:60:56: BONE-PARSE-001: expected a block; found panic
+rejected.bone:61:47: BONE-PARSE-011: expected an expression; found panic
+reserved.bone:4:10: BONE-PARSE-001: expected a function name; found fail
+reserved.bone:7:12: BONE-PARSE-001: expected a parameter name; found fail
+reserved.bone:10:12: BONE-PARSE-001: expected a name; found fail
+reserved.bone:13:29: BONE-PARSE-001: expected a binding name after 'let'; found fail
+reserved.bone:17:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found fail
+reserved.bone:20:10: BONE-PARSE-001: expected a function name; found try
+reserved.bone:23:12: BONE-PARSE-001: expected a parameter name; found try
+reserved.bone:26:12: BONE-PARSE-001: expected a name; found try
+reserved.bone:29:29: BONE-PARSE-001: expected a binding name after 'let'; found try
+reserved.bone:33:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found try
+reserved.bone:36:10: BONE-PARSE-001: expected a function name; found recover
+reserved.bone:39:12: BONE-PARSE-001: expected a parameter name; found recover
+reserved.bone:42:12: BONE-PARSE-001: expected a name; found recover
+reserved.bone:45:29: BONE-PARSE-001: expected a binding name after 'let'; found recover
+reserved.bone:49:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found recover
+reserved.bone:52:10: BONE-PARSE-001: expected a function name; found fails
+reserved.bone:55:12: BONE-PARSE-001: expected a parameter name; found fails
+reserved.bone:58:12: BONE-PARSE-001: expected a name; found fails
+reserved.bone:61:29: BONE-PARSE-001: expected a binding name after 'let'; found fails
+reserved.bone:65:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found fails
+reserved.bone:68:10: BONE-PARSE-001: expected a function name; found when
+reserved.bone:71:12: BONE-PARSE-001: expected a parameter name; found when
+reserved.bone:74:12: BONE-PARSE-001: expected a name; found when
+reserved.bone:77:29: BONE-PARSE-001: expected a binding name after 'let'; found when
+reserved.bone:81:42: BONE-PARSE-001: expected a field name or tuple index after '.'; found when
+@ tests/programs/syntax_failures/rejected.bone errors
+4:55: BONE-PARSE-001: expected '=>' after match pattern; found :
+8:13: BONE-PARSE-027: 'try' must be written directly before a call or a record update
+17:68: BONE-PARSE-011: expected an expression; found }
+21:16: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
+25:9: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
+29:26: BONE-PARSE-017: expected a newline or ',' between contract conditions; found identifier
+33:16: BONE-PARSE-011: expected an expression; found }
+37:19: BONE-PARSE-001: expected 'when' and a condition after the error of a fails line; found }
+42:13: BONE-PARSE-001: expected 'when' and a condition after the error of a fails line; found }
+46:15: BONE-PARSE-001: expected 'when' and a condition after the error of a fails line; found identifier
+49:39: BONE-PARSE-001: expected '<' and an error type after 'fails'; found }
+52:39: BONE-PARSE-001: expected a type name; found >
+55:30: BONE-PARSE-011: expected an expression; found }
+58:40: BONE-PARSE-011: expected an expression; found }
+59:48: BONE-PARSE-001: expected 'else' after require condition; found {
+60:56: BONE-PARSE-001: expected a block; found panic
+61:47: BONE-PARSE-011: expected an expression; found panic
+@ tests/programs/syntax_patterns errors
+rejected.bone:4:29: BONE-PARSE-016: unit is not a pattern; found )
+rejected.bone:5:31: BONE-PARSE-016: singleton tuple patterns are reserved; found (
+rejected.bone:6:27: BONE-PARSE-016: tuple patterns cannot contain more than 16 elements; found (
+rejected.bone:7:37: BONE-PARSE-001: expected ',' between tuple pattern elements; found identifier
+rejected.bone:11:39: BONE-PARSE-032: 'var' declares one name; destructure with 'let' and copy the parts into a 'var'
+rejected.bone:14:30: BONE-PARSE-032: 'var' declares one name; destructure with 'let' and copy the parts into a 'var'
+rejected.bone:18:9: BONE-PARSE-030: a record pattern does not name the elements of a loop; write a name and destructure it with 'let' in the body; found identifier
+rejected.bone:23:26: BONE-PARSE-016: '||' is not a pattern; separate alternatives with '|'; found ||
+rejected.bone:29:27: BONE-PARSE-016: a range bound is an Int64 literal; found identifier
+rejected.bone:36:7: BONE-PARSE-016: a fails line is one pattern without alternatives; write one line for each alternative; found |
+rejected.bone:43:20: BONE-PARSE-016: 'name: Type' and '()' name a whole type and are not alternatives; write one arm for each; found |
+@ tests/programs/syntax_patterns/accepted.bone errors
+16:10: BONE-RESOLVE-001: duplicate declaration in module
+22:10: BONE-RESOLVE-001: duplicate declaration in module
+25:28: BONE-RESOLVE-002: unresolved name
+26:25: BONE-RESOLVE-002: unresolved name
+30:10: BONE-RESOLVE-001: duplicate declaration in module
+@ tests/programs/syntax_patterns/rejected.bone errors
+4:29: BONE-PARSE-016: unit is not a pattern; found )
+5:31: BONE-PARSE-016: singleton tuple patterns are reserved; found (
+6:27: BONE-PARSE-016: tuple patterns cannot contain more than 16 elements; found (
+7:37: BONE-PARSE-001: expected ',' between tuple pattern elements; found identifier
+11:39: BONE-PARSE-032: 'var' declares one name; destructure with 'let' and copy the parts into a 'var'
+14:30: BONE-PARSE-032: 'var' declares one name; destructure with 'let' and copy the parts into a 'var'
+18:9: BONE-PARSE-030: a record pattern does not name the elements of a loop; write a name and destructure it with 'let' in the body; found identifier
+23:26: BONE-PARSE-016: '||' is not a pattern; separate alternatives with '|'; found ||
+29:27: BONE-PARSE-016: a range bound is an Int64 literal; found identifier
+36:7: BONE-PARSE-016: a fails line is one pattern without alternatives; write one line for each alternative; found |
+43:20: BONE-PARSE-016: 'name: Type' and '()' name a whole type and are not alternatives; write one arm for each; found |
+@ tests/programs/syntax_predicates errors
+rejected.bone:4:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found return
+rejected.bone:8:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found return
+rejected.bone:12:62: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found return
+rejected.bone:16:85: BONE-PARSE-022: this statement is not allowed in a match guard; found return
+rejected.bone:20:96: BONE-PARSE-022: this statement is not allowed in a recover guard; found return
+rejected.bone:24:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found return
+rejected.bone:28:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found return
+rejected.bone:32:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
+rejected.bone:36:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
+rejected.bone:40:60: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found break
+rejected.bone:44:85: BONE-PARSE-022: this statement is not allowed in a match guard; found break
+rejected.bone:48:96: BONE-PARSE-022: this statement is not allowed in a recover guard; found break
+rejected.bone:52:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found break
+rejected.bone:56:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found break
+rejected.bone:60:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found continue
+rejected.bone:64:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found continue
+rejected.bone:68:60: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found continue
+rejected.bone:72:85: BONE-PARSE-022: this statement is not allowed in a match guard; found continue
+rejected.bone:76:96: BONE-PARSE-022: this statement is not allowed in a recover guard; found continue
+rejected.bone:80:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found continue
+rejected.bone:84:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found continue
+rejected.bone:88:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found while
+rejected.bone:92:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found while
+rejected.bone:96:60: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found while
+rejected.bone:100:85: BONE-PARSE-022: this statement is not allowed in a match guard; found while
+rejected.bone:104:96: BONE-PARSE-022: this statement is not allowed in a recover guard; found while
+rejected.bone:108:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found while
+rejected.bone:112:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found while
+rejected.bone:116:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found loop
+rejected.bone:120:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found loop
+rejected.bone:124:60: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found loop
+rejected.bone:128:85: BONE-PARSE-022: this statement is not allowed in a match guard; found loop
+rejected.bone:132:96: BONE-PARSE-022: this statement is not allowed in a recover guard; found loop
+rejected.bone:136:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found loop
+rejected.bone:140:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found loop
+rejected.bone:144:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found for
+rejected.bone:148:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found for
+rejected.bone:152:60: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found for
+rejected.bone:156:85: BONE-PARSE-022: this statement is not allowed in a match guard; found for
+rejected.bone:160:96: BONE-PARSE-022: this statement is not allowed in a recover guard; found for
+rejected.bone:164:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found for
+rejected.bone:168:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found for
+rejected.bone:172:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found panic
+rejected.bone:176:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found panic
+rejected.bone:180:60: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found panic
+rejected.bone:184:85: BONE-PARSE-022: this statement is not allowed in a match guard; found panic
+rejected.bone:188:96: BONE-PARSE-022: this statement is not allowed in a recover guard; found panic
+rejected.bone:192:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found panic
+rejected.bone:196:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found panic
+rejected.bone:200:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found fail
+rejected.bone:204:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found fail
+rejected.bone:208:60: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
+rejected.bone:212:85: BONE-PARSE-022: this statement is not allowed in a match guard; found fail
+rejected.bone:216:96: BONE-PARSE-022: this statement is not allowed in a recover guard; found fail
+rejected.bone:220:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found fail
+rejected.bone:224:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found fail
+rejected.bone:228:73: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
+@ tests/programs/syntax_predicates/accepted.bone errors
+14:10: BONE-RESOLVE-001: duplicate declaration in module
+@ tests/programs/syntax_predicates/lambdas.bone errors
+7:10: BONE-RESOLVE-001: duplicate declaration in module
+10:10: BONE-RESOLVE-001: duplicate declaration in module
+13:10: BONE-RESOLVE-001: duplicate declaration in module
+16:10: BONE-RESOLVE-001: duplicate declaration in module
+19:10: BONE-RESOLVE-001: duplicate declaration in module
+22:10: BONE-RESOLVE-001: duplicate declaration in module
+25:10: BONE-RESOLVE-001: duplicate declaration in module
+28:10: BONE-RESOLVE-001: duplicate declaration in module
+31:10: BONE-RESOLVE-001: duplicate declaration in module
+34:10: BONE-RESOLVE-001: duplicate declaration in module
+37:10: BONE-RESOLVE-001: duplicate declaration in module
+40:10: BONE-RESOLVE-001: duplicate declaration in module
+43:10: BONE-RESOLVE-001: duplicate declaration in module
+46:10: BONE-RESOLVE-001: duplicate declaration in module
+49:10: BONE-RESOLVE-001: duplicate declaration in module
+52:10: BONE-RESOLVE-001: duplicate declaration in module
+55:10: BONE-RESOLVE-001: duplicate declaration in module
+58:10: BONE-RESOLVE-001: duplicate declaration in module
+61:10: BONE-RESOLVE-001: duplicate declaration in module
+64:10: BONE-RESOLVE-001: duplicate declaration in module
+67:10: BONE-RESOLVE-001: duplicate declaration in module
+70:10: BONE-RESOLVE-001: duplicate declaration in module
+73:10: BONE-RESOLVE-001: duplicate declaration in module
+76:10: BONE-RESOLVE-001: duplicate declaration in module
+79:10: BONE-RESOLVE-001: duplicate declaration in module
+82:10: BONE-RESOLVE-001: duplicate declaration in module
+85:10: BONE-RESOLVE-001: duplicate declaration in module
+88:10: BONE-RESOLVE-001: duplicate declaration in module
+88:87: BONE-RESOLVE-002: unresolved name
+91:10: BONE-RESOLVE-001: duplicate declaration in module
+91:99: BONE-RESOLVE-002: unresolved name
+94:10: BONE-RESOLVE-001: duplicate declaration in module
+94:112: BONE-RESOLVE-002: unresolved name
+97:10: BONE-RESOLVE-001: duplicate declaration in module
+97:99: BONE-RESOLVE-002: unresolved name
+@ tests/programs/syntax_predicates/rejected.bone errors
+4:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found return
+8:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found return
+12:62: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found return
+16:85: BONE-PARSE-022: this statement is not allowed in a match guard; found return
+20:96: BONE-PARSE-022: this statement is not allowed in a recover guard; found return
+24:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found return
+28:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found return
+32:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
+36:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
+40:60: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found break
+44:85: BONE-PARSE-022: this statement is not allowed in a match guard; found break
+48:96: BONE-PARSE-022: this statement is not allowed in a recover guard; found break
+52:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found break
+56:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found break
+60:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found continue
+64:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found continue
+68:60: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found continue
+72:85: BONE-PARSE-022: this statement is not allowed in a match guard; found continue
+76:96: BONE-PARSE-022: this statement is not allowed in a recover guard; found continue
+80:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found continue
+84:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found continue
+88:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found while
+92:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found while
+96:60: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found while
+100:85: BONE-PARSE-022: this statement is not allowed in a match guard; found while
+104:96: BONE-PARSE-022: this statement is not allowed in a recover guard; found while
+108:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found while
+112:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found while
+116:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found loop
+120:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found loop
+124:60: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found loop
+128:85: BONE-PARSE-022: this statement is not allowed in a match guard; found loop
+132:96: BONE-PARSE-022: this statement is not allowed in a recover guard; found loop
+136:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found loop
+140:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found loop
+144:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found for
+148:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found for
+152:60: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found for
+156:85: BONE-PARSE-022: this statement is not allowed in a match guard; found for
+160:96: BONE-PARSE-022: this statement is not allowed in a recover guard; found for
+164:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found for
+168:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found for
+172:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found panic
+176:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found panic
+180:60: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found panic
+184:85: BONE-PARSE-022: this statement is not allowed in a match guard; found panic
+188:96: BONE-PARSE-022: this statement is not allowed in a recover guard; found panic
+192:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found panic
+196:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found panic
+200:60: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found fail
+204:88: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found fail
+208:60: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
+212:85: BONE-PARSE-022: this statement is not allowed in a match guard; found fail
+216:96: BONE-PARSE-022: this statement is not allowed in a recover guard; found fail
+220:72: BONE-PARSE-022: this statement is not allowed in a loop invariant; found fail
+224:72: BONE-PARSE-022: this statement is not allowed in a loop's decreases clause; found fail
+228:73: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
+@ tests/programs/syntax_statements errors
+rejected.bone:4:37: BONE-PARSE-001: expected a record field name; found let
+rejected.bone:7:58: BONE-PARSE-001: expected ',' between record fields; found +=
+rejected.bone:11:1: BONE-PARSE-001: a var binding must be initialized; found identifier
+rejected.bone:15:39: BONE-PARSE-001: a var binding must be initialized; found }
+rejected.bone:19:38: BONE-PARSE-001: a var binding must be initialized; found }
+rejected.bone:22:28: BONE-PARSE-001: 'break' is only valid inside a loop; found break
+rejected.bone:23:41: BONE-PARSE-001: 'break' must be the final statement in its block; found integer
+rejected.bone:24:45: BONE-PARSE-001: 'continue' must be the final statement in its block; found let
+rejected.bone:25:56: BONE-PARSE-001: expected a block; found }
+rejected.bone:26:52: BONE-PARSE-020: an invariant block requires at least one expression; found }
+rejected.bone:27:52: BONE-PARSE-020: a decreases block requires exactly one expression; found }
+rejected.bone:28:53: BONE-PARSE-020: a decreases block contains exactly one expression; found ,
+rejected.bone:29:56: BONE-PARSE-020: a loop may have at most one invariant clause; found invariant
+rejected.bone:30:47: BONE-PARSE-020: invariant must precede decreases; found invariant
+rejected.bone:31:52: BONE-PARSE-020: expected a newline or ',' between invariant expressions; found false
+rejected.bone:32:52: BONE-PARSE-020: expected an invariant expression after ','; found }
+rejected.bone:35:35: BONE-PARSE-001: expected a newline between statements; found return
+rejected.bone:38:50: BONE-PARSE-001: expected a newline between statements; found integer
+rejected.bone:41:45: BONE-PARSE-001: expected a newline between statements; found identifier
+rejected.bone:44:55: BONE-PARSE-001: expected a newline or ',' between arms; found false
+rejected.bone:49:50: BONE-PARSE-001: expected a newline or ',' between arms; found identifier
+rejected.bone:52:36: BONE-PARSE-001: expected a newline or ',' between effects; found identifier
+rejected.bone:55:48: BONE-PARSE-001: expected a newline or ',' between effects; found identifier
+rejected.bone:58:34: BONE-PARSE-011: expected an expression; found ,
+rejected.bone:61:32: BONE-PARSE-011: expected an expression; found ..
+rejected.bone:64:43: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
+rejected.bone:67:44: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
+rejected.bone:70:41: BONE-PARSE-030: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
+@ tests/programs/syntax_statements/accepted.bone errors
+17:10: BONE-RESOLVE-001: duplicate declaration in module
+23:10: BONE-RESOLVE-001: duplicate declaration in module
+40:10: BONE-RESOLVE-001: duplicate declaration in module
+44:10: BONE-RESOLVE-001: duplicate declaration in module
+47:10: BONE-RESOLVE-001: duplicate declaration in module
+50:10: BONE-RESOLVE-001: duplicate declaration in module
+53:10: BONE-RESOLVE-001: duplicate declaration in module
+63:10: BONE-RESOLVE-001: duplicate declaration in module
+66:10: BONE-RESOLVE-001: duplicate declaration in module
+69:10: BONE-RESOLVE-001: duplicate declaration in module
+75:10: BONE-RESOLVE-001: duplicate declaration in module
+85:10: BONE-RESOLVE-001: duplicate declaration in module
+96:10: BONE-RESOLVE-001: duplicate declaration in module
+@ tests/programs/syntax_statements/rejected.bone errors
+4:37: BONE-PARSE-001: expected a record field name; found let
+7:58: BONE-PARSE-001: expected ',' between record fields; found +=
+11:1: BONE-PARSE-001: a var binding must be initialized; found identifier
+15:39: BONE-PARSE-001: a var binding must be initialized; found }
+19:38: BONE-PARSE-001: a var binding must be initialized; found }
+22:28: BONE-PARSE-001: 'break' is only valid inside a loop; found break
+23:41: BONE-PARSE-001: 'break' must be the final statement in its block; found integer
+24:45: BONE-PARSE-001: 'continue' must be the final statement in its block; found let
+25:56: BONE-PARSE-001: expected a block; found }
+26:52: BONE-PARSE-020: an invariant block requires at least one expression; found }
+27:52: BONE-PARSE-020: a decreases block requires exactly one expression; found }
+28:53: BONE-PARSE-020: a decreases block contains exactly one expression; found ,
+29:56: BONE-PARSE-020: a loop may have at most one invariant clause; found invariant
+30:47: BONE-PARSE-020: invariant must precede decreases; found invariant
+31:52: BONE-PARSE-020: expected a newline or ',' between invariant expressions; found false
+32:52: BONE-PARSE-020: expected an invariant expression after ','; found }
+35:35: BONE-PARSE-001: expected a newline between statements; found return
+38:50: BONE-PARSE-001: expected a newline between statements; found integer
+41:45: BONE-PARSE-001: expected a newline between statements; found identifier
+44:55: BONE-PARSE-001: expected a newline or ',' between arms; found false
+49:50: BONE-PARSE-001: expected a newline or ',' between arms; found identifier
+52:36: BONE-PARSE-001: expected a newline or ',' between effects; found identifier
+55:48: BONE-PARSE-001: expected a newline or ',' between effects; found identifier
+58:34: BONE-PARSE-011: expected an expression; found ,
+61:32: BONE-PARSE-011: expected an expression; found ..
+64:43: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
+67:44: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
+70:41: BONE-PARSE-030: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
+@ tests/programs/test_explanations errors
+main.bone:52:5: BONE-TYPE-002: invalid operand types for binary operator
+@ tests/programs/test_explanations/main.bone errors
+52:5: BONE-TYPE-002: invalid operand types for binary operator
+@ tests/programs/text_base_conversion errors
+main.bone:37:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+main.bone:37:16: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:38:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+main.bone:38:16: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:40:8: BONE-TYPE-003: if condition must have type Bool
+@ tests/programs/text_base_conversion/main.bone errors
+37:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+37:16: BONE-TYPE-002: invalid operand types for binary operator
+38:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+38:16: BONE-TYPE-002: invalid operand types for binary operator
+40:8: BONE-TYPE-003: if condition must have type Bool
+@ tests/programs/text_rejected_operands errors
+int_at_least_text.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+int_plus_text.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+length_no_arguments.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+length_of_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+length_two_arguments.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+text_append_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+text_equals_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+text_less_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+text_minus_text.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+text_negated.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+text_ordered_with_bool.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+text_plus_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+text_subtract_assign.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+text_times_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+to_int_of_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+to_int_used_as_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+to_text_of_text.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+to_text_used_as_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@ tests/programs/text_rejected_operands/text_ordered_with_bool.bone ok
+@ tests/programs/text_split_join errors
+main.bone:28:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+main.bone:28:16: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:30:8: BONE-TYPE-003: if condition must have type Bool
+@ tests/programs/text_split_join/main.bone errors
+28:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+28:16: BONE-TYPE-002: invalid operand types for binary operator
+30:8: BONE-TYPE-003: if condition must have type Bool
+@corpus tests/programs/trait_self_generic errors
+main.bone:40:25: BONE-PARSE-001: expected a newline between statements; found true
+@corpus tests/programs/trait_self_generic/main.bone errors
+40:25: BONE-PARSE-001: expected a newline between statements; found true
+@self-type tests/programs/trait_self_generic_rejected errors
+bounds.bone:12:16: BONE-TYPE-022: type argument does not satisfy its trait bound
+bounds.bone:12:69: BONE-TYPE-005: function argument type does not match parameter type
+bounds.bone:12:69: BONE-TYPE-017: generic argument inference produced conflicting exact types
+bounds.bone:13:15: BONE-TYPE-022: type argument does not satisfy its trait bound
+bounds.bone:13:30: BONE-TYPE-022: type argument does not satisfy its trait bound
+bounds.bone:18:66: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+called_back.bone:16:15: BONE-TYPE-002: invalid operand types for binary operator
+impure.bone:8:16: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Text
+impure.bone:16:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+not_data.bone:25:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:8:35: BONE-TYPE-037: the body of 'all', 'any' and 'count' is a condition of type Bool
+not_data_collections.bone:69:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:73:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:77:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:81:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:85:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:89:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:93:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_collections.bone:97:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+not_data_written.bone:18:45: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+not_data_written.bone:19:22: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+not_data_written.bone:20:7: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+not_data_written.bone:22:42: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+not_data_written.bone:23:25: BONE-TYPE-032: a type argument must be data, but (Holder, Int64) is or holds a capability or a function
+not_data_written.bone:23:42: BONE-TYPE-032: a type argument must be data, but (Holder, Int64) is or holds a capability or a function
+not_data_written.bone:24:16: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+@corpus tests/programs/trait_self_generic_rejected/bounds.bone errors
+12:16: BONE-TYPE-022: type argument does not satisfy its trait bound
+12:69: BONE-TYPE-005: function argument type does not match parameter type
+12:69: BONE-TYPE-017: generic argument inference produced conflicting exact types
+13:15: BONE-TYPE-022: type argument does not satisfy its trait bound
+13:30: BONE-TYPE-022: type argument does not satisfy its trait bound
+18:66: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@corpus tests/programs/trait_self_generic_rejected/called_back.bone errors
+16:15: BONE-TYPE-002: invalid operand types for binary operator
+@corpus tests/programs/trait_self_generic_rejected/not_data_collections.bone errors
+8:35: BONE-TYPE-037: the body of 'all', 'any' and 'count' is a condition of type Bool
+69:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+73:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+77:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+81:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+85:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+89:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+93:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+97:1: BONE-TYPE-032: 'Self' is in a type argument in a clause of the trait, so it must be data, but Holder is or holds a capability or a function
+@self-type tests/programs/trait_self_generic_rejected/not_data_written.bone errors
+18:45: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+19:22: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+20:7: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+22:42: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+23:25: BONE-TYPE-032: a type argument must be data, but (Holder, Int64) is or holds a capability or a function
+23:42: BONE-TYPE-032: a type argument must be data, but (Holder, Int64) is or holds a capability or a function
+24:16: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+@follow-on tests/programs/trait_tuple_targets errors
+main.bone:69:26: BONE-TYPE-021: tuple fields require a canonical numeric index
+main.bone:70:61: BONE-TYPE-022: type argument does not satisfy its trait bound
+@follow-on tests/programs/trait_tuple_targets/main.bone errors
+69:26: BONE-TYPE-021: tuple fields require a canonical numeric index
+70:61: BONE-TYPE-022: type argument does not satisfy its trait bound
+@ tests/programs/tuple_assignment errors
+main.bone:8:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+@ tests/programs/tuple_assignment/main.bone errors
+8:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+@ tests/programs/types_accepted errors
+basics.bone:23:38: BONE-TYPE-005: function argument type does not match parameter type
+capabilities.bone:37:12: BONE-MATCH-001: match expression is not exhaustive
+capabilities.bone:37:26: BONE-MATCH-001: a text pattern requires an exact Text value
+data.bone:26:32: BONE-TYPE-013: record field value has the wrong type
+declared.bone:39:36: BONE-CONTRACT-001: contract predicate must have type Bool
+failures.bone:101:62: BONE-FAIL-006: the arms of a recover block that takes the call's result must all produce the same type or leave the function
+patterns.bone:27:12: BONE-MATCH-001: match expression is not exhaustive
+patterns.bone:29:29: BONE-MATCH-001: a text pattern requires an exact Text value
+traits.bone:94:40: BONE-TYPE-005: method argument type does not match parameter type
+@ tests/programs/types_accepted/basics.bone errors
+23:38: BONE-TYPE-005: function argument type does not match parameter type
+@ tests/programs/types_accepted/capabilities.bone errors
+37:12: BONE-MATCH-001: match expression is not exhaustive
+37:26: BONE-MATCH-001: a text pattern requires an exact Text value
+@ tests/programs/types_accepted/data.bone errors
+26:32: BONE-TYPE-013: record field value has the wrong type
+@ tests/programs/types_accepted/declared.bone errors
+39:36: BONE-CONTRACT-001: contract predicate must have type Bool
+@ tests/programs/types_accepted/failures.bone errors
+101:62: BONE-FAIL-006: the arms of a recover block that takes the call's result must all produce the same type or leave the function
+@ tests/programs/types_accepted/patterns.bone errors
+27:12: BONE-MATCH-001: match expression is not exhaustive
+29:29: BONE-MATCH-001: a text pattern requires an exact Text value
+@ tests/programs/types_accepted/traits.bone errors
+94:40: BONE-TYPE-005: method argument type does not match parameter type
+@written-type tests/programs/types_basic_rejected errors
+main.bone:4:12: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:8:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+main.bone:12:15: BONE-TYPE-003: if condition must have type Bool
+main.bone:20:16: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:24:12: BONE-TYPE-006: function call has the wrong number of arguments
+main.bone:28:12: BONE-TYPE-008: if branches must produce the same type
+main.bone:31:30: BONE-TYPE-009: unresolved declared type
+main.bone:31:42: BONE-TYPE-009: unresolved declared type
+main.bone:35:1: BONE-TYPE-004: function body type mismatch: expected Int64, found Bool
+main.bone:39:1: BONE-TYPE-004: function body type mismatch: expected Int64, found ()
+main.bone:46:5: BONE-TYPE-004: return type mismatch: expected Int64, found function value
+main.bone:50:12: BONE-TYPE-010: expression is not callable
+main.bone:58:12: BONE-TYPE-006: function call has the wrong number of arguments
+main.bone:58:19: BONE-TYPE-012: named argument does not match a parameter
+main.bone:62:12: BONE-TYPE-006: function call has the wrong number of arguments
+main.bone:62:29: BONE-TYPE-012: parameter is supplied more than once
+main.bone:65:42: BONE-TYPE-009: unresolved declared type
+main.bone:65:62: BONE-TYPE-009: unresolved declared type
+main.bone:69:23: BONE-TYPE-009: type arguments do not match the type parameters of the type
+main.bone:69:47: BONE-TYPE-009: type arguments do not match the type parameters of the type
+@written-type tests/programs/types_basic_rejected/main.bone errors
+4:12: BONE-TYPE-002: invalid operand types for binary operator
+8:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+12:15: BONE-TYPE-003: if condition must have type Bool
+20:16: BONE-TYPE-005: function argument type does not match parameter type
+24:12: BONE-TYPE-006: function call has the wrong number of arguments
+28:12: BONE-TYPE-008: if branches must produce the same type
+31:30: BONE-TYPE-009: unresolved declared type
+31:42: BONE-TYPE-009: unresolved declared type
+35:1: BONE-TYPE-004: function body type mismatch: expected Int64, found Bool
+39:1: BONE-TYPE-004: function body type mismatch: expected Int64, found ()
+46:5: BONE-TYPE-004: return type mismatch: expected Int64, found function value
+50:12: BONE-TYPE-010: expression is not callable
+58:12: BONE-TYPE-006: function call has the wrong number of arguments
+58:19: BONE-TYPE-012: named argument does not match a parameter
+62:12: BONE-TYPE-006: function call has the wrong number of arguments
+62:29: BONE-TYPE-012: parameter is supplied more than once
+65:42: BONE-TYPE-009: unresolved declared type
+65:62: BONE-TYPE-009: unresolved declared type
+69:23: BONE-TYPE-009: type arguments do not match the type parameters of the type
+69:47: BONE-TYPE-009: type arguments do not match the type parameters of the type
+@ tests/programs/types_calls_rejected errors
+main.bone:4:5: BONE-TYPE-004: return type mismatch: expected function(Int64) -> Bool effects { diverge }, found function(Int64) -> Bool effects { panic }
+main.bone:7:71: BONE-EFFECT-001: duplicate effect in function type row
+main.bone:7:87: BONE-EFFECT-001: pure cannot be combined with other effects in a function type row
+main.bone:12:21: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:16:12: BONE-TYPE-006: function call has the wrong number of arguments
+main.bone:20:21: BONE-TYPE-012: calls through function values require positional arguments
+main.bone:36:12: BONE-TYPE-027: capabilities and function values have no equality, nor do values that hold one
+main.bone:40:12: BONE-TYPE-027: capabilities and function values have no equality, nor do values that hold one
+main.bone:44:12: BONE-TYPE-027: capabilities and function values have no equality, nor do values that hold one
+main.bone:48:12: BONE-TYPE-027: capabilities and function values have no equality, nor do values that hold one
+main.bone:64:12: BONE-TYPE-027: capabilities and function values have no equality, nor do values that hold one
+main.bone:72:18: BONE-TYPE-021: tuple fields require a canonical numeric index
+main.bone:76:18: BONE-TYPE-021: tuple projection index is out of range
+main.bone:80:18: BONE-TYPE-021: record fields cannot use numeric tuple indices
+main.bone:92:24: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:105:18: BONE-TYPE-021: no trait method candidate for receiver type
+main.bone:113:36: BONE-TYPE-030: named arguments must be written in declaration order
+main.bone:121:33: BONE-TYPE-030: named arguments must be written in declaration order
+main.bone:129:40: BONE-TYPE-030: named arguments must be written in declaration order
+main.bone:133:12: BONE-TYPE-006: function call has the wrong number of arguments
+main.bone:143:34: BONE-TYPE-014: variant payload has the wrong type
+main.bone:147:12: BONE-TYPE-014: variant has the wrong number of payload arguments
+main.bone:151:12: BONE-TYPE-014: variant has the wrong number of payload arguments
+main.bone:151:26: BONE-TYPE-014: variant has an unknown payload argument
+main.bone:155:12: BONE-TYPE-014: variant has the wrong number of payload arguments
+main.bone:155:33: BONE-TYPE-014: positional payload arguments cannot follow named arguments
+main.bone:155:33: BONE-TYPE-014: variant has an unknown payload argument
+main.bone:159:18: BONE-TYPE-021: no trait method candidate for receiver type
+main.bone:163:18: BONE-TYPE-014: enum type has no variant with this name
+main.bone:167:33: BONE-TYPE-020: an enum variant with a payload is not a value: call it, or wrap the call in a lambda
+main.bone:167:56: BONE-TYPE-020: an enum variant with a payload is not a value: call it, or wrap the call in a lambda
+traits.bone:16:12: BONE-TYPE-022: type argument does not satisfy its trait bound
+traits.bone:20:12: BONE-TYPE-022: type argument does not satisfy its trait bound
+traits.bone:24:12: BONE-TYPE-022: type argument does not satisfy its trait bound
+traits.bone:28:5: BONE-TYPE-023: implementation method signature does not match its requirement
+traits.bone:44:18: BONE-TYPE-021: trait methods can only be used as immediate dot calls
+traits.bone:53:5: BONE-TYPE-023: implementation method signature does not match its requirement
+traits.bone:62:1: BONE-TYPE-023: implementation target must be one concrete type: Int64, Bool, Text, (), a tuple of concrete types, or a record, enum, distinct or refined type whose type arguments are concrete
+traits.bone:64:9: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+traits.bone:79:12: BONE-TYPE-006: method call has the wrong number of arguments
+traits.bone:79:22: BONE-TYPE-012: named argument does not match a parameter
+traits.bone:83:12: BONE-TYPE-006: method call has the wrong number of arguments
+traits.bone:83:32: BONE-TYPE-012: parameter is supplied more than once
+traits.bone:87:12: BONE-TYPE-006: method call has the wrong number of arguments
+traits.bone:91:12: BONE-TYPE-006: method call has the wrong number of arguments
+traits.bone:91:32: BONE-TYPE-012: positional arguments cannot follow named arguments
+traits.bone:95:36: BONE-TYPE-030: named arguments must be written in declaration order
+traits.bone:101:5: BONE-TYPE-004: return type mismatch: expected UserId, found Int64
+traits.bone:105:12: BONE-TYPE-021: no trait method candidate for receiver type
+traits.bone:113:17: BONE-TYPE-021: no trait method candidate for receiver type
+@ tests/programs/types_calls_rejected/main.bone errors
+4:5: BONE-TYPE-004: return type mismatch: expected function(Int64) -> Bool effects { diverge }, found function(Int64) -> Bool effects { panic }
+7:71: BONE-EFFECT-001: duplicate effect in function type row
+7:87: BONE-EFFECT-001: pure cannot be combined with other effects in a function type row
+12:21: BONE-TYPE-005: function argument type does not match parameter type
+16:12: BONE-TYPE-006: function call has the wrong number of arguments
+20:21: BONE-TYPE-012: calls through function values require positional arguments
+36:12: BONE-TYPE-027: capabilities and function values have no equality, nor do values that hold one
+40:12: BONE-TYPE-027: capabilities and function values have no equality, nor do values that hold one
+44:12: BONE-TYPE-027: capabilities and function values have no equality, nor do values that hold one
+48:12: BONE-TYPE-027: capabilities and function values have no equality, nor do values that hold one
+64:12: BONE-TYPE-027: capabilities and function values have no equality, nor do values that hold one
+72:18: BONE-TYPE-021: tuple fields require a canonical numeric index
+76:18: BONE-TYPE-021: tuple projection index is out of range
+80:18: BONE-TYPE-021: record fields cannot use numeric tuple indices
+92:24: BONE-TYPE-005: function argument type does not match parameter type
+105:18: BONE-TYPE-021: no trait method candidate for receiver type
+113:36: BONE-TYPE-030: named arguments must be written in declaration order
+121:33: BONE-TYPE-030: named arguments must be written in declaration order
+129:40: BONE-TYPE-030: named arguments must be written in declaration order
+133:12: BONE-TYPE-006: function call has the wrong number of arguments
+143:34: BONE-TYPE-014: variant payload has the wrong type
+147:12: BONE-TYPE-014: variant has the wrong number of payload arguments
+151:12: BONE-TYPE-014: variant has the wrong number of payload arguments
+151:26: BONE-TYPE-014: variant has an unknown payload argument
+155:12: BONE-TYPE-014: variant has the wrong number of payload arguments
+155:33: BONE-TYPE-014: positional payload arguments cannot follow named arguments
+155:33: BONE-TYPE-014: variant has an unknown payload argument
+159:18: BONE-TYPE-021: no trait method candidate for receiver type
+163:18: BONE-TYPE-014: enum type has no variant with this name
+167:33: BONE-TYPE-020: an enum variant with a payload is not a value: call it, or wrap the call in a lambda
+167:56: BONE-TYPE-020: an enum variant with a payload is not a value: call it, or wrap the call in a lambda
+@ tests/programs/types_calls_rejected/traits.bone errors
+16:12: BONE-TYPE-022: type argument does not satisfy its trait bound
+20:12: BONE-TYPE-022: type argument does not satisfy its trait bound
+24:12: BONE-TYPE-022: type argument does not satisfy its trait bound
+28:5: BONE-TYPE-023: implementation method signature does not match its requirement
+44:18: BONE-TYPE-021: trait methods can only be used as immediate dot calls
+53:5: BONE-TYPE-023: implementation method signature does not match its requirement
+62:1: BONE-TYPE-023: implementation target must be one concrete type: Int64, Bool, Text, (), a tuple of concrete types, or a record, enum, distinct or refined type whose type arguments are concrete
+64:9: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+79:12: BONE-TYPE-006: method call has the wrong number of arguments
+79:22: BONE-TYPE-012: named argument does not match a parameter
+83:12: BONE-TYPE-006: method call has the wrong number of arguments
+83:32: BONE-TYPE-012: parameter is supplied more than once
+87:12: BONE-TYPE-006: method call has the wrong number of arguments
+91:12: BONE-TYPE-006: method call has the wrong number of arguments
+91:32: BONE-TYPE-012: positional arguments cannot follow named arguments
+95:36: BONE-TYPE-030: named arguments must be written in declaration order
+101:5: BONE-TYPE-004: return type mismatch: expected UserId, found Int64
+105:12: BONE-TYPE-021: no trait method candidate for receiver type
+113:17: BONE-TYPE-021: no trait method candidate for receiver type
+@follow-on tests/programs/types_capabilities_rejected errors
+main.bone:8:25: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:12:18: BONE-TYPE-015: capability has no operation with this name
+main.bone:15:30: BONE-TYPE-009: capability type qualifier does not match the declaration
+main.bone:26:14: BONE-TYPE-015: capability declares the same operation more than once
+main.bone:27:32: BONE-TYPE-009: unresolved declared type
+main.bone:27:44: BONE-TYPE-009: unresolved declared type
+main.bone:47:38: BONE-TYPE-015: derived capability source has the wrong capability type
+main.bone:51:12: BONE-TYPE-015: derived capability construction requires exactly one source
+main.bone:51:42: BONE-TYPE-015: derived capability construction only accepts its private source
+main.bone:55:12: BONE-TYPE-015: derived capability construction requires exactly one source
+main.bone:60:23: BONE-TYPE-015: capability has no operation with this name
+main.bone:64:5: BONE-TYPE-004: return type mismatch: expected ReadFileSystem, found FileSystem
+main.bone:69:39: BONE-TYPE-015: derived capability source has the wrong capability type
+main.bone:72:12: BONE-TYPE-015: derived capability source cycle
+main.bone:74:12: BONE-TYPE-015: derived capability source cycle
+main.bone:83:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
+main.bone:94:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
+main.bone:100:5: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
+main.bone:105:12: BONE-TYPE-015: an interface cannot be constructed; construct a capability that implements it
+main.bone:110:16: BONE-TYPE-015: capability has no operation with this name
+main.bone:115:12: BONE-FAIL-001: this call can fail with FileError: mark it with 'try'
+@follow-on tests/programs/types_capabilities_rejected/main.bone errors
+8:25: BONE-TYPE-005: function argument type does not match parameter type
+12:18: BONE-TYPE-015: capability has no operation with this name
+15:30: BONE-TYPE-009: capability type qualifier does not match the declaration
+26:14: BONE-TYPE-015: capability declares the same operation more than once
+27:32: BONE-TYPE-009: unresolved declared type
+27:44: BONE-TYPE-009: unresolved declared type
+47:38: BONE-TYPE-015: derived capability source has the wrong capability type
+51:12: BONE-TYPE-015: derived capability construction requires exactly one source
+51:42: BONE-TYPE-015: derived capability construction only accepts its private source
+55:12: BONE-TYPE-015: derived capability construction requires exactly one source
+60:23: BONE-TYPE-015: capability has no operation with this name
+64:5: BONE-TYPE-004: return type mismatch: expected ReadFileSystem, found FileSystem
+69:39: BONE-TYPE-015: derived capability source has the wrong capability type
+72:12: BONE-TYPE-015: derived capability source cycle
+74:12: BONE-TYPE-015: derived capability source cycle
+83:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
+94:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
+100:5: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
+105:12: BONE-TYPE-015: an interface cannot be constructed; construct a capability that implements it
+110:16: BONE-TYPE-015: capability has no operation with this name
+115:12: BONE-FAIL-001: this call can fail with FileError: mark it with 'try'
+@follow-on tests/programs/types_collections_rejected errors
+bytes.bone:4:21: BONE-TYPE-041: 256 is not a byte (0 to 255)
+bytes.bone:4:35: BONE-TYPE-041: -1 is not a byte (0 to 255)
+bytes.bone:8:21: BONE-TYPE-041: a byte is an Int64 from 0 to 255, but this element has type Text
+bytes.bone:12:36: BONE-TYPE-041: a character literal is a code point, 128, not a byte; write to_bytes with a text for its UTF-8 bytes
+bytes.bone:12:46: BONE-TYPE-041: a character literal is a code point, 233, not a byte; write to_bytes with a text for its UTF-8 bytes
+bytes.bone:17:13: BONE-TYPE-041: a byte is an Int64 from 0 to 255, but this element has type Text
+bytes.bone:18:13: BONE-TYPE-041: 256 is not a byte (0 to 255)
+bytes.bone:23:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+bytes.bone:27:15: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+bytes.bone:31:13: BONE-TYPE-002: invalid operand types for binary operator
+bytes.bone:32:13: BONE-TYPE-002: invalid operand types for binary operator
+bytes.bone:36:13: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
+main.bone:4:12: BONE-TYPE-034: no function of this name takes a first argument of type Int64
+main.bone:8:13: BONE-TYPE-034: this function of the standard prelude is not a value: it can only be called
+main.bone:13:14: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
+main.bone:18:13: BONE-TYPE-035: the types of this map's keys and values are unknown: say them where the map is used, as in 'let name: Map<Text, Int64> = [:]'
+main.bone:23:12: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
+main.bone:27:18: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Int64
+main.bone:32:27: BONE-TYPE-035: the keys of a map have one type and its values have one type, but this one does not have type Int64
+main.bone:37:27: BONE-TYPE-035: '[:]' is the empty map, but a list is expected here: write '[]'
+main.bone:42:31: BONE-TYPE-035: '[]' is the empty list, but a map is expected here: write '[:]'
+main.bone:47:12: BONE-TYPE-036: only a list, a map or bytes can be indexed, but this value has type Int64
+main.bone:51:15: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+main.bone:55:14: BONE-TYPE-036: this map is indexed by its keys, which have type Text
+main.bone:59:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type Text; go through to_bytes(text) or code_points(text)
+main.bone:63:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type Option<Int64>
+main.bone:67:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type (Int64, Int64)
+main.bone:75:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type function value
+main.bone:79:9: BONE-TYPE-037: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'
+main.bone:83:9: BONE-MATCH-001: tuple pattern requires an exact structural tuple value
+main.bone:87:9: BONE-MATCH-004: a 'for' loop visits every element, so its pattern must match every one; test the element in the body instead
+main.bone:91:16: BONE-MATCH-004: a quantifier visits every element, so its pattern must match every one; test the element in the body instead
+main.bone:95:14: BONE-TYPE-037: the two bounds of a range 'a .. b' have type Int64
+main.bone:99:24: BONE-TYPE-037: the body of 'all', 'any' and 'count' is a condition of type Bool
+main.bone:103:26: BONE-TYPE-037: the body of 'all', 'any' and 'count' is a condition of type Bool
+main.bone:107:24: BONE-TYPE-037: the body of 'sum' is the Int64 value to add for each element
+main.bone:111:14: BONE-TYPE-038: this type has no fields to give: a list is written '[a, b]' and a map '[key: value]'
+main.bone:116:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:116:23: BONE-TYPE-038: a list or a map has no fields for a pattern to match
+main.bone:121:9: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+main.bone:127:9: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+main.bone:133:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+main.bone:138:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+main.bone:142:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+main.bone:147:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+main.bone:152:38: BONE-TYPE-032: a type argument must be data, but Console is or holds a capability or a function
+main.bone:154:36: BONE-TYPE-032: a type argument must be data, but function(Int64) -> Int64 effects { pure } is or holds a capability or a function
+main.bone:156:39: BONE-TYPE-032: a type argument must be data, but function() -> Int64 effects { pure } is or holds a capability or a function
+@ tests/programs/types_collections_rejected/bytes.bone errors
+4:21: BONE-TYPE-041: 256 is not a byte (0 to 255)
+4:35: BONE-TYPE-041: -1 is not a byte (0 to 255)
+8:21: BONE-TYPE-041: a byte is an Int64 from 0 to 255, but this element has type Text
+12:36: BONE-TYPE-041: a character literal is a code point, 128, not a byte; write to_bytes with a text for its UTF-8 bytes
+12:46: BONE-TYPE-041: a character literal is a code point, 233, not a byte; write to_bytes with a text for its UTF-8 bytes
+17:13: BONE-TYPE-041: a byte is an Int64 from 0 to 255, but this element has type Text
+18:13: BONE-TYPE-041: 256 is not a byte (0 to 255)
+23:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+27:15: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+31:13: BONE-TYPE-002: invalid operand types for binary operator
+32:13: BONE-TYPE-002: invalid operand types for binary operator
+36:13: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
+@follow-on tests/programs/types_collections_rejected/main.bone errors
+4:12: BONE-TYPE-034: no function of this name takes a first argument of type Int64
+8:13: BONE-TYPE-034: this function of the standard prelude is not a value: it can only be called
+13:14: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
+18:13: BONE-TYPE-035: the types of this map's keys and values are unknown: say them where the map is used, as in 'let name: Map<Text, Int64> = [:]'
+23:12: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
+27:18: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Int64
+32:27: BONE-TYPE-035: the keys of a map have one type and its values have one type, but this one does not have type Int64
+37:27: BONE-TYPE-035: '[:]' is the empty map, but a list is expected here: write '[]'
+42:31: BONE-TYPE-035: '[]' is the empty list, but a map is expected here: write '[:]'
+47:12: BONE-TYPE-036: only a list, a map or bytes can be indexed, but this value has type Int64
+51:15: BONE-TYPE-036: a list or bytes is indexed by position, which has type Int64
+55:14: BONE-TYPE-036: this map is indexed by its keys, which have type Text
+59:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type Text; go through to_bytes(text) or code_points(text)
+63:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type Option<Int64>
+67:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type (Int64, Int64)
+75:14: BONE-TYPE-037: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type function value
+79:9: BONE-TYPE-037: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'
+83:9: BONE-MATCH-001: tuple pattern requires an exact structural tuple value
+87:9: BONE-MATCH-004: a 'for' loop visits every element, so its pattern must match every one; test the element in the body instead
+91:16: BONE-MATCH-004: a quantifier visits every element, so its pattern must match every one; test the element in the body instead
+95:14: BONE-TYPE-037: the two bounds of a range 'a .. b' have type Int64
+99:24: BONE-TYPE-037: the body of 'all', 'any' and 'count' is a condition of type Bool
+103:26: BONE-TYPE-037: the body of 'all', 'any' and 'count' is a condition of type Bool
+107:24: BONE-TYPE-037: the body of 'sum' is the Int64 value to add for each element
+111:14: BONE-TYPE-038: this type has no fields to give: a list is written '[a, b]' and a map '[key: value]'
+116:12: BONE-MATCH-001: match expression is not exhaustive
+116:23: BONE-TYPE-038: a list or a map has no fields for a pattern to match
+121:9: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+127:9: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+133:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+138:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+142:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+147:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+152:38: BONE-TYPE-032: a type argument must be data, but Console is or holds a capability or a function
+154:36: BONE-TYPE-032: a type argument must be data, but function(Int64) -> Int64 effects { pure } is or holds a capability or a function
+156:39: BONE-TYPE-032: a type argument must be data, but function() -> Int64 effects { pure } is or holds a capability or a function
+@ tests/programs/types_failures_rejected errors
+arms.bone:8:39: BONE-FAIL-011: this arm is ambiguous: Int64 is both the result type of this call and one of its error types; give the error a type of its own
+arms.bone:12:39: BONE-FAIL-011: this arm is ambiguous: Int64 is both the result type of this call and one of its error types; give the error a type of its own
+arms.bone:33:43: BONE-FAIL-012: the arm for the call's result cannot have a guard: it takes every result
+arms.bone:33:60: BONE-FAIL-006: the arms of a recover block that takes the call's result must all produce the same type or leave the function
+arms.bone:37:49: BONE-MATCH-001: recover arm is structurally unreachable
+arms.bone:41:47: BONE-MATCH-001: recover arm is structurally unreachable
+arms.bone:45:31: BONE-FAIL-007: Text is neither the result type of this call nor one of the error types it can fail with
+arms.bone:49:49: BONE-FAIL-006: the arms of a recover block that takes the call's result must all produce the same type or leave the function
+arms.bone:65:12: BONE-FAIL-001: this call can fail with MoneyError: mark it with 'try'
+arms.bone:69:12: BONE-FAIL-002: this call cannot fail, so it must not be marked with 'try'
+arms.bone:73:12: BONE-FAIL-003: this call's error propagates, but the enclosing function does not declare it: add fails<MoneyError> to its effects, or recover from it
+arms.bone:99:12: BONE-FAIL-002: this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
+arms.bone:103:12: BONE-FAIL-002: this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
+arms.bone:107:12: BONE-FAIL-002: this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
+arms.bone:111:16: BONE-FAIL-001: this call can fail with LoadError: mark it with its own 'try'; the 'try' before the update covers only the update, as in 'try (try load(id)) with { ... }'
+arms.bone:115:12: BONE-FAIL-003: this call's error propagates, but the enclosing function does not declare it: add fails<BankError> to its effects, or recover from it
+main.bone:12:9: BONE-FAIL-004: the function does not declare this error: add fails<F> to its effects
+main.bone:18:9: BONE-FAIL-004: the function does not declare this error: add fails<E> to its effects
+main.bone:24:5: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+main.bone:33:18: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with E
+main.bone:34:9: BONE-FAIL-008: the error of a fails line cannot fail, but this call can fail with E
+main.bone:41:9: BONE-TYPE-033: a type name is not a value: write a value of the type, such as one of its variants or a record with its fields
+main.bone:47:13: BONE-TYPE-033: a type name is not a value: write a value of the type, such as one of its variants or a record with its fields
+main.bone:52:18: BONE-CONTRACT-001: contract predicate must have type Bool
+main.bone:64:12: BONE-FAIL-001: this call can fail with E: mark it with 'try'
+@ tests/programs/types_failures_rejected/arms.bone errors
+8:39: BONE-FAIL-011: this arm is ambiguous: Int64 is both the result type of this call and one of its error types; give the error a type of its own
+12:39: BONE-FAIL-011: this arm is ambiguous: Int64 is both the result type of this call and one of its error types; give the error a type of its own
+33:43: BONE-FAIL-012: the arm for the call's result cannot have a guard: it takes every result
+33:60: BONE-FAIL-006: the arms of a recover block that takes the call's result must all produce the same type or leave the function
+37:49: BONE-MATCH-001: recover arm is structurally unreachable
+41:47: BONE-MATCH-001: recover arm is structurally unreachable
+45:31: BONE-FAIL-007: Text is neither the result type of this call nor one of the error types it can fail with
+49:49: BONE-FAIL-006: the arms of a recover block that takes the call's result must all produce the same type or leave the function
+65:12: BONE-FAIL-001: this call can fail with MoneyError: mark it with 'try'
+69:12: BONE-FAIL-002: this call cannot fail, so it must not be marked with 'try'
+73:12: BONE-FAIL-003: this call's error propagates, but the enclosing function does not declare it: add fails<MoneyError> to its effects, or recover from it
+99:12: BONE-FAIL-002: this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
+103:12: BONE-FAIL-002: this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
+107:12: BONE-FAIL-002: this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
+111:16: BONE-FAIL-001: this call can fail with LoadError: mark it with its own 'try'; the 'try' before the update covers only the update, as in 'try (try load(id)) with { ... }'
+115:12: BONE-FAIL-003: this call's error propagates, but the enclosing function does not declare it: add fails<BankError> to its effects, or recover from it
+@ tests/programs/types_failures_rejected/main.bone errors
+12:9: BONE-FAIL-004: the function does not declare this error: add fails<F> to its effects
+18:9: BONE-FAIL-004: the function does not declare this error: add fails<E> to its effects
+24:5: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+33:18: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with E
+34:9: BONE-FAIL-008: the error of a fails line cannot fail, but this call can fail with E
+41:9: BONE-TYPE-033: a type name is not a value: write a value of the type, such as one of its variants or a record with its fields
+47:13: BONE-TYPE-033: a type name is not a value: write a value of the type, such as one of its variants or a record with its fields
+52:18: BONE-CONTRACT-001: contract predicate must have type Bool
+64:12: BONE-FAIL-001: this call can fail with E: mark it with 'try'
+@follow-on tests/programs/types_generics_rejected errors
+data_arguments.bone:19:38: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
+data_arguments.bone:23:41: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
+data_arguments.bone:28:22: BONE-TYPE-032: a type argument must be data, but function(Int64) -> Int64 effects { pure } is or holds a capability or a function
+data_arguments.bone:33:15: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
+data_arguments.bone:38:16: BONE-TYPE-032: a type argument must be data, but Token is or holds a capability or a function
+data_arguments.bone:42:38: BONE-TYPE-032: a type argument must be data, but Holder is or holds a capability or a function
+main.bone:31:20: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:31:20: BONE-TYPE-017: generic argument inference produced conflicting exact types
+main.bone:35:12: BONE-TYPE-018: generic call has an uninferred type argument
+main.bone:39:12: BONE-TYPE-016: explicit type argument count does not match the declaration
+main.bone:43:12: BONE-TYPE-016: explicit type argument count does not match the declaration
+main.bone:47:17: BONE-TYPE-009: '_' is not a type: every type and type argument is written explicitly
+main.bone:50:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+main.bone:54:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+main.bone:58:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+main.bone:67:20: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:67:20: BONE-TYPE-020: generic functions cannot be coerced to callbacks
+main.bone:70:87: BONE-EFFECT-010: static authority is unavailable in callback function types
+main.bone:75:33: BONE-TYPE-013: record field value has the wrong type
+main.bone:79:45: BONE-TYPE-014: variant payload has the wrong type
+main.bone:82:27: BONE-TYPE-009: a generic type is written with its type arguments
+main.bone:82:35: BONE-TYPE-009: a generic type is written with its type arguments
+main.bone:86:31: BONE-TYPE-009: type arguments do not match the type parameters of the type
+main.bone:86:48: BONE-TYPE-009: type arguments do not match the type parameters of the type
+main.bone:95:19: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:98:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+main.bone:102:66: BONE-EFFECT-010: callback effects require an explicit lexical capability authority
+main.bone:106:76: BONE-EFFECT-010: static authority is unavailable in callback function types
+main.bone:112:41: BONE-TYPE-009: capability qualifies only a direct capability declaration
+main.bone:116:40: BONE-TYPE-009: capability qualifies only a direct capability declaration
+main.bone:120:36: BONE-TYPE-009: capability qualifies only a direct capability declaration
+main.bone:128:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+main.bone:142:19: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
+representation_safety.bone:18:26: BONE-TYPE-024: type representations cannot contain capabilities
+representation_safety.bone:22:55: BONE-TYPE-032: a type argument must be data, but Clock is or holds a capability or a function
+representation_safety.bone:23:24: BONE-TYPE-032: a type argument must be data, but Clock is or holds a capability or a function
+representation_safety.bone:23:50: BONE-TYPE-032: a type argument must be data, but Clock is or holds a capability or a function
+representation_safety.bone:26:52: BONE-TYPE-032: a type argument must be data, but Clock is or holds a capability or a function
+representation_safety.bone:27:22: BONE-TYPE-032: a type argument must be data, but Clock is or holds a capability or a function
+representation_safety.bone:27:44: BONE-TYPE-032: a type argument must be data, but Clock is or holds a capability or a function
+@follow-on tests/programs/types_generics_rejected/main.bone errors
+31:20: BONE-TYPE-005: function argument type does not match parameter type
+31:20: BONE-TYPE-017: generic argument inference produced conflicting exact types
+35:12: BONE-TYPE-018: generic call has an uninferred type argument
+39:12: BONE-TYPE-016: explicit type argument count does not match the declaration
+43:12: BONE-TYPE-016: explicit type argument count does not match the declaration
+47:17: BONE-TYPE-009: '_' is not a type: every type and type argument is written explicitly
+50:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+54:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+58:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+67:20: BONE-TYPE-005: function argument type does not match parameter type
+67:20: BONE-TYPE-020: generic functions cannot be coerced to callbacks
+70:87: BONE-EFFECT-010: static authority is unavailable in callback function types
+75:33: BONE-TYPE-013: record field value has the wrong type
+79:45: BONE-TYPE-014: variant payload has the wrong type
+82:27: BONE-TYPE-009: a generic type is written with its type arguments
+82:35: BONE-TYPE-009: a generic type is written with its type arguments
+86:31: BONE-TYPE-009: type arguments do not match the type parameters of the type
+86:48: BONE-TYPE-009: type arguments do not match the type parameters of the type
+95:19: BONE-TYPE-005: function argument type does not match parameter type
+98:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+102:66: BONE-EFFECT-010: callback effects require an explicit lexical capability authority
+106:76: BONE-EFFECT-010: static authority is unavailable in callback function types
+112:41: BONE-TYPE-009: capability qualifies only a direct capability declaration
+116:40: BONE-TYPE-009: capability qualifies only a direct capability declaration
+120:36: BONE-TYPE-009: capability qualifies only a direct capability declaration
+128:10: BONE-TYPE-019: a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name
+142:19: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
+@ tests/programs/types_match_rejected errors
+main.bone:9:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:17:9: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:24:9: BONE-MATCH-001: enum State has no variant 'missing'
+main.bone:30:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:32:9: BONE-MATCH-001: variant pattern has the wrong payload arity
+main.bone:39:9: BONE-TYPE-008: match arms must produce the same type
+main.bone:46:9: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:54:9: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:59:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+main.bone:63:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+main.bone:67:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+main.bone:71:40: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:75:33: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:79:37: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:83:32: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:87:34: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:95:24: BONE-MATCH-001: an integer pattern requires an exact Int64 value; match on '.value'
+main.bone:96:26: BONE-MATCH-001: a text pattern requires an exact Text value; match on '.value'
+main.bone:101:23: BONE-MATCH-001: a text pattern requires an exact Text value
+main.bone:102:23: BONE-MATCH-001: an integer pattern requires an exact Int64 value
+main.bone:103:23: BONE-MATCH-001: an integer pattern requires an exact Int64 value
+main.bone:108:49: BONE-TYPE-029: integer literal is out of range for Int64
+main.bone:113:13: BONE-TYPE-029: integer literal is out of range for Int64
+main.bone:114:51: BONE-TYPE-029: integer literal is out of range for Int64
+main.bone:132:26: BONE-MATCH-001: tuple pattern requires an exact structural tuple value
+main.bone:136:26: BONE-MATCH-001: record pattern head must name the exact record type
+main.bone:140:33: BONE-MATCH-001: record pattern contains an unknown field
+main.bone:140:48: BONE-MATCH-001: record pattern supplies a field more than once
+main.bone:144:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:144:39: BONE-MATCH-001: variant pattern has the wrong payload arity
+main.bone:148:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:148:42: BONE-MATCH-001: a text pattern requires an exact Text value
+main.bone:152:34: BONE-TYPE-003: match guard must have exact type Bool
+main.bone:160:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:164:71: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:173:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:173:41: BONE-MATCH-001: 'nil' binds a value of Chain, which has a variant 'nil'; write 'nil()' to match the variant, or rename the binding
+main.bone:177:55: BONE-MATCH-001: 'nil' binds a value of Chain, which has a variant 'nil'; write 'nil()' to match the variant, or rename the binding
+main.bone:188:26: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:201:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:201:31: BONE-MATCH-001: 'none' binds a value of Maybe, which has a variant 'none'; write 'none()' to match the variant, or rename the binding
+main.bone:214:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:233:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:234:15: BONE-MATCH-001: 'error' binds a value of Expr, which has a variant 'error'; write 'error()' to match the variant, or rename the binding
+main.bone:245:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:247:9: BONE-MATCH-001: enum Color has no variant 'other'
+main.bone:252:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:254:9: BONE-MATCH-001: enum Color has no variant 'other'
+main.bone:254:21: BONE-RESOLVE-002: unresolved name: a bare name at the top of a match arm is a variant and binds nothing; write '_' to match any value
+main.bone:260:24: BONE-RESOLVE-002: unresolved name: a bare name at the top of a match arm is a variant and binds nothing; write '_' to match any value
+main.bone:273:27: BONE-MATCH-003: every alternative binds a name with one type, but 'x' has type Text here and Int64 in the first alternative
+main.bone:280:9: BONE-MATCH-002: nested match analysis exceeds the deterministic complexity limit
+main.bone:289:9: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:291:9: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:297:9: BONE-MATCH-004: this pattern does not match every value of its type; add 'else { … }' that leaves, or use 'match'
+main.bone:298:9: BONE-MATCH-004: this pattern does not match every value of its type; add 'else { … }' that leaves, or use 'match'
+main.bone:305:25: BONE-MATCH-001: this else block never runs: the pattern matches every value of its type
+main.bone:306:26: BONE-TYPE-002: the else block of a 'let' must leave: end it with 'return', 'fail', 'panic', 'break' or 'continue'
+main.bone:312:5: BONE-TYPE-004: return type mismatch: expected Int64, found Text
+main.bone:316:12: BONE-MATCH-001: 'is' test always holds: its pattern matches every value
+main.bone:320:26: BONE-MATCH-001: 'empty' binds a value of Shape, which has a variant 'empty'; write 'empty()' to match the variant, or rename the binding
+main.bone:324:21: BONE-MATCH-001: enum Shape has no variant 'some'
+main.bone:328:21: BONE-MATCH-001: boolean pattern requires an exact Bool value
+main.bone:332:12: BONE-MATCH-001: 'is' test always holds: its pattern matches every value
+main.bone:336:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+@ tests/programs/types_match_rejected/main.bone errors
+9:12: BONE-MATCH-001: match expression is not exhaustive
+17:9: BONE-MATCH-001: match arm is structurally unreachable
+24:9: BONE-MATCH-001: enum State has no variant 'missing'
+30:12: BONE-MATCH-001: match expression is not exhaustive
+32:9: BONE-MATCH-001: variant pattern has the wrong payload arity
+39:9: BONE-TYPE-008: match arms must produce the same type
+46:9: BONE-MATCH-001: match arm is structurally unreachable
+54:9: BONE-MATCH-001: match arm is structurally unreachable
+59:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+63:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+67:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+71:40: BONE-MATCH-001: match arm is structurally unreachable
+75:33: BONE-MATCH-001: match arm is structurally unreachable
+79:37: BONE-MATCH-001: match arm is structurally unreachable
+83:32: BONE-MATCH-001: match arm is structurally unreachable
+87:34: BONE-MATCH-001: match arm is structurally unreachable
+95:24: BONE-MATCH-001: an integer pattern requires an exact Int64 value; match on '.value'
+96:26: BONE-MATCH-001: a text pattern requires an exact Text value; match on '.value'
+101:23: BONE-MATCH-001: a text pattern requires an exact Text value
+102:23: BONE-MATCH-001: an integer pattern requires an exact Int64 value
+103:23: BONE-MATCH-001: an integer pattern requires an exact Int64 value
+108:49: BONE-TYPE-029: integer literal is out of range for Int64
+113:13: BONE-TYPE-029: integer literal is out of range for Int64
+114:51: BONE-TYPE-029: integer literal is out of range for Int64
+132:26: BONE-MATCH-001: tuple pattern requires an exact structural tuple value
+136:26: BONE-MATCH-001: record pattern head must name the exact record type
+140:33: BONE-MATCH-001: record pattern contains an unknown field
+140:48: BONE-MATCH-001: record pattern supplies a field more than once
+144:12: BONE-MATCH-001: match expression is not exhaustive
+144:39: BONE-MATCH-001: variant pattern has the wrong payload arity
+148:12: BONE-MATCH-001: match expression is not exhaustive
+148:42: BONE-MATCH-001: a text pattern requires an exact Text value
+152:34: BONE-TYPE-003: match guard must have exact type Bool
+160:12: BONE-MATCH-001: match expression is not exhaustive
+164:71: BONE-MATCH-001: match arm is structurally unreachable
+173:12: BONE-MATCH-001: match expression is not exhaustive
+173:41: BONE-MATCH-001: 'nil' binds a value of Chain, which has a variant 'nil'; write 'nil()' to match the variant, or rename the binding
+177:55: BONE-MATCH-001: 'nil' binds a value of Chain, which has a variant 'nil'; write 'nil()' to match the variant, or rename the binding
+188:26: BONE-MATCH-001: match arm is structurally unreachable
+201:12: BONE-MATCH-001: match expression is not exhaustive
+201:31: BONE-MATCH-001: 'none' binds a value of Maybe, which has a variant 'none'; write 'none()' to match the variant, or rename the binding
+214:12: BONE-MATCH-001: match expression is not exhaustive
+233:12: BONE-MATCH-001: match expression is not exhaustive
+234:15: BONE-MATCH-001: 'error' binds a value of Expr, which has a variant 'error'; write 'error()' to match the variant, or rename the binding
+245:12: BONE-MATCH-001: match expression is not exhaustive
+247:9: BONE-MATCH-001: enum Color has no variant 'other'
+252:12: BONE-MATCH-001: match expression is not exhaustive
+254:9: BONE-MATCH-001: enum Color has no variant 'other'
+254:21: BONE-RESOLVE-002: unresolved name: a bare name at the top of a match arm is a variant and binds nothing; write '_' to match any value
+260:24: BONE-RESOLVE-002: unresolved name: a bare name at the top of a match arm is a variant and binds nothing; write '_' to match any value
+273:27: BONE-MATCH-003: every alternative binds a name with one type, but 'x' has type Text here and Int64 in the first alternative
+280:9: BONE-MATCH-002: nested match analysis exceeds the deterministic complexity limit
+289:9: BONE-MATCH-001: match arm is structurally unreachable
+291:9: BONE-MATCH-001: match arm is structurally unreachable
+297:9: BONE-MATCH-004: this pattern does not match every value of its type; add 'else { … }' that leaves, or use 'match'
+298:9: BONE-MATCH-004: this pattern does not match every value of its type; add 'else { … }' that leaves, or use 'match'
+305:25: BONE-MATCH-001: this else block never runs: the pattern matches every value of its type
+306:26: BONE-TYPE-002: the else block of a 'let' must leave: end it with 'return', 'fail', 'panic', 'break' or 'continue'
+312:5: BONE-TYPE-004: return type mismatch: expected Int64, found Text
+316:12: BONE-MATCH-001: 'is' test always holds: its pattern matches every value
+320:26: BONE-MATCH-001: 'empty' binds a value of Shape, which has a variant 'empty'; write 'empty()' to match the variant, or rename the binding
+324:21: BONE-MATCH-001: enum Shape has no variant 'some'
+328:21: BONE-MATCH-001: boolean pattern requires an exact Bool value
+332:12: BONE-MATCH-001: 'is' test always holds: its pattern matches every value
+336:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+@ tests/programs/types_parse_rejected errors
+main.bone:9:22: BONE-PARSE-001: a record update names at least one field
+main.bone:24:15: BONE-PARSE-001: expected a record field name; found text
+main.bone:32:15: BONE-PARSE-001: expected '(' after the function name; found .
+main.bone:42:27: BONE-PARSE-001: 'is' does not chain with another comparison; add parentheses; found is
+main.bone:46:23: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
+main.bone:50:21: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
+main.bone:54:22: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
+main.bone:59:13: BONE-PARSE-031: 'inout' must be written before a call argument or a method call
+main.bone:70:29: BONE-PARSE-031: 'inout' must be written before a whole argument
+@ tests/programs/types_parse_rejected/main.bone errors
+9:22: BONE-PARSE-001: a record update names at least one field
+24:15: BONE-PARSE-001: expected a record field name; found text
+32:15: BONE-PARSE-001: expected '(' after the function name; found .
+42:27: BONE-PARSE-001: 'is' does not chain with another comparison; add parentheses; found is
+46:23: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
+50:21: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
+54:22: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
+59:13: BONE-PARSE-031: 'inout' must be written before a call argument or a method call
+70:29: BONE-PARSE-031: 'inout' must be written before a whole argument
+@ tests/programs/types_records_rejected errors
+main.bone:9:12: BONE-TYPE-013: record literal is missing a required field
+main.bone:13:37: BONE-TYPE-013: record field value has the wrong type
+main.bone:13:45: BONE-TYPE-013: record literal contains an unknown field
+main.bone:17:29: BONE-TYPE-013: record literal supplies a field more than once
+main.bone:21:26: BONE-TYPE-013: record field value has the wrong type
+main.bone:25:17: BONE-TYPE-021: no trait method candidate for receiver type
+main.bone:40:24: BONE-TYPE-013: record update names an unknown field
+main.bone:44:34: BONE-TYPE-013: record update names a field more than once
+main.bone:48:31: BONE-TYPE-013: record field value has the wrong type
+main.bone:52:12: BONE-TYPE-011: 'with' updates a record, or a distinct or refined type over one, but this value has type Int64
+main.bone:56:12: BONE-TYPE-011: 'with' updates a record, or a distinct or refined type over one, but this value has type Count
+main.bone:60:27: BONE-TYPE-013: record update names an unknown field
+main.bone:64:12: BONE-TYPE-011: 'with' updates a record of data, but Holder holds a capability or a function
+main.bone:69:5: BONE-TYPE-013: record declares the same field more than once
+main.bone:73:12: BONE-TYPE-009: unresolved declared type
+main.bone:83:12: BONE-TYPE-010: expression is not callable
+representations.bone:3:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+representations.bone:8:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+representations.bone:12:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+representations.bone:16:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+representations.bone:24:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+representations.bone:28:6: BONE-TYPE-031: every variant of this enum contains the enum itself, so no value of it could exist; add a variant that does not
+representations.bone:37:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+representations.bone:41:6: BONE-TYPE-024: type representation cycle
+representations.bone:43:6: BONE-TYPE-031: every variant of this enum contains the enum itself, so no value of it could exist; add a variant that does not
+representations.bone:47:6: BONE-TYPE-024: type representation cycle
+representations.bone:49:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+representations.bone:53:6: BONE-TYPE-031: every variant of this enum contains the enum itself, so no value of it could exist; add a variant that does not
+representations.bone:59:6: BONE-TYPE-024: type representation cycle
+representations.bone:61:6: BONE-TYPE-024: type representation cycle
+representations.bone:63:27: BONE-TYPE-024: type representations cannot contain capabilities
+representations.bone:68:5: BONE-TYPE-004: return type mismatch: expected First, found Int64
+representations.bone:72:12: BONE-TYPE-016: a generic type is constructed with its type arguments written
+representations.bone:76:12: BONE-TYPE-024: type construction requires exactly one positional argument
+representations.bone:80:27: BONE-TYPE-024: type constructor argument does not match its representation
+@ tests/programs/types_records_rejected/main.bone errors
+9:12: BONE-TYPE-013: record literal is missing a required field
+13:37: BONE-TYPE-013: record field value has the wrong type
+13:45: BONE-TYPE-013: record literal contains an unknown field
+17:29: BONE-TYPE-013: record literal supplies a field more than once
+21:26: BONE-TYPE-013: record field value has the wrong type
+25:17: BONE-TYPE-021: no trait method candidate for receiver type
+40:24: BONE-TYPE-013: record update names an unknown field
+44:34: BONE-TYPE-013: record update names a field more than once
+48:31: BONE-TYPE-013: record field value has the wrong type
+52:12: BONE-TYPE-011: 'with' updates a record, or a distinct or refined type over one, but this value has type Int64
+56:12: BONE-TYPE-011: 'with' updates a record, or a distinct or refined type over one, but this value has type Count
+60:27: BONE-TYPE-013: record update names an unknown field
+64:12: BONE-TYPE-011: 'with' updates a record of data, but Holder holds a capability or a function
+69:5: BONE-TYPE-013: record declares the same field more than once
+73:12: BONE-TYPE-009: unresolved declared type
+83:12: BONE-TYPE-010: expression is not callable
+@ tests/programs/types_records_rejected/representations.bone errors
+3:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+8:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+12:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+16:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+24:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+28:6: BONE-TYPE-031: every variant of this enum contains the enum itself, so no value of it could exist; add a variant that does not
+37:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+41:6: BONE-TYPE-024: type representation cycle
+43:6: BONE-TYPE-031: every variant of this enum contains the enum itself, so no value of it could exist; add a variant that does not
+47:6: BONE-TYPE-024: type representation cycle
+49:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+53:6: BONE-TYPE-031: every variant of this enum contains the enum itself, so no value of it could exist; add a variant that does not
+59:6: BONE-TYPE-024: type representation cycle
+61:6: BONE-TYPE-024: type representation cycle
+63:27: BONE-TYPE-024: type representations cannot contain capabilities
+68:5: BONE-TYPE-004: return type mismatch: expected First, found Int64
+72:12: BONE-TYPE-016: a generic type is constructed with its type arguments written
+76:12: BONE-TYPE-024: type construction requires exactly one positional argument
+80:27: BONE-TYPE-024: type constructor argument does not match its representation
+@follow-on tests/programs/types_statements_rejected errors
+main.bone:4:12: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:8:12: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:12:12: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:17:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+main.bone:22:5: BONE-TYPE-004: return type mismatch: expected Text, found Int64
+main.bone:22:12: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:25:36: BONE-CONTRACT-001: contract predicate must have type Bool
+main.bone:36:12: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:40:11: BONE-TYPE-003: while condition must have type Bool
+main.bone:44:22: BONE-CONTRACT-001: loop invariant must have type Bool
+main.bone:44:38: BONE-CONTRACT-001: loop decreases expression must have type Int64
+main.bone:51:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+main.bone:56:5: BONE-TYPE-002: initializer does not have the binding's declared type
+main.bone:61:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+main.bone:65:11: BONE-TYPE-002: panic message must have type Text
+main.bone:69:13: BONE-TYPE-003: require condition must have type Bool
+main.bone:73:23: BONE-TYPE-002: require fallback must have type never
+main.bone:78:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+main.bone:87:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+main.bone:93:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+main.bone:98:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+main.bone:107:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+main.bone:112:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+main.bone:122:13: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+markers.bone:37:14: BONE-TYPE-039: the argument to inout parameter 'account' must be written 'inout'
+markers.bone:44:24: BONE-TYPE-039: the argument to inout parameter 'account' must be written 'inout'
+markers.bone:51:21: BONE-TYPE-039: the argument to inout parameter 'account' must be written 'inout'
+markers.bone:58:5: BONE-TYPE-039: the receiver of 'bump' is inout: write 'inout' before the call
+markers.bone:66:12: BONE-TYPE-039: the argument to inout parameter 1 must be written 'inout'
+markers.bone:73:29: BONE-TYPE-039: parameter 'amount' is not inout, so its argument is not written 'inout'
+markers.bone:80:18: BONE-TYPE-039: parameter 'account' is not inout, so its argument is not written 'inout'
+markers.bone:87:13: BONE-TYPE-039: the receiver of 'read' is not inout, so the call is not written 'inout'
+markers.bone:94:31: BONE-TYPE-039: a constructor has no inout parameters, so no argument is written 'inout'
+@follow-on tests/programs/types_statements_rejected/main.bone errors
+4:12: BONE-TYPE-002: invalid operand types for binary operator
+8:12: BONE-TYPE-002: invalid operand types for binary operator
+12:12: BONE-TYPE-002: invalid operand types for binary operator
+17:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+22:5: BONE-TYPE-004: return type mismatch: expected Text, found Int64
+22:12: BONE-TYPE-002: invalid operand types for binary operator
+25:36: BONE-CONTRACT-001: contract predicate must have type Bool
+36:12: BONE-TYPE-002: invalid operand types for binary operator
+40:11: BONE-TYPE-003: while condition must have type Bool
+44:22: BONE-CONTRACT-001: loop invariant must have type Bool
+44:38: BONE-CONTRACT-001: loop decreases expression must have type Int64
+51:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+56:5: BONE-TYPE-002: initializer does not have the binding's declared type
+61:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+65:11: BONE-TYPE-002: panic message must have type Text
+69:13: BONE-TYPE-003: require condition must have type Bool
+73:23: BONE-TYPE-002: require fallback must have type never
+78:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+87:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+93:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+98:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+107:5: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+112:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+122:13: BONE-TYPE-025: assignment target must be a mutable local or inout parameter place
+@ tests/programs/value_deep_nesting errors
+main.bone:55:38: BONE-TYPE-005: function argument type does not match parameter type
+@ tests/programs/value_deep_nesting/main.bone errors
+55:38: BONE-TYPE-005: function argument type does not match parameter type
+@ tests/programs/value_semantics_moves errors
+bound_copied.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+bound_in_loop.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+capability_after_bound.bone:4:1: BONE-ENTRY-002: a package may declare at most one @entry function
+field_moved_out.bone:27:1: BONE-ENTRY-002: a package may declare at most one @entry function
+function_called_twice.bone:21:1: BONE-ENTRY-002: a package may declare at most one @entry function
+generic_data.bone:48:1: BONE-ENTRY-002: a package may declare at most one @entry function
+main.bone:47:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_capability.bone:7:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_from_borrow.bone:11:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_in_loop.bone:25:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@ tests/programs/value_semantics_moves/main.bone errors
+59:13: BONE-TYPE-005: function argument type does not match parameter type
+@ tests/programs/variant_test errors
+main.bone:51:48: BONE-MATCH-001: a text pattern requires an exact Text value
+@ tests/programs/variant_test/main.bone errors
+51:48: BONE-MATCH-001: a text pattern requires an exact Text value

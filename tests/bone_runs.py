@@ -2,7 +2,7 @@
 workers, a program built once and run from its module, and arguments split
 into balanced batches.
 
-A Bone program run under `bone run --wasm` is compiled to WebAssembly and
+A Bone program run with `bone run` is compiled to WebAssembly and
 compiled again by Wasmtime on every launch; built once with `bone build`,
 its module is only compiled by Wasmtime. Launches cost that compilation, so
 the scripts pass many arguments to each and run independent launches in
@@ -39,15 +39,15 @@ def run(command, **keywords):
     return done.stdout
 
 
-def built(bone, path, module, optimized=False):
+def built(bone, path, module):
     """Builds the program at path into module with `bone build`; module."""
-    run([bone, "build"] + (["-O"] if optimized else []) + [path, "-o", module])
+    run([bone, "build", path, "-o", module])
     return module
 
 
 class Program:
     """A Bone program: a module.wasm `bone run` executes, or a source
-    package or file it interprets."""
+    package or file it builds and runs."""
 
     def __init__(self, bone, target):
         self.bone = bone

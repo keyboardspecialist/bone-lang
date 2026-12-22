@@ -35,8 +35,7 @@ set(new "${FIXTURE_DIR}/new")
 
 # Every facet, each contract and failure classification, added and removed declarations,
 # an implementation-only change, a rename that keeps its @stable token, and
-# added, removed and changed tests. The comparison of behavior has a fixture
-# of its own below.
+# added, removed and changed tests.
 expect_report(full full.txt "${old}" "${new}" --no-behavior)
 foreach(line
     "\nchanged public function diffs.api::new_name\n  name was: diffs.api::old_name\n"
@@ -83,14 +82,12 @@ endif()
 
 # Contracts and behavior on generated inputs. A changed or added function is
 # run in the new version against its contract, and functions both versions
-# have are run in both. The verdicts are checked, and an example only where
-# one input alone tells the versions apart.
+# have are run in both. The report is recorded, and both CI jobs compare it
+# byte for byte; the lines below say what each part of it shows.
 set(behavior_old "${FIXTURE_DIR}/behavior/old")
 set(behavior_new "${FIXTURE_DIR}/behavior/new")
-run_bone(behavior diff --no-source "${behavior_old}" "${behavior_new}")
-if(NOT behavior_result EQUAL 0 OR NOT behavior_error STREQUAL "")
-    message(FATAL_ERROR "behavior: exit ${behavior_result}\n${behavior_output}${behavior_error}")
-endif()
+expect_report(behavior behavior.txt "${behavior_old}" "${behavior_new}" --no-source)
+set(behavior_output "${last_report}")
 # A function without an `ensures` that ran without stopping gets no line
 # about its contract: nothing about its result was promised.
 set(entry " \\(body\\)\n  behavior: ")
@@ -101,7 +98,6 @@ foreach(line
     # A boundary that moved, found with the one input that shows it, and the
     # unchanged function that calls it.
     "rules::overtime${entry}differs on ${counted}${unstated}    with: hours = 40\n    was: returned 0\n    now: returned 40\n"
-    # Which of its inputs also stop on an overflow depends on the rates drawn.
     "\naffected public function behavior.rules::overtime_pay\n(  stopped on a defect: [^\n]*\n)?  behavior: differs on ${counted}[^\n]*\n    with: hours = 40, rate = "
     # No parameters: the one call there is.
     "rules::limit${entry}differs \\(it takes no arguments\\)${unstated}    was: returned 10\n    now: returned 12\n"
@@ -117,7 +113,7 @@ foreach(line
     "rules::particular \\(body\\)\n  not run: no generated input satisfied its requires\n[a-z]"
     # A changed signature is checked against its contract and not compared;
     # the boundary values of Int64 make the new sum overflow.
-    "\n  stopped on a defect: on [0-9]+ of [0-9]+ generated inputs\n    with: amount = 9223372036854775807, extra = 1\n    result: stopped: checked Int64 arithmetic overflow\n  not compared: its signature changed\n"
+    "\n  stopped on a defect: on [0-9]+ of [0-9]+ generated inputs\n    with: amount = [0-9]+, extra = [0-9]+\n    result: stopped: checked Int64 arithmetic overflow\n  not compared: its signature changed\n"
     # A body that breaks its postcondition, and the unchanged caller it stops.
     # The input of the difference shows the broken contract, so the check
     # shows none of its own.
@@ -135,17 +131,13 @@ foreach(line
     # Rewrites that kept their contract and did the same on every input, one
     # of them under a precondition and one stopping on the defects the old
     # body stopped on, are named in the summary only.
-    "\n  honored: 3 functions honor their contracts, 3 break one, 1 breaks one as before, [0-9]+ state no ensures, [0-9]+ stop on a defect, 2 not checked\n  behavior: 9 functions differ \\(6 only where the contract is silent\\), 4 same, 3 not compared\n  same behavior, contract kept, not listed: behavior.rules::clamp, behavior.rules::half, behavior.rules::total\n$")
+    "\n  honored: 3 functions honor their contracts, 3 break one, 1 breaks one as before, [0-9]+ state no ensures, [0-9]+ stop on a defect, 2 not checked\n  behavior: 9 functions differ \\([0-9]+ only where the contract is silent\\), 4 same, 3 not compared\n  same behavior, contract kept, not listed: behavior.rules::clamp, behavior.rules::half, behavior.rules::total\n$")
     if(NOT behavior_output MATCHES "${line}")
         message(FATAL_ERROR "behavior report lacks: ${line}\n${behavior_output}")
     endif()
 endforeach()
 if(behavior_output MATCHES "function behavior.rules::(clamp|half|total)")
     message(FATAL_ERROR "a settled rewrite has an entry:\n${behavior_output}")
-endif()
-run_bone(behavior_again diff --no-source "${behavior_old}" "${behavior_new}")
-if(NOT behavior_again_output STREQUAL behavior_output)
-    message(FATAL_ERROR "the comparison of behavior is not deterministic")
 endif()
 run_bone(behavior_off diff --no-behavior --no-source "${behavior_old}" "${behavior_new}")
 if(NOT behavior_off_result EQUAL 0
@@ -203,6 +195,123 @@ if(NOT everything_result EQUAL 0 OR NOT everything_error STREQUAL ""
     message(FATAL_ERROR "full report with behavior: exit ${everything_result}\n${everything_output}${everything_error}")
 endif()
 
+# The input shown for a difference is shrunk to the smallest that still
+# differs in the same way: here the boundary the change moved.
+set(shrink_old "${FIXTURE_DIR}/shrink/old")
+set(shrink_new "${FIXTURE_DIR}/shrink/new")
+run_bone(shrink diff --no-source "${shrink_old}" "${shrink_new}")
+if(NOT shrink_result EQUAL 0
+    OR NOT shrink_output MATCHES "\n    with: amount = 2500\n    was: returned 250\n    now: returned 251\n"
+    OR shrink_output MATCHES "seed")
+    message(FATAL_ERROR "shrink diff mismatch: ${shrink_result}\n${shrink_output}${shrink_error}")
+endif()
+# --seed draws other inputs and names the seed in the summary; the same seed
+# gives the same report.
+run_bone(seeded diff --no-source --seed 3 "${shrink_old}" "${shrink_new}")
+run_bone(seeded_again diff --seed 3 --no-source "${shrink_old}" "${shrink_new}")
+string(REPLACE "  seed: 3\n" "" seeded_rest "${seeded_output}")
+if(NOT seeded_result EQUAL 0
+    OR NOT seeded_output MATCHES "\n  behavior: [^\n]*\n  seed: 3\n$"
+    OR NOT seeded_again_output STREQUAL seeded_output
+    OR seeded_rest STREQUAL shrink_output
+    OR NOT seeded_output MATCHES "\n    with: amount = 2500\n")
+    message(FATAL_ERROR "seeded diff mismatch: ${seeded_result}\n${seeded_output}${seeded_error}")
+endif()
+run_bone(bad_seed diff --seed many "${shrink_old}" "${shrink_new}")
+if(NOT bad_seed_result EQUAL 2 OR NOT bad_seed_output STREQUAL "")
+    message(FATAL_ERROR "bad seed mismatch: ${bad_seed_result} ${bad_seed_error}")
+endif()
+
+# Each way a run can fall short has a line or a count (the table of honest
+# reporting in docs/design/probes.md, section 8). Recorded.
+expect_report(runs runs.txt "${FIXTURE_DIR}/runs/old" "${FIXTURE_DIR}/runs/new" --no-source)
+foreach(line
+    "runs.main::rings \\(body\\)\n  not run: takes a capability\n[a-z]"
+    "runs.main::refused \\(body\\)\n  not run: no generated input satisfied its requires\n[a-z]"
+    "runs.main::odd \\(body\\)\n  not run: no value of Odd could be generated\n[a-z]"
+    # Not finished on any input: the reason is given once.
+    "runs.main::slow \\(body\\)\n  not run: it did not finish on any input\n\n?[a-z]"
+    # As many inputs as there are.
+    "runs.main::next \\(body\\)\n  contract honored: on 6 generated inputs\n  behavior: differs on 1 of 6 generated inputs; "
+    "runs.main::heavy \\(body\\)\n  behavior: differs on [0-9]+ generated inputs \\(stopped at its step limit\\); "
+    "runs.main::count_up \\(body\\)\n  contract honored: on [0-9]+ generated inputs\n  behavior: same on [0-9]+ generated inputs\n  did not finish: on [0-9]+ more inputs\n[a-z]"
+    "runs.main::count_down \\(body\\)\n  behavior: same on [0-9]+ generated inputs\n  did not finish: the new version on [0-9]+ inputs the old one finished on\n    with: count = [0-9]+\n[a-z]"
+    "runs.main::area \\(body\\)\n(  [^\n]*\n)*  not compared: the types of its parameters changed \\(Box\\)\n"
+    "runs.main::boxed \\(body\\)\n  not compared: the type of its result changed \\(Box\\)\n"
+    "runs.main::find \\(body\\)\n  not compared: the type of its error changed \\(Fault\\)\n"
+    "runs.main::adder \\(body\\)\n  not compared: its result holds a function\n"
+    # Checked, and not compared, as no input of the old version was admitted.
+    "runs.main::opened\n(  [^\n]*\n)*  contract honored: on [0-9]+ generated inputs\n  not compared: no generated input satisfied its requires\n"
+    # An input a test makes is marked so.
+    "runs.main::scaled \\(body\\)\n  contract broken: on 1 of [0-9]+ inputs \\(1 from the tests\\)\n  behavior: differs on 1 of [0-9]+ inputs \\(1 from the tests\\); 1 break a contract\n    with \\(from a test\\): x = 77\n"
+    # A function that finished on fewer inputs is not counted as the same, and
+    # a test counted once, though both versions have it.
+    ", 1 finishes on fewer inputs, 9 not compared\n  recording the calls of 1 test did not finish; calls it would have made are not among the inputs\n$")
+    if(NOT last_report MATCHES "${line}")
+        message(FATAL_ERROR "runs report lacks: ${line}\n${last_report}")
+    endif()
+endforeach()
+# More than 100 functions: those past the limit, in the order of the report,
+# are not run.
+run_bone(limit diff --no-source "${FIXTURE_DIR}/limit/old" "${FIXTURE_DIR}/limit/new")
+if(NOT limit_result EQUAL 0
+    OR NOT limit_output MATCHES "\nchanged public function limit.main::caller_099 \\(body\\)\n  stopped on a defect:"
+    OR NOT limit_output MATCHES "\nchanged public function limit.main::caller_100 \\(body\\)\n  not run: past the limit of 100 functions\nchanged public function limit.main::caller_101 \\(body\\)\n  not run: past the limit of 100 functions\n"
+    OR NOT limit_output MATCHES "\n  honored: 0 functions honor their contracts, 100 stop on a defect, 4 not checked\n  behavior: 100 functions differ \\(99 only where the contract is silent\\), 0 same, 4 not run\n$")
+    message(FATAL_ERROR "limit mismatch: ${limit_result}\n${limit_output}${limit_error}")
+endif()
+# What a change reaches: through a refined type, a function that stands for a
+# constant, a trait's implementation called as a method and through a bound,
+# an interface, a function value, a lambda, an `inout` parameter, a function
+# of another package and a name another `use` line gives. Each is run, and
+# the report is the same with every function run (--every-function, which no
+# help names). Recorded.
+set(reach_old "${FIXTURE_DIR}/reach/old/app")
+set(reach_new "${FIXTURE_DIR}/reach/new/app")
+expect_report(reach reach.txt "${reach_old}" "${reach_new}" --no-source)
+set(reach_output "${last_report}")
+foreach(name bumped capped clocked doubled in_lambda measured_square rounded small square_area stepped)
+    if(NOT reach_output MATCHES "(^|\n)affected public function reach.main::${name}\n(  contract broken:[^\n]*\n)?  behavior: differs ")
+        message(FATAL_ERROR "reach report lacks ${name}:\n${reach_output}")
+    endif()
+endforeach()
+run_bone(every diff --no-source --every-function "${reach_old}" "${reach_new}")
+if(NOT every_result EQUAL 0 OR NOT every_output STREQUAL reach_output)
+    message(FATAL_ERROR "the report with every function run differs:\n${every_output}${every_error}")
+endif()
+
+# An unchanged function that takes a type that accepts more values in the new
+# version is checked against its contract on inputs of the new types, and
+# listed when the check finds a contract broken: billing's change c02 in small
+# (a predicate that admits larger quantities, which overflow the result), an
+# enum with a variant added, and the wider type inside a record and a list.
+# One that keeps its contract is counted and not listed; one that takes a type
+# whose predicate was narrowed shows the old inputs the new type refuses, as
+# the comparison did before; one that takes a type that is the same is the
+# same without a run. Recorded, and the same with every function run.
+set(widened_old "${FIXTURE_DIR}/widened/old")
+set(widened_new "${FIXTURE_DIR}/widened/new")
+expect_report(widened widened.txt "${widened_old}" "${widened_new}" --no-source)
+set(widened_output "${last_report}")
+foreach(line
+    "\naffected public function widened.main::extended\n  contract broken: on [0-9]+ of [0-9]+ generated inputs\n    with: price = Price\\([0-9]+\\), quantity = Quantity\\([0-9]+\\)\n    result: stopped: refined type predicate was not satisfied\n  behavior: same on [0-9]+ generated inputs\n"
+    "\naffected public function widened.main::cents\n  contract broken: on 1 of 4 generated inputs\n    with: coin = Coin.quarter\n"
+    "\naffected public function widened.main::line_cost\n  contract broken: [^\n]*\n    with: line = Line { sku = \"\", quantity = Quantity\\([0-9]+\\) }"
+    "\naffected public function widened.main::first_cost\n  contract broken: [^\n]*\n    with: quantities = \\[Quantity\\([0-9]+\\)\\]"
+    "\naffected public function widened.main::share\n  contract honored: [^\n]*\n  behavior: differs on [0-9]+ of [0-9]+ generated inputs; [0-9]+ refused by the new version\n"
+    "\n  honored: 2 functions honor their contracts, 4 break one\n  behavior: 1 function differs, 6 same\n$")
+    if(NOT widened_output MATCHES "${line}")
+        message(FATAL_ERROR "widened report lacks: ${line}\n${widened_output}")
+    endif()
+endforeach()
+if(widened_output MATCHES "function widened.main::(units|doubled)")
+    message(FATAL_ERROR "a function with nothing to report has an entry:\n${widened_output}")
+endif()
+run_bone(widened_every diff --no-source --every-function "${widened_old}" "${widened_new}")
+if(NOT widened_every_result EQUAL 0 OR NOT widened_every_output STREQUAL widened_output)
+    message(FATAL_ERROR "the widened report with every function run differs:\n${widened_every_output}${widened_every_error}")
+endif()
+
 # Identical packages, and a package against itself.
 expect_report(identical identical.txt "${old}" "${old}")
 expect_report(example identical.txt
@@ -239,33 +348,6 @@ foreach(case one three option late_option)
     endif()
 endforeach()
 
-# The input shown for a difference is shrunk to the smallest that still
-# differs in the same way: here the boundary the change moved.
-set(shrink_old "${FIXTURE_DIR}/shrink/old")
-set(shrink_new "${FIXTURE_DIR}/shrink/new")
-run_bone(shrink diff --no-source "${shrink_old}" "${shrink_new}")
-if(NOT shrink_result EQUAL 0
-    OR NOT shrink_output MATCHES "\n    with: amount = 2500\n    was: returned 250\n    now: returned 251\n"
-    OR shrink_output MATCHES "seed")
-    message(FATAL_ERROR "shrink diff mismatch: ${shrink_result}\n${shrink_output}${shrink_error}")
-endif()
-# --seed draws other inputs and names the seed in the summary; the same seed
-# gives the same report.
-run_bone(seeded diff --no-source --seed 3 "${shrink_old}" "${shrink_new}")
-run_bone(seeded_again diff --seed 3 --no-source "${shrink_old}" "${shrink_new}")
-string(REPLACE "  seed: 3\n" "" seeded_rest "${seeded_output}")
-if(NOT seeded_result EQUAL 0
-    OR NOT seeded_output MATCHES "\n  behavior: [^\n]*\n  seed: 3\n$"
-    OR NOT seeded_again_output STREQUAL seeded_output
-    OR seeded_rest STREQUAL shrink_output
-    OR NOT seeded_output MATCHES "\n    with: amount = 2500\n")
-    message(FATAL_ERROR "seeded diff mismatch: ${seeded_result}\n${seeded_output}${seeded_error}")
-endif()
-run_bone(bad_seed diff --seed many "${shrink_old}" "${shrink_new}")
-if(NOT bad_seed_result EQUAL 2 OR NOT bad_seed_output STREQUAL "")
-    message(FATAL_ERROR "bad seed mismatch: ${bad_seed_result} ${bad_seed_error}")
-endif()
-
 # A changed recursion measure is reported, and counted in the summary.
 run_bone(measure diff --no-behavior "${FIXTURE_DIR}/measure/old" "${FIXTURE_DIR}/measure/new")
 if(NOT measure_result EQUAL 0
@@ -278,4 +360,23 @@ endif()
 run_bone(parens diff --no-behavior "${FIXTURE_DIR}/parens/old" "${FIXTURE_DIR}/parens/new")
 if(NOT parens_output MATCHES "\n  ensures added: result == \\(days == 0\\)\n  ensures removed: \\(result == true\\) == \\(days == 0\\)\n")
     message(FATAL_ERROR "parenthesized clause mismatch: ${parens_result}\n${parens_output}${parens_error}")
+endif()
+
+# Boundaries: the manifest entry with the lines added and removed and what
+# they widen and narrow, a declaration that now holds a capability, a renamed
+# one that holds one, and the summary line. Lines reordered, with a blank line
+# between them, mean the same and report nothing.
+expect_report(boundaries boundaries.txt
+    "${FIXTURE_DIR}/boundaries/old" "${FIXTURE_DIR}/boundaries/new" --no-behavior)
+expect_report(boundaries_reordered identical.txt
+    "${FIXTURE_DIR}/boundaries/old" "${FIXTURE_DIR}/boundaries/reordered" --no-behavior)
+
+# An added and a removed declaration list all the capabilities they hold, in
+# the new version and in the old one, under the header line; one that holds
+# none has no such line. --no-source keeps the line, as it keeps every facet.
+expect_report(holding holding.txt "${FIXTURE_DIR}/holding/old" "${FIXTURE_DIR}/holding/new" --no-behavior)
+run_bone(holding_no_source diff --no-behavior --no-source "${FIXTURE_DIR}/holding/old" "${FIXTURE_DIR}/holding/new")
+if(NOT holding_no_source_result EQUAL 0
+    OR NOT holding_no_source_output MATCHES "\nremoved public function tools::copy_setting\n  holds: Configuration, Console\nadded public function tools::log_twice\n  holds: Console, tools::Log\nadded public function tools::thrice\nremoved public function tools::twice\n")
+    message(FATAL_ERROR "holding without source mismatch: ${holding_no_source_result}\n${holding_no_source_output}${holding_no_source_error}")
 endif()

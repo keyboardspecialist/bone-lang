@@ -1,0 +1,76 @@
+module programs.follow_on_errors_rejected
+
+// Each `to_text` of a Bool and each `1(2)` is one mistake and one error: an
+// expression without a type reports nothing more, wherever it is used.
+enum Problem { odd }
+
+capability Clock {
+    function read() -> Int64 effects { pure }
+}
+
+/// The type of `value` is one mistake, reported here and at no use.
+enum Kept { nothing, broken(value: Option<Int64, Int64>) }
+
+function kept(first: Kept, second: Kept) -> Int64 {
+    if first == second { return 0 }
+    return match first {
+        nothing() => 1
+        broken(some(value)) => value + 1
+        broken(none) => 2
+    }
+}
+
+record Pair<T> { left: T, right: T }
+
+type Even = refined Int64 where self % 2 == 0 fails to_text(true)
+
+function identity<T>(value: T) -> T effects { pure } { return value }
+
+function joined(flag: Bool) -> Text {
+    return to_text(flag) + " " + "!"
+}
+
+function condition(flag: Bool) -> Int64 {
+    if 1(2) { return 1 }
+    while to_text(flag) && flag { return 2 }
+    return if !flag { 3 } else { 4 }
+}
+
+function matched(flag: Bool) -> Int64 {
+    return match to_text(flag) {
+        some(value) => value + 1
+        none => 0
+    }
+}
+
+function assigned(flag: Bool) -> Int64 {
+    var total = to_text(flag)
+    total += 1
+    total = "text"
+    return total
+}
+
+function inferred(flag: Bool) -> Option<Int64> {
+    let pair = Pair { left = identity(to_text(flag)), right = Option.none }
+    let list = [Option.none, pair.left]
+    return if flag { list[0] } else { Option.some(pair.right) }
+}
+
+function lent(clock: capability Clock, flag: Bool) -> Int64 {
+    var other = clock
+    other = to_text(flag)
+    let chosen = if flag { other } else { to_text(flag) }
+    return chosen.read()
+}
+
+function failing(value: Int64) -> Int64 {
+    if value == 0 { fail 1(2) }
+    return try 1(2) recover { odd => 0 }
+}
+
+/// What `failing` and `Even` can fail with is not known, so neither `try`
+/// is reported.
+function recovered(value: Int64) -> Int64 {
+    let even = try Even(value) recover { odd => Even(2) }
+    return try failing(even.value) recover { odd => 0 }
+}

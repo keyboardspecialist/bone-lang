@@ -1,0 +1,1321 @@
+@ examples/expense_policy errors
+domain.bone:43:12: BONE-MATCH-001: match expression is not exhaustive
+@ examples/expense_policy/domain.bone errors
+43:12: BONE-MATCH-001: match expression is not exhaustive
+@ examples/json errors
+main.bone:10:12: BONE-MATCH-001: match expression is not exhaustive
+read.bone:26:29: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+value.bone:57:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+write.bone:67:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ examples/json/main.bone errors
+39:21: BONE-RESOLVE-002: unresolved name
+41:26: BONE-RESOLVE-002: unresolved name
+45:19: BONE-RESOLVE-002: unresolved name
+@ examples/json/read.bone errors
+84:12: BONE-RESOLVE-002: unresolved name
+93:40: BONE-RESOLVE-002: unresolved name
+95:36: BONE-RESOLVE-002: unresolved name
+118:43: BONE-RESOLVE-002: unresolved name: the error of a fails line is a value, written as after 'fail' (an enum variant as Type.variant)
+134:69: BONE-RESOLVE-002: unresolved name
+135:18: BONE-RESOLVE-002: unresolved name
+141:16: BONE-RESOLVE-002: unresolved name
+145:13: BONE-RESOLVE-002: unresolved name
+149:13: BONE-RESOLVE-002: unresolved name
+153:13: BONE-RESOLVE-002: unresolved name
+177:18: BONE-RESOLVE-002: unresolved name
+179:17: BONE-RESOLVE-002: unresolved name
+179:54: BONE-RESOLVE-002: unresolved name
+184:16: BONE-RESOLVE-002: unresolved name
+193:24: BONE-RESOLVE-002: unresolved name
+204:18: BONE-RESOLVE-002: unresolved name
+206:17: BONE-RESOLVE-002: unresolved name
+206:54: BONE-RESOLVE-002: unresolved name
+211:16: BONE-RESOLVE-002: unresolved name
+225:24: BONE-RESOLVE-002: unresolved name
+277:57: BONE-RESOLVE-002: unresolved name
+301:44: BONE-RESOLVE-002: unresolved name
+308:47: BONE-RESOLVE-002: unresolved name
+318:45: BONE-RESOLVE-002: unresolved name
+323:60: BONE-RESOLVE-002: unresolved name
+359:76: BONE-RESOLVE-002: unresolved name
+374:28: BONE-RESOLVE-002: unresolved name
+375:21: BONE-RESOLVE-002: unresolved name
+378:12: BONE-RESOLVE-002: unresolved name
+@ examples/json/value.bone errors
+57:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@follow-on examples/json/write.bone errors
+9:31: BONE-TYPE-009: unresolved declared type
+21:29: BONE-TYPE-009: unresolved declared type
+67:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ examples/ledger errors
+book.bone:85:9: BONE-MATCH-001: match expression is not exhaustive
+main.bone:12:12: BONE-MATCH-001: match expression is not exhaustive
+@ examples/ledger/book.bone errors
+85:9: BONE-MATCH-001: match expression is not exhaustive
+@ examples/ledger/main.bone errors
+33:23: BONE-RESOLVE-002: unresolved name
+39:21: BONE-RESOLVE-002: unresolved name
+45:17: BONE-RESOLVE-002: unresolved name
+@ examples/word_count errors
+tests.bone:11:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ examples/word_count/tests.bone errors
+77:5: BONE-RESOLVE-002: unresolved name
+77:28: BONE-RESOLVE-002: unresolved name
+78:12: BONE-RESOLVE-002: unresolved name
+78:58: BONE-RESOLVE-002: unresolved name
+79:12: BONE-RESOLVE-002: unresolved name
+79:41: BONE-RESOLVE-002: unresolved name
+84:18: BONE-RESOLVE-002: unresolved name
+85:9: BONE-RESOLVE-002: unresolved name
+87:19: BONE-RESOLVE-002: unresolved name
+88:23: BONE-RESOLVE-002: unresolved name
+89:19: BONE-RESOLVE-002: unresolved name
+92:12: BONE-RESOLVE-002: unresolved name
+92:29: BONE-RESOLVE-002: unresolved name
+@ tests/programs/authority_rejected errors
+main.bone:20:5: BONE-AUTHORITY-001: capability member result does not derive from its source root
+main.bone:26:24: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source
+main.bone:41:20: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source
+main.bone:43:1: BONE-AUTHORITY-001: function result does not derive from the declared authority parameter
+main.bone:50:5: BONE-MATCH-001: match expression is not exhaustive
+main.bone:55:1: BONE-AUTHORITY-001: function result does not derive from the declared authority parameter
+main.bone:62:1: BONE-AUTHORITY-001: function result does not derive from the declared authority parameter
+main.bone:69:64: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
+main.bone:71:70: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
+main.bone:75:5: BONE-AUTHORITY-001: an assignment must give a place a value whose capabilities derive from the same sources as before
+main.bone:79:54: BONE-TYPE-015: capability operation receiver has no known parameter authority
+main.bone:82:17: BONE-TYPE-015: capability operation has no known receiver authority
+main.bone:85:90: BONE-TYPE-015: derived capability source has no known root authority
+@ tests/programs/authority_rejected/main.bone errors
+20:5: BONE-AUTHORITY-001: capability member result does not derive from its source root
+26:24: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source
+41:20: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source
+43:1: BONE-AUTHORITY-001: function result does not derive from the declared authority parameter
+50:5: BONE-MATCH-001: match expression is not exhaustive
+55:1: BONE-AUTHORITY-001: function result does not derive from the declared authority parameter
+62:1: BONE-AUTHORITY-001: function result does not derive from the declared authority parameter
+69:64: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
+71:70: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
+75:5: BONE-AUTHORITY-001: an assignment must give a place a value whose capabilities derive from the same sources as before
+79:54: BONE-TYPE-015: capability operation receiver has no known parameter authority
+82:17: BONE-TYPE-015: capability operation has no known receiver authority
+85:90: BONE-TYPE-015: derived capability source has no known root authority
+@ tests/programs/binding_named_as_another_enums_variant errors
+main.bone:16:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/binding_named_as_another_enums_variant/main.bone errors
+16:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/bytes_equality_ordering errors
+main.bone:26:5: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/bytes_equality_ordering/main.bone errors
+26:5: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/bytes_literals_and_index errors
+main.bone:32:5: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/bytes_literals_and_index/main.bone errors
+32:5: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/bytes_utf8 errors
+main.bone:4:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/bytes_utf8/main.bone errors
+4:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/capability_inputs errors
+main.bone:13:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/capability_inputs/main.bone errors
+13:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/collections_grade_statistics errors
+main.bone:48:9: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/collections_grade_statistics/main.bone errors
+48:9: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/collections_graph_reachability errors
+main.bone:72:17: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/collections_graph_reachability/main.bone errors
+72:17: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/collections_group_words_by_length errors
+main.bone:14:9: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/collections_group_words_by_length/main.bone errors
+14:9: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/collections_inventory_restock errors
+main.bone:57:20: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/collections_inventory_restock/main.bone errors
+57:20: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/collections_parse_and_summarize_arguments errors
+main.bone:37:20: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/collections_parse_and_summarize_arguments/main.bone errors
+37:20: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/conformance_e6 errors
+core.bone:18:16: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/conformance_e6/core.bone errors
+44:9: BONE-RESOLVE-002: unresolved name: the error of a fails line is a value, written as after 'fail' (an enum variant as Type.variant)
+46:19: BONE-RESOLVE-002: unresolved name
+47:16: BONE-RESOLVE-002: unresolved name
+47:30: BONE-RESOLVE-002: unresolved name
+47:55: BONE-RESOLVE-002: unresolved name
+50:26: BONE-RESOLVE-002: unresolved name
+52:18: BONE-RESOLVE-002: unresolved name
+56:20: BONE-RESOLVE-002: unresolved name
+61:19: BONE-RESOLVE-002: unresolved name
+@ tests/programs/contract_old_rejected errors
+let_in_a_block.bone:14:1: BONE-ENTRY-002: a package may declare at most one @entry function
+match_arm_binding.bone:13:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@ tests/programs/contract_old_rejected/match_arm_binding.bone errors
+5:5: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/contracts_rejected errors
+lambdas.bone:57:1: BONE-ENTRY-002: a package may declare at most one @entry function
+let_else.bone:31:1: BONE-ENTRY-002: a package may declare at most one @entry function
+loops.bone:108:1: BONE-ENTRY-002: a package may declare at most one @entry function
+nested.bone:44:1: BONE-ENTRY-002: a package may declare at most one @entry function
+predicates.bone:157:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@ tests/programs/contracts_rejected/guards.bone errors
+57:35: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/contracts_rejected/let_else.bone errors
+23:5: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/contracts_rejected/nested.bone errors
+13:9: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/declaration_forms_rejected errors
+tuple_pattern.bone:5:9: BONE-PARSE-016: tuple patterns cannot contain more than 16 elements; found (
+using.bone:3:45: BONE-PARSE-001: 'using' is not part of Bone; a refined type states its predicate after 'where'; found identifier
+@ tests/programs/declaration_forms_rejected/tuple_pattern.bone errors
+5:9: BONE-PARSE-016: tuple patterns cannot contain more than 16 elements; found (
+@ tests/programs/dropped_values errors
+main.bone:38:5: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/dropped_values/main.bone errors
+38:5: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/entry_arguments errors
+number.bone:5:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@ tests/programs/entry_arguments/main.bone errors
+17:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/enum_fieldless_match errors
+main.bone:11:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/enum_fieldless_match/main.bone errors
+11:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/enum_nested_data errors
+main.bone:14:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/enum_nested_data/main.bone errors
+14:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/enum_payload_match errors
+main.bone:10:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/enum_payload_match/main.bone errors
+10:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/enum_variant_order_and_tags errors
+main.bone:11:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/enum_variant_order_and_tags/main.bone errors
+11:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/example_expense_policy errors
+domain.bone:43:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/example_expense_policy/domain.bone errors
+43:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/failure_guard_body_patterns errors
+main.bone:75:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/failure_guard_body_patterns/main.bone errors
+75:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/failure_guard_callbacks_traits_generics errors
+main.bone:63:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/failure_guard_callbacks_traits_generics/main.bone errors
+63:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/failure_guard_inout errors
+main.bone:55:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/failure_guard_inout/main.bone errors
+55:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/failure_recover_success_arm errors
+main.bone:62:13: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/failure_recover_success_arm/main.bone errors
+62:13: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/failure_recover_whole_error errors
+main.bone:113:13: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/failure_recover_whole_error/main.bone errors
+113:13: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/failure_rejected_impure_contexts errors
+main.bone:17:40: BONE-FAIL-008: a refinement predicate cannot fail, but this call can fail with Problem
+main.bone:20:16: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Problem
+main.bone:26:15: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Problem
+main.bone:32:30: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Problem
+main.bone:38:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:39:21: BONE-FAIL-008: a guard cannot fail, but this call can fail with Problem
+main.bone:45:20: BONE-FAIL-008: a guard cannot fail, but this call can fail with Problem
+main.bone:52:41: BONE-FAIL-008: a loop invariant cannot fail, but this call can fail with Problem
+main.bone:52:72: BONE-FAIL-008: a loop measure cannot fail, but this call can fail with Problem
+@ tests/programs/failure_rejected_impure_contexts/main.bone errors
+17:40: BONE-FAIL-008: a refinement predicate cannot fail, but this call can fail with Problem
+20:16: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Problem
+26:15: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Problem
+32:30: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Problem
+38:12: BONE-MATCH-001: match expression is not exhaustive
+39:21: BONE-FAIL-008: a guard cannot fail, but this call can fail with Problem
+45:20: BONE-FAIL-008: a guard cannot fail, but this call can fail with Problem
+52:41: BONE-FAIL-008: a loop invariant cannot fail, but this call can fail with Problem
+52:72: BONE-FAIL-008: a loop measure cannot fail, but this call can fail with Problem
+@ tests/programs/files_entries_sorted errors
+main.bone:5:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/files_entries_sorted/main.bone errors
+5:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/files_kind_exists errors
+main.bone:5:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/files_kind_exists/main.bone errors
+5:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/files_text_not_validated errors
+main.bone:10:17: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/files_text_not_validated/main.bone errors
+10:17: BONE-MATCH-001: match expression is not exhaustive
+@corpus tests/programs/follow_on_errors_rejected errors
+ambiguous_methods.bone:83:74: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:85:69: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:87:70: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:89:79: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:91:76: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:94:67: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:97:74: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:97:80: BONE-TYPE-002: invalid operand types for binary operator
+ambiguous_methods.bone:97:99: BONE-TYPE-021: method call is ambiguous across trait implementations
+ambiguous_methods.bone:100:72: BONE-TYPE-021: no trait method candidate for receiver type
+calls.bone:24:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:24:31: BONE-TYPE-005: function argument type does not match parameter type
+calls.bone:28:12: BONE-TYPE-006: function call has the wrong number of arguments
+calls.bone:28:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:32:21: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:32:36: BONE-TYPE-005: function argument type does not match parameter type
+calls.bone:36:21: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:36:36: BONE-TYPE-005: method argument type does not match parameter type
+calls.bone:40:29: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:40:44: BONE-TYPE-014: variant payload has the wrong type
+calls.bone:40:64: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:40:87: BONE-TYPE-013: record field value has the wrong type
+calls.bone:46:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:46:31: BONE-TYPE-002: invalid operand types for binary operator
+calls.bone:51:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+calls.bone:51:39: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:12:36: BONE-TYPE-009: type arguments do not match the type parameters of the type
+main.bone:24:53: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:29:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:33:8: BONE-TYPE-010: expression is not callable
+main.bone:34:11: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:39:18: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:46:17: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:53:39: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:60:13: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:61:43: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:66:26: BONE-TYPE-010: expression is not callable
+main.bone:67:16: BONE-TYPE-010: expression is not callable
+types.bone:13:37: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:13:75: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:13:100: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:17:40: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:21:36: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:22:27: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:31:23: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:40:26: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:44:26: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:55:27: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:61:22: BONE-TYPE-024: type representations cannot contain capabilities
+types.bone:68:23: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:73:57: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:80:77: BONE-TYPE-009: type arguments do not match the type parameters of the type
+types.bone:87:68: BONE-TYPE-009: type arguments do not match the type parameters of the type
+@corpus tests/programs/follow_on_errors_rejected/main.bone errors
+12:36: BONE-TYPE-009: type arguments do not match the type parameters of the type
+24:53: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+29:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+33:8: BONE-TYPE-010: expression is not callable
+34:11: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+39:18: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+46:17: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+53:39: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+60:13: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+61:43: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+66:26: BONE-TYPE-010: expression is not callable
+67:16: BONE-TYPE-010: expression is not callable
+@ tests/programs/for_break_continue errors
+main.bone:44:9: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/for_break_continue/main.bone errors
+44:9: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/for_diverge_and_step_limit errors
+main.bone:32:23: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/for_diverge_and_step_limit/main.bone errors
+32:23: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/for_generic_functions errors
+main.bone:37:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/for_generic_functions/main.bone errors
+37:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/for_return_fail_try errors
+main.bone:19:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/for_return_fail_try/main.bone errors
+19:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/for_while_mix errors
+main.bone:10:23: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/for_while_mix/main.bone errors
+10:23: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/formatting_commas errors
+commas.bone:57:9: BONE-RESOLVE-002: unresolved name
+commas.bone:79:12: BONE-RESOLVE-002: unresolved name
+commas.bone:83:8: BONE-RESOLVE-001: duplicate declaration in module
+commas.bone:84:6: BONE-RESOLVE-001: duplicate declaration in module
+commas.bone:85:10: BONE-RESOLVE-001: duplicate declaration in module
+commas.bone:87:29: BONE-RESOLVE-002: unresolved name
+commas.bone:94:10: BONE-RESOLVE-001: duplicate declaration in module
+commas.bone:114:8: BONE-RESOLVE-001: duplicate declaration in module
+commas.bone:118:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:2:5: BONE-RESOLVE-008: import refers to an unknown module
+formatted.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
+formatted.bone:4:5: BONE-RESOLVE-008: import refers to an unknown module
+formatted.bone:9:5: BONE-RESOLVE-008: import refers to an unknown module
+formatted.bone:68:9: BONE-RESOLVE-002: unresolved name
+formatted.bone:90:12: BONE-RESOLVE-002: unresolved name
+formatted.bone:94:8: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:95:6: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:96:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:98:29: BONE-RESOLVE-002: unresolved name
+formatted.bone:105:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:125:8: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:129:10: BONE-RESOLVE-001: duplicate declaration in module
+imports.bone:2:5: BONE-RESOLVE-008: import refers to an unknown module
+imports.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
+imports.bone:4:5: BONE-RESOLVE-008: import refers to an unknown module
+imports.bone:9:5: BONE-RESOLVE-008: import refers to an unknown module
+@ tests/programs/formatting_commas/commas.bone errors
+57:9: BONE-RESOLVE-002: unresolved name
+79:12: BONE-RESOLVE-002: unresolved name
+83:8: BONE-RESOLVE-001: duplicate declaration in module
+84:6: BONE-RESOLVE-001: duplicate declaration in module
+85:10: BONE-RESOLVE-001: duplicate declaration in module
+87:29: BONE-RESOLVE-002: unresolved name
+94:10: BONE-RESOLVE-001: duplicate declaration in module
+114:8: BONE-RESOLVE-001: duplicate declaration in module
+118:10: BONE-RESOLVE-001: duplicate declaration in module
+@ tests/programs/formatting_commas/formatted.bone errors
+68:9: BONE-RESOLVE-002: unresolved name
+90:12: BONE-RESOLVE-002: unresolved name
+94:8: BONE-RESOLVE-001: duplicate declaration in module
+95:6: BONE-RESOLVE-001: duplicate declaration in module
+96:10: BONE-RESOLVE-001: duplicate declaration in module
+98:29: BONE-RESOLVE-002: unresolved name
+105:10: BONE-RESOLVE-001: duplicate declaration in module
+125:8: BONE-RESOLVE-001: duplicate declaration in module
+129:10: BONE-RESOLVE-001: duplicate declaration in module
+@ tests/programs/formatting_layout errors
+formatted.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
+formatted.bone:11:18: BONE-RESOLVE-002: unresolved name
+formatted.bone:13:9: BONE-RESOLVE-002: unresolved name
+formatted.bone:61:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:80:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:98:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:105:12: BONE-RESOLVE-002: unresolved name
+formatted.bone:112:12: BONE-RESOLVE-002: unresolved name
+indentation.bone:42:10: BONE-RESOLVE-001: duplicate declaration in module
+indentation.bone:61:10: BONE-RESOLVE-001: duplicate declaration in module
+indentation.bone:79:10: BONE-RESOLVE-001: duplicate declaration in module
+indentation.bone:86:8: BONE-RESOLVE-002: unresolved name
+indentation.bone:93:8: BONE-RESOLVE-002: unresolved name
+line_ends.bone:4:5: BONE-RESOLVE-008: import refers to an unknown module
+line_ends.bone:8:8: BONE-RESOLVE-001: duplicate declaration in module
+line_ends.bone:12:10: BONE-RESOLVE-001: duplicate declaration in module
+line_ends.bone:14:13: BONE-RESOLVE-002: unresolved name
+line_ends.bone:16:3: BONE-RESOLVE-002: unresolved name
+@ tests/programs/formatting_layout/formatted.bone errors
+11:18: BONE-RESOLVE-002: unresolved name
+13:9: BONE-RESOLVE-002: unresolved name
+61:10: BONE-RESOLVE-001: duplicate declaration in module
+80:10: BONE-RESOLVE-001: duplicate declaration in module
+98:10: BONE-RESOLVE-001: duplicate declaration in module
+105:12: BONE-RESOLVE-002: unresolved name
+112:12: BONE-RESOLVE-002: unresolved name
+@ tests/programs/formatting_spacing errors
+formatted.bone:36:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:37:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:46:8: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:50:19: BONE-RESOLVE-002: unresolved name
+formatted.bone:53:22: BONE-RESOLVE-002: unresolved name
+formatted.bone:54:15: BONE-RESOLVE-002: unresolved name
+formatted.bone:64:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:96:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:107:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:123:6: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:125:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:137:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:152:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:164:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:174:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:175:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:182:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:189:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:189:99: BONE-RESOLVE-002: unresolved name
+formatted.bone:190:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:194:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:199:14: BONE-RESOLVE-002: unresolved name
+formatted.bone:202:8: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:203:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:204:12: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:205:12: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:206:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:2:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:27:8: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:28:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:29:12: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:30:12: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:31:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:36:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:37:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:46:8: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:47:6: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:48:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:50:13: BONE-RESOLVE-002: unresolved name
+spacing.bone:53:12: BONE-RESOLVE-002: unresolved name
+spacing.bone:54:5: BONE-RESOLVE-002: unresolved name
+spacing.bone:55:4: BONE-RESOLVE-002: unresolved name
+spacing.bone:58:6: BONE-RESOLVE-001: duplicate test label in module
+spacing.bone:59:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:64:6: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:65:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:79:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:87:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:91:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:97:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:108:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:117:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:123:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:124:6: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:125:8: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:126:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:137:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:138:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:152:8: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:153:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:164:8: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:165:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:175:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:176:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:183:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:190:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:190:97: BONE-RESOLVE-002: unresolved name
+spacing.bone:191:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:195:10: BONE-RESOLVE-001: duplicate declaration in module
+spacing.bone:200:14: BONE-RESOLVE-002: unresolved name
+@ tests/programs/formatting_spacing/formatted.bone errors
+36:10: BONE-RESOLVE-001: duplicate declaration in module
+37:10: BONE-RESOLVE-001: duplicate declaration in module
+46:8: BONE-RESOLVE-001: duplicate declaration in module
+50:19: BONE-RESOLVE-002: unresolved name
+53:22: BONE-RESOLVE-002: unresolved name
+54:15: BONE-RESOLVE-002: unresolved name
+64:10: BONE-RESOLVE-001: duplicate declaration in module
+96:10: BONE-RESOLVE-001: duplicate declaration in module
+107:10: BONE-RESOLVE-001: duplicate declaration in module
+123:6: BONE-RESOLVE-001: duplicate declaration in module
+125:10: BONE-RESOLVE-001: duplicate declaration in module
+137:10: BONE-RESOLVE-001: duplicate declaration in module
+152:10: BONE-RESOLVE-001: duplicate declaration in module
+164:10: BONE-RESOLVE-001: duplicate declaration in module
+174:10: BONE-RESOLVE-001: duplicate declaration in module
+175:10: BONE-RESOLVE-001: duplicate declaration in module
+182:10: BONE-RESOLVE-001: duplicate declaration in module
+189:10: BONE-RESOLVE-001: duplicate declaration in module
+189:99: BONE-RESOLVE-002: unresolved name
+190:10: BONE-RESOLVE-001: duplicate declaration in module
+194:10: BONE-RESOLVE-001: duplicate declaration in module
+199:14: BONE-RESOLVE-002: unresolved name
+202:8: BONE-RESOLVE-001: duplicate declaration in module
+203:10: BONE-RESOLVE-001: duplicate declaration in module
+204:12: BONE-RESOLVE-001: duplicate declaration in module
+205:12: BONE-RESOLVE-001: duplicate declaration in module
+206:10: BONE-RESOLVE-001: duplicate declaration in module
+@ tests/programs/function_values_as_data errors
+main.bone:25:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/function_values_as_data/main.bone errors
+25:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/generic_option_result errors
+main.bone:9:24: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/generic_option_result/main.bone errors
+9:24: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/generic_type_inference errors
+main.bone:22:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/generic_type_inference/main.bone errors
+22:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/generic_types errors
+main.bone:19:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/generic_types/main.bone errors
+19:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/generic_values_copy errors
+main.bone:13:24: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/generic_values_copy/main.bone errors
+13:24: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/hex_literals errors
+main.bone:7:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/hex_literals/main.bone errors
+7:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/index_evaluation_order errors
+main.bone:27:16: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/index_evaluation_order/main.bone errors
+27:16: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/index_places errors
+main.bone:27:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/index_places/main.bone errors
+27:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/is_binding errors
+main.bone:62:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/is_binding/main.bone errors
+62:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/let_else errors
+main.bone:24:38: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/let_else/main.bone errors
+24:38: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/list_element_kinds errors
+main.bone:18:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/list_element_kinds/main.bone errors
+18:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/list_generic_functions errors
+main.bone:65:5: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/list_generic_functions/main.bone errors
+65:5: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/list_length_get errors
+main.bone:8:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/list_length_get/main.bone errors
+8:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/list_literal_inference errors
+main.bone:63:5: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/list_literal_inference/main.bone errors
+63:5: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/list_literal_later_element_decides errors
+main.bone:25:18: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/list_literal_later_element_decides/main.bone errors
+25:18: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/list_rejected errors
+element_then_entry.bone:5:19: BONE-PARSE-029: a list element cannot be followed by ':'; a map gives every entry as 'key: value'; found :
+empty_element.bone:5:18: BONE-PARSE-011: expected an expression; found ,
+entry_then_element.bone:5:21: BONE-PARSE-029: expected ':' and a value after the key of a map entry; found ]
+list_pattern.bone:6:9: BONE-PARSE-016: expected a match pattern; found [
+unclosed_literal.bone:6:5: BONE-PARSE-001: expected ',' or ']' after a list element; found return
+@ tests/programs/list_rejected/list_pattern.bone errors
+6:9: BONE-PARSE-016: expected a match pattern; found [
+@ tests/programs/list_stack_calculator errors
+main.bone:43:9: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/list_stack_calculator/main.bone errors
+43:9: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/list_value_semantics_locals errors
+main.bone:24:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/list_value_semantics_locals/main.bone errors
+24:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/literal_characters errors
+main.bone:5:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/literal_characters/main.bone errors
+5:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/literal_patterns errors
+main.bone:6:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/literal_patterns/main.bone errors
+6:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/literal_text_escapes errors
+main.bone:6:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/literal_text_escapes/main.bone errors
+6:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/literal_text_raw errors
+main.bone:7:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/literal_text_raw/main.bone errors
+31:23: BONE-RESOLVE-002: unresolved name
+31:81: BONE-RESOLVE-002: unresolved name
+@ tests/programs/map_assignment_evaluation_order errors
+main.bone:16:16: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/map_assignment_evaluation_order/main.bone errors
+16:16: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/map_generic_functions errors
+main.bone:26:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/map_generic_functions/main.bone errors
+26:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/map_get_remove_length_keys errors
+main.bone:13:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/map_get_remove_length_keys/main.bone errors
+13:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/map_index_assign errors
+main.bone:8:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/map_index_assign/main.bone errors
+8:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/map_index_read errors
+main.bone:6:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/map_index_read/main.bone errors
+6:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/map_literals_and_empty errors
+main.bone:50:5: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/map_literals_and_empty/main.bone errors
+50:5: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/map_nested_collections errors
+main.bone:65:5: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/map_nested_collections/main.bone errors
+65:5: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/map_rejected errors
+entry_then_list_element.bone:5:21: BONE-PARSE-029: expected ':' and a value after the key of a map entry; found ]
+list_element_then_entry.bone:5:18: BONE-PARSE-029: a list element cannot be followed by ':'; a map gives every entry as 'key: value'; found :
+@ tests/programs/map_rejected/map_record_pattern.bone errors
+6:12: BONE-MATCH-001: match expression is not exhaustive
+7:9: BONE-TYPE-038: a list or a map has no fields for a pattern to match
+@ tests/programs/map_value_semantics_holders errors
+main.bone:44:5: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/map_value_semantics_holders/main.bone errors
+44:5: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/map_word_count errors
+main.bone:8:9: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/map_word_count/main.bone errors
+8:9: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/match_bool_and_tuple_patterns errors
+main.bone:4:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/match_bool_and_tuple_patterns/main.bone errors
+4:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/match_guard_evaluation_failure errors
+main.bone:9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/match_guard_evaluation_failure/main.bone errors
+9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/match_guards errors
+main.bone:9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/match_guards/main.bone errors
+9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/match_record_patterns errors
+main.bone:10:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/match_record_patterns/main.bone errors
+10:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/match_scrutinee_evaluated_once errors
+main.bone:17:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/match_scrutinee_evaluated_once/main.bone errors
+17:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/match_wildcard_and_binding errors
+main.bone:9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/match_wildcard_and_binding/main.bone errors
+9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/memory_binding_tests errors
+main.bone:25:20: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/memory_binding_tests/main.bone errors
+25:20: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@corpus tests/programs/memory_borrowed_names errors
+main.bone:34:48: BONE-MATCH-001: match expression is not exhaustive
+@corpus tests/programs/memory_borrowed_names/main.bone errors
+34:48: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/memory_deep_release errors
+main.bone:25:18: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/memory_deep_release/main.bone errors
+25:18: BONE-MATCH-001: match expression is not exhaustive
+@corpus tests/programs/memory_record_order errors
+main.bone:55:18: BONE-MATCH-001: match expression is not exhaustive
+@corpus tests/programs/memory_record_order/main.bone errors
+55:18: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/names_rejected errors
+bindings.bone:11:21: BONE-MATCH-003: every alternative binds the same names, but this one does not bind 'r'
+bindings.bone:20:37: BONE-RESOLVE-002: unresolved name
+bindings.bone:24:54: BONE-RESOLVE-002: unresolved name
+bindings.bone:29:12: BONE-RESOLVE-002: unresolved name
+bindings.bone:33:42: BONE-RESOLVE-002: unresolved name
+bindings.bone:37:42: BONE-RESOLVE-003: duplicate name in the same lexical scope
+bindings.bone:45:9: BONE-RESOLVE-002: unresolved name: the error of a fails line is a value, written as after 'fail' (an enum variant as Type.variant)
+bindings.bone:51:28: BONE-RESOLVE-002: unresolved name
+depth.bone:4:12: BONE-RESOLVE-004: expression structure exceeds the semantic traversal limit of 256
+exact_module/main.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
+main.bone:5:8: BONE-RESOLVE-001: duplicate declaration in module
+main.bone:8:12: BONE-RESOLVE-002: unresolved name
+main.bone:13:9: BONE-RESOLVE-003: duplicate name in the same lexical scope
+main.bone:20:12: BONE-RESOLVE-002: unresolved name
+main.bone:30:12: BONE-RESOLVE-002: unresolved name
+main.bone:33:15: BONE-RESOLVE-005: duplicate generic parameter name
+main.bone:39:36: BONE-RESOLVE-003: duplicate name in the same lexical scope
+main.bone:47:16: BONE-RESOLVE-002: unresolved name
+primitive_names.bone:3:8: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+primitive_names.bone:7:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+primitive_names.bone:9:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+primitive_names.bone:11:7: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+@ tests/programs/names_rejected/bindings.bone errors
+11:21: BONE-MATCH-003: every alternative binds the same names, but this one does not bind 'r'
+20:37: BONE-RESOLVE-002: unresolved name
+24:54: BONE-RESOLVE-002: unresolved name
+29:12: BONE-RESOLVE-002: unresolved name
+33:42: BONE-RESOLVE-002: unresolved name
+37:42: BONE-RESOLVE-003: duplicate name in the same lexical scope
+45:9: BONE-RESOLVE-002: unresolved name: the error of a fails line is a value, written as after 'fail' (an enum variant as Type.variant)
+51:28: BONE-RESOLVE-002: unresolved name
+@ tests/programs/newline_before_paren_and_brace errors
+main.bone:7:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/newline_before_paren_and_brace/main.bone errors
+7:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/option_match errors
+main.bone:9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/option_match/main.bone errors
+9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/option_propagation errors
+main.bone:9:17: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/option_propagation/main.bone errors
+9:17: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/or_patterns errors
+main.bone:28:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/or_patterns/main.bone errors
+28:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/or_patterns_recursive_enum errors
+main.bone:12:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/or_patterns_recursive_enum/main.bone errors
+12:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/or_patterns_rejected errors
+alternatives_in_a_fails_line.bone:10:12: BONE-PARSE-016: a fails line is one pattern without alternatives; write one line for each alternative; found |
+double_bar.bone:11:13: BONE-PARSE-016: '||' is not a pattern; separate alternatives with '|'; found ||
+@ tests/programs/or_patterns_rejected/different_names.bone errors
+11:21: BONE-MATCH-003: every alternative binds the same names, but this one does not bind 'r'
+@ tests/programs/or_patterns_rejected/different_types.bone errors
+10:12: BONE-MATCH-001: match expression is not exhaustive
+11:27: BONE-MATCH-003: every alternative binds a name with one type, but 'x' has type Text here and Int64 in the first alternative
+@ tests/programs/or_patterns_rejected/double_bar.bone errors
+11:13: BONE-PARSE-016: '||' is not a pattern; separate alternatives with '|'; found ||
+@ tests/programs/or_patterns_rejected/not_exhaustive.bone errors
+10:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/or_patterns_rejected/recursive_unreachable.bone errors
+9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/or_patterns_rejected/unreachable_alternative.bone errors
+10:12: BONE-MATCH-001: match expression is not exhaustive
+12:17: BONE-MATCH-001: this alternative is unreachable: every value it matches is matched before it
+@ tests/programs/or_patterns_rejected/unreachable_nested_alternative.bone errors
+10:12: BONE-MATCH-001: match expression is not exhaustive
+11:22: BONE-MATCH-001: this alternative is unreachable: every value it matches is matched before it
+@ tests/programs/ownership_rejected errors
+borrow_as_inout.bone:10:1: BONE-ENTRY-002: a package may declare at most one @entry function
+capture_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+dropped_values.bone:17:1: BONE-ENTRY-002: a package may declare at most one @entry function
+holder_moved.bone:8:1: BONE-ENTRY-002: a package may declare at most one @entry function
+inout_and_borrow.bone:8:1: BONE-ENTRY-002: a package may declare at most one @entry function
+inout_receiver_temporary.bone:16:1: BONE-ENTRY-002: a package may declare at most one @entry function
+inout_temporary.bone:10:1: BONE-ENTRY-002: a package may declare at most one @entry function
+let_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_before_break.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_from_inout.bone:13:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_in_arm.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_in_binding_test.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_in_condition.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_in_guard.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_in_one_branch.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_in_recover.bone:11:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_in_while.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+moved_while_borrowed.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+overlapping_inout.bone:8:1: BONE-ENTRY-002: a package may declare at most one @entry function
+parameter_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+pattern_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@ tests/programs/ownership_rejected/dropped_values.bone errors
+28:5: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@corpus tests/programs/ownership_rejected/each_error.bone errors
+28:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/ownership_rejected/moved_in_arm.bone errors
+8:5: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/ownership_rejected/moved_in_guard.bone errors
+8:5: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/parenthesized_references errors
+main.bone:17:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/parenthesized_references/main.bone errors
+17:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/parenthesized_references_rejected errors
+unresolved.bone:9:13: BONE-RESOLVE-002: unresolved name
+unresolved.bone:9:25: BONE-RESOLVE-002: unresolved name
+unresolved.bone:10:25: BONE-RESOLVE-002: unresolved name
+unresolved.bone:11:12: BONE-RESOLVE-002: unresolved name
+unresolved.bone:14:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@ tests/programs/parenthesized_references_rejected/arm.bone errors
+7:12: BONE-MATCH-001: match expression is not exhaustive
+8:9: BONE-MATCH-001: enum Shape has no variant 'other'
+8:18: BONE-RESOLVE-002: unresolved name: a bare name at the top of a match arm is a variant and binds nothing; write '_' to match any value
+@ tests/programs/prelude_functions_on_each_type errors
+main.bone:11:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/prelude_functions_on_each_type/main.bone errors
+11:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/prelude_local_names_shadow errors
+list_variable_named_length_indexed.bone:9:1: BONE-ENTRY-002: a package may declare at most one @entry function
+loop_variable_named_keys.bone:13:1: BONE-ENTRY-002: a package may declare at most one @entry function
+loop_variable_named_keys_then_called.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+parameter_named_get.bone:12:1: BONE-ENTRY-002: a package may declare at most one @entry function
+parameter_named_get_then_called.bone:9:1: BONE-ENTRY-002: a package may declare at most one @entry function
+shadow_ends_with_its_block.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+shadow_only_inside_block.bone:14:1: BONE-ENTRY-002: a package may declare at most one @entry function
+variable_named_length.bone:10:1: BONE-ENTRY-002: a package may declare at most one @entry function
+variable_named_length_then_called.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@follow-on tests/programs/prelude_local_names_shadow/parameter_named_get_then_called.bone errors
+4:18: BONE-TYPE-010: expression is not callable
+@ tests/programs/prelude_option_shadowed errors
+main.bone:9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/prelude_option_shadowed/main.bone errors
+9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/prelude_own_declarations_win errors
+own_generic_length.bone:12:1: BONE-ENTRY-002: a package may declare at most one @entry function
+own_get.bone:17:1: BONE-ENTRY-002: a package may declare at most one @entry function
+own_keys.bone:16:1: BONE-ENTRY-002: a package may declare at most one @entry function
+own_length.bone:14:1: BONE-ENTRY-002: a package may declare at most one @entry function
+own_length_hides_prelude_overloads.bone:7:1: BONE-ENTRY-002: a package may declare at most one @entry function
+own_list_type.bone:12:1: BONE-ENTRY-002: a package may declare at most one @entry function
+own_list_type_in_annotation.bone:5:1: BONE-ENTRY-002: a package may declare at most one @entry function
+own_map_type.bone:17:1: BONE-ENTRY-002: a package may declare at most one @entry function
+own_option_record.bone:17:1: BONE-ENTRY-002: a package may declare at most one @entry function
+own_remove.bone:14:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@ tests/programs/prelude_own_declarations_win/own_map_type.bone errors
+12:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/prelude_own_declarations_win/own_option_record.bone errors
+11:17: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/propagation_inside_expressions errors
+main.bone:9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/propagation_inside_expressions/main.bone errors
+9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/quantifier_in_conditions_and_values errors
+main.bone:9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/quantifier_in_conditions_and_values/main.bone errors
+9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/quantifier_reads_enclosing_names errors
+main.bone:46:46: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/quantifier_reads_enclosing_names/main.bone errors
+46:46: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/quantifier_rejected errors
+break_inside.bone:8:39: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found break
+fail_inside.bone:9:37: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found fail
+for_inside.bone:7:9: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found for
+header_missing_body.bone:7:1: BONE-PARSE-001: expected a block; found }
+header_missing_in.bone:6:18: BONE-PARSE-001: expected a newline between statements; found identifier
+header_pair_without_comma.bone:5:21: BONE-PARSE-001: expected ',' between tuple pattern elements; found identifier
+nested_statements.bone:9:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found return
+panic_inside.bone:6:37: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found panic
+range_outside_quantifier.bone:5:15: BONE-PARSE-011: expected an expression; found ..
+return_inside.bone:6:37: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found return
+while_inside.bone:7:9: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found while
+@ tests/programs/quantifier_rejected/nested_statements.bone errors
+9:24: BONE-PARSE-022: this statement is not allowed in the body of a quantifier; found return
+@ tests/programs/quantifier_sorted_insert errors
+main.bone:64:16: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/quantifier_sorted_insert/main.bone errors
+64:16: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/quantifier_words_are_ordinary_names errors
+main.bone:36:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/quantifier_words_are_ordinary_names/main.bone errors
+36:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/range_patterns errors
+main.bone:8:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/range_patterns/main.bone errors
+8:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/range_patterns_closed errors
+main.bone:7:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/range_patterns_closed/main.bone errors
+7:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/range_patterns_rejected errors
+bound_not_a_literal.bone:5:14: BONE-PARSE-016: a range bound is an Int64 literal; found identifier
+character_half_open.bone:5:13: BONE-PARSE-016: a range written with '..' leaves out its high bound; write '..=' to include a character bound
+closed_for.bone:5:16: BONE-PARSE-030: a range to go through is written 'low .. high'; '..=' only closes a range pattern; found ..=
+closed_quantifier.bone:4:23: BONE-PARSE-030: a range to go through is written 'low .. high'; '..=' only closes a range pattern; found ..=
+low_bound_not_a_literal.bone:5:14: BONE-PARSE-016: a range bound is an Int64 literal; found ..
+@ tests/programs/range_patterns_rejected/bound_not_a_literal.bone errors
+5:14: BONE-PARSE-016: a range bound is an Int64 literal; found identifier
+@ tests/programs/range_patterns_rejected/bound_out_of_range.bone errors
+4:12: BONE-MATCH-001: match expression is not exhaustive
+5:14: BONE-TYPE-029: integer literal is out of range for Int64
+@ tests/programs/range_patterns_rejected/character_half_open.bone errors
+5:13: BONE-PARSE-016: a range written with '..' leaves out its high bound; write '..=' to include a character bound
+@ tests/programs/range_patterns_rejected/covered_closed.bone errors
+4:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+7:9: BONE-MATCH-001: match arm is structurally unreachable
+@ tests/programs/range_patterns_rejected/covered_range.bone errors
+4:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+6:9: BONE-MATCH-001: match arm is structurally unreachable
+8:9: BONE-MATCH-001: match arm is structurally unreachable
+@ tests/programs/range_patterns_rejected/empty_range.bone errors
+4:12: BONE-MATCH-001: match expression is not exhaustive
+5:9: BONE-MATCH-001: this range matches nothing: its first bound must be less than its second
+@ tests/programs/range_patterns_rejected/low_bound_not_a_literal.bone errors
+5:14: BONE-PARSE-016: a range bound is an Int64 literal; found ..
+@ tests/programs/range_patterns_rejected/not_int64.bone errors
+4:12: BONE-MATCH-001: match expression is not exhaustive
+5:9: BONE-MATCH-001: a range pattern requires an exact Int64 value
+@ tests/programs/range_patterns_rejected/ranges_are_not_exhaustive.bone errors
+4:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/range_patterns_rejected/reversed_closed.bone errors
+4:12: BONE-MATCH-001: match expression is not exhaustive
+5:9: BONE-MATCH-001: this range matches nothing: its first bound must not be greater than its second
+@ tests/programs/range_patterns_rejected/reversed_range.bone errors
+4:12: BONE-MATCH-001: match expression is not exhaustive
+5:9: BONE-MATCH-001: this range matches nothing: its first bound must be less than its second
+@ tests/programs/record_update errors
+main.bone:46:18: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/record_update/main.bone errors
+46:18: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursion_deep_nesting errors
+main.bone:11:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursion_deep_nesting/main.bone errors
+11:12: BONE-MATCH-001: match expression is not exhaustive
+@corpus tests/programs/recursion_graph_rejected errors
+function_values.bone:36:1: BONE-ENTRY-002: a package may declare at most one @entry function
+helpers.bone:45:1: BONE-ENTRY-002: a package may declare at most one @entry function
+known_lambda.bone:30:1: BONE-ENTRY-002: a package may declare at most one @entry function
+lambda_values.bone:11:1: BONE-ENTRY-002: a package may declare at most one @entry function
+methods.bone:35:1: BONE-ENTRY-002: a package may declare at most one @entry function
+search_limit.bone:57:1: BONE-ENTRY-002: a package may declare at most one @entry function
+separate_cycles.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
+trait_clauses.bone:33:1: BONE-ENTRY-002: a package may declare at most one @entry function
+uncalled_methods.bone:61:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@ tests/programs/recursion_graph_rejected/helpers.bone errors
+8:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursion_graph_rejected/methods.bone errors
+13:16: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursion_helper_part errors
+main.bone:15:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursion_helper_part/main.bone errors
+15:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursion_helper_wide errors
+main.bone:13:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursion_helper_wide/main.bone errors
+13:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursion_let_parts errors
+main.bone:22:17: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursion_let_parts/main.bone errors
+22:17: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursion_measure errors
+main.bone:67:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursion_measure/main.bone errors
+67:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursion_rejected errors
+part_cycle.bone:9:12: BONE-MATCH-001: match expression is not exhaustive
+wrapped_part.bone:9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursion_rejected/part_cycle.bone errors
+9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursion_rejected/wrapped_part.bone errors
+9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursion_same_value errors
+main.bone:21:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursion_same_value/main.bone errors
+21:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursion_wrapped_part errors
+main.bone:23:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursion_wrapped_part/main.bone errors
+23:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursive_enum errors
+main.bone:19:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/recursive_enum/main.bone errors
+19:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/refined_error_purity errors
+main.bone:84:51: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/refined_error_purity/main.bone errors
+84:51: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/refined_fails_validated_input errors
+main.bone:22:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/refined_fails_validated_input/main.bone errors
+22:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/runtime_data_and_dispatch errors
+main.bone:88:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/runtime_data_and_dispatch/main.bone errors
+88:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/session_recursion_measures errors
+operation_measure.bone:5:5: BONE-PARSE-019: only a declaration with a body can declare decreases; found function
+@ tests/programs/session_recursion_measures/accepted.bone errors
+15:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/session_recursion_measures/parts_rejected.bone errors
+51:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/session_recursion_measures/rejected.bone errors
+27:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/shadowing_in_match_arms errors
+main.bone:12:18: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/shadowing_in_match_arms/main.bone errors
+12:18: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/stage1_function_payload_called_twice errors
+main.bone:16:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/stage1_function_payload_called_twice/main.bone errors
+16:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/syntax_statements errors
+rejected.bone:4:37: BONE-PARSE-001: expected a record field name; found let
+rejected.bone:7:58: BONE-PARSE-001: expected ',' between record fields; found +=
+rejected.bone:11:1: BONE-PARSE-001: a var binding must be initialized; found identifier
+rejected.bone:15:39: BONE-PARSE-001: a var binding must be initialized; found }
+rejected.bone:19:38: BONE-PARSE-001: a var binding must be initialized; found }
+rejected.bone:22:28: BONE-PARSE-001: 'break' is only valid inside a loop; found break
+rejected.bone:23:41: BONE-PARSE-001: 'break' must be the final statement in its block; found integer
+rejected.bone:24:45: BONE-PARSE-001: 'continue' must be the final statement in its block; found let
+rejected.bone:25:56: BONE-PARSE-001: expected a block; found }
+rejected.bone:26:52: BONE-PARSE-020: an invariant block requires at least one expression; found }
+rejected.bone:27:52: BONE-PARSE-020: a decreases block requires exactly one expression; found }
+rejected.bone:28:53: BONE-PARSE-020: a decreases block contains exactly one expression; found ,
+rejected.bone:29:54: BONE-PARSE-020: a loop may have at most one invariant clause; found invariant
+rejected.bone:30:47: BONE-PARSE-020: invariant must precede decreases; found invariant
+rejected.bone:31:52: BONE-PARSE-020: expected a newline or ',' between invariant expressions; found false
+rejected.bone:32:52: BONE-PARSE-020: expected an invariant expression after ','; found }
+rejected.bone:35:35: BONE-PARSE-001: expected a newline between statements; found return
+rejected.bone:38:50: BONE-PARSE-001: expected a newline between statements; found integer
+rejected.bone:41:45: BONE-PARSE-001: expected a newline between statements; found identifier
+rejected.bone:44:55: BONE-PARSE-001: expected a newline or ',' between arms; found false
+rejected.bone:49:50: BONE-PARSE-001: expected a newline or ',' between arms; found identifier
+rejected.bone:52:36: BONE-PARSE-001: expected a newline or ',' between effects; found identifier
+rejected.bone:55:48: BONE-PARSE-001: expected a newline or ',' between effects; found identifier
+rejected.bone:58:34: BONE-PARSE-011: expected an expression; found ,
+rejected.bone:61:32: BONE-PARSE-011: expected an expression; found ..
+rejected.bone:64:43: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
+rejected.bone:67:44: BONE-PARSE-030: expected 'in' and the list, map or range to go through; found identifier
+rejected.bone:70:41: BONE-PARSE-030: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
+@ tests/programs/syntax_statements/accepted.bone errors
+17:10: BONE-RESOLVE-001: duplicate declaration in module
+23:10: BONE-RESOLVE-001: duplicate declaration in module
+40:10: BONE-RESOLVE-001: duplicate declaration in module
+44:10: BONE-RESOLVE-001: duplicate declaration in module
+47:10: BONE-RESOLVE-001: duplicate declaration in module
+50:10: BONE-RESOLVE-001: duplicate declaration in module
+53:10: BONE-RESOLVE-001: duplicate declaration in module
+62:10: BONE-RESOLVE-001: duplicate declaration in module
+65:10: BONE-RESOLVE-001: duplicate declaration in module
+68:10: BONE-RESOLVE-001: duplicate declaration in module
+74:10: BONE-RESOLVE-001: duplicate declaration in module
+84:10: BONE-RESOLVE-001: duplicate declaration in module
+95:10: BONE-RESOLVE-001: duplicate declaration in module
+@ tests/programs/text_argument_summary errors
+main.bone:37:9: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_argument_summary/main.bone errors
+37:9: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_base_conversion errors
+main.bone:6:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_base_conversion/main.bone errors
+6:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_built_in_loop errors
+main.bone:37:23: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_built_in_loop/main.bone errors
+37:23: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_concat errors
+main.bone:10:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_concat/main.bone errors
+10:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_find errors
+main.bone:4:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_find/main.bone errors
+4:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_in_contracts errors
+main.bone:31:16: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_in_contracts/main.bone errors
+31:16: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_in_data errors
+main.bone:23:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_in_data/main.bone errors
+23:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_int_round_trip errors
+main.bone:9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_int_round_trip/main.bone errors
+9:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_invalid_utf8_host errors
+main.bone:13:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_invalid_utf8_host/main.bone errors
+13:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_long_values errors
+main.bone:28:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_long_values/main.bone errors
+28:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_ordering errors
+main.bone:31:16: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_ordering/main.bone errors
+31:16: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_rejected_operands errors
+int_at_least_text.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+int_plus_text.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+length_no_arguments.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+length_of_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+length_two_arguments.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+text_append_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+text_equals_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+text_less_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+text_minus_text.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+text_negated.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+text_ordered_with_bool.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+text_plus_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+text_subtract_assign.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+text_times_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+to_int_of_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+to_int_used_as_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+to_text_of_text.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+to_text_used_as_int.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@ tests/programs/text_rejected_operands/to_int_of_int.bone errors
+5:12: BONE-MATCH-001: match expression is not exhaustive
+5:25: BONE-TYPE-005: function argument type does not match parameter type
+@ tests/programs/text_to_int errors
+main.bone:4:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_to_int/main.bone errors
+4:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_to_int_beside_lambda errors
+main.bone:10:9: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/text_to_int_beside_lambda/main.bone errors
+10:9: BONE-MATCH-001: match expression is not exhaustive
+@corpus tests/programs/trait_self_generic errors
+ordering/ordered.bone:47:12: BONE-MATCH-001: match expression is not exhaustive
+@corpus tests/programs/trait_self_generic/ordering errors
+ordered.bone:47:12: BONE-MATCH-001: match expression is not exhaustive
+@corpus tests/programs/trait_self_generic/ordering/ordered.bone errors
+47:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/trait_self_result errors
+main.bone:42:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/trait_self_result/main.bone errors
+42:12: BONE-MATCH-001: match expression is not exhaustive
+@corpus tests/programs/trait_self_type errors
+main.bone:55:21: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@corpus tests/programs/trait_self_type/main.bone errors
+82:27: BONE-RESOLVE-002: unresolved name
+99:28: BONE-RESOLVE-002: unresolved name
+108:28: BONE-RESOLVE-002: unresolved name
+182:17: BONE-RESOLVE-002: unresolved name
+183:23: BONE-RESOLVE-002: unresolved name
+183:57: BONE-RESOLVE-002: unresolved name
+189:16: BONE-RESOLVE-002: unresolved name
+190:40: BONE-RESOLVE-002: unresolved name
+190:85: BONE-RESOLVE-002: unresolved name
+@ tests/programs/type_recursive_values errors
+main.bone:19:12: BONE-MATCH-001: match expression is not exhaustive
+rejected.bone:3:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+rejected.bone:8:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+rejected.bone:12:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+rejected.bone:24:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+rejected.bone:28:6: BONE-TYPE-031: every variant of this enum contains the enum itself, so no value of it could exist; add a variant that does not
+rejected.bone:55:8: BONE-TYPE-031: a record cannot contain itself, directly or through other types: no value of it could exist; put the recursion in an enum variant that has an alternative
+@ tests/programs/type_recursive_values/main.bone errors
+19:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/types_accepted errors
+basics.bone:85:12: BONE-MATCH-001: match expression is not exhaustive
+generics.bone:67:12: BONE-MATCH-001: match expression is not exhaustive
+patterns.bone:27:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/types_accepted/basics.bone errors
+85:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/types_accepted/generics.bone errors
+67:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/types_accepted/patterns.bone errors
+27:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/types_match_rejected errors
+main.bone:9:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:15:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:17:9: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:23:9: BONE-MATCH-001: enum State has no variant 'missing'
+main.bone:29:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:31:9: BONE-MATCH-001: variant pattern has the wrong payload arity
+main.bone:38:9: BONE-TYPE-008: match arms must produce the same type
+main.bone:45:9: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:53:9: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:58:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+main.bone:62:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+main.bone:66:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+main.bone:70:40: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:74:33: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:78:37: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:82:32: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:86:34: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:94:24: BONE-MATCH-001: an integer pattern requires an exact Int64 value; match on '.value'
+main.bone:95:26: BONE-MATCH-001: a text pattern requires an exact Text value; match on '.value'
+main.bone:100:23: BONE-MATCH-001: a text pattern requires an exact Text value
+main.bone:101:23: BONE-MATCH-001: an integer pattern requires an exact Int64 value
+main.bone:102:23: BONE-MATCH-001: an integer pattern requires an exact Int64 value
+main.bone:107:49: BONE-TYPE-029: integer literal is out of range for Int64
+main.bone:112:13: BONE-TYPE-029: integer literal is out of range for Int64
+main.bone:113:51: BONE-TYPE-029: integer literal is out of range for Int64
+main.bone:131:26: BONE-MATCH-001: tuple pattern requires an exact structural tuple value
+main.bone:135:26: BONE-MATCH-001: record pattern head must name the exact record type
+main.bone:139:33: BONE-MATCH-001: record pattern contains an unknown field
+main.bone:139:48: BONE-MATCH-001: record pattern supplies a field more than once
+main.bone:143:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:143:39: BONE-MATCH-001: variant pattern has the wrong payload arity
+main.bone:147:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:147:42: BONE-MATCH-001: boolean pattern requires an exact Bool value
+main.bone:151:34: BONE-TYPE-003: match guard must have exact type Bool
+main.bone:159:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:163:71: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:172:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:172:41: BONE-MATCH-001: 'nil' binds a value of Chain, which has a variant 'nil'; write 'nil()' to match the variant, or rename the binding
+main.bone:176:55: BONE-MATCH-001: 'nil' binds a value of Chain, which has a variant 'nil'; write 'nil()' to match the variant, or rename the binding
+main.bone:187:26: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:200:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:200:31: BONE-MATCH-001: 'none' binds a value of Maybe, which has a variant 'none'; write 'none()' to match the variant, or rename the binding
+main.bone:213:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:232:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:233:15: BONE-MATCH-001: 'error' binds a value of Expr, which has a variant 'error'; write 'error()' to match the variant, or rename the binding
+main.bone:244:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:246:9: BONE-MATCH-001: enum Color has no variant 'other'
+main.bone:251:12: BONE-MATCH-001: match expression is not exhaustive
+main.bone:253:9: BONE-MATCH-001: enum Color has no variant 'other'
+main.bone:253:21: BONE-RESOLVE-002: unresolved name: a bare name at the top of a match arm is a variant and binds nothing; write '_' to match any value
+main.bone:259:24: BONE-RESOLVE-002: unresolved name: a bare name at the top of a match arm is a variant and binds nothing; write '_' to match any value
+main.bone:272:27: BONE-MATCH-003: every alternative binds a name with one type, but 'x' has type Text here and Int64 in the first alternative
+main.bone:279:9: BONE-MATCH-002: nested match analysis exceeds the deterministic complexity limit
+main.bone:288:9: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:290:9: BONE-MATCH-001: match arm is structurally unreachable
+main.bone:296:9: BONE-MATCH-004: this pattern does not match every value of its type; add 'else { … }' that leaves, or use 'match'
+main.bone:297:9: BONE-MATCH-004: this pattern does not match every value of its type; add 'else { … }' that leaves, or use 'match'
+main.bone:304:25: BONE-MATCH-001: this else block never runs: the pattern matches every value of its type
+main.bone:305:26: BONE-TYPE-002: the else block of a 'let' must leave: end it with 'return', 'fail', 'panic', 'break' or 'continue'
+main.bone:311:5: BONE-TYPE-004: return type mismatch: expected Int64, found Text
+main.bone:315:12: BONE-MATCH-001: 'is' test always holds: its pattern matches every value
+main.bone:319:26: BONE-MATCH-001: 'empty' binds a value of Shape, which has a variant 'empty'; write 'empty()' to match the variant, or rename the binding
+main.bone:323:21: BONE-MATCH-001: enum Shape has no variant 'some'
+main.bone:327:21: BONE-MATCH-001: boolean pattern requires an exact Bool value
+main.bone:331:12: BONE-MATCH-001: 'is' test always holds: its pattern matches every value
+main.bone:335:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+@ tests/programs/types_match_rejected/main.bone errors
+9:12: BONE-MATCH-001: match expression is not exhaustive
+15:12: BONE-MATCH-001: match expression is not exhaustive
+17:9: BONE-MATCH-001: match arm is structurally unreachable
+23:9: BONE-MATCH-001: enum State has no variant 'missing'
+29:12: BONE-MATCH-001: match expression is not exhaustive
+31:9: BONE-MATCH-001: variant pattern has the wrong payload arity
+38:9: BONE-TYPE-008: match arms must produce the same type
+45:9: BONE-MATCH-001: match arm is structurally unreachable
+53:9: BONE-MATCH-001: match arm is structurally unreachable
+58:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+62:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+66:12: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+70:40: BONE-MATCH-001: match arm is structurally unreachable
+74:33: BONE-MATCH-001: match arm is structurally unreachable
+78:37: BONE-MATCH-001: match arm is structurally unreachable
+82:32: BONE-MATCH-001: match arm is structurally unreachable
+86:34: BONE-MATCH-001: match arm is structurally unreachable
+94:24: BONE-MATCH-001: an integer pattern requires an exact Int64 value; match on '.value'
+95:26: BONE-MATCH-001: a text pattern requires an exact Text value; match on '.value'
+100:23: BONE-MATCH-001: a text pattern requires an exact Text value
+101:23: BONE-MATCH-001: an integer pattern requires an exact Int64 value
+102:23: BONE-MATCH-001: an integer pattern requires an exact Int64 value
+107:49: BONE-TYPE-029: integer literal is out of range for Int64
+112:13: BONE-TYPE-029: integer literal is out of range for Int64
+113:51: BONE-TYPE-029: integer literal is out of range for Int64
+131:26: BONE-MATCH-001: tuple pattern requires an exact structural tuple value
+135:26: BONE-MATCH-001: record pattern head must name the exact record type
+139:33: BONE-MATCH-001: record pattern contains an unknown field
+139:48: BONE-MATCH-001: record pattern supplies a field more than once
+143:12: BONE-MATCH-001: match expression is not exhaustive
+143:39: BONE-MATCH-001: variant pattern has the wrong payload arity
+147:12: BONE-MATCH-001: match expression is not exhaustive
+147:42: BONE-MATCH-001: boolean pattern requires an exact Bool value
+151:34: BONE-TYPE-003: match guard must have exact type Bool
+159:12: BONE-MATCH-001: match expression is not exhaustive
+163:71: BONE-MATCH-001: match arm is structurally unreachable
+172:12: BONE-MATCH-001: match expression is not exhaustive
+172:41: BONE-MATCH-001: 'nil' binds a value of Chain, which has a variant 'nil'; write 'nil()' to match the variant, or rename the binding
+176:55: BONE-MATCH-001: 'nil' binds a value of Chain, which has a variant 'nil'; write 'nil()' to match the variant, or rename the binding
+187:26: BONE-MATCH-001: match arm is structurally unreachable
+200:12: BONE-MATCH-001: match expression is not exhaustive
+200:31: BONE-MATCH-001: 'none' binds a value of Maybe, which has a variant 'none'; write 'none()' to match the variant, or rename the binding
+213:12: BONE-MATCH-001: match expression is not exhaustive
+232:12: BONE-MATCH-001: match expression is not exhaustive
+233:15: BONE-MATCH-001: 'error' binds a value of Expr, which has a variant 'error'; write 'error()' to match the variant, or rename the binding
+244:12: BONE-MATCH-001: match expression is not exhaustive
+246:9: BONE-MATCH-001: enum Color has no variant 'other'
+251:12: BONE-MATCH-001: match expression is not exhaustive
+253:9: BONE-MATCH-001: enum Color has no variant 'other'
+253:21: BONE-RESOLVE-002: unresolved name: a bare name at the top of a match arm is a variant and binds nothing; write '_' to match any value
+259:24: BONE-RESOLVE-002: unresolved name: a bare name at the top of a match arm is a variant and binds nothing; write '_' to match any value
+272:27: BONE-MATCH-003: every alternative binds a name with one type, but 'x' has type Text here and Int64 in the first alternative
+279:9: BONE-MATCH-002: nested match analysis exceeds the deterministic complexity limit
+288:9: BONE-MATCH-001: match arm is structurally unreachable
+290:9: BONE-MATCH-001: match arm is structurally unreachable
+296:9: BONE-MATCH-004: this pattern does not match every value of its type; add 'else { … }' that leaves, or use 'match'
+297:9: BONE-MATCH-004: this pattern does not match every value of its type; add 'else { … }' that leaves, or use 'match'
+304:25: BONE-MATCH-001: this else block never runs: the pattern matches every value of its type
+305:26: BONE-TYPE-002: the else block of a 'let' must leave: end it with 'return', 'fail', 'panic', 'break' or 'continue'
+311:5: BONE-TYPE-004: return type mismatch: expected Int64, found Text
+315:12: BONE-MATCH-001: 'is' test always holds: its pattern matches every value
+319:26: BONE-MATCH-001: 'empty' binds a value of Shape, which has a variant 'empty'; write 'empty()' to match the variant, or rename the binding
+323:21: BONE-MATCH-001: enum Shape has no variant 'some'
+327:21: BONE-MATCH-001: boolean pattern requires an exact Bool value
+331:12: BONE-MATCH-001: 'is' test always holds: its pattern matches every value
+335:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+@ tests/programs/value_deep_map_keys errors
+main.bone:34:18: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/value_deep_map_keys/main.bone errors
+34:18: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/value_deep_nesting errors
+main.bone:28:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/value_deep_nesting/main.bone errors
+28:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/value_deep_walks errors
+main.bone:42:18: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/value_deep_walks/main.bone errors
+42:18: BONE-MATCH-001: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding
+@ tests/programs/variant_value_rejected errors
+plain.bone:12:1: BONE-ENTRY-002: a package may declare at most one @entry function
+wrapped.bone:12:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@ tests/programs/variant_value_rejected/generic.bone errors
+13:12: BONE-MATCH-001: match expression is not exhaustive
+13:24: BONE-TYPE-020: an enum variant with a payload is not a value: call it, or wrap the call in a lambda
+@ tests/programs/variant_value_rejected/plain.bone errors
+8:17: BONE-TYPE-020: an enum variant with a payload is not a value: call it, or wrap the call in a lambda
+14:12: BONE-MATCH-001: match expression is not exhaustive
+@ tests/programs/variant_value_rejected/wrapped.bone errors
+16:17: BONE-MATCH-001: match expression is not exhaustive

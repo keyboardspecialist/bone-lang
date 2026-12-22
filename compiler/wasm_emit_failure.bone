@@ -1,0 +1,1043 @@
+module wasm
+
+use ir.{Call, ClauseKind, DefinitionKind, Ir, IrArm, IrExpr}
+use syntax.Span
+use wasm_encode.{
+    Code,
+    append,
+    block,
+    br,
+    br_if,
+    call,
+    code,
+    drop,
+    else_,
+    empty,
+    end,
+    global_get,
+    global_set,
+    i32,
+    i32_const,
+    i32_wrap_i64,
+    i64,
+    i64_add,
+    i64_and,
+    i64_const,
+    i64_eq,
+    i64_eqz,
+    i64_ge_u,
+    i64_le_u,
+    i64_load,
+    i64_load8_u,
+    i64_lt_u,
+    i64_ne,
+    i64_shl,
+    i64_shr_u,
+    i64_store,
+    i64_sub,
+    if_,
+    local_get,
+    local_set,
+    loop_,
+    return_,
+    select,
+    unreachable_,
+}
+
+// Failure: the pending failure, `fail`, `try` with its `recover` arms, calls
+// that can fail, `fails` clauses (their guards and the check of what a body
+// failed with), host operations that can fail or that mint a capability, and
+// the report of a failure nothing recovered from, with the error rendered as
+// text.
+//
+// The pending failure. `bone.pending` is 0, or one more than the concrete
+// type of the error a `fail` raised (error_tag); the error value is in
+// `bone.pending.value`, and the span it was raised at in `bone.pending.start`
+// and `bone.pending.end`. A failed call returns a value its caller ignores
+// with these set, and every call that can fail is followed by a test of
+// `bone.pending` (check_call_failure). A body that fails leaves through its
+// failure exit, which releases what the activation holds, leaves its call
+// depth and restores the caller's measure, as a return does, but checks what
+// it failed with against its `fails` clause instead of its `ensures`.
+
+/// What the module knows of failure: whether any code raises or tests a
+/// failure, the error types, by concrete type, the render helper of each
+/// concrete type requested so far and which of them are written, the walk
+/// that runs the helpers of recursive types, and the function that reports
+/// a failure that reached the entry (-1 until they exist).
+public record Failures {
+    used: Bool,
+    errors: Map<Int64, ()>,
+    renderers: Map<Int64, Int64>,
+    renderers_defined: Map<Int64, ()>,
+    render_walk: Int64,
+    unhandled: Int64,
+}
+
+public function no_failures() -> Failures effects { pure } {
+    return Failures { used = false, errors = [:], renderers = [:], renderers_defined = [:], render_walk = -1, unhandled = -1 }
+}
+
+// The failure codes of this part.
+function code_type_invariant() -> Int64 effects { pure } { return 4 }
+function code_fails_violation() -> Int64 effects { pure } { return 22 }
+function code_unhandled_failure() -> Int64 effects { pure } { return 23 }
+
+// The pending failure.
+
+public function pending_global(e: inout Emitter) -> Int64 effects { pure } {
+    e.failures.used = true
+    return global(inout e, "bone.pending", i64())
+}
+
+public function pending_value_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.pending.value", i64()) }
+public function pending_start_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.pending.start", i32()) }
+public function pending_end_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.pending.end", i32()) }
+
+/// The tag a pending error of the concrete type has: one more than the type.
+/// The type is an error type from now on, which an unhandled failure can
+/// render.
+public function error_tag(e: inout Emitter, ty: Int64) -> Int64 effects { pure } {
+    e.failures.used = true
+    e.failures.errors[ty] = ()
+    return ty + 1
+}
+
+/// Pushes the condition that a failure is pending (i32).
+function is_pending(e: inout Emitter, b: inout Body) -> () effects { pure } {
+    global_get(inout b.code, pending_global(inout e))
+    i64_const(inout b.code, 0)
+    i64_ne(inout b.code)
+}
+
+/// Ends the function with the pending failure, as `return` ends it with a
+/// value: a branch to its failure exit.
+function leave_failed(e: inout Emitter, b: inout Body, span: Span) -> () effects { pure } {
+    if b.failed_label < 0 {
+        not_supported(inout e, inout b, span, "a failure outside a function body")
+        return
+    }
+    b.failing = true
+    let label = b.failed_label
+    branch(inout b, label)
+}
+
+/// Where a failure raised in the call being lowered goes: to the `recover`
+/// arms of the `try` covering the call, or else out of this function too.
+function leave_call_failed(e: inout Emitter, b: inout Body, span: Span) -> () effects { pure } {
+    if b.call_failure_label >= 0 {
+        let label = b.call_failure_label
+        branch(inout b, label)
+    } else {
+        leave_failed(inout e, inout b, span)
+    }
+}
+
+/// What follows the call being lowered when it can fail, right after it
+/// returns (`check_call_failure`): a pending failure goes where
+/// leave_call_failed says. It is tested before anything is written back, so
+/// a failed call leaves its `inout` arguments as they were, and before what
+/// was held for the arguments is dropped, which the code the failure goes to
+/// releases. The call's result stays on the stack.
+public function check_call_failure(e: inout Emitter, b: inout Body, span: Span) -> () effects { pure } {
+    if !b.call_may_fail { return }
+    is_pending(inout e, inout b)
+    let _ = open(inout b, 0x04, empty())
+    leave_call_failed(inout e, inout b, span)
+    close(inout b)
+    b.call_may_fail = false
+}
+
+/// A call (`lower_call`). It can fail when a `try` marks it, when its
+/// effect row has a `fails<E>`, or when that row is open: an effect-row
+/// parameter of the enclosing function may stand for one. A `try` covers
+/// only this call, not the calls among its operands.
+function lower_failing_call(ir: Ir, e: inout Emitter, b: inout Body, called: Call, x: IrExpr) -> () effects { pure } {
+    let outer_may_fail = b.call_may_fail
+    let outer_label = b.call_failure_label
+    b.call_failure_label = b.try_label
+    var may_fail = b.try_call || called.effect_parameter >= 0
+    for effect in called.effects_ {
+        if effect.error >= 0 { may_fail = true }
+    }
+    b.call_may_fail = may_fail
+    b.try_call = false
+    b.try_label = -1
+    lower_call(ir, inout e, inout b, called, x)
+    b.call_may_fail = outer_may_fail
+    b.call_failure_label = outer_label
+}
+
+/// Takes the mark of a `try` off for a construct that is not a call but can
+/// fail under it, a record update of a refined type: whether it was marked,
+/// and where its failure goes, or -1.
+function take_try(b: inout Body) -> (Bool, Int64) effects { pure } {
+    let taken = (b.try_call, b.try_label)
+    b.try_call = false
+    b.try_label = -1
+    return taken
+}
+
+/// Makes the value of the expression error the pending failure, raised at
+/// span; the failure takes the value over (`raise_failure`). What leaves
+/// afterwards is the caller's to add. Evaluating the error may itself raise
+/// and recover from failures.
+function raise_failure(ir: Ir, e: inout Emitter, b: inout Body, error: IrExpr, span: Span) -> () effects { pure } {
+    lower_expression(ir, inout e, inout b, error)
+    global_set(inout b.code, pending_value_global(inout e))
+    i32_const(inout b.code, offset(span.start))
+    global_set(inout b.code, pending_start_global(inout e))
+    i32_const(inout b.code, offset(span.end))
+    global_set(inout b.code, pending_end_global(inout e))
+    let ty = concrete_type(ir, inout e, b, error.ty, span)
+    i64_const(inout b.code, error_tag(inout e, ty))
+    global_set(inout b.code, pending_global(inout e))
+}
+
+/// `fail error`: makes the error the pending failure and ends the function.
+function lower_fail(ir: Ir, e: inout Emitter, b: inout Body, error: IrExpr, span: Span) -> () effects { pure } {
+    raise_failure(ir, inout e, inout b, error, span)
+    leave_failed(inout e, inout b, span)
+}
+
+/// A line of a refined type's predicate that did not hold on a value made
+/// under `try`, when the line names an error: the error, evaluated by the
+/// type's refinement_error unit for the instance's type arguments, with
+/// `self` the value in local value, is raised at the line, as a call whose
+/// guard held raises it.
+function raise_refined_failure(ir: Ir, e: inout Emitter, b: inout Body, definition: Int64, arguments: List<Int64>, value: Int64, line: Int64, span: Span) -> () effects { pure } {
+    read_local(inout b, value)
+    constant(inout b, line)
+    call(inout b.code, refinement_error_function(ir, inout e, definition, arguments))
+    drop(inout b.code)
+    leave_call_failed(inout e, inout b, span)
+}
+
+/// The refinement_error unit of a refined type, on the value in parameter
+/// 0 and the line, counted from 1, in parameter 1: the error of that line,
+/// evaluated with `self` the value, becomes the pending failure. Written as
+/// a unit of its own, as the predicate's check is, since the error is not a
+/// part of the expression whose construction raises it.
+function lower_refinement_error(ir: Ir, e: inout Emitter, b: inout Body, definition: Int64) -> () effects { pure } {
+    b.self_value = 0
+    let lines = refinement_obligations(ir, definition)
+    for at in 0 .. length(lines) {
+        let line = ir.obligations[lines[at]]
+        let some(error) = line.error else { continue }
+        read_local(inout b, 1)
+        constant(inout b, at + 1)
+        i64_eq(inout b.code)
+        let _ = open(inout b, 0x04, empty())
+        raise_failure(ir, inout e, inout b, error, line.span)
+        close(inout b)
+    }
+    release_owned(ir, inout e, inout b)
+    constant(inout b, 0)
+}
+
+// try.
+
+/// An arm of a `match` or a `try`, once its pattern's tests are written
+/// (`lower_arm`): the names it binds are bound, then its guard decides,
+/// giving the names back and going on to miss when it is false; then what
+/// was held for the subject (held) is dropped and a subject the arm takes
+/// over (released) is released, and the arm's body is the value of the
+/// construct of type construct, which done ends.
+function lower_arm(ir: Ir, e: inout Emitter, b: inout Body, construct: Int64, arm: IrArm, miss: Int64, done: Int64, held: Int64, released: Int64,
+    bindings: List<(Int64, Int64)>) -> () effects { pure }
+{
+    bind_all(ir, inout e, inout b, bindings)
+    if arm.guard is some(guard) {
+        lower_expression(ir, inout e, inout b, guard)
+        falsy(inout b)
+        let _ = open(inout b, 0x04, empty())
+        release_scope(ir, inout e, inout b, arm.cleanup)
+        branch(inout b, miss)
+        close(inout b)
+        // The names are bound again for the body.
+        relive_scope(ir, inout e, inout b, arm.cleanup)
+    }
+    if held >= 0 { drop_local(ir, inout e, inout b, held) }
+    if released >= 0 {
+        read_local(inout b, released)
+        release_value(ir, inout e, inout b)
+    }
+    lower_expression(ir, inout e, inout b, arm.body)
+    branch_value(ir, inout e, inout b, construct, arm.body)
+    release_scope_after(ir, inout e, inout b, arm.cleanup)
+    branch(inout b, done)
+    if held >= 0 { make_live(inout b, held) }
+}
+
+/// `try call recover { arms }` (`lower_try`). A call that returns is the
+/// value of the whole expression, or goes to the arm that takes the call's
+/// result when the block has one. A call that fails branches out with the
+/// failure pending: what was held for evaluating the call is released, the
+/// failure is taken off, and the arms for its error type are tried in order
+/// as in `match`, with the error value as the subject. The arm that takes
+/// the error releases it, once its names hold their own references; an
+/// error no arm is for is made pending again and ends this function as
+/// well. Without arms, a failure of the call ends this function.
+function lower_try(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) -> () effects { pure } {
+    let try_(tried, arms, success) = x.kind else { return }
+    if length(arms) == 0 {
+        b.try_call = true
+        b.try_label = -1
+        lower_expression(ir, inout e, inout b, tried)
+        b.try_call = false
+        b.try_label = -1
+        return
+    }
+    let owned_before = length(b.owned)
+    let done = open_block(inout b, i64())
+    let caught = open_block(inout b, empty())
+    b.try_call = true
+    b.try_label = caught
+    lower_expression(ir, inout e, inout b, tried)
+    b.try_call = false
+    b.try_label = -1
+    if success < 0 {
+        branch_value(ir, inout e, inout b, x.ty, tried)
+        branch(inout b, done)
+    } else {
+        // The arm for the call's result: its pattern binds the value or
+        // ignores it, and its body is the value of the expression. A failure
+        // of the call has already branched to caught.
+        let arm = arms[success]
+        var held = -1
+        var value = -1
+        if expression_counted(ir, inout e, b, tried) {
+            held = hold(inout b)
+            value = held
+        } else {
+            value = stash(inout b)
+        }
+        var bindings: List<(Int64, Int64)> = []
+        lower_pattern(ir, inout e, inout b, arm.pattern, value, caught, inout bindings)
+        lower_arm(ir, inout e, inout b, x.ty, arm, caught, done, held, -1, bindings)
+        if held >= 0 { make_dead(inout b, held) }
+    }
+    close(inout b)
+    // Everything set while evaluating the call is dead now.
+    let owned = b.owned
+    for index in owned_before .. length(owned) { clear(ir, inout e, inout b, owned[index]) }
+    let tag = new_local(inout b)
+    global_get(inout b.code, pending_global(inout e))
+    write_local(inout b, tag)
+    let subject = new_local(inout b)
+    global_get(inout b.code, pending_value_global(inout e))
+    write_local(inout b, subject)
+    constant(inout b, 0)
+    global_set(inout b.code, pending_global(inout e))
+    for index in 0 .. length(arms) {
+        if index == success { continue }
+        let arm = arms[index]
+        let miss = open_block(inout b, empty())
+        let pattern_type = concrete_type(ir, inout e, b, arm.pattern.ty, arm.pattern.span)
+        read_local(inout b, tag)
+        constant(inout b, error_tag(inout e, pattern_type))
+        i64_ne(inout b.code)
+        branch_if(inout b, miss)
+        var bindings: List<(Int64, Int64)> = []
+        lower_pattern(ir, inout e, inout b, arm.pattern, subject, miss, inout bindings)
+        let released = if counted(ir, inout e, pattern_type) { subject } else { -1 }
+        lower_arm(ir, inout e, inout b, x.ty, arm, miss, done, -1, released, bindings)
+        close(inout b)
+    }
+    read_local(inout b, tag)
+    global_set(inout b.code, pending_global(inout e))
+    leave_failed(inout e, inout b, x.span)
+    close(inout b)
+}
+
+// fails clauses.
+
+/// The `fails` guards of the callable, after its requires
+/// (`lower_preconditions`): tried in written order, the first whose
+/// condition holds makes the error of its line the pending failure and
+/// leaves, so no later condition and no snapshot is evaluated and the body
+/// does not run. A function body leaves through its guarded exit
+/// (finish_failure_exits), a dispatch unit, which has entered no call depth
+/// of its own, returns.
+function lower_fails_guards(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
+    for index in ir.callables[b.unit.callable].contracts {
+        let clause = ir.obligations[index]
+        if clause.kind != ClauseKind.fails_ { continue }
+        let some(error) = clause.error else { continue }
+        let some(condition) = clause.predicate else { continue }
+        lower_expression(ir, inout e, inout b, condition)
+        truthy(inout b)
+        let _ = open(inout b, 0x04, empty())
+        raise_failure(ir, inout e, inout b, error, clause.span)
+        if b.guarded_label >= 0 {
+            let label = b.guarded_label
+            branch(inout b, label)
+        } else {
+            constant(inout b, 0)
+            return_(inout b.code)
+        }
+        close(inout b)
+    }
+}
+
+/// Whether the callable has `fails` guards, lines with an error.
+function has_fails_guards(ir: Ir, callable: Int64) -> Bool effects { pure } {
+    for index in ir.callables[callable].contracts {
+        let clause = ir.obligations[index]
+        if clause.kind == ClauseKind.fails_ && clause.error is some(_) { return true }
+    }
+    return false
+}
+
+/// The callable failed: when it has a `fails` clause, the pending error must
+/// match one of its error patterns, the lines without an error
+/// (`lower_failure_conditions`). The names a pattern binds are never read.
+/// A guard's own failure does not come here.
+function lower_failure_conditions(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
+    var matched = -1
+    var subject = -1
+    var described = false
+    for index in ir.callables[b.unit.callable].contracts {
+        let clause = ir.obligations[index]
+        if clause.kind != ClauseKind.fails_ { continue }
+        described = true
+        if clause.error is some(_) { continue }
+        let some(pattern) = clause.pattern else { continue }
+        if matched < 0 {
+            matched = new_local(inout b)
+            subject = new_local(inout b)
+            constant(inout b, 0)
+            write_local(inout b, matched)
+            global_get(inout b.code, pending_value_global(inout e))
+            write_local(inout b, subject)
+        }
+        let miss = open_block(inout b, empty())
+        global_get(inout b.code, pending_global(inout e))
+        let pattern_type = concrete_type(ir, inout e, b, pattern.ty, pattern.span)
+        constant(inout b, error_tag(inout e, pattern_type))
+        i64_ne(inout b.code)
+        branch_if(inout b, miss)
+        var bindings: List<(Int64, Int64)> = []
+        lower_pattern(ir, inout e, inout b, pattern, subject, miss, inout bindings)
+        constant(inout b, 1)
+        write_local(inout b, matched)
+        close(inout b)
+    }
+    if !described { return }
+    // With only guards in the clause the body may not fail at all.
+    if matched >= 0 {
+        read_local(inout b, matched)
+        falsy(inout b)
+    } else {
+        i32_const(inout b.code, 1)
+    }
+    let _ = open(inout b, 0x04, empty())
+    i32_const(inout b.code, code_fails_violation())
+    global_get(inout b.code, pending_start_global(inout e))
+    global_get(inout b.code, pending_end_global(inout e))
+    i64_const(inout b.code, static_text(inout e,
+        "fails contract was not satisfied: the function failed with an error that no line of its fails clause allows"))
+    fail_with(ir, inout e, inout b.code)
+    close(inout b)
+}
+
+// The exits of a function body.
+
+/// Begins a function body's exits for failure, before anything else is
+/// written: the failure exit, a block around the whole body whose opening
+/// is written only once the body turns out to fail (finish_failure_exits),
+/// and the guarded exit, a block written now when the callable has `fails`
+/// guards. The failure exit is outermost, so that until its opening is
+/// written no branch counts it.
+function begin_failure_exits(ir: Ir, b: inout Body) -> () effects { pure } {
+    b.failed_label = b.next_label
+    b.next_label += 1
+    b.labels += [b.failed_label]
+    if has_fails_guards(ir, b.unit.callable) { b.guarded_label = open_block(inout b, empty()) }
+}
+
+/// What every exit of a function body does: releases what the activation
+/// holds, leaves the call depth its caller entered and restores the
+/// caller's measure.
+function leave_activation(ir: Ir, e: inout Emitter, b: inout Body, recursive: Bool, caller: Caller, cycle: Int64) -> () effects { pure } {
+    release_owned(ir, inout e, inout b)
+    let depth = depth_global(inout e)
+    global_get(inout b.code, depth)
+    constant(inout b, 1)
+    i64_sub(inout b.code)
+    global_set(inout b.code, depth)
+    if recursive { restore_measure(inout e, inout b, caller, cycle) }
+}
+
+/// Ends a function body whose normal exit has just left its result on the
+/// stack with the exits begin_failure_exits began: the normal exit returns; a
+/// guard that held leaves past the check of what the body failed with, and a
+/// failure is checked against the `fails` clause; both then leave the
+/// activation as the normal exit does, returning a value the caller ignores
+/// with the failure still pending.
+function finish_failure_exits(ir: Ir, e: inout Emitter, b: inout Body, recursive: Bool, caller: Caller, cycle: Int64) -> () effects { pure } {
+    let guarded = b.guarded_label >= 0
+    if !b.failing && !guarded {
+        b.labels = slice(b.labels, 0, length(b.labels) - 1)
+        return
+    }
+    return_(inout b.code)
+    if guarded {
+        close(inout b)
+        leave_activation(ir, inout e, inout b, recursive, caller, cycle)
+        constant(inout b, 0)
+        if b.failing { return_(inout b.code) }
+    }
+    if !b.failing {
+        b.labels = slice(b.labels, 0, length(b.labels) - 1)
+        return
+    }
+    // The failure exit's block opens before everything written so far.
+    var bytes: Bytes = [0x02, 0x40]
+    bytes += b.code.bytes
+    b.code.bytes = bytes
+    var calls: List<(Int64, Int64)> = []
+    for (at, target) in b.code.calls { calls += [(at + 2, target)] }
+    b.code.calls = calls
+    close(inout b)
+    lower_failure_conditions(ir, inout e, inout b)
+    leave_activation(ir, inout e, inout b, recursive, caller, cycle)
+    constant(inout b, 0)
+}
+
+// Host operations.
+
+/// Whether the operation's row has a `fails<E>`.
+function host_operation_fails(ir: Ir, operation: Int64) -> Bool effects { pure } {
+    for effect in ir.callables[operation].effects_ {
+        if effect.error >= 0 { return true }
+    }
+    return false
+}
+
+/// The import of an operation that can fail returns `[tag][value]`
+/// (`lower_host_outcome`): tag 0 with the result, which replaces the
+/// outcome in local result, or k with an error of the k-th error type of
+/// its row. An error becomes the pending failure at the call's span, as a
+/// `fail` there would make it, and is checked against the operation's
+/// `fails` clause.
+function lower_host_outcome(ir: Ir, e: inout Emitter, b: inout Body, result: Int64) -> () effects { pure } {
+    let callable = ir.callables[b.unit.callable]
+    let tag = new_local(inout b)
+    read_local(inout b, result)
+    read_slot(inout b, 0)
+    write_local(inout b, tag)
+    read_local(inout b, tag)
+    constant(inout b, 0)
+    i64_ne(inout b.code)
+    let _ = open(inout b, 0x04, empty())
+    read_local(inout b, result)
+    read_slot(inout b, 1)
+    global_set(inout b.code, pending_value_global(inout e))
+    local_get(inout b.code, b.span_parameter)
+    global_set(inout b.code, pending_start_global(inout e))
+    local_get(inout b.code, b.span_parameter + 1)
+    global_set(inout b.code, pending_end_global(inout e))
+    // The error's type, by its tag; a tag of no type is the host's mistake.
+    var position = 0
+    for effect in callable.effects_ {
+        if effect.error < 0 { continue }
+        position += 1
+        read_local(inout b, tag)
+        constant(inout b, position)
+        i64_eq(inout b.code)
+        let _ = open(inout b, 0x04, empty())
+        let error_type = concrete_type(ir, inout e, b, effect.error, callable.span)
+        constant(inout b, error_tag(inout e, error_type))
+        global_set(inout b.code, pending_global(inout e))
+        else_(inout b.code)
+    }
+    fail_at_parameters(ir, inout e, inout b.code, code_type_invariant(), b.span_parameter,
+        "host operation error is not of a type the operation fails with")
+    for _ in 0 .. position { close(inout b) }
+    lower_failure_conditions(ir, inout e, inout b)
+    constant(inout b, 0)
+    return_(inout b.code)
+    close(inout b)
+    read_local(inout b, result)
+    read_slot(inout b, 1)
+    write_local(inout b, result)
+}
+
+/// The capability a host operation mints, in local result: the host
+/// returned the handle it chose, and the module boxes it as
+/// `[definition][handle]`; the handle is a number, not an object, so the
+/// box has no counted slots.
+function box_minted(ir: Ir, e: inout Emitter, b: inout Body, minted: Int64, result: Int64) -> () effects { pure } {
+    let object = new_local(inout b)
+    constant(inout b, 16)
+    constant(inout b, 0)
+    call(inout b.code, routine(ir, inout e, Routine.alloc))
+    write_local(inout b, object)
+    read_local(inout b, object)
+    i32_wrap_i64(inout b.code)
+    constant(inout b, minted)
+    i64_store(inout b.code, 0)
+    read_local(inout b, object)
+    i32_wrap_i64(inout b.code)
+    read_local(inout b, result)
+    i64_store(inout b.code, 8)
+    read_local(inout b, object)
+    write_local(inout b, result)
+}
+
+// Rendering values.
+//
+// Rendering a value as text, for a failure nothing recovered and for the
+// operands of a test's false comparison. Values carry no type at run time, so
+// the text is compiled from the value's static type, as equality is: Int64,
+// Bool, () and Text render inline and every other type gets one helper,
+// `bone:render:<type>`, requested on first use and written by
+// define_renderers; the helpers of recursive types are steps of the walk
+// `bone:render_walk`. The format: an integer in decimal, `true`/`false`,
+// `()`, text in double quotes with escapes, a tuple as `(a, b)`, a record as
+// `Name { field = value }`, an enum value as `Name.variant` or
+// `Name.variant(a, b)`, a distinct or refined value as `Name(value)`, a list
+// as `[a, b]`, a map as `[k: v, k: v]` or `[:]`, bytes as `[0x00, 0x61]`.
+
+/// Appends the text of the value of the concrete type on the stack to
+/// `bone.render`, which render_start began, taking the value off
+/// (`render_value`). The entry point for rendering a value of a given type.
+public function render_value(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64) -> () effects { pure } {
+    match e.types[ty] {
+        int64 => call(inout c, routine(ir, inout e, Routine.render_int))
+        boolean => {
+            i64_const(inout c, 0)
+            i64_ne(inout c)
+            if_(inout c, empty())
+            render_static(ir, inout e, inout c, "true")
+            else_(inout c)
+            render_static(ir, inout e, inout c, "false")
+            end(inout c)
+        }
+        unit => {
+            drop(inout c)
+            render_static(ir, inout e, inout c, "()")
+        }
+        text => call(inout c, routine(ir, inout e, Routine.render_quoted))
+        _ => {
+            let target = request_render(ir, inout e, ty)
+            if recursive(ir, inout e, ty) {
+                i64_const(inout c, ty)
+                call(inout c, render_walk(inout e))
+            } else {
+                call(inout c, target)
+            }
+        }
+    }
+}
+
+/// Starts a new text in `bone.render`, for render_value to append to.
+public function render_begin(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
+    call(inout c, routine(ir, inout e, Routine.render_start))
+}
+
+/// The render helper of the type, requested on first use: (value) -> (), or
+/// as a step of the walk (value, index) -> ().
+function request_render(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure } {
+    if get(e.failures.renderers, ty) is some(target) { return target }
+    var parameters = [i64()]
+    if recursive(ir, inout e, ty) { parameters += [i64()] }
+    let type_index = function_type(inout e, parameters, [])
+    let target = reserve_function(inout e, type_index)
+    e.failures.renderers[ty] = target
+    return target
+}
+
+/// The walk: render (value, type) -> ().
+function render_walk(e: inout Emitter) -> Int64 effects { pure } {
+    if e.failures.render_walk < 0 {
+        let type_index = function_type(inout e, [i64(), i64()], [])
+        e.failures.render_walk = reserve_function(inout e, type_index)
+    }
+    return e.failures.render_walk
+}
+
+/// What a helper renders, in order: literal text, or a part of its value,
+/// of a concrete type, which the code loads.
+enum Piece { literal(text: Text), part(ty: Int64, value: Code) }
+
+/// Appends to c the code that renders the pieces. In a walk, a part of a
+/// recursive type ends a segment: the segment pushes the helper, to resume
+/// at the next segment, then the part, and returns. Segment s runs when the
+/// helper resumes at index s or earlier.
+function render_pieces(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64, walk: Bool, pieces: List<Piece>) -> () effects { pure } {
+    var segment = code()
+    var resume = 0
+    for piece in pieces {
+        match piece {
+            literal(text) => render_static(ir, inout e, inout segment, text)
+            part(part_type, value) => {
+                if !walk || !recursive(ir, inout e, part_type) {
+                    append(inout segment, value)
+                    render_value(ir, inout e, inout segment, part_type)
+                } else {
+                    let _ = request_render(ir, inout e, part_type)
+                    push_frame(ir, inout e, inout segment, ty, local_code(0), constant_code(resume + 1), constant_code(0))
+                    push_frame(ir, inout e, inout segment, part_type, value, constant_code(0), constant_code(0))
+                    return_(inout segment)
+                    local_get(inout c, 1)
+                    i64_const(inout c, resume)
+                    i64_le_u(inout c)
+                    if_(inout c, empty())
+                    append(inout c, segment)
+                    end(inout c)
+                    segment = code()
+                    resume += 1
+                }
+            }
+        }
+    }
+    append(inout c, segment)
+}
+
+/// The pieces of the slots of the value from first on that hold the
+/// fields, separated by ", "; each is preceded by `name = ` when the fields
+/// are a record's.
+function field_pieces(ir: Ir, e: inout Emitter, env: Env, fields: List<Int64>, first: Int64, named: Bool, pieces: inout List<Piece>) -> () effects { pure } {
+    for index in 0 .. length(fields) {
+        let field = ir.fields[fields[index]]
+        if index != 0 { pieces += [Piece.literal(", ")] }
+        if named { pieces += [Piece.literal(field.name), Piece.literal(" = ")] }
+        let ty = concrete(ir, inout e, env, field.ty, nowhere())
+        pieces += [Piece.part(ty, slot_of(0, first + index))]
+    }
+}
+
+/// `[a, b]` for a list, `[k: v, k: v]` for a map and `[:]` for a map without
+/// entries. The item index is local 1: in a walk the parameter where the
+/// helper resumes; there an element or a value of a recursive type is
+/// pushed after the helper itself, to resume at the next item. A key is
+/// rendered on its own, never pushed.
+function render_items(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64, walk: Bool, map: Bool) -> () effects { pure } {
+    let at = 1
+    let nominal(_, arguments) = e.types[ty] else { return }
+    let item = arguments[if map { 1 } else { 0 }]
+    let key = arguments[0]
+    let deferred = walk && recursive(ir, inout e, item)
+    if walk {
+        local_get(inout c, at)
+        i64_eqz(inout c)
+        if_(inout c, empty())
+    }
+    render_static(ir, inout e, inout c, "[")
+    if map {
+        append(inout c, slot_of(0, collection_count()))
+        i64_eqz(inout c)
+        if_(inout c, empty())
+        render_static(ir, inout e, inout c, ":")
+        end(inout c)
+    }
+    if walk { end(inout c) }
+    block(inout c, empty())
+    loop_(inout c, empty())
+    local_get(inout c, at)
+    append(inout c, slot_of(0, collection_count()))
+    i64_ge_u(inout c)
+    br_if(inout c, 1)
+    local_get(inout c, at)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    render_static(ir, inout e, inout c, ", ")
+    end(inout c)
+    if map {
+        append(inout c, map_entry_part(0, at, 0))
+        render_value(ir, inout e, inout c, key)
+        render_static(ir, inout e, inout c, ": ")
+    }
+    let value = if map { map_entry_part(0, at, 1) } else { list_element(0, at) }
+    if deferred {
+        let _ = request_render(ir, inout e, item)
+        push_frame(ir, inout e, inout c, ty, local_code(0), next_code(at), constant_code(0))
+        push_frame(ir, inout e, inout c, item, value, constant_code(0), constant_code(0))
+        return_(inout c)
+    } else {
+        append(inout c, value)
+        render_value(ir, inout e, inout c, item)
+        increment(inout c, at)
+        br(inout c, 0)
+    }
+    end(inout c)
+    end(inout c)
+    render_static(ir, inout e, inout c, "]")
+}
+
+/// `[0x00, 0x61]`: each byte as two lowercase hexadecimal digits. The
+/// position is local 1, the byte local 2.
+function render_bytes(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
+    let at = 1
+    let byte = 2
+    render_static(ir, inout e, inout c, "[")
+    block(inout c, empty())
+    loop_(inout c, empty())
+    local_get(inout c, at)
+    append(inout c, slot_of(0, 0))
+    i64_ge_u(inout c)
+    br_if(inout c, 1)
+    local_get(inout c, at)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    render_static(ir, inout e, inout c, ", ")
+    end(inout c)
+    local_get(inout c, 0)
+    local_get(inout c, at)
+    i64_add(inout c)
+    i32_wrap_i64(inout c)
+    i64_load8_u(inout c, 8)
+    local_set(inout c, byte)
+    render_static(ir, inout e, inout c, "0x")
+    for half in 0 .. 2 {
+        // A digit below 10 is '0' on, else 'a' on.
+        for addend in [48, 87] {
+            local_get(inout c, byte)
+            if half == 0 {
+                i64_const(inout c, 4)
+                i64_shr_u(inout c)
+            } else {
+                i64_const(inout c, 15)
+                i64_and(inout c)
+            }
+            i64_const(inout c, addend)
+            i64_add(inout c)
+        }
+        local_get(inout c, byte)
+        if half == 0 {
+            i64_const(inout c, 4)
+            i64_shr_u(inout c)
+        } else {
+            i64_const(inout c, 15)
+            i64_and(inout c)
+        }
+        i64_const(inout c, 10)
+        i64_lt_u(inout c)
+        select(inout c)
+        call(inout c, routine(ir, inout e, Routine.render_byte))
+    }
+    increment(inout c, at)
+    br(inout c, 0)
+    end(inout c)
+    end(inout c)
+    render_static(ir, inout e, inout c, "]")
+}
+
+/// Writes the helper of the type (`define_renderer`): (value) -> (), or in
+/// a walk (value, index) -> (), resuming at segment or item index.
+function define_renderer(ir: Ir, e: inout Emitter, ty: Int64, target: Int64) -> () effects { pure } {
+    let walk = recursive(ir, inout e, ty)
+    var c = code()
+    var locals = 0
+    var pieces: List<Piece> = []
+    let held = e.types[ty]
+    if held is tuple(elements) {
+        pieces += [Piece.literal("(")]
+        for index in 0 .. length(elements) {
+            if index != 0 { pieces += [Piece.literal(", ")] }
+            pieces += [Piece.part(elements[index], slot_of(0, index))]
+        }
+        pieces += [Piece.literal(")")]
+        render_pieces(ir, inout e, inout c, ty, walk, pieces)
+    } else if is_map(ir, e, ty) || is_list(ir, e, ty) {
+        locals = if walk { 0 } else { 1 }
+        render_items(ir, inout e, inout c, ty, walk, is_map(ir, e, ty))
+    } else if is_bytes(ir, e, ty) {
+        if e.probes.active {
+            locals = render_bytes_at_once(ir, inout e, inout c)
+        } else {
+            locals = 2
+            render_bytes(ir, inout e, inout c)
+        }
+    } else if held is nominal(definition, _) {
+        let declared = ir.definitions[definition]
+        let env = nominal_env(ir, e, ty)
+        if declared.kind == DefinitionKind.record_ {
+            let bare = length(declared.fields) == 0
+            pieces += [Piece.literal(declared.name), Piece.literal(if bare { " {" } else { " { " })]
+            field_pieces(ir, inout e, env, declared.fields, 0, true, inout pieces)
+            pieces += [Piece.literal(if bare { "}" } else { " }" })]
+            render_pieces(ir, inout e, inout c, ty, walk, pieces)
+        } else if declared.kind == DefinitionKind.enum_ {
+            if walk {
+                local_get(inout c, 1)
+                i64_eqz(inout c)
+                if_(inout c, empty())
+            }
+            render_static(ir, inout e, inout c, declared.name)
+            render_static(ir, inout e, inout c, ".")
+            if walk { end(inout c) }
+            // One arm per variant, chosen by the value's tag.
+            let count = length(declared.variants)
+            for tag in 0 .. count {
+                let variant = ir.variants[declared.variants[tag]]
+                var arm: List<Piece> = [Piece.literal(variant.name)]
+                if length(variant.fields) != 0 {
+                    arm += [Piece.literal("(")]
+                    field_pieces(ir, inout e, env, variant.fields, 1, false, inout arm)
+                    arm += [Piece.literal(")")]
+                }
+                append(inout c, slot_of(0, 0))
+                i64_const(inout c, tag)
+                i64_eq(inout c)
+                if_(inout c, empty())
+                render_pieces(ir, inout e, inout c, ty, walk, arm)
+                else_(inout c)
+            }
+            for _ in 0 .. count { end(inout c) }
+        } else if declared.kind == DefinitionKind.distinct_ || declared.kind == DefinitionKind.refined_ {
+            // The value is its underlying value.
+            let underlying_type = concrete(ir, inout e, env, declared.representation, nowhere())
+            pieces += [Piece.literal(declared.name), Piece.literal("("), Piece.part(underlying_type, local_code(0)), Piece.literal(")")]
+            render_pieces(ir, inout e, inout c, ty, walk, pieces)
+        }
+    }
+    define_function(inout e, target, locals, c)
+}
+
+/// Writes the render helpers requested so far, and those they request;
+/// whether there were any.
+public function define_renderers(ir: Ir, e: inout Emitter) -> Bool effects { pure } {
+    var any = false
+    for _ in 0 .. type_search_limit() {
+        var defined = false
+        for ty in 0 .. length(e.types) {
+            let some(target) = get(e.failures.renderers, ty) else { continue }
+            if get(e.failures.renderers_defined, ty) is some(_) { continue }
+            e.failures.renderers_defined[ty] = ()
+            define_renderer(ir, inout e, ty, target)
+            defined = true
+        }
+        if !defined { break }
+        any = true
+    }
+    return any
+}
+
+/// Writes the walk over values of recursive types, once every helper it
+/// runs is written: render (value, type) -> (). It pushes the frame of its
+/// operands and runs the helper of the type on top until the stack is back
+/// where it was.
+function define_render_walk(ir: Ir, e: inout Emitter) -> () effects { pure } {
+    var steps: List<(Int64, Int64)> = []
+    for ty in 0 .. length(e.types) {
+        let some(target) = get(e.failures.renderers, ty) else { continue }
+        if get(e.failures.renderers_defined, ty) is none { continue }
+        if recursive(ir, inout e, ty) { steps += [(ty, target)] }
+    }
+    if length(steps) == 0 { return }
+    let target = render_walk(inout e)
+    let base = 2
+    let at = 3
+    let frame_type = 4
+    let walk = walk_global(inout e)
+    let top = walk_top_global(inout e)
+    var c = code()
+    global_get(inout c, top)
+    local_set(inout c, base)
+    local_get(inout c, 1)
+    local_get(inout c, 0)
+    i64_const(inout c, 0)
+    i64_const(inout c, 0)
+    call(inout c, routine(ir, inout e, Routine.walk_push))
+    loop_(inout c, empty())
+    global_get(inout c, top)
+    local_get(inout c, base)
+    i64_eq(inout c)
+    if_(inout c, empty())
+    return_(inout c)
+    end(inout c)
+    global_get(inout c, top)
+    i64_const(inout c, 1)
+    i64_sub(inout c)
+    global_set(inout c, top)
+    global_get(inout c, walk)
+    global_get(inout c, top)
+    i64_const(inout c, 5)
+    i64_shl(inout c)
+    i64_add(inout c)
+    local_set(inout c, at)
+    append(inout c, slot_of(at, 0))
+    local_set(inout c, frame_type)
+    // The helper of each type, on the words of the frame after its type.
+    for (ty, helper) in steps {
+        local_get(inout c, frame_type)
+        i64_const(inout c, ty)
+        i64_eq(inout c)
+        if_(inout c, empty())
+        append(inout c, slot_of(at, 1))
+        append(inout c, slot_of(at, 2))
+        call(inout c, helper)
+        else_(inout c)
+    }
+    unreachable_(inout c)
+    for _ in steps { end(inout c) }
+    br(inout c, 0)
+    end(inout c)
+    unreachable_(inout c)
+    define_function(inout e, target, 3, c)
+}
+
+// The entry.
+
+/// `bone:unhandled`: the pending failure reached the entry. Reports it with
+/// the `fail` site as the location and "unhandled failure: " followed by the
+/// error's text as the message.
+function define_unhandled(ir: Ir, e: inout Emitter) -> () effects { pure } {
+    let type_index = function_type(inout e, [], [])
+    let target = reserve_function(inout e, type_index)
+    e.failures.unhandled = target
+    var c = code()
+    render_begin(ir, inout e, inout c)
+    render_static(ir, inout e, inout c, "unhandled failure: ")
+    for ty in 0 .. length(e.types) {
+        if get(e.failures.errors, ty) is none { continue }
+        global_get(inout c, pending_global(inout e))
+        i64_const(inout c, ty + 1)
+        i64_eq(inout c)
+        if_(inout c, empty())
+        global_get(inout c, pending_value_global(inout e))
+        render_value(ir, inout e, inout c, ty)
+        end(inout c)
+    }
+    i32_const(inout c, code_unhandled_failure())
+    global_get(inout c, pending_start_global(inout e))
+    global_get(inout c, pending_end_global(inout e))
+    global_get(inout c, render_global(inout e))
+    fail_with(ir, inout e, inout c)
+    define_function(inout e, target, 0, c)
+}
+
+/// Writes what failure needs once every unit is written, before the
+/// routines and static data are final: `bone:unhandled` when any code
+/// raises or tests a failure, except in a module of probes, whose entries
+/// render the failure themselves; every render helper requested; and the walk
+/// that runs those of recursive types. Rendering requests no more units.
+public function define_failure_helpers(ir: Ir, e: inout Emitter) -> () effects { pure } {
+    if e.failures.used && !e.probes.active { define_unhandled(ir, inout e) }
+    let _ = define_renderers(ir, inout e)
+    define_render_walk(ir, inout e)
+}
+
+/// In the exported entry, around the call of the entry's body: a failure
+/// nothing recovered from is still pending when the body returns. Before
+/// the call (after false) clears the pending failure; after it (after
+/// true) reports one that is pending.
+public function entry_failure(e: inout Emitter, c: inout Code, after: Bool) -> () effects { pure } {
+    if !e.failures.used { return }
+    if !after {
+        i64_const(inout c, 0)
+        global_set(inout c, pending_global(inout e))
+        return
+    }
+    global_get(inout c, pending_global(inout e))
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    call(inout c, e.failures.unhandled)
+    end(inout c)
+}

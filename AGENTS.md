@@ -1,18 +1,18 @@
 # Working on Bone
 
-Bone is an experimental language and a C17 compiler. The goal of current work is
-in [ROADMAP.md](ROADMAP.md): ordinary Bone programs run in the interpreter and
-compile to WebAssembly with identical behavior.
+Bone is an experimental language whose compiler is written in Bone
+(`compiler/`). The C in `src/` is only the host: the command line and the
+Wasmtime embedding that runs the compiler and the modules it builds. The goal
+of current work is in [ROADMAP.md](ROADMAP.md).
 
 ## Priorities
 
 1. Working programs over process. A change is done when the behavior works,
    has a test, and the fast suite passes. No receipts, evidence indexes,
    cursors, or sign-off documents.
-2. Until the Bone compiler bootstraps, the interpreter (`src/interpreter.c`)
-   defines the semantics. The Wasm backend must agree with it; the program
-   corpus in `tests/programs/` checks that. After the bootstrap, the
-   specification and the corpus's expected outputs are the reference.
+2. The specification is the only rulebook. The expected outputs of
+   `tests/programs/` and the verdicts in `tests/verdicts/` follow it, and
+   change only on purpose (`tests/README.md`, "Recorded verdicts").
 3. Prefer deleting code to guarding it. Do not add validators that re-derive
    what a builder just built, test hooks in production code, or tests that pin
    internal counters, allocation counts, or output hashes.
@@ -20,21 +20,25 @@ compile to WebAssembly with identical behavior.
 ## Build and test
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBONE_ENABLE_WERROR=ON
+scripts/fetch-wasm-deps.sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBONE_ENABLE_WERROR=ON \
+  -DBONE_WASMTIME_ROOT="$PWD/.deps/wasm/wasmtime-49.0.1"
 cmake --build build
-ctest --test-dir build -LE slow -j 8
+ctest --test-dir build -j 8
 ```
 
-The Wasm backend needs Binaryen and Wasmtime; see
-[docs/wasm-toolchain.md](docs/wasm-toolchain.md). Run the whole fast suite in
-both the default and the Wasm-enabled build before committing.
+Every build needs Wasmtime, and nothing else (the build bootstraps the
+compiler in Bone from `seed/compiler.wasm`; update the seed with
+`scripts/update-seed.sh`, in a commit of its own); see
+[docs/wasm-toolchain.md](docs/wasm-toolchain.md). Run the whole suite before
+committing.
 
 ## Tests
 
 - Language behavior belongs in `tests/programs/`: a small Bone program plus its
-  expected output, run through both the interpreter and the Wasm backend.
-- Compiler-internal behavior (diagnostics, a specific pass) belongs in the C
-  unit tests under `tests/`.
+  expected output, built and run as a WebAssembly module.
+- A diagnostic belongs there too, as a `check` run of a program that is
+  rejected; what no program shows belongs in the tests of `compiler/`.
 - A test that runs a Bone program many times builds it once and reuses the
   module, and independent runs go in parallel (`tests/bone_runs.py`).
 - Assert behavior a user could observe. Avoid assertions that break when the
@@ -52,9 +56,11 @@ both the default and the Wasm-enabled build before committing.
 
 | Path | Contents |
 | --- | --- |
-| `src/`, `include/bone/` | Compiler: lexer, parser, checks, typed IR, interpreter, Wasm backend, CLI |
+| `compiler/` | The compiler, a Bone package: lexer, parser, checks, typed IR, back end, formatter, contract tools |
+| `prelude/` | The standard prelude, in Bone |
+| `src/` | The host, in C: the command line, and what runs modules with Wasmtime |
+| `seed/` | The compiler module every build starts from |
 | `host/` | JavaScript host for built modules (`bone.mjs`) |
-| `tests/` | C unit tests, CLI tests, program corpus |
+| `tests/` | Program corpus, recorded verdicts, CLI tests, fuzzer |
 | `examples/` | Complete Bone programs |
 | `docs/` | Language specification source and backend documentation |
-| `fuzz/` | libFuzzer targets |

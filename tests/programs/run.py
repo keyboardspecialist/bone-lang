@@ -6,13 +6,11 @@ Bone package plus the runs to make of it and what each run must print. A case
 may depend on packages in its own subdirectories through a bone.package
 manifest; a subdirectory with a manifest is not part of the case's package.
 
-    run.py --bone build/bone            check `bone run` against the expectations
-    run.py --bone build/bone --wasm     also require `bone run --wasm` to produce
-                                      the same stdout, stderr and exit status
-    run.py --bone build/bone --wasm-optimized
-                                      the same for `bone run --wasm -O` (both
-                                      flags together check both modules)
-    run.py --bone build/bone --update   rewrite the expectations from `bone run`
+    run.py --bone build/bone            check every run against the expectations
+    run.py --bone build/bone --update   rewrite the expectations from what runs
+    run.py --bone build/bone_seed --seed
+                                        check the seed: the cases that
+                                        tests/seed-differs.txt lists may differ
 
 case.json:
 
@@ -21,16 +19,18 @@ case.json:
       "runs": [
         {
           "name": "positive",         unique within the case
-          "command": "run",           "run" (default) or "test" (`bone test`)
+          "command": "run",           "run" (default), "test" (`bone test`),
+                                      "check" (`bone check`, the diagnostics
+                                      alone) or "fmt" (`bone fmt --stdout`);
+                                      the last two run on the source
           "program": "lib.bone",       overrides the case's program for this run
           "config": {"mode": "e6"},   --config=KEY=VALUE pairs
           "args": ["3", "fixture"],   program arguments after "--", bound to the
                                       entry point's data parameters
           "json": false,              pass --diagnostic-format=json
           "max_depth": 128,           --max-depth=N
-          "max_steps": 1000,          --max-steps=N
-          "interpreter_only": false,  skip the Wasm comparison for this run (step
-                                      limits count different units per back end)
+          "max_steps": 16000,         --max-steps=N (units of engine fuel)
+          "max_memory": 64,           --max-memory=N (MiB)
           "dirs": {"source": "tree", "out": null},
                                       --dir=NAME=PATH for each root parameter: a
                                       fresh copy of that subdirectory of the case,
@@ -52,14 +52,11 @@ case.json:
 Programs run with this directory as the working directory and are named by
 their path relative to it, so diagnostics are the same on every machine.
 
-In the Wasm modes each program is built once per mode (`bone build`, with -O
-for the optimized mode) and its `run` runs execute the module, which reports
-exactly as `bone run --wasm` on the program would; a program that does not
-build is run from source each time, so its runs report the build failure.
-
-wasm-unsupported.txt lists the cases the Wasm backend cannot compile yet. Each
-must be rejected with BONE-WASM-001; a listed case that now works fails the run
-until it is removed from the list, so the list can only shrink.
+Each program is built once (`bone build`, which runs the Bone compiler `bone`
+embeds) and its `run` runs execute the module, which reports exactly as `bone
+run` on the program would; a program that does not build is run from source
+each time, so its runs report the build failure. Its `test` runs run `bone
+test`, which builds the program's module of tests.
 """
 
 import argparse
@@ -71,9 +68,11 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import seed_differs
+
 ROOT = os.path.dirname(os.path.abspath(__file__))
-UNSUPPORTED_LIST = os.path.join(ROOT, "wasm-unsupported.txt")
-UNSUPPORTED_CODE = "BONE-WASM-001"
 TIMEOUT_SECONDS = 120
 INLINE_LIMIT = 400
 
@@ -97,27 +96,15 @@ def load_cases(selected):
     return cases
 
 
-def load_unsupported():
-    if not os.path.isfile(UNSUPPORTED_LIST):
-        return set()
-    with open(UNSUPPORTED_LIST, encoding="utf-8") as handle:
-        lines = (line.split("#", 1)[0].strip() for line in handle)
-        return {line for line in lines if line}
-
-
-# Back ends a run can be compared on: the flags they add after the command.
-WASM_MODES = {"wasm": ["--wasm"], "wasm -O": ["--wasm", "-O"]}
-
-
 def program_path(case, run):
     program = run.get("program", case.get("program", "."))
     return case["name"] if program == "." else f"{case['name']}/{program}"
 
 
-def build(bone, path, mode, directory):
-    """Builds path for mode into directory; the module's path, or None."""
+def build(bone, path, directory):
+    """Builds path into directory; the module's path, or None."""
     module = os.path.join(directory, path.replace("/", "_") + ".wasm")
-    argv = [bone, "build", *(["-O"] if mode == "wasm -O" else []), path, "-o", module]
+    argv = [bone, "build", path, "-o", module]
     try:
         done = subprocess.run(argv, cwd=ROOT, stdin=subprocess.DEVNULL,
                               capture_output=True, timeout=TIMEOUT_SECONDS)
@@ -156,19 +143,21 @@ def written(run, scratch):
     return found
 
 
-def command(bone, case, run, mode, module=None, directories=()):
+def command(bone, case, run, module=None, directories=()):
     path = program_path(case, run)
     argv = [bone, run.get("command", "run")]
+    if argv[1] == "fmt":
+        argv.append("--stdout")
     if module is not None:
         path = module
-    else:
-        argv += WASM_MODES.get(mode, [])
     if run.get("json"):
         argv.append("--diagnostic-format=json")
     if "max_depth" in run:
         argv.append(f"--max-depth={run['max_depth']}")
     if "max_steps" in run:
         argv.append(f"--max-steps={run['max_steps']}")
+    if "max_memory" in run:
+        argv.append(f"--max-memory={run['max_memory']}")
     argv += [f"--config={key}={value}" for key, value in run.get("config", {}).items()]
     argv += directories
     argv.append(path)
@@ -177,11 +166,11 @@ def command(bone, case, run, mode, module=None, directories=()):
     return argv
 
 
-def execute(bone, case, run, mode=None, module=None):
+def execute(bone, case, run, module=None):
     with tempfile.TemporaryDirectory(prefix="bone-run-") as scratch:
         directories = prepare_directories(case, run, scratch)
         try:
-            done = subprocess.run(command(bone, case, run, mode, module, directories),
+            done = subprocess.run(command(bone, case, run, module, directories),
                                   cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True,
                                   timeout=TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
@@ -217,7 +206,7 @@ def expected(case, run):
 
 
 def record(case, run, actual):
-    """Stores an interpreter outcome as the run's expectation."""
+    """Stores an outcome as the run's expectation."""
     run["status"] = actual["status"]
     if "written" in actual:
         run["written"] = actual["written"]
@@ -261,44 +250,24 @@ def describe(label, want, got):
     return "\n".join(lines)
 
 
-def rejected_as_unsupported(outcome):
-    return outcome["status"] == 1 and (
-        UNSUPPORTED_CODE in outcome["stderr"] or UNSUPPORTED_CODE in outcome["stdout"])
-
-
-def check_case(bone, case, modes, unsupported, update, directory=None):
+def check_case(bone, case, update, directory):
     """Returns a list of failure descriptions for one case."""
     failures = []
-    rejected = 0
     modules = {}
     for run in case["runs"]:
-        interpreted = execute(bone, case, run)
+        module = None
+        if run.get("command", "run") == "run":
+            path = program_path(case, run)
+            if path not in modules:
+                modules[path] = build(bone, path, directory)
+            module = modules[path]
+        actual = execute(bone, case, run, module)
         if update:
-            record(case, run, interpreted)
+            record(case, run, actual)
         else:
             want = expected(case, run)
-            if want != interpreted:
-                failures.append(describe(f"{run['name']} (interpreter)", want, interpreted))
-        if run.get("interpreter_only"):
-            continue
-        for mode in modes:
-            module = None
-            if run.get("command", "run") == "run" and directory is not None:
-                key = (program_path(case, run), mode)
-                if key not in modules:
-                    modules[key] = build(bone, key[0], mode, directory)
-                module = modules[key]
-            compiled = execute(bone, case, run, mode, module)
-            if compiled == interpreted:
-                continue
-            if unsupported and rejected_as_unsupported(compiled):
-                rejected += 1
-            else:
-                failures.append(describe(f"{run['name']} ({mode} vs interpreter)",
-                                         interpreted, compiled))
-    if modes and unsupported and rejected == 0 and not failures:
-        failures.append("  listed in wasm-unsupported.txt but every run now matches the "
-                        "interpreter; remove it from the list")
+            if want != actual:
+                failures.append(describe(run["name"], want, actual))
     if update:
         save(case)
     return failures
@@ -307,47 +276,41 @@ def check_case(bone, case, modes, unsupported, update, directory=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--bone", required=True, help="path to the bone executable")
-    parser.add_argument("--wasm", action="store_true",
-                        help="also compare `bone run --wasm` with the interpreter")
-    parser.add_argument("--wasm-optimized", action="store_true",
-                        help="also compare `bone run --wasm -O` with the interpreter")
     parser.add_argument("--update", action="store_true",
-                        help="rewrite expectations from the interpreter's output")
+                        help="rewrite expectations from what the runs print")
+    parser.add_argument("--seed", action="store_true",
+                        help="bone is bone_seed: allow the differences tests/seed-differs.txt lists")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     parser.add_argument("cases", nargs="*", help="case names (default: all)")
     options = parser.parse_args()
+    if options.seed and (options.update or options.cases):
+        parser.error("--seed checks every case and updates none")
 
     bone = os.path.abspath(options.bone)
-    modes = [mode for mode, wanted in (("wasm", options.wasm),
-                                       ("wasm -O", options.wasm_optimized)) if wanted]
     cases = load_cases(options.cases)
-    unsupported = load_unsupported()
-    stale = unsupported - {case["name"] for case in load_cases([])}
-    if stale:
-        raise SystemExit("wasm-unsupported.txt names unknown case(s): "
-                         + ", ".join(sorted(stale)))
 
-    failed = 0
+    failed = {}
     built = tempfile.TemporaryDirectory(prefix="bone-programs-")
     with built, concurrent.futures.ThreadPoolExecutor(max_workers=max(1, options.jobs)) as pool:
-        futures = [pool.submit(check_case, bone, case, modes,
-                               case["name"] in unsupported, options.update,
-                               built.name if modes else None)
+        futures = [pool.submit(check_case, bone, case, options.update, built.name)
                    for case in cases]
         for case, future in zip(cases, futures):
             failures = future.result()
             if failures:
-                failed += 1
-                print(f"FAIL {case['name']}")
-                print("\n".join(failures))
+                failed[case["name"]] = failures
+    if options.seed:
+        seed_differs.judge("programs", sorted(failed))
+        on_purpose = seed_differs.read("programs") & set(failed)
+        print(f"{len(on_purpose)} cases differ on purpose")
+        failed = {name: failures for name, failures in failed.items() if name not in on_purpose}
+    for name, failures in failed.items():
+        print(f"FAIL {name}")
+        print("\n".join(failures))
 
     runs = sum(len(case["runs"]) for case in cases)
-    mode = " and ".join(["interpreter", *modes])
-    listed = sum(1 for case in cases if case["name"] in unsupported)
-    summary = f"{len(cases) - failed}/{len(cases)} cases passed ({runs} runs, {mode})"
-    if modes:
-        summary += f"; {listed} listed as unsupported by the Wasm backend"
-    print(summary)
+    print(f"{len(cases) - len(failed)}/{len(cases)} cases passed ({runs} runs)")
+    if options.seed and failed:
+        print("the seed and the compiler differ; when that is meant, say why in tests/seed-differs.txt")
     return 1 if failed or not cases else 0
 
 

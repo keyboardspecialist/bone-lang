@@ -1,8 +1,9 @@
 module programs.memory_list_churn
 
-// Calls a function that joins a 4,096-element list with itself, 20,000
+// Calls a function that joins a 4,096-element list with itself, 8,192
 // times: the joined lists, a local of the function and its result, add up
-// to more than a gigabyte, but each is gone once its call is.
+// to 512 MiB, twice the memory limit its Wasm run is given, but each is gone
+// once its call is.
 
 function joined_checksum(base: List<Int64>, round: Int64) -> Int64 effects { pure } {
     let both = base + base

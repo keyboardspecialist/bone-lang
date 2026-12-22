@@ -66,8 +66,8 @@ def node_command(node):
 
 
 def selected(case, run_):
-    if run_.get("json") or run_.get("command", "run") != "run" or run_.get("interpreter_only") \
-            or "max_steps" in run_ or "max_depth" in run_:
+    if run_.get("json") or run_.get("command", "run") != "run" \
+            or "max_steps" in run_ or "max_depth" in run_ or "max_memory" in run_:
         return False
     return case["name"] in WHOLE or run_["name"] in SOME.get(case["name"], [])
 
@@ -91,18 +91,29 @@ def execute(node, module, case, run_, form):
         return got
 
 
+def build_all(bone, cases, directory):
+    """The module of each selected run's program, or None where it does not
+    build."""
+    paths = []
+    for case in cases:
+        for run_ in case["runs"]:
+            path = run.program_path(case, run_)
+            if selected(case, run_) and path not in paths:
+                paths.append(path)
+    return {path: run.build(bone, path, directory) for path in paths}
+
+
 def check(node, bone, directory):
     failures = []
     count = 0
-    modules = {}
-    for case in run.load_cases(WHOLE + list(SOME)):
+    cases = run.load_cases(WHOLE + list(SOME))
+    modules = build_all(bone, cases, directory)
+    for case in cases:
         for run_ in case["runs"]:
             if not selected(case, run_):
                 continue
             count += 1
             path = run.program_path(case, run_)
-            if path not in modules:
-                modules[path] = run.build(bone, path, "wasm", directory)
             module = modules[path]
             if module is None:
                 failures.append(f"{case['name']}/{run_['name']}: {path} does not build")
@@ -134,8 +145,7 @@ def main():
     parser.add_argument("--node", required=True, help="path to node")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="bone-js-host-") as directory:
-        count, failures = check(node_command(options.node), os.path.abspath(options.bone),
-                                directory)
+        count, failures = check(node_command(options.node), os.path.abspath(options.bone), directory)
     for failure in failures:
         print(failure)
     print(f"{count + 1 - len(failures)}/{count + 1} runs passed through the JavaScript host")

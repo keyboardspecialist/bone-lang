@@ -1,0 +1,24 @@
+types_statements_rejected/main.bone:4:12: error[BONE-TYPE-002]: invalid operand types for binary operator
+types_statements_rejected/main.bone:8:12: error[BONE-TYPE-002]: invalid operand types for binary operator
+types_statements_rejected/main.bone:12:12: error[BONE-TYPE-002]: invalid operand types for binary operator
+types_statements_rejected/main.bone:17:5: error[BONE-TYPE-002]: assignment value is not assignable to the mutable local's fixed type
+types_statements_rejected/main.bone:22:5: error[BONE-TYPE-004]: return type mismatch: expected Text, found Int64
+types_statements_rejected/main.bone:22:12: error[BONE-TYPE-002]: invalid operand types for binary operator
+types_statements_rejected/main.bone:25:36: error[BONE-CONTRACT-001]: contract predicate must have type Bool
+types_statements_rejected/main.bone:36:12: error[BONE-TYPE-002]: invalid operand types for binary operator
+types_statements_rejected/main.bone:40:11: error[BONE-TYPE-003]: while condition must have type Bool
+types_statements_rejected/main.bone:44:22: error[BONE-CONTRACT-001]: loop invariant must have type Bool
+types_statements_rejected/main.bone:44:38: error[BONE-CONTRACT-001]: loop decreases expression must have type Int64
+types_statements_rejected/main.bone:51:5: error[BONE-TYPE-002]: assignment value is not assignable to the mutable local's fixed type
+types_statements_rejected/main.bone:56:5: error[BONE-TYPE-002]: initializer does not have the binding's declared type
+types_statements_rejected/main.bone:61:5: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place
+types_statements_rejected/main.bone:65:11: error[BONE-TYPE-002]: panic message must have type Text
+types_statements_rejected/main.bone:69:13: error[BONE-TYPE-003]: require condition must have type Bool
+types_statements_rejected/main.bone:73:23: error[BONE-TYPE-002]: require fallback must have type never
+types_statements_rejected/main.bone:78:5: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place
+types_statements_rejected/main.bone:87:5: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place
+types_statements_rejected/main.bone:93:5: error[BONE-TYPE-002]: assignment value is not assignable to the mutable local's fixed type
+types_statements_rejected/main.bone:98:5: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place
+types_statements_rejected/main.bone:107:5: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place
+types_statements_rejected/main.bone:112:5: error[BONE-TYPE-002]: assignment value is not assignable to the mutable local's fixed type
+types_statements_rejected/main.bone:122:13: error[BONE-TYPE-025]: assignment target must be a mutable local or inout parameter place

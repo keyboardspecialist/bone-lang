@@ -1,0 +1,47 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "inout_capability",
+      "program": "inout_capability.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "authority_assignment_rejected/inout_capability.bone:16:81: error[BONE-AUTHORITY-001]: an assignment must give a place a value whose capabilities derive from the same sources as before\n"
+    },
+    {
+      "name": "joined_sources",
+      "program": "joined_sources.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "authority_assignment_rejected/joined_sources.bone:18:5: error[BONE-AUTHORITY-001]: an assignment must give a place a value whose capabilities derive from the same sources as before\n"
+    },
+    {
+      "name": "nested_field",
+      "program": "nested_field.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "authority_assignment_rejected/nested_field.bone:16:63: error[BONE-AUTHORITY-001]: a field or tuple element that holds a capability or a bound operation cannot be assigned\n"
+    },
+    {
+      "name": "record_local",
+      "program": "record_local.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "authority_assignment_rejected/record_local.bone:18:5: error[BONE-AUTHORITY-001]: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum\n"
+    },
+    {
+      "name": "tuple_element",
+      "program": "tuple_element.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "authority_assignment_rejected/tuple_element.bone:18:5: error[BONE-AUTHORITY-001]: a field or tuple element that holds a capability or a bound operation cannot be assigned\n"
+    },
+    {
+      "name": "tuple_unknown",
+      "program": "tuple_unknown.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "authority_assignment_rejected/tuple_unknown.bone:18:5: error[BONE-AUTHORITY-001]: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum\n"
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "ages",
+      "args": ["ages", "1", "2"],
+      "status": 0,
+      "stdout": "true false 3 0 false\n",
+      "stderr": ""
+    },
+    {
+      "name": "equal_ages",
+      "args": ["ages", "5", "5"],
+      "status": 0,
+      "stdout": "false false 7 0 true\n",
+      "stderr": ""
+    },
+    {
+      "name": "texts",
+      "args": ["texts", "10", "7"],
+      "status": 0,
+      "stdout": "false true 6 0 false\n",
+      "stderr": ""
+    },
+    {
+      "name": "guard_fails",
+      "args": ["ages", "-1", "2"],
+      "status": 0,
+      "stdout": "unranked\n",
+      "stderr": ""
+    },
+    {
+      "name": "ensures_holds",
+      "args": ["careless", "2", "1"],
+      "status": 0,
+      "stdout": "false\n",
+      "stderr": ""
+    },
+    {
+      "name": "ensures_violated",
+      "args": ["careless", "2", "2"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] trait_self_generic/ordering/ordered.bone:11:9: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "snapshot_holds",
+      "args": ["careless_raised", "1", "5"],
+      "status": 0,
+      "stdout": "6\n",
+      "stderr": ""
+    },
+    {
+      "name": "snapshot_violated",
+      "args": ["careless_raised", "1", "15"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] trait_self_generic/ordering/ordered.bone:19:15: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "receiver_violated",
+      "args": ["careless_reset", "4", "4"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] trait_self_generic/ordering/ordered.bone:25:15: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "many",
+      "args": ["many", "20000", "0"],
+      "status": 0,
+      "max_memory": 2,
+      "stdout": "248890\n",
+      "stderr": ""
+    }
+  ]
+}

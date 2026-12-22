@@ -1,0 +1,142 @@
+module runs.main
+
+// What `bone diff` says when a run falls short: one function for each row of
+// the table of honest reporting (docs/design/probes.md, section 8).
+
+public enum Light { red, amber, green }
+
+public record Box { width: Int64 }
+
+public record Bigger { width: Int64 }
+
+public enum Fault { missing(key: Text) }
+
+public capability Bell {
+    function ring() -> ()
+    effects { bell.ring<Self> }
+}
+
+/// No value of it is found by trying, and no test builds one.
+public type Odd = refined Int64 where self * self == 2
+
+/// Takes a capability.
+public function rings(bell: borrow capability Bell, times: Int64) -> ()
+effects { bell.ring<bell> }
+{
+    for _ in 0 .. times { bell.ring() }
+}
+
+/// No input satisfies its requires.
+public function refused(x: Int64) -> Int64
+effects { pure }
+requires { x > 10 && x < 5 }
+{
+    return x
+}
+
+/// No value of a parameter can be generated.
+public function odd(value: Odd) -> Int64
+effects { pure }
+{
+    return value.value
+}
+
+/// Finishes on no input.
+public function slow(count: Int64) -> Int64
+effects { pure }
+{
+    var total = 0
+    while total >= 0 decreases { 9223372036854775807 - total } { total += 1 }
+    return count
+}
+
+/// Has six inputs.
+public function next(light: Light, faulty: Bool) -> Light
+effects { pure }
+ensures { faulty == (result == Light.amber) }
+{
+    if faulty { return Light.amber }
+    return if light == Light.red { Light.green } else { Light.red }
+}
+
+/// Each input takes about a million steps, so its inputs end at the step limit
+/// of a function.
+public function heavy(seed: Int64) -> Int64
+effects { pure }
+{
+    var total = 0
+    for at in 0 .. 12000 { total = (total + at + seed % 7) % 1000 }
+    return total
+}
+
+/// Does not finish on a large count, in either version.
+public function count_up(count: Int64) -> Int64
+effects { pure }
+ensures { result >= 0 }
+{
+    var total = 0
+    for _ in 0 .. count { total += 1 }
+    return total
+}
+
+/// Finishes on every input; the new version does not on large ones.
+public function count_down(count: Int64) -> Int64
+effects { pure }
+{
+    return if count > 0 { count } else { 0 }
+}
+
+/// Its parameter's type changes.
+public function area(box: Box) -> Int64
+effects { pure }
+{
+    return box.width * 2
+}
+
+/// Its result's type changes.
+public function boxed(width: Int64) -> Box
+effects { pure }
+{
+    return Box { width }
+}
+
+/// Its error's type changes.
+public function find(key: Text) -> Int64
+effects { fails<Fault> }
+{
+    if key == "" { fail Fault.missing(key) }
+    return byte_length(key)
+}
+
+/// Its result holds a function.
+public function adder(by: Int64) -> function(Int64) -> Int64 effects { pure }
+effects { pure }
+{
+    return function(x: Int64) -> Int64 effects { pure } { x + by }
+}
+
+/// A test calls it.
+public function scaled(x: Int64) -> Int64
+effects { pure }
+requires { x > -1000000 && x < 1000000 }
+ensures { result == x * 3 }
+{
+    return x * 3
+}
+
+test "scaled triples" {
+    scaled(77) == 231
+}
+
+test "counting up does not finish" {
+    count_up(9000000000000) > 0
+}
+
+/// The old version admits no input, the new one some.
+public function opened(x: Int64) -> Int64
+effects { pure }
+requires { x > 10 && x < 5 }
+ensures { result > 0 }
+{
+    return x
+}

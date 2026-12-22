@@ -122,6 +122,12 @@ different point than the interpreter.
    second in Wasm). Alternative: `bone run --wasm --max-memory=N` and the
    matching corpus field, which makes the tests cheaper and lets tools cap
    memory, at the cost of one more CLI flag and a limit only one back end has.
+   **Done on 2026-12-16**, once the default maximum rose to 4 GiB and the
+   churn cases grew past it: `bone run` and `bone test` take
+   `--max-memory=N` (MiB) in both back ends, the interpreter applying it to
+   what its value and text budgets count, and the churn cases run their Wasm
+   modes with 256 MiB (`wasm_max_memory`). See the specification (The
+   reference interpreter) and `docs/wasm-backend.md` (Memory, Failures).
 
 ## 4. Implementation sketch
 

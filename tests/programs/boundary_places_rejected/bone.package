@@ -1,0 +1,7 @@
+dependency lib = "lib"
+confine vault::Key to app
+confine vault::Key to tools.*
+deny vault::Key in "src/legacy"
+confine Console to app, tools.*
+deny Console in tools.cut
+confine vault::Disk to app

@@ -1,0 +1,11 @@
+module main
+
+trait Show {
+    function show(self: Self) -> Text effects { pure }
+}
+
+function run<effects E: Show>(f: function() -> () effects E) -> () effects { E } {
+    f()
+}
+
+function main() -> Int64 effects { pure } { 0 }

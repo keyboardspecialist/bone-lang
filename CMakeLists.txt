@@ -6,40 +6,18 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 option(BONE_ENABLE_SANITIZERS "Enable address and undefined behavior sanitizers" OFF)
 option(BONE_ENABLE_WERROR "Treat compiler warnings as errors" OFF)
-option(BONE_BUILD_FUZZERS "Build Clang libFuzzer targets" OFF)
-option(BONE_ENABLE_WASM_BACKEND "Enable the opt-in Binaryen/Wasmtime Wasm backend bootstrap" OFF)
-set(BONE_BINARYEN_ROOT "" CACHE PATH
-    "Absolute root of the exact Binaryen 129 installation (Wasm backend only)")
 set(BONE_WASMTIME_ROOT "" CACHE PATH
-    "Absolute root of the exact Wasmtime 49.0.1 installation (Wasm backend only)")
+    "Absolute root of the exact Wasmtime 49.0.1 installation, which every build needs")
 
-if(BONE_ENABLE_WASM_BACKEND)
-    include(cmake/BoneWasmDependencies.cmake)
-endif()
+# Every build runs the seed and the compiler modules in Wasmtime, so a
+# build without it is a configuration error.
+include(cmake/BoneWasmDependencies.cmake)
 
 if(BONE_ENABLE_WERROR)
     if(MSVC)
         add_compile_options(/WX)
     elseif(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
         add_compile_options(-Werror)
-    endif()
-endif()
-
-if(BONE_BUILD_FUZZERS)
-    if(CMAKE_C_COMPILER_ID MATCHES "Clang" AND UNIX)
-        include(CheckCSourceCompiles)
-        set(BONE_SAVED_REQUIRED_FLAGS "${CMAKE_REQUIRED_FLAGS}")
-        set(CMAKE_REQUIRED_FLAGS
-            "${CMAKE_REQUIRED_FLAGS} -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer")
-        check_c_source_compiles(
-            "#include <stddef.h>\n#include <stdint.h>\nint LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) { (void)data; (void)size; return 0; }"
-            BONE_HAS_LIBFUZZER
-        )
-        set(CMAKE_REQUIRED_FLAGS "${BONE_SAVED_REQUIRED_FLAGS}")
-    endif()
-    if(NOT BONE_HAS_LIBFUZZER)
-        message(WARNING "BONE_BUILD_FUZZERS requires a usable Clang libFuzzer runtime; fuzz targets are disabled")
-        set(BONE_BUILD_FUZZERS OFF)
     endif()
 endif()
 
@@ -63,16 +41,12 @@ else()
 endif()
 
 # Language standard, warnings, and optional sanitizers for one target.
-# STRICT adds -Wshadow -Wconversion (the compiler library and newer tests).
 function(bone_configure_target target)
-    cmake_parse_arguments(PARSE_ARGV 1 arg "STRICT" "" "")
     if(MSVC)
         target_compile_options(${target} PRIVATE /std:c17 /W4)
     elseif(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
-        target_compile_options(${target} PRIVATE -std=c17 -Wall -Wextra -Wpedantic)
-        if(arg_STRICT)
-            target_compile_options(${target} PRIVATE -Wshadow -Wconversion)
-        endif()
+        target_compile_options(${target} PRIVATE -std=c17 -Wall -Wextra -Wpedantic
+            -Wshadow -Wconversion)
         if(BONE_ENABLE_SANITIZERS)
             target_compile_options(${target} PRIVATE
                 -fsanitize=address,undefined -fno-omit-frame-pointer)
@@ -87,42 +61,8 @@ function(bone_configure_target target)
     endif()
 endfunction()
 
-set(BONE_COMPILER_SOURCES
-    src/behavior.c
-    src/compilation.c
-    src/entry_arguments.c
-    src/contract.c
-    src/contract_diff.c
-    src/contract_evidence.c
-    src/contract_vacuity.c
-    src/contract_view.c
-    src/declaration_index.c
-    src/diagnostic.c
-    src/effectcheck.c
-    src/formatter.c
-    src/hir.c
-    src/inspection.c
-    src/intrinsic.c
-    src/ir.c
-    src/ir_recursion.c
-    src/ir_writes.c
-    src/interpreter.c
-    src/interpreter_data.c
-    src/lexer.c
-    src/merge.c
-    src/ownership.c
-    src/package.c
-    src/parser.c
-    src/patch.c
-    src/program_description.c
-    src/resource.c
-    src/sha256.c
-    src/source.c
-    src/typecheck.c
-)
-
-# The standard prelude is Bone source embedded in the compiler library.
-set(BONE_PRELUDE_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/src/prelude.bone)
+# The standard prelude is Bone source embedded in every binary.
+set(BONE_PRELUDE_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/prelude/prelude.bone)
 set(BONE_PRELUDE_GENERATED ${CMAKE_CURRENT_BINARY_DIR}/generated/bone_prelude_source.c)
 add_custom_command(
     OUTPUT ${BONE_PRELUDE_GENERATED}
@@ -135,141 +75,126 @@ add_custom_command(
     COMMENT "Embedding the standard prelude"
     VERBATIM
 )
-list(APPEND BONE_COMPILER_SOURCES ${BONE_PRELUDE_GENERATED})
-
-# The compiler library, linked by the `bone` binary and by the C tests.
-add_library(bone_compiler STATIC ${BONE_COMPILER_SOURCES})
-target_include_directories(bone_compiler PUBLIC include)
-if(BONE_ENABLE_WASM_BACKEND)
-    # Also linked into the emitter module below.
-    set_target_properties(bone_compiler PROPERTIES POSITION_INDEPENDENT_CODE ON)
-endif()
-if(BONE_BUILD_FUZZERS)
-    target_compile_options(bone_compiler PRIVATE
-        -fsanitize=fuzzer-no-link,address,undefined
-        -fno-omit-frame-pointer
-    )
-endif()
-bone_configure_target(bone_compiler STRICT)
-
-# `bone run` executes the interpreter on its own thread.
+# The Wasmtime host runs each call on a thread of its own.
 set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads REQUIRED)
 
-add_executable(bone src/main.c src/wasm_cli.c src/host_files.c)
-target_link_libraries(bone PRIVATE bone_compiler Threads::Threads)
-if(BONE_ENABLE_WASM_BACKEND)
-    # The emitter, which links Binaryen, is a module `bone` loads only when it
-    # emits Wasm: loading Binaryen costs about 150 ms, which every other
-    # command (check, run without --wasm, running a built module) then skips.
-    # Running a module needs only Wasmtime, linked into `bone` itself.
-    add_library(bone_wasm_emit MODULE
-        src/wasm_emit.c
-        src/wasm_emit_body.c
-        src/wasm_emit_data.c
-        src/wasm_emit_memory.c
-        src/wasm_emit_moves.c
-        src/wasm_emit_runtime.c
-        src/wasm_emit_types.c
-    )
-    target_link_libraries(bone_wasm_emit PRIVATE bone_compiler bone_binaryen_dependency)
-    bone_configure_target(bone_wasm_emit STRICT)
-    target_sources(bone PRIVATE src/wasm_host.c src/wasm_emit_loader.c)
-    target_link_libraries(bone PRIVATE bone_wasmtime_dependency ${CMAKE_DL_LIBS})
-    target_compile_definitions(bone PRIVATE BONE_CLI_HAS_WASM=1
-        BONE_WASM_EMIT_MODULE="$<TARGET_FILE_NAME:bone_wasm_emit>")
-    add_dependencies(bone bone_wasm_emit)
-endif()
-if(BONE_BUILD_FUZZERS)
-    target_link_options(bone PRIVATE -fsanitize=address,undefined)
-endif()
-bone_configure_target(bone)
-if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
-    set_source_files_properties(src/wasm_cli.c src/wasm_host.c src/wasm_emit_loader.c PROPERTIES
-        COMPILE_OPTIONS "-Wshadow;-Wconversion")
-endif()
+# The host, which `bone` and the tools that build what it embeds share: it
+# runs the seed, the compiler and the modules it builds in Wasmtime.
+add_library(bone_cli OBJECT src/wasm_cli.c src/host.c src/host_files.c src/wasm_host.c
+    src/entry_arguments.c src/program_description.c ${BONE_PRELUDE_GENERATED})
+target_link_libraries(bone_cli PUBLIC Threads::Threads bone_wasmtime_dependency)
+bone_configure_target(bone_cli)
 
-if(BONE_BUILD_FUZZERS)
-    add_subdirectory(fuzz)
-endif()
+add_executable(bone src/main.c)
+target_link_libraries(bone PRIVATE bone_cli)
+bone_configure_target(bone)
+
+# The bootstrap (docs/design/bone-wasm-backend.md, sections 7 and 8): a
+# bone without a compiler module runs the seed on compiler/ to build A, A
+# builds E from compiler/embedded/, and bone embeds E with Wasmtime's
+# compilation of it. A also builds B from compiler/, for the tests.
+add_executable(bone_bootstrap src/main.c src/embedded_compiler.c)
+target_link_libraries(bone_bootstrap PRIVATE bone_cli)
+bone_configure_target(bone_bootstrap)
+add_executable(bone_serialize_compiler src/serialize_compiler.c src/embedded_compiler.c)
+target_link_libraries(bone_serialize_compiler PRIVATE bone_cli)
+bone_configure_target(bone_serialize_compiler)
+
+file(GLOB BONE_COMPILER_PACKAGE CONFIGURE_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/compiler/*.bone
+    ${CMAKE_CURRENT_SOURCE_DIR}/compiler/bone.package)
+set(BONE_SEED ${CMAKE_CURRENT_SOURCE_DIR}/seed/compiler.wasm)
+set(BONE_STAGES ${CMAKE_CURRENT_BINARY_DIR}/bootstrap)
+set(BONE_STAGE_A ${BONE_STAGES}/a.wasm)
+set(BONE_STAGE_B ${BONE_STAGES}/b.wasm)
+set(BONE_STAGE_E ${BONE_STAGES}/e.wasm)
+# bone_compiler_stage(<module> <compiler> <mode> <package> [<source>...]):
+# the compiler module builds the package, of compiler/ and the sources.
+function(bone_compiler_stage module compiler mode package)
+    get_filename_component(name ${module} NAME)
+    add_custom_command(OUTPUT ${module}
+        COMMAND ${CMAKE_COMMAND}
+            -DBONE=$<TARGET_FILE:bone_bootstrap>
+            -DCOMPILER=${compiler}
+            -DMODE=${mode}
+            -DPACKAGE=${package}
+            -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+            -DOUTPUT=${module}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/BoneCompilerStage.cmake
+        DEPENDS bone_bootstrap ${compiler} ${BONE_COMPILER_PACKAGE} ${ARGN}
+            ${CMAKE_CURRENT_SOURCE_DIR}/prelude/prelude.bone
+            ${CMAKE_CURRENT_SOURCE_DIR}/cmake/BoneCompilerStage.cmake
+        COMMENT "Building ${package}/ (${name})"
+        VERBATIM)
+endfunction()
+bone_compiler_stage(${BONE_STAGE_A} ${BONE_SEED} --build compiler)
+bone_compiler_stage(${BONE_STAGE_B} ${BONE_STAGE_A} --build compiler)
+bone_compiler_stage(${BONE_STAGE_E} ${BONE_STAGE_A} --build-embedded compiler/embedded
+    ${CMAKE_CURRENT_SOURCE_DIR}/compiler/embedded/main.bone
+    ${CMAKE_CURRENT_SOURCE_DIR}/compiler/embedded/bone.package)
+# Both bone and bone_compiler_module need A: a target of its own keeps a
+# parallel make from building it twice.
+add_custom_target(bone_stage_a DEPENDS ${BONE_STAGE_A})
+add_custom_target(bone_compiler_module DEPENDS ${BONE_STAGE_B})
+add_dependencies(bone_compiler_module bone_stage_a)
+add_dependencies(bone bone_stage_a)
+# bone_embed_compiler(<target> <module>): <target> embeds the compiler module
+# and Wasmtime's compilation of it, made beside the stages.
+function(bone_embed_compiler target module)
+    set(compiled ${BONE_STAGES}/${target}.cwasm)
+    add_custom_command(OUTPUT ${compiled}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${BONE_STAGES}
+        COMMAND bone_serialize_compiler ${module} ${compiled}
+        DEPENDS bone_serialize_compiler ${module}
+        COMMENT "Compiling the compiler of ${target} with Wasmtime"
+        VERBATIM)
+    set(source ${CMAKE_CURRENT_BINARY_DIR}/generated/${target}_embedded_compiler.c)
+    file(WRITE ${source}.in
+        "#define BONE_EMBEDDED_COMPILER_MODULE \"${module}\"\n"
+        "#define BONE_EMBEDDED_COMPILER_SERIALIZED \"${compiled}\"\n"
+        "#include \"${CMAKE_CURRENT_SOURCE_DIR}/src/embedded_compiler.c\"\n")
+    configure_file(${source}.in ${source} COPYONLY)
+    set_source_files_properties(${source} PROPERTIES OBJECT_DEPENDS "${module};${compiled}")
+    target_sources(${target} PRIVATE ${source})
+endfunction()
+bone_embed_compiler(bone ${BONE_STAGE_E})
 
 include(CTest)
 
 if(BUILD_TESTING)
+    # The tests run B, the compiler as a program.
+    add_custom_target(bone_test_modules ALL)
+    add_dependencies(bone_test_modules bone_compiler_module)
     # The program corpus runner (tests/programs/run.py) needs Python.
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
-    # Labels: `unit` (C tests of the library), `cli` (scripts driving `bone`),
-    # `wasm` (needs the Wasm backend), plus `slow` for what takes minutes in a
-    # Debug build: the scripts that run Bone programs many times, in a build
-    # without the Wasm backend. `ctest -LE slow` is the everyday run; a Wasm
-    # build has no `slow` tests.
     # Timeouts are in seconds; sanitizer builds keep their historical allowance.
     if(BONE_ENABLE_SANITIZERS)
         set(BONE_TEST_TIMEOUT 180)
     else()
         set(BONE_TEST_TIMEOUT 120)
     endif()
-    set(BONE_SLOW_TEST_TIMEOUT 1800)
 
-    # bone_add_test(<name> LABELS <label>... COMMAND <command> [<arg>...])
+    # bone_add_test(<name> COMMAND <command> [<arg>...])
     function(bone_add_test name)
-        cmake_parse_arguments(PARSE_ARGV 1 arg "" "" "LABELS;COMMAND")
-        if(arg_UNPARSED_ARGUMENTS OR NOT arg_LABELS OR NOT arg_COMMAND)
-            message(FATAL_ERROR "bone_add_test(${name}) requires LABELS and COMMAND")
+        cmake_parse_arguments(PARSE_ARGV 1 arg "" "" "COMMAND")
+        if(arg_UNPARSED_ARGUMENTS OR NOT arg_COMMAND)
+            message(FATAL_ERROR "bone_add_test(${name}) requires COMMAND")
         endif()
         add_test(NAME ${name} COMMAND ${arg_COMMAND})
-        if("slow" IN_LIST arg_LABELS)
-            set(timeout ${BONE_SLOW_TEST_TIMEOUT})
-        else()
-            set(timeout ${BONE_TEST_TIMEOUT})
-        endif()
-        set_tests_properties(${name} PROPERTIES LABELS "${arg_LABELS}" TIMEOUT ${timeout})
+        set_tests_properties(${name} PROPERTIES TIMEOUT ${BONE_TEST_TIMEOUT})
     endfunction()
 
-    # bone_add_c_test(<name> LABELS <label>... [STEM <stem>] [STRICT])
-    # Builds tests/<stem>_tests.c (stem defaults to the test name) as
-    # bone_<stem>_tests against the compiler library and registers it.
-    function(bone_add_c_test name)
-        cmake_parse_arguments(PARSE_ARGV 1 arg "STRICT" "STEM" "LABELS")
-        if(arg_UNPARSED_ARGUMENTS)
-            message(FATAL_ERROR "bone_add_c_test(${name}): unexpected ${arg_UNPARSED_ARGUMENTS}")
-        endif()
-        if(NOT arg_STEM)
-            set(arg_STEM ${name})
-        endif()
-        set(target bone_${arg_STEM}_tests)
-        add_executable(${target} tests/${arg_STEM}_tests.c)
-        target_link_libraries(${target} PRIVATE bone_compiler)
-        target_compile_definitions(${target} PRIVATE
-            BONE_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
-        if(arg_STRICT)
-            bone_configure_target(${target} STRICT)
-        else()
-            bone_configure_target(${target})
-        endif()
-        bone_add_test(${name} LABELS ${arg_LABELS} COMMAND ${target})
-    endfunction()
-
-    foreach(unit_test
-        frontend compilation formatter sema typecheck effectcheck contract package
-        ir interpreter inspection)
-        bone_add_c_test(${unit_test} LABELS unit)
-    endforeach()
-    bone_add_c_test(test_declarations STEM test_declaration LABELS unit)
-    bone_add_c_test(sha256 LABELS unit STRICT)
-
-    if(BONE_ENABLE_WASM_BACKEND)
-        if(UNIX)
-            bone_add_test(wasm_backend_config_rejections LABELS wasm
-                COMMAND ${CMAKE_COMMAND}
-                    -DBONE_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
-                    -DBONE_CMAKE_GENERATOR=${CMAKE_GENERATOR}
-                    -DBONE_SHARED_LIBRARY_PREFIX=${CMAKE_SHARED_LIBRARY_PREFIX}
-                    -DBONE_SHARED_LIBRARY_SUFFIX=${CMAKE_SHARED_LIBRARY_SUFFIX}
-                    -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/wasm_backend_config_rejections
-                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_backend_config_rejections.cmake)
-        endif()
+    if(UNIX)
+        bone_add_test(wasm_backend_config_rejections
+            COMMAND ${CMAKE_COMMAND}
+                -DBONE_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+                -DBONE_CMAKE_GENERATOR=${CMAKE_GENERATOR}
+                -DBONE_SHARED_LIBRARY_PREFIX=${CMAKE_SHARED_LIBRARY_PREFIX}
+                -DBONE_SHARED_LIBRARY_SUFFIX=${CMAKE_SHARED_LIBRARY_SUFFIX}
+                -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/wasm_backend_config_rejections
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_backend_config_rejections.cmake)
     endif()
 
     if(UNIX)
@@ -282,16 +207,16 @@ if(BUILD_TESTING)
 
     set(BONE_TESTS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 
-    bone_add_test(cli_valid LABELS cli COMMAND bone check ${BONE_TESTS_DIR}/valid.bone)
-    bone_add_test(cli_mutable LABELS cli COMMAND bone check ${BONE_TESTS_DIR}/mutable.bone)
-    bone_add_test(cli_package_valid LABELS cli
+    bone_add_test(cli_valid COMMAND bone check ${BONE_TESTS_DIR}/valid.bone)
+    bone_add_test(cli_mutable COMMAND bone check ${BONE_TESTS_DIR}/mutable.bone)
+    bone_add_test(cli_package_valid
         COMMAND bone check ${BONE_TESTS_DIR}/packages/valid)
-    bone_add_test(cli_package_mutable LABELS cli
+    bone_add_test(cli_package_mutable
         COMMAND bone check ${BONE_TESTS_DIR}/packages/mutable)
 
     # bone_add_check_invalid_test(<name> <path under tests/> <expected diagnostic code>)
     function(bone_add_check_invalid_test name source expected_code)
-        bone_add_test(${name} LABELS cli
+        bone_add_test(${name}
             COMMAND ${CMAKE_COMMAND}
                 -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
                 -DBONE_SOURCE=${BONE_TESTS_DIR}/${source}
@@ -302,7 +227,7 @@ if(BUILD_TESTING)
     bone_add_check_invalid_test(cli_package_missing_import packages/missing_import BONE-RESOLVE-008)
     bone_add_check_invalid_test(cli_package_duplicate packages/duplicate BONE-RESOLVE-001)
     # Path dependencies between packages: tests/packages/dependencies.
-    bone_add_test(cli_dependency_transitive_build LABELS cli
+    bone_add_test(cli_dependency_transitive_build
         COMMAND bone check ${BONE_TESTS_DIR}/packages/dependencies/middle)
     bone_add_check_invalid_test(cli_dependency_private
         packages/dependencies/private BONE-RESOLVE-010)
@@ -316,7 +241,7 @@ if(BUILD_TESTING)
         packages/dependencies/coherence BONE-TYPE-040)
     # bone_add_load_error_test(<name> <package under tests/packages/dependencies> <message regex>)
     function(bone_add_load_error_test name package expected_message)
-        bone_add_test(${name} LABELS cli
+        bone_add_test(${name}
             COMMAND ${CMAKE_COMMAND}
                 -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
                 -DBONE_SOURCE=${BONE_TESTS_DIR}/packages/dependencies/${package}
@@ -331,6 +256,20 @@ if(BUILD_TESTING)
         "[^\n]*/malformed/bone.package:2: expected 'dependency NAME = \"PATH\"'")
     bone_add_load_error_test(cli_dependency_duplicate_name duplicate_name
         "[^\n]*/duplicate_name/bone.package:2: dependency 'lib' is declared twice")
+    # Package paths through symbolic links and `..`.
+    bone_add_test(cli_package_symbolic_links
+        COMMAND ${CMAKE_COMMAND}
+            -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/package_symbolic_links
+            -P ${BONE_TESTS_DIR}/packages/test_symbolic_links.cmake)
+    # Boundaries at the command line: tests/packages/boundaries.
+    bone_add_test(cli_boundaries
+        COMMAND ${CMAKE_COMMAND}
+            -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
+            -DFIXTURE_DIR=${BONE_TESTS_DIR}/packages/boundaries
+            -DPROGRAMS_DIR=${BONE_TESTS_DIR}/programs
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/boundaries_cli_work
+            -P ${BONE_TESTS_DIR}/packages/boundaries/test_boundaries_cli.cmake)
     bone_add_check_invalid_test(cli_invalid invalid.bone BONE-PARSE-004)
     bone_add_check_invalid_test(cli_unresolved unresolved.bone BONE-RESOLVE-002)
     bone_add_check_invalid_test(cli_type_error invalid_type.bone BONE-TYPE-002)
@@ -338,15 +277,9 @@ if(BUILD_TESTING)
     bone_add_check_invalid_test(cli_authority_error invalid_authority.bone BONE-EFFECT-010)
     bone_add_check_invalid_test(cli_ownership_error invalid_ownership.bone BONE-OWNERSHIP-001)
     bone_add_check_invalid_test(cli_borrow_error invalid_borrow.bone BONE-OWNERSHIP-002)
-    bone_add_test(cli_diagnostic_limit LABELS cli
-        COMMAND ${CMAKE_COMMAND}
-            -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
-            -DWASM_ENABLED=${BONE_ENABLE_WASM_BACKEND}
-            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/diagnostic_limit_cli
-            -P ${BONE_TESTS_DIR}/diagnostic_limit_cli.cmake)
 
     foreach(formatter_cli_case stdout check commas rewrite malformed_directory symlink exclusive_options)
-        bone_add_test(formatter_cli_${formatter_cli_case} LABELS cli
+        bone_add_test(formatter_cli_${formatter_cli_case}
             COMMAND ${CMAKE_COMMAND}
                 -DCASE=${formatter_cli_case}
                 -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
@@ -355,16 +288,18 @@ if(BUILD_TESTING)
                 -P ${BONE_TESTS_DIR}/formatter_cli/test_formatter_cli.cmake)
     endforeach()
     # The examples, the prelude and the Bone compiler are in canonical form.
-    bone_add_test(formatter_canonical_examples LABELS cli
+    bone_add_test(formatter_canonical_examples
         COMMAND $<TARGET_FILE:bone> fmt --check ${CMAKE_CURRENT_SOURCE_DIR}/examples)
     # examples/lexer has its own manifest, so checking examples/ stops at it.
-    bone_add_test(formatter_canonical_lexer_example LABELS cli
+    bone_add_test(formatter_canonical_lexer_example
         COMMAND $<TARGET_FILE:bone> fmt --check ${CMAKE_CURRENT_SOURCE_DIR}/examples/lexer)
-    bone_add_test(formatter_canonical_compiler LABELS cli
+    bone_add_test(formatter_canonical_compiler
         COMMAND $<TARGET_FILE:bone> fmt --check ${CMAKE_CURRENT_SOURCE_DIR}/compiler)
-    bone_add_test(formatter_canonical_prelude LABELS cli
-        COMMAND $<TARGET_FILE:bone> fmt --check ${CMAKE_CURRENT_SOURCE_DIR}/src/prelude.bone)
-    bone_add_test(test_cli LABELS cli
+    bone_add_test(formatter_canonical_embedded
+        COMMAND $<TARGET_FILE:bone> fmt --check ${CMAKE_CURRENT_SOURCE_DIR}/compiler/embedded)
+    bone_add_test(formatter_canonical_prelude
+        COMMAND $<TARGET_FILE:bone> fmt --check ${CMAKE_CURRENT_SOURCE_DIR}/prelude/prelude.bone)
+    bone_add_test(test_cli
         COMMAND ${CMAKE_COMMAND}
             -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
             -DFIXTURE_DIR=${BONE_TESTS_DIR}/test_cli
@@ -372,154 +307,161 @@ if(BUILD_TESTING)
             -DRUN_NONZERO_FIXTURE=${BONE_TESTS_DIR}/run_cli/exit_42.bone
             -DCLI_IO_HELPER=${BONE_CLI_IO_HELPER}
             -P ${BONE_TESTS_DIR}/test_cli/test_test_cli.cmake)
-    if(BONE_ENABLE_WASM_BACKEND)
-        bone_add_test(run_module_cli LABELS cli wasm
-            COMMAND ${CMAKE_COMMAND}
-                -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
-                -DFIXTURE_DIR=${BONE_TESTS_DIR}/run_cli
-                -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/run_module_cli
-                -P ${BONE_TESTS_DIR}/run_cli/test_run_module.cmake)
-    endif()
-    bone_add_test(run_cli LABELS cli
+    bone_add_test(run_module_cli
+        COMMAND ${CMAKE_COMMAND}
+            -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
+            -DFIXTURE_DIR=${BONE_TESTS_DIR}/run_cli
+            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/run_module_cli
+            -P ${BONE_TESTS_DIR}/run_cli/test_run_module.cmake)
+    bone_add_test(run_cli
         COMMAND ${CMAKE_COMMAND}
             -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
             -DFIXTURE_DIR=${BONE_TESTS_DIR}/run_cli
             -P ${BONE_TESTS_DIR}/run_cli/test_run_cli.cmake)
-    bone_add_test(contracts_cli LABELS cli
+    bone_add_test(contracts_cli
         COMMAND ${CMAKE_COMMAND}
             -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
             -DREPO_DIR=${CMAKE_CURRENT_SOURCE_DIR}
             -DFIXTURE_DIR=${BONE_TESTS_DIR}/contracts_cli
             -P ${BONE_TESTS_DIR}/contracts_cli/test_contracts_cli.cmake)
-    bone_add_test(diff_cli LABELS cli
+    bone_add_test(diff_cli
         COMMAND ${CMAKE_COMMAND}
             -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
             -DREPO_DIR=${CMAKE_CURRENT_SOURCE_DIR}
             -DFIXTURE_DIR=${BONE_TESTS_DIR}/diff_cli
             -P ${BONE_TESTS_DIR}/diff_cli/test_diff_cli.cmake)
-    bone_add_test(patch_cli LABELS cli
+    bone_add_test(patch_cli
         COMMAND ${CMAKE_COMMAND}
             -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
             -DFIXTURE_DIR=${BONE_TESTS_DIR}/patch_cli
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/patch_cli_work
             -P ${BONE_TESTS_DIR}/patch_cli/test_patch_cli.cmake)
-    bone_add_test(merge_cli LABELS cli
+    bone_add_test(merge_cli
         COMMAND ${CMAKE_COMMAND}
             -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
             -DFIXTURE_DIR=${BONE_TESTS_DIR}/merge_cli
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/merge_cli_work
             -P ${BONE_TESTS_DIR}/merge_cli/test_merge_cli.cmake)
-    bone_add_test(merge_git LABELS cli
+    bone_add_test(merge_git
         COMMAND ${CMAKE_COMMAND}
             -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
             -DFIXTURE_DIR=${BONE_TESTS_DIR}/merge_cli
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/merge_git_work
             -P ${BONE_TESTS_DIR}/merge_cli/test_merge_git.cmake)
-    bone_add_test(inspection_cli LABELS cli
+    bone_add_test(inspection_cli
         COMMAND ${CMAKE_COMMAND}
             -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
             -DSOURCE_FILE=${BONE_TESTS_DIR}/valid.bone
             -DINVALID_FILE=${BONE_TESTS_DIR}/invalid.bone
             -P ${BONE_TESTS_DIR}/inspection_cli/test_inspection_cli.cmake)
-    bone_add_test(e6_conformance LABELS cli
+    bone_add_test(e6_conformance
         COMMAND ${CMAKE_COMMAND}
             -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
             -DPACKAGE_DIR=${BONE_TESTS_DIR}/conformance/e6
             -P ${BONE_TESTS_DIR}/conformance/test_e6_conformance.cmake)
 
-    # The program corpus: language behavior, checked on both back ends. Each
-    # corpus test runs `bone` in BONE_TEST_JOBS worker processes and tells CTest
-    # so, so `ctest -j N` does not run it alongside N other tests. In a Wasm
-    # build programs_wasm checks every interpreter run against its expected
-    # output before comparing the module with it, so it replaces
-    # programs_interpreter there.
+    # The program corpus: language behavior. programs_wasm checks every run
+    # against its expected output: each program is built once by the
+    # embedded compiler and its module run. Each corpus test runs `bone` in
+    # BONE_TEST_JOBS worker processes and tells CTest so, so `ctest -j N` does
+    # not run it alongside N other tests.
     cmake_host_system_information(RESULT BONE_HOST_CORES QUERY NUMBER_OF_LOGICAL_CORES)
     set(BONE_TEST_JOBS ${BONE_HOST_CORES} CACHE STRING
         "Worker processes the program corpus tests use")
-    if(BONE_ENABLE_WASM_BACKEND)
-        set(BONE_CORPUS_TESTS programs_wasm)
-        # Both modules, without and with Binaryen's optimizer (`-O`), against
-        # one interpreter run.
-        bone_add_test(programs_wasm LABELS cli wasm
-            COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/run.py
-                --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} --wasm --wasm-optimized)
-    else()
-        set(BONE_CORPUS_TESTS programs_interpreter)
-        bone_add_test(programs_interpreter LABELS cli
-            COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/run.py
-                --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS})
-    endif()
+    bone_add_test(programs_wasm
+        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/run.py
+            --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS})
+    # The seed is a second opinion (tests/seed_differs.py): bone_seed is bone
+    # with the seed embedded instead of E. programs_seed holds its runs of the
+    # corpus to the same expected outputs, and seed_diagnostics compares what
+    # the two say of compiler/, but for the differences
+    # tests/seed-differs.txt lists.
+    add_executable(bone_seed src/main.c)
+    target_link_libraries(bone_seed PRIVATE bone_cli)
+    bone_configure_target(bone_seed)
+    bone_embed_compiler(bone_seed ${BONE_SEED})
+    bone_add_test(programs_seed
+        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/run.py
+            --bone $<TARGET_FILE:bone_seed> --seed --jobs ${BONE_TEST_JOBS})
+    bone_add_test(seed_diagnostics
+        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/seed_diagnostics.py
+            --bone $<TARGET_FILE:bone> --seed $<TARGET_FILE:bone_seed> --jobs ${BONE_TEST_JOBS})
+    # B, the compiler as a program, runs the comparisons of compiler/.
+    set(BONE_COMPILER_MODULE --module ${BONE_STAGE_B})
+    # The bootstrap's checks (docs/design/bone-wasm-backend.md, section 7):
+    # the fixed point, B = C, which bone builds from compiler/; and the seed reproduces
+    # itself, A = seed, when seed/source.sha256 matches the sources.
+    bone_add_test(bootstrap_fixed_point
+        COMMAND ${CMAKE_COMMAND}
+            -DBONE_EXECUTABLE=$<TARGET_FILE:bone>
+            -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+            -DSTAGE_B=${BONE_STAGE_B}
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/bootstrap_fixed_point
+            -P ${BONE_TESTS_DIR}/bootstrap/fixed_point.cmake)
+    # Nobody but the embedded module gets PackagePaths and ProbeModules from
+    # the host.
+    bone_add_test(host_capabilities
+        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/bootstrap/host_capabilities.py
+            --bone $<TARGET_FILE:bone> ${BONE_COMPILER_MODULE} --embedded ${BONE_STAGE_E})
+    # Functions of a fixture package called on given inputs. The module it is
+    # given shows that the compiler as a program runs none.
+    bone_add_test(probes
+        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/probes/probes.py
+            --bone $<TARGET_FILE:bone> ${BONE_COMPILER_MODULE})
+    bone_add_test(bootstrap_seed
+        COMMAND ${CMAKE_COMMAND}
+            -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+            -DSTAGE_A=${BONE_STAGE_A}
+            -P ${BONE_TESTS_DIR}/bootstrap/seed.cmake)
+    set_tests_properties(bootstrap_seed PROPERTIES
+        SKIP_REGULAR_EXPRESSION "the seed was built from other sources")
     # The JavaScript host (host/bone.mjs) runs some corpus programs' built modules
     # under Node, when Node is installed.
     find_program(BONE_NODE_EXECUTABLE node)
-    if(BONE_ENABLE_WASM_BACKEND AND BONE_NODE_EXECUTABLE)
-        bone_add_test(programs_js_host LABELS cli wasm
+    if(BONE_NODE_EXECUTABLE)
+        bone_add_test(programs_js_host
             COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/js_host.py
                 --bone $<TARGET_FILE:bone> --node ${BONE_NODE_EXECUTABLE})
     endif()
-    # The scripts below run a Bone program many times: in a Wasm build they
-    # build it once and run the module, with many inputs to a run and runs
-    # in BONE_TEST_JOBS worker processes, as the corpus tests do. In a build
-    # without the Wasm backend they interpret it and take minutes, so they
-    # are `slow` there.
-    if(BONE_ENABLE_WASM_BACKEND)
-        set(BONE_EXAMPLE_WASM --wasm)
-        set(BONE_EXAMPLE_LABELS cli)
-        set(BONE_COMPILER_LABELS cli wasm)
-        set(BONE_COMPILER_MODULE --module ${CMAKE_CURRENT_BINARY_DIR}/compiler.wasm)
-        # compiler/ built once with -O (1.5-3x faster to run) for the
-        # comparisons, whenever one of them runs.
-        bone_add_test(compiler_module LABELS cli wasm
-            COMMAND bone build -O ${CMAKE_CURRENT_SOURCE_DIR}/compiler
-                -o ${CMAKE_CURRENT_BINARY_DIR}/compiler.wasm)
-        set_tests_properties(compiler_module PROPERTIES FIXTURES_SETUP compiler_module)
-    else()
-        set(BONE_EXAMPLE_WASM "")
-        set(BONE_EXAMPLE_LABELS cli slow)
-        set(BONE_COMPILER_LABELS cli slow)
-        set(BONE_COMPILER_MODULE "")
-    endif()
-    # examples/lexer, which counts tokens with the Bone lexer of compiler/,
-    # against the C lexer on every corpus file.
-    add_executable(bone_lexer_counts tests/lexer_counts.c)
-    target_link_libraries(bone_lexer_counts PRIVATE bone_compiler)
-    bone_configure_target(bone_lexer_counts)
-    bone_add_test(lexer_example_tests LABELS cli
+    # The scripts below run a Bone program many times: they build it once and
+    # run the module, with many inputs to a run and runs in BONE_TEST_JOBS
+    # worker processes, as the corpus tests do.
+    # examples/lexer, which counts tokens with the lexer of compiler/, on a
+    # 1 MB input.
+    bone_add_test(lexer_example_tests
         COMMAND bone test ${CMAKE_CURRENT_SOURCE_DIR}/examples/lexer)
-    bone_add_test(lexer_example LABELS ${BONE_EXAMPLE_LABELS}
+    bone_add_test(lexer_example
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/lexer_example.py
-            --bone $<TARGET_FILE:bone> --counts $<TARGET_FILE:bone_lexer_counts>
-            --jobs ${BONE_TEST_JOBS} ${BONE_EXAMPLE_WASM})
-    # compiler/, the front end in Bone, against bone fmt and the C parser's
-    # diagnostics on every corpus file.
-    bone_add_test(compiler_tests LABELS cli
+            --bone $<TARGET_FILE:bone>)
+    bone_add_test(compiler_embedded
+        COMMAND bone check ${CMAKE_CURRENT_SOURCE_DIR}/compiler/embedded)
+    bone_add_test(compiler_tests
         COMMAND bone test ${CMAKE_CURRENT_SOURCE_DIR}/compiler)
-    bone_add_test(compiler_front_end LABELS ${BONE_COMPILER_LABELS}
+    # The recorded verdicts (tests/recorded.py): what the parser and the
+    # formatter (compiler_front_end) and every check (compiler_checks) must
+    # say of the corpus and of altered copies of it. The C front end recorded
+    # them, and tests/amend_verdicts.py amends them; no test writes one.
+    bone_add_test(compiler_front_end
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/compiler_front_end.py
             --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} ${BONE_COMPILER_MODULE})
-    # Its resolver and type checker against the C compiler's diagnostics on
-    # every corpus file and package and altered copies, and against the
-    # references and types `bone inspect` lists.
-    bone_add_test(compiler_checks LABELS ${BONE_COMPILER_LABELS}
+    bone_add_test(compiler_checks
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/compiler_checks.py
             --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} ${BONE_COMPILER_MODULE})
-    if(BONE_ENABLE_WASM_BACKEND)
-        set_tests_properties(compiler_front_end compiler_checks PROPERTIES
-            FIXTURES_REQUIRED compiler_module)
-    endif()
+    # Broken programs, which the compiler must reject or build
+    # (tests/fuzz_compiler.py); CI runs more of them.
+    bone_add_test(compiler_fuzz
+        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/fuzz_compiler.py
+            --bone $<TARGET_FILE:bone> --jobs ${BONE_TEST_JOBS} ${BONE_COMPILER_MODULE}
+            --runs 500 --failures ${CMAKE_CURRENT_BINARY_DIR}/fuzz-failures)
     # examples/json, a JSON formatter in Bone, against Python's json module on
     # a 4 MB generated document.
-    bone_add_test(json_example LABELS ${BONE_EXAMPLE_LABELS}
+    bone_add_test(json_example
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/json_example.py
-            --bone $<TARGET_FILE:bone> ${BONE_EXAMPLE_WASM})
-    set_tests_properties(lexer_example compiler_front_end compiler_checks PROPERTIES
-        PROCESSORS ${BONE_TEST_JOBS})
-    if(BONE_ENABLE_WASM_BACKEND)
-        # Fast on an idle machine, but give a loaded one room.
-        set_tests_properties(lexer_example compiler_front_end compiler_checks json_example
-            PROPERTIES TIMEOUT 900)
-    endif()
-    # Its time grows with every new case; give it room beyond the unit-test limit.
-    set_tests_properties(${BONE_CORPUS_TESTS} PROPERTIES
-        PROCESSORS ${BONE_TEST_JOBS} TIMEOUT 900)
+            --bone $<TARGET_FILE:bone>)
+    # They run in BONE_TEST_JOBS processes; fast on an idle machine, but give
+    # a loaded one room.
+    set_tests_properties(programs_wasm programs_seed seed_diagnostics
+        compiler_front_end compiler_checks compiler_fuzz PROPERTIES PROCESSORS ${BONE_TEST_JOBS})
+    set_tests_properties(programs_wasm programs_seed seed_diagnostics host_capabilities lexer_example
+        compiler_front_end compiler_checks compiler_fuzz json_example PROPERTIES TIMEOUT 900)
 endif()

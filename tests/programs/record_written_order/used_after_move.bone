@@ -1,0 +1,19 @@
+module programs.record_written_order.used_after_move
+
+record Held {
+    count: Int64,
+    console: capability Console,
+}
+
+function say(console: borrow capability Console, value: Int64) -> Int64 effects { console.write<console> } {
+    console.write("used\n")
+    return value
+}
+
+// The capability is moved by the field written first, though the record
+// declares it last.
+@entry
+public function main(console: capability Console) -> Int64 effects { console.write<console> } {
+    let held = Held { console, count = say(console, 1) }
+    return held.count
+}

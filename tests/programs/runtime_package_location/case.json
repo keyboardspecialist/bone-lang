@@ -1,0 +1,26 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "returns",
+      "args": ["2"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "defect_in_a_subdirectory_file",
+      "args": ["0"],
+      "status": 1,
+      "stdout": "nonnegative\n",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] runtime_package_location/rules/numbers.bone:8:12: integer division by zero\n"
+    },
+    {
+      "name": "call_depth_limit_at_the_call",
+      "args": ["2"],
+      "max_depth": 1,
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-CALL-DEPTH-LIMIT] runtime_package_location/main.bone:8:8: call depth limit exceeded\n"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+module programs.session_data_layer.own_declarations
+
+// A module's own declarations take precedence over the prelude's.
+function length(value: Int64) -> Int64 effects { pure } { return value * 2 }
+function to_text(value: Bool) -> Int64 effects { pure } { return if value { 1 } else { 0 } }
+test "own length" length(21) == 42
+test "own to_text" to_text(true) == 1

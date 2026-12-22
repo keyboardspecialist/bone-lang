@@ -5,25 +5,29 @@
       "name": "unterminated",
       "program": "unterminated.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "literal_text_raw_rejected/unterminated.bone:4:12: error[BONE-LEX-002]: unterminated raw text literal\n"
     },
     {
       "name": "long_delimiter",
       "program": "long_delimiter.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "literal_text_raw_rejected/long_delimiter.bone:4:12: error[BONE-LEX-002]: a raw text literal begins with R\", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('\n"
     },
     {
       "name": "space_in_delimiter",
       "program": "space_in_delimiter.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "literal_text_raw_rejected/space_in_delimiter.bone:4:12: error[BONE-LEX-002]: a raw text literal begins with R\", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('\n"
     },
     {
       "name": "annotation",
       "program": "annotation.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "literal_text_raw_rejected/annotation.bone:3:9: error[BONE-PARSE-001]: an annotation argument is a text in double quotes, not a raw text; found text\n"
     },
     {
       "name": "no_parenthesis",

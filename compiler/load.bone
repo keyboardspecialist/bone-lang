@@ -1,14 +1,16 @@
 module load
 
-use lexer.Diagnostic
+use host.{PackagePaths, Refused}
+use lexer.{Diagnostic, comes_before, hex_byte, ill_formed_byte}
 use parser.parse
-use syntax.File
+use syntax.{File, Span}
 
 /// A source file of a build, parsed.
 public record Source {
-    /// The path diagnostics name it by: below the directory the compiler
-    /// reads, or `<prelude>`.
+    /// Its path below the directory the compiler reads, or `<prelude>`.
     path: Text,
+    /// The path diagnostics name it by (see Naming).
+    shown: Text,
     text: Text,
     bytes: Bytes,
     file: File,
@@ -17,30 +19,83 @@ public record Source {
     package: Int64,
 }
 
-/// A package: its directory, and the packages its manifest names, each with
-/// the name the manifest gives it.
-public record Package { directory: Text, dependencies: List<(Text, Int64)> }
+/// A package: its directory, the packages its manifest names, each with
+/// the name the manifest gives it, and its manifest, when it has one.
+public record Package { directory: Text, shown: Text, dependencies: List<(Text, Int64)>, manifest: Option<Manifest> }
+
+/// A package's manifest, `bone.package`: its path below the directory the
+/// compiler reads, the path diagnostics name it by, its text and its
+/// `confine` and `deny` lines, in order.
+public record Manifest { path: Text, shown: Text, text: Text, bytes: Bytes, boundaries: List<BoundaryLine> }
+
+/// `confine CAPABILITIES to PLACES`, or `deny CAPABILITIES in PLACES` when
+/// confine is false: the line's number, from 1, and its span without the
+/// blanks around it. Spans are offsets into the manifest's text.
+public record BoundaryLine {
+    confine: Bool,
+    number: Int64,
+    span: Span,
+    capabilities: List<BoundaryItem>,
+    places: List<BoundaryItem>,
+}
+
+/// A capability or a place of a boundary line. A capability is `name`
+/// alone (a capability of the prelude, path empty) or `path::name`; a place
+/// is a module `path`, a module and those below it (`path.*`, star), or a
+/// directory (`"path"`, directory, path the span between the quotes).
+public record BoundaryItem { span: Span, path: Span, name: Span, star: Bool, directory: Bool }
 
 /// What `bone check` resolves: the files of the root package in path order,
 /// those of its dependencies, then the prelude, last. A lone file is no
-/// package: its `use` lines are not resolved, as the C compiler does not
-/// resolve them either.
+/// package: its `use` lines are not resolved.
 public record Build { sources: List<Source>, packages: List<Package>, packaged: Bool }
 
 /// A file read, before it is parsed.
-public record Read { path: Text, bytes: Bytes, package: Int64 }
+public record Read { path: Text, shown: Text, bytes: Bytes, package: Int64 }
 
 /// A diagnostic in the source at an index of the build, or -1 for one about
 /// the package as a whole.
 public record Located { source: Int64, diagnostic: Diagnostic }
 
-/// The result of loading: an error that stops the C compiler before it
-/// reports diagnostics, the errors of the lexer and the parser in every file,
-/// or the build.
+/// Diagnostics in source order: by file in package order, the order of the
+/// build's sources, then as comes_before orders them in one file; of those
+/// with the same code, location and message only the first.
+public function located_in_source_order(diagnostics: List<Located>) -> List<Located> effects { pure } {
+    let before = function(first: Located, second: Located) -> Bool {
+        if first.source != second.source { first.source < second.source }
+        else { comes_before(first.diagnostic, second.diagnostic) }
+    }
+    var kept: List<Located> = []
+    for located in sort_by(diagnostics, before) {
+        if length(kept) == 0 || before(kept[length(kept) - 1], located) { kept += [located] }
+    }
+    return kept
+}
+
+/// The result of loading: an error that is no diagnostic, such as a file that
+/// cannot be read, the errors of the lexer and the parser in every file, or
+/// the build.
 public enum Loaded {
     unreadable(message: Text),
     rejected(reads: List<Read>, diagnostics: List<Located>),
     built(build: Build),
+}
+
+/// How a build names its files. path, the path the compiler is given, is
+/// below the directory it reads; shown is that path as the user wrote it. A
+/// file of the root package is named by shown followed by its path below the
+/// package, and the package of a dependency by the path its manifest gives
+/// joined to the name of the package that names it, with `.` and the
+/// components `..` cancels left out. When rooted, the directory the compiler
+/// reads is `/`, a dependency may be at an absolute path, and the host
+/// resolves the path of each package (PackagePaths): path is then the path of
+/// the root package with no symbolic link and no `.` or `..` in it, as the
+/// host resolved it.
+public record Naming { shown: Text, rooted: Bool }
+
+/// The naming of a build named by the path the compiler is given.
+public function plain_naming(path: Text) -> Naming effects { pure } {
+    return Naming { shown = path, rooted = false }
 }
 
 /// The path diagnostics give the prelude.
@@ -56,7 +111,8 @@ function deepest_directory() -> Int64 effects { pure } {
 
 /// The files and packages of a build, found and not yet read.
 record Gathered {
-    paths: List<(Text, Int64)>,
+    /// Each file's path, the path diagnostics name it by and its package.
+    paths: List<(Text, Text, Int64)>,
     packages: List<Package>,
     /// Whether the package at each index is still being loaded, for cycles.
     loading: List<Bool>,
@@ -65,34 +121,55 @@ record Gathered {
 
 /// Loads the package in the directory at path below source, or the lone
 /// file at path, with the dependencies the package's manifest names, as
-/// `bone check` loads it. prelude holds `prelude.bone`, the standard
-/// prelude, which every build includes.
+/// `bone check` loads it, its files named by naming. prelude holds
+/// `prelude.bone`, the standard prelude, which every build includes.
 public function load(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    path: Text) -> Loaded
-effects { filesystem.read<source>, filesystem.read<prelude> }
+    package_paths: borrow capability PackagePaths, path: Text, naming: Naming) -> Loaded
+effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
 {
-    let gathered = try gather(source, path) recover {
+    return load_files(source, prelude, package_paths, path, naming, Option.none)
+}
+
+/// A file given in memory: its path below the directory the compiler
+/// reads, the path diagnostics name it by, and its bytes.
+public record Given { path: Text, shown: Text, bytes: Bytes }
+
+/// Loads as load does; when files are given, they are the files of the
+/// root package, in package order, instead of those in its directory, and
+/// only its manifest and dependencies are read from there. A lone file is
+/// then the one file given.
+public function load_files(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    package_paths: borrow capability PackagePaths, path: Text, naming: Naming, files: Option<List<Given>>) -> Loaded
+effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
+{
+    let gathered = try gather(source, package_paths, path, naming, files) recover {
         message: Text => { return Loaded.unreadable(message) }
     }
     var reads: List<Read> = []
-    for (file, package) in gathered.paths {
-        let bytes = try source.read_bytes(file) recover {
-            _: FileError => { return Loaded.unreadable("cannot read '" + file + "'") }
+    var given_index = 0
+    for (file, shown, package) in gathered.paths {
+        if package == 0 && files is some(given) {
+            reads += [Read { path = file, shown, bytes = given[given_index].bytes, package }]
+            given_index += 1
+            continue
         }
-        reads += [Read { path = file, bytes, package }]
+        let bytes = try source.read_bytes(file) recover {
+            error: FileError => { return Loaded.unreadable("cannot open '" + shown + "': " + reason(error)) }
+        }
+        reads += [Read { path = file, shown, bytes, package }]
     }
     if gathered.packaged && !(any read in reads { read.package == 0 }) {
         return Loaded.rejected(reads, [Located {
             source = -1,
             diagnostic = Diagnostic {
-                code = "BONE-PACKAGE-001", start = 0, message = "package contains no .bone source files",
+                code = "BONE-PACKAGE-001", start = 0, end = 0, message = "package contains no .bone source files",
             },
         }])
     }
     let standard = try prelude.read_bytes("prelude.bone") recover {
         _: FileError => { return Loaded.unreadable("cannot read the prelude") }
     }
-    reads += [Read { path = prelude_path(), bytes = standard, package = -1 }]
+    reads += [Read { path = prelude_path(), shown = prelude_path(), bytes = standard, package = -1 }]
     var sources: List<Source> = []
     var diagnostics: List<Located> = []
     var index = 0
@@ -105,7 +182,7 @@ effects { filesystem.read<source>, filesystem.read<prelude> }
             }
         }
         let some(text) = to_text(read.bytes) else { unreachable }
-        sources += [Source { path = read.path, text, bytes = read.bytes, file, package = read.package }]
+        sources += [Source { path = read.path, shown = read.shown, text, bytes = read.bytes, file, package = read.package }]
         index += 1
     }
     if length(diagnostics) > 0 { return Loaded.rejected(reads, diagnostics) }
@@ -114,99 +191,197 @@ effects { filesystem.read<source>, filesystem.read<prelude> }
 
 /// The files of the package or the file at path, and the packages of the
 /// build.
-function gather(source: borrow capability ReadDirectory, path: Text) -> Gathered
-effects { filesystem.read<source>, fails<Text> }
+function gather(source: borrow capability ReadDirectory, package_paths: borrow capability PackagePaths, path: Text,
+    naming: Naming, files: Option<List<Given>>) -> Gathered
+effects { filesystem.read<source>, package_paths.resolve<package_paths>, fails<Text> }
 {
-    if !valid_path(path) || path == "" { fail "not a path below the directory: '" + path + "'" }
-    let found = try source.kind(path) recover { _: FileError => { fail "cannot inspect '" + path + "'" } }
-    let some(kind) = found else { fail "cannot inspect '" + path + "'" }
-    if kind == EntryKind.file && ends_with(path, ".bone") {
-        return Gathered { paths = [(path, 0)], packages = [], loading = [], packaged = false }
+    let shown = naming.shown
+    if !valid_path(path) || (path == "" && !naming.rooted) { fail "not a path below the directory: '" + shown + "'" }
+    let found = try source.kind(path) recover {
+        error: FileError => { fail "cannot inspect '" + shown + "': " + reason(error) }
     }
-    if kind != EntryKind.directory { fail "not a directory or regular .bone file: '" + path + "'" }
+    let some(kind) = found else { fail "cannot inspect '" + shown + "': " + missing() }
+    // The name the user gave must end in `.bone`, not the one it resolves to.
+    if kind == EntryKind.file && ends_with(shown, ".bone") {
+        if files is some(given) && length(given) == 1 {
+            return Gathered { paths = [(given[0].path, given[0].shown, 0)], packages = [], loading = [], packaged = false }
+        }
+        return Gathered { paths = [(path, shown, 0)], packages = [], loading = [], packaged = false }
+    }
+    if kind != EntryKind.directory { fail "not a directory or regular .bone file: '" + shown + "'" }
     var gathered = Gathered {
         paths = [],
-        packages = [Package { directory = path, dependencies = [] }],
+        packages = [Package { directory = path, shown, dependencies = [], manifest = Option.none }],
         loading = [true],
         packaged = true,
     }
-    for file in sorted(try discover(source, path, deepest_directory())) {
-        try add_path(inout gathered, file, 0)
+    if files is some(given) {
+        for file in given { try add_path(inout gathered, file.path, file.shown, 0) }
+    } else {
+        for (file, named) in sorted_files(try discover(source, path, shown, deepest_directory())) {
+            try add_path(inout gathered, file, named, 0)
+        }
     }
-    try add_dependencies(source, inout gathered, 0, deepest_directory())
+    try add_dependencies(source, package_paths, inout gathered, 0, naming.rooted, deepest_directory())
     return gathered
 }
 
-/// Adds the file at path to the package at index; a file found twice, as
-/// the files of a dependency in a directory of the package that depends on
-/// it without a manifest of its own, is an error.
-function add_path(gathered: inout Gathered, path: Text, package: Int64) -> () effects { fails<Text> } {
-    if any (known, _) in gathered.paths { known == path } { fail "duplicate source file identity: '" + path + "'" }
-    gathered.paths += [(path, package)]
+/// The path of name in directory: with a `/` between them unless directory is
+/// empty or ends with one.
+public function child(directory: Text, name: Text) -> Text effects { pure } {
+    if directory == "" || ends_with(directory, "/") { return directory + name }
+    return directory + "/" + name
 }
 
-/// texts in bytewise order.
-function sorted(texts: List<Text>) -> List<Text> effects { pure } {
-    return sort_by(texts, function(a: Text, b: Text) -> Bool effects { pure } { a < b })
+/// path with `.` and the components `..` cancels left out, and `.` when
+/// nothing is left: a `..` that leads up out of a relative path is kept, one
+/// above `/` left out.
+public function normalized(path: Text) -> Text effects { pure } {
+    let absolute = starts_with(path, "/")
+    var kept: List<Text> = []
+    var cancellable = 0
+    for component in split(path, "/") {
+        if component == "" || component == "." { continue }
+        if component == ".." {
+            if cancellable > 0 {
+                kept = slice(kept, 0, length(kept) - 1)
+                cancellable -= 1
+            } else if !absolute {
+                kept += [component]
+            }
+        } else {
+            kept += [component]
+            cancellable += 1
+        }
+    }
+    let joined = join(kept, "/")
+    if absolute { return "/" + joined }
+    return if joined == "" { "." } else { joined }
 }
 
-/// The `.bone` files in directory and below it, in no particular order: a
-/// directory with a manifest is a package of its own, and a symbolic link
-/// is not followed.
-function discover(source: borrow capability ReadDirectory, directory: Text, depth: Int64) -> List<Text>
+/// Adds the file at path, named shown, to the package at index; a file
+/// found twice, as the files of a dependency in a directory of the package
+/// that depends on it without a manifest of its own, is an error.
+function add_path(gathered: inout Gathered, path: Text, shown: Text, package: Int64) -> () effects { fails<Text> } {
+    if any (known, _, _) in gathered.paths { known == path } { fail "duplicate source file identity: '" + shown + "'" }
+    gathered.paths += [(path, shown, package)]
+}
+
+/// Why the host could not do what a load asked, in the words the C library
+/// gives the errors the host reports as each variant (`strerror`), as the
+/// load errors of `bone check` end.
+function reason(error: FileError) -> Text effects { pure } {
+    return match error {
+        not_found(_) => missing()
+        already_exists(_) => "File exists"
+        not_a_file(_) => "Is a directory"
+        not_a_directory(_) => "Not a directory"
+        symbolic_link(_) => "Too many levels of symbolic links"
+        denied(_) => "Permission denied"
+        too_large(_) => "File too large"
+        other(_, why) => why
+    }
+}
+
+/// What the C library says of a path that does not exist.
+function missing() -> Text effects { pure } {
+    return "No such file or directory"
+}
+
+/// Files, each a path and the path diagnostics name it by, in bytewise
+/// order of their paths.
+function sorted_files(files: List<(Text, Text)>) -> List<(Text, Text)> effects { pure } {
+    return sort_by(files, function(a: (Text, Text), b: (Text, Text)) -> Bool effects { pure } { a.0 < b.0 })
+}
+
+/// The `.bone` files in directory and below it, each with the path
+/// diagnostics name it by, in no particular order: a directory with a
+/// manifest is a package of its own, and a symbolic link is not followed.
+/// shown is the path diagnostics name directory by.
+function discover(source: borrow capability ReadDirectory, directory: Text, shown: Text, depth: Int64) -> List<(Text, Text)>
 effects { filesystem.read<source>, fails<Text> }
 requires { depth >= 0 }
 decreases { depth }
 {
-    if depth == 0 { fail "package directory resource limit exceeded at '" + directory + "'" }
+    if depth == 0 { fail "package directory resource limit exceeded at '" + shown + "'" }
     let entries = try source.entries(directory) recover {
-        _: FileError => { fail "cannot open directory '" + directory + "'" }
+        error: FileError => { fail "cannot open directory '" + shown + "': " + reason(error) }
     }
-    var found: List<Text> = []
+    var found: List<(Text, Text)> = []
     for entry in entries {
-        let path = directory + "/" + entry.name
+        let path = child(directory, entry.name)
+        let named = child(shown, entry.name)
         if entry.kind == EntryKind.directory {
             let manifest = try source.exists(path + "/bone.package") recover {
-                _: FileError => { fail "cannot inspect '" + path + "'" }
+                error: FileError => { fail "cannot inspect '" + named + "': " + reason(error) }
             }
-            if !manifest { found += try discover(source, path, depth - 1) }
+            if !manifest { found += try discover(source, path, named, depth - 1) }
         } else if entry.kind == EntryKind.file && ends_with(entry.name, ".bone") {
-            found += [path]
+            found += [(path, named)]
         }
     }
     return found
 }
 
 /// Adds the packages the manifest of the package at unit names, and theirs,
-/// each before the next line of the manifest, as the C loader does.
-function add_dependencies(source: borrow capability ReadDirectory, gathered: inout Gathered, unit: Int64,
-    budget: Int64) -> ()
-effects { filesystem.read<source>, fails<Text> }
+/// each before the next line of the manifest.
+function add_dependencies(source: borrow capability ReadDirectory, package_paths: borrow capability PackagePaths,
+    gathered: inout Gathered, unit: Int64, rooted: Bool, budget: Int64) -> ()
+effects { filesystem.read<source>, package_paths.resolve<package_paths>, fails<Text> }
 requires { budget >= 0 }
 decreases { budget }
 {
     let directory = gathered.packages[unit].directory
-    let manifest = directory + "/bone.package"
-    let present = try source.exists(manifest) recover {
+    let shown = gathered.packages[unit].shown
+    let manifest_path = child(directory, "bone.package")
+    let manifest = child(shown, "bone.package")
+    let present = try source.exists(manifest_path) recover {
         _: FileError => { fail "cannot read '" + manifest + "'" }
     }
     if present {
-        let text = try source.read_text(manifest) recover {
+        let text = try source.read_text(manifest_path) recover {
             _: FileError => { fail "cannot read '" + manifest + "'" }
         }
+        let bytes = to_bytes(text)
+        var boundaries: List<BoundaryLine> = []
         var number = 0
+        var line_start = 0
         for line in split(text, "\n") {
             number += 1
+            let start = line_start
+            line_start += byte_length(line) + 1
             let at = manifest + ":" + to_text(number) + ": "
-            let some(parsed) = manifest_line(line) else {
-                fail at + "expected 'dependency NAME = \"PATH\"'"
+            let malformed = at + "expected 'dependency NAME = \"PATH\"', "
+                + "'confine CAPABILITIES to PLACES' or 'deny CAPABILITIES in PLACES'"
+            if ill_formed_byte(bytes, start, start + byte_length(line)) is some(wrong) {
+                fail at + "the manifest must be well-formed UTF-8; byte 0x" + hex_byte(bytes[wrong]) + " at column "
+                    + to_text(wrong - start + 1) + " is not"
             }
+            if any index in start .. start + byte_length(line) { bytes[index] == 0 } { fail malformed }
+            let some(boundary) = boundary_line(bytes, start, start + byte_length(line), number) else { fail malformed }
+            if boundary is some(found) {
+                boundaries += [found]
+                continue
+            }
+            let some(parsed) = manifest_line(line) else { fail malformed }
             let some((name, relative)) = parsed else { continue }
             if any (other, _) in gathered.packages[unit].dependencies { other == name } {
                 fail at + "dependency '" + name + "' is declared twice"
             }
-            let some(target) = joined(directory, relative) else {
-                fail at + "dependency '" + name + "' at '" + relative + "' is outside the directory"
+            let named = normalized(if starts_with(relative, "/") { relative } else { child(shown, relative) })
+            let cannot_find = at + "cannot find dependency '" + name + "' at '" + named + "': "
+            var target = ""
+            if rooted {
+                let written = if starts_with(relative, "/") { relative } else { "/" + child(directory, relative) }
+                let value = try package_paths.resolve(written) recover {
+                    refused: Refused => { fail cannot_find + refused.reason }
+                }
+                target = slice(value, 1, byte_length(value))
+            } else {
+                let some(found) = joined(directory, relative) else {
+                    fail at + "dependency '" + name + "' at '" + relative + "' is outside the directory"
+                }
+                target = found
             }
             var existing = -1
             var index = 0
@@ -215,32 +390,40 @@ decreases { budget }
                 index += 1
             }
             if existing >= 0 && gathered.loading[existing] {
-                fail at + "dependency '" + name + "' at '" + target
+                fail at + "dependency '" + name + "' at '" + named
                     + "' forms a cycle: that package depends on this one"
             }
             if existing < 0 {
                 let kind = try source.kind(target) recover {
-                    _: FileError => { fail at + "cannot find dependency '" + name + "' at '" + target + "'" }
+                    error: FileError => {
+                        fail at + "cannot find dependency '" + name + "' at '" + named + "': " + reason(error)
+                    }
                 }
                 let some(found) = kind else {
-                    fail at + "cannot find dependency '" + name + "' at '" + target + "'"
+                    fail at + "cannot find dependency '" + name + "' at '" + named + "': " + missing()
                 }
-                if found != EntryKind.directory {
-                    fail at + "dependency '" + name + "' at '" + target + "' is not a directory"
+                if found == EntryKind.link {
+                    // A symbolic link is followed, as a package's path is.
+                    let _ = try source.entries(target) recover {
+                        _: FileError => { fail at + "dependency '" + name + "' at '" + named + "' is not a directory" }
+                    }
+                } else if found != EntryKind.directory {
+                    fail at + "dependency '" + name + "' at '" + named + "' is not a directory"
                 }
                 if budget == 0 { fail at + "too many packages" }
                 existing = length(gathered.packages)
-                gathered.packages += [Package { directory = target, dependencies = [] }]
+                gathered.packages += [Package { directory = target, shown = named, dependencies = [], manifest = Option.none }]
                 gathered.loading += [true]
-                let files = sorted(try discover(source, target, deepest_directory()))
+                let files = sorted_files(try discover(source, target, named, deepest_directory()))
                 if length(files) == 0 {
-                    fail at + "dependency '" + name + "' at '" + target + "' contains no .bone source files"
+                    fail at + "dependency '" + name + "' at '" + named + "' contains no .bone source files"
                 }
-                for file in files { try add_path(inout gathered, file, existing) }
-                try add_dependencies(source, inout gathered, existing, budget - 1)
+                for (file, file_shown) in files { try add_path(inout gathered, file, file_shown, existing) }
+                try add_dependencies(source, package_paths, inout gathered, existing, rooted, budget - 1)
             }
             gathered.packages[unit].dependencies += [(name, existing)]
         }
+        gathered.packages[unit].manifest = Option.some(Manifest { path = manifest_path, shown = manifest, text, bytes, boundaries })
     }
     gathered.loading[unit] = false
 }
@@ -278,6 +461,153 @@ function manifest_line(line: Text) -> Option<Option<(Text, Text)>> effects { pur
     return Option.some(Option.some((slice(line, name_start, name_end), slice(line, path_start, at))))
 }
 
+/// The `confine` or `deny` line of bytes from start to end, the line numbered
+/// number: none when it is malformed, some(none) when it is another kind of
+/// line.
+function boundary_line(bytes: Bytes, start: Int64, line_end: Int64, number: Int64) -> Option<Option<BoundaryLine>>
+effects { pure }
+{
+    var end = line_end
+    if end > start && bytes[end - 1] == '\r' { end -= 1 }
+    let first = blanks(bytes, start, end)
+    var at = first
+    var confine = true
+    var separator = "to"
+    if keyword_at(bytes, at, end, "confine") {
+        at += 7
+    } else if keyword_at(bytes, at, end, "deny") {
+        confine = false
+        separator = "in"
+        at += 4
+    } else {
+        return Option.some(Option.none)
+    }
+    var last = end
+    while last > first && bytes[last - 1] is ' ' | '\t' decreases { last } { last -= 1 }
+    var capabilities: List<BoundaryItem> = []
+    var places: List<BoundaryItem> = []
+    for part in 0 .. 2 {
+        let for_capabilities = part == 0
+        loop decreases { end - at } {
+            at = blanks(bytes, at, end)
+            if length(capabilities) + length(places) == 256 { return Option.none }
+            let some((item, after)) = boundary_item(bytes, at, end, for_capabilities) else { return Option.none }
+            if for_capabilities { capabilities += [item] } else { places += [item] }
+            at = blanks(bytes, after, end)
+            if at < end && bytes[at] == ',' {
+                at += 1
+                continue
+            }
+            break
+        }
+        if for_capabilities {
+            if !keyword_at(bytes, at, end, separator) { return Option.none }
+            at += 2
+        }
+    }
+    if at != end { return Option.none }
+    return Option.some(Option.some(BoundaryLine {
+        confine,
+        number,
+        span = Span { start = first, end = last },
+        capabilities,
+        places,
+    }))
+}
+
+/// Whether the bytes at at begin with keyword followed by a blank.
+function keyword_at(bytes: Bytes, at: Int64, end: Int64, keyword: Text) -> Bool effects { pure } {
+    let word = to_bytes(keyword)
+    if end - at <= length(word) { return false }
+    for index in 0 .. length(word) {
+        if bytes[at + index] != word[index] { return false }
+    }
+    return bytes[at + length(word)] is ' ' | '\t'
+}
+
+/// The end of the identifier at at, or at when there is none.
+function identifier_end(bytes: Bytes, at: Int64, end: Int64) -> Int64 effects { pure } {
+    if at >= end || !(bytes[at] is '_' | 'a' ..= 'z' | 'A' ..= 'Z') { return at }
+    var index = at
+    while index < end && bytes[index] is '_' | 'a' ..= 'z' | 'A' ..= 'Z' | '0' ..= '9' decreases { end - index } {
+        index += 1
+    }
+    return index
+}
+
+/// The capability (`Name` or `a.b::Name`) when capability, else the place
+/// (`a.b`, `a.b.*` or `"dir"`), at at, and where it ends; none when it is
+/// malformed.
+function boundary_item(bytes: Bytes, at: Int64, end: Int64, for_capabilities: Bool) -> Option<(BoundaryItem, Int64)>
+effects { pure }
+{
+    if !for_capabilities && at < end && bytes[at] == '"' {
+        var close = at + 1
+        while close < end && bytes[close] != '"' decreases { end - close } { close += 1 }
+        if close == end || !directory_valid(bytes, at + 1, close) { return Option.none }
+        return Option.some((BoundaryItem {
+            span = Span { start = at, end = close + 1 },
+            path = Span { start = at + 1, end = close },
+            name = Span { start = at, end = at },
+            star = false,
+            directory = true,
+        }, close + 1))
+    }
+    let segment_end = identifier_end(bytes, at, end)
+    if segment_end == at { return Option.none }
+    var path_end = segment_end
+    var cursor = segment_end
+    var segments = 1
+    var star = false
+    while cursor < end && bytes[cursor] == '.' decreases { end - cursor } {
+        if !for_capabilities && cursor + 1 < end && bytes[cursor + 1] == '*' {
+            star = true
+            cursor += 2
+            break
+        }
+        let next = identifier_end(bytes, cursor + 1, end)
+        if next == cursor + 1 { return Option.none }
+        path_end = next
+        cursor = next
+        segments += 1
+    }
+    var path = Span { start = at, end = path_end }
+    var name = Span { start = at, end = at }
+    if for_capabilities {
+        if cursor + 1 < end && bytes[cursor] == ':' && bytes[cursor + 1] == ':' {
+            let name_end = identifier_end(bytes, cursor + 2, end)
+            if name_end == cursor + 2 { return Option.none }
+            name = Span { start = cursor + 2, end = name_end }
+            cursor = name_end
+        } else {
+            if segments != 1 { return Option.none }
+            path = Span { start = at, end = at }
+            name = Span { start = at, end = path_end }
+        }
+    }
+    return Option.some((BoundaryItem { span = Span { start = at, end = cursor }, path, name, star, directory = false }, cursor))
+}
+
+/// Whether the directory of a boundary from start to end is names
+/// separated by `/`, none of them empty, `.` or `..`.
+function directory_valid(bytes: Bytes, start: Int64, end: Int64) -> Bool effects { pure } {
+    if end == start { return false }
+    var name_start = start
+    for index in start .. end + 1 {
+        if index < end && bytes[index] != '/' {
+            if bytes[index] == 0 || bytes[index] == '\\' { return false }
+            continue
+        }
+        let size = index - name_start
+        if size == 0 || (size == 1 && bytes[name_start] == '.')
+            || (size == 2 && bytes[name_start] == '.' && bytes[name_start + 1] == '.') {
+                return false
+            }
+        name_start = index + 1
+    }
+    return true
+}
+
 /// The offset of the first byte from at on that is not a space or a tab.
 function blanks(bytes: Bytes, at: Int64, end: Int64) -> Int64 effects { pure } {
     var index = at
@@ -286,8 +616,8 @@ function blanks(bytes: Bytes, at: Int64, end: Int64) -> Int64 effects { pure } {
 }
 
 /// The path of relative from directory, with `.` and the components `..`
-/// cancels left out; none when it is absolute or leads outside the
-/// directory the compiler reads.
+/// cancels left out; none when it is absolute or leads outside the directory
+/// the compiler reads, which is not `/`.
 function joined(directory: Text, relative: Text) -> Option<Text> effects { pure } {
     if starts_with(relative, "/") { return Option.none }
     var kept: List<Text> = []

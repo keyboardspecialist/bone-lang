@@ -1,0 +1,705 @@
+@ examples/expense_policy errors
+main.bone:49:17: BONE-RESOLVE-002: unresolved name
+policy.bone:14:20: BONE-RESOLVE-002: unresolved name
+policy.bone:22:27: BONE-RESOLVE-002: unresolved name
+visible_tests.bone:18:25: BONE-RESOLVE-002: unresolved name
+@ examples/expense_policy/main.bone errors
+49:17: BONE-RESOLVE-002: unresolved name
+57:18: BONE-RESOLVE-002: unresolved name
+@ examples/expense_policy/policy.bone errors
+13:20: BONE-RESOLVE-002: unresolved name
+14:20: BONE-RESOLVE-002: unresolved name
+15:16: BONE-RESOLVE-002: unresolved name
+17:16: BONE-RESOLVE-002: unresolved name
+19:16: BONE-RESOLVE-002: unresolved name
+21:16: BONE-RESOLVE-002: unresolved name
+22:27: BONE-RESOLVE-002: unresolved name
+23:16: BONE-RESOLVE-002: unresolved name
+29:16: BONE-RESOLVE-002: unresolved name
+31:19: BONE-RESOLVE-002: unresolved name
+33:20: BONE-RESOLVE-002: unresolved name
+35:20: BONE-RESOLVE-002: unresolved name
+@ examples/expense_policy/visible_tests.bone errors
+18:18: BONE-RESOLVE-002: unresolved name
+18:25: BONE-RESOLVE-002: unresolved name
+@ examples/json errors
+main.bone:39:21: BONE-RESOLVE-002: unresolved name
+read.bone:141:16: BONE-RESOLVE-002: unresolved name
+read.bone:145:13: BONE-RESOLVE-002: unresolved name
+read.bone:149:13: BONE-RESOLVE-002: unresolved name
+read.bone:153:13: BONE-RESOLVE-002: unresolved name
+read.bone:184:16: BONE-RESOLVE-002: unresolved name
+read.bone:193:24: BONE-RESOLVE-002: unresolved name
+read.bone:211:16: BONE-RESOLVE-002: unresolved name
+read.bone:225:24: BONE-RESOLVE-002: unresolved name
+read.bone:374:28: BONE-RESOLVE-002: unresolved name
+read.bone:375:21: BONE-RESOLVE-002: unresolved name
+read.bone:378:12: BONE-RESOLVE-002: unresolved name
+tests.bone:120:12: BONE-RESOLVE-002: unresolved name
+tests.bone:121:12: BONE-RESOLVE-002: unresolved name
+tests.bone:122:12: BONE-RESOLVE-002: unresolved name
+@ examples/json/main.bone errors
+39:21: BONE-RESOLVE-002: unresolved name
+41:26: BONE-RESOLVE-002: unresolved name
+45:19: BONE-RESOLVE-002: unresolved name
+@ examples/json/read.bone errors
+84:12: BONE-RESOLVE-002: unresolved name
+93:40: BONE-RESOLVE-002: unresolved name
+95:36: BONE-RESOLVE-002: unresolved name
+118:43: BONE-RESOLVE-002: unresolved name: the error of a fails line is a value, written as after 'fail' (an enum variant as Type.variant)
+134:69: BONE-RESOLVE-002: unresolved name
+135:18: BONE-RESOLVE-002: unresolved name
+141:16: BONE-RESOLVE-002: unresolved name
+145:13: BONE-RESOLVE-002: unresolved name
+149:13: BONE-RESOLVE-002: unresolved name
+153:13: BONE-RESOLVE-002: unresolved name
+177:18: BONE-RESOLVE-002: unresolved name
+179:17: BONE-RESOLVE-002: unresolved name
+179:54: BONE-RESOLVE-002: unresolved name
+184:16: BONE-RESOLVE-002: unresolved name
+193:24: BONE-RESOLVE-002: unresolved name
+204:18: BONE-RESOLVE-002: unresolved name
+206:17: BONE-RESOLVE-002: unresolved name
+206:54: BONE-RESOLVE-002: unresolved name
+211:16: BONE-RESOLVE-002: unresolved name
+225:24: BONE-RESOLVE-002: unresolved name
+277:57: BONE-RESOLVE-002: unresolved name
+301:44: BONE-RESOLVE-002: unresolved name
+308:47: BONE-RESOLVE-002: unresolved name
+318:45: BONE-RESOLVE-002: unresolved name
+323:60: BONE-RESOLVE-002: unresolved name
+359:76: BONE-RESOLVE-002: unresolved name
+374:28: BONE-RESOLVE-002: unresolved name
+375:21: BONE-RESOLVE-002: unresolved name
+378:12: BONE-RESOLVE-002: unresolved name
+@ examples/json/tests.bone errors
+14:16: BONE-RESOLVE-002: unresolved name
+22:16: BONE-RESOLVE-002: unresolved name
+22:73: BONE-RESOLVE-002: unresolved name
+23:16: BONE-RESOLVE-002: unresolved name
+36:16: BONE-RESOLVE-002: unresolved name
+37:24: BONE-RESOLVE-002: unresolved name
+38:29: BONE-RESOLVE-002: unresolved name
+52:37: BONE-RESOLVE-002: unresolved name
+53:46: BONE-RESOLVE-002: unresolved name
+54:53: BONE-RESOLVE-002: unresolved name
+55:45: BONE-RESOLVE-002: unresolved name
+56:42: BONE-RESOLVE-002: unresolved name
+57:42: BONE-RESOLVE-002: unresolved name
+61:34: BONE-RESOLVE-002: unresolved name
+62:42: BONE-RESOLVE-002: unresolved name
+63:43: BONE-RESOLVE-002: unresolved name
+64:59: BONE-RESOLVE-002: unresolved name
+65:60: BONE-RESOLVE-002: unresolved name
+66:59: BONE-RESOLVE-002: unresolved name
+67:44: BONE-RESOLVE-002: unresolved name
+68:48: BONE-RESOLVE-002: unresolved name
+69:44: BONE-RESOLVE-002: unresolved name
+73:58: BONE-RESOLVE-002: unresolved name
+74:59: BONE-RESOLVE-002: unresolved name
+75:57: BONE-RESOLVE-002: unresolved name
+76:62: BONE-RESOLVE-002: unresolved name
+77:51: BONE-RESOLVE-002: unresolved name
+81:72: BONE-RESOLVE-002: unresolved name
+82:15: BONE-RESOLVE-002: unresolved name
+83:15: BONE-RESOLVE-002: unresolved name
+83:27: BONE-RESOLVE-002: unresolved name
+83:47: BONE-RESOLVE-002: unresolved name
+84:15: BONE-RESOLVE-002: unresolved name
+89:33: BONE-RESOLVE-002: unresolved name
+90:50: BONE-RESOLVE-002: unresolved name
+91:45: BONE-RESOLVE-002: unresolved name
+92:50: BONE-RESOLVE-002: unresolved name
+93:52: BONE-RESOLVE-002: unresolved name
+94:52: BONE-RESOLVE-002: unresolved name
+95:45: BONE-RESOLVE-002: unresolved name
+96:50: BONE-RESOLVE-002: unresolved name
+97:43: BONE-RESOLVE-002: unresolved name
+98:44: BONE-RESOLVE-002: unresolved name
+99:44: BONE-RESOLVE-002: unresolved name
+100:41: BONE-RESOLVE-002: unresolved name
+101:44: BONE-RESOLVE-002: unresolved name
+102:43: BONE-RESOLVE-002: unresolved name
+103:42: BONE-RESOLVE-002: unresolved name
+104:47: BONE-RESOLVE-002: unresolved name
+105:48: BONE-RESOLVE-002: unresolved name
+106:47: BONE-RESOLVE-002: unresolved name
+107:51: BONE-RESOLVE-002: unresolved name
+108:51: BONE-RESOLVE-002: unresolved name
+109:57: BONE-RESOLVE-002: unresolved name
+110:53: BONE-RESOLVE-002: unresolved name
+117:59: BONE-RESOLVE-002: unresolved name
+118:57: BONE-RESOLVE-002: unresolved name
+120:12: BONE-RESOLVE-002: unresolved name
+121:12: BONE-RESOLVE-002: unresolved name
+122:12: BONE-RESOLVE-002: unresolved name
+123:55: BONE-RESOLVE-002: unresolved name
+127:5: BONE-RESOLVE-002: unresolved name
+128:12: BONE-RESOLVE-002: unresolved name
+129:12: BONE-RESOLVE-002: unresolved name
+130:12: BONE-RESOLVE-002: unresolved name
+134:21: BONE-RESOLVE-002: unresolved name
+135:30: BONE-RESOLVE-002: unresolved name
+135:55: BONE-RESOLVE-002: unresolved name
+135:69: BONE-RESOLVE-002: unresolved name
+135:84: BONE-RESOLVE-002: unresolved name
+@follow-on examples/json/write.bone errors
+8:31: BONE-TYPE-009: unresolved declared type
+20:29: BONE-TYPE-009: unresolved declared type
+@follow-on examples/ledger errors
+main.bone:8:25: BONE-TYPE-009: unresolved declared type
+main.bone:34:16: BONE-TYPE-009: unresolved declared type
+main.bone:40:16: BONE-TYPE-009: unresolved declared type
+tests.bone:13:17: BONE-TYPE-013: record literal is missing a required field
+tests.bone:13:17: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Entry
+tests.bone:13:41: BONE-TYPE-013: record literal contains an unknown field
+tests.bone:13:58: BONE-TYPE-013: record literal is missing a required field
+tests.bone:13:58: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Entry
+tests.bone:13:80: BONE-TYPE-013: record literal contains an unknown field
+tests.bone:23:9: BONE-FAIL-006: a recover arm must produce a value of the call's result type or leave the function
+tests.bone:23:9: BONE-FAIL-007: List<Entry> is neither the result type of this call nor one of the error types it can fail with
+tests.bone:24:9: BONE-FAIL-006: a recover arm must produce a value of the call's result type or leave the function
+tests.bone:25:9: BONE-FAIL-006: a recover arm must produce a value of the call's result type or leave the function
+tests.bone:27:5: BONE-TYPE-002: invalid operand types for binary operator
+tests.bone:30:1: BONE-TYPE-004: test body type mismatch: expected Bool, found List<Entry>
+tests.bone:32:9: BONE-FAIL-006: a recover arm must produce a value of the call's result type or leave the function
+tests.bone:32:9: BONE-FAIL-007: List<Entry> is neither the result type of this call nor one of the error types it can fail with
+tests.bone:33:9: BONE-FAIL-006: a recover arm must produce a value of the call's result type or leave the function
+tests.bone:34:9: BONE-FAIL-006: a recover arm must produce a value of the call's result type or leave the function
+tests.bone:39:1: BONE-TYPE-004: test body type mismatch: expected Bool, found List<Entry>
+tests.bone:41:9: BONE-FAIL-006: a recover arm must produce a value of the call's result type or leave the function
+tests.bone:41:9: BONE-FAIL-007: List<Entry> is neither the result type of this call nor one of the error types it can fail with
+tests.bone:42:9: BONE-FAIL-006: a recover arm must produce a value of the call's result type or leave the function
+tests.bone:43:9: BONE-FAIL-006: a recover arm must produce a value of the call's result type or leave the function
+tests.bone:60:9: BONE-TYPE-013: record literal is missing a required field
+tests.bone:60:9: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Entry
+tests.bone:60:33: BONE-TYPE-013: record literal contains an unknown field
+tests.bone:61:9: BONE-TYPE-013: record literal is missing a required field
+tests.bone:61:9: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Entry
+tests.bone:61:33: BONE-TYPE-013: record literal contains an unknown field
+tests.bone:62:9: BONE-TYPE-013: record literal is missing a required field
+tests.bone:62:9: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Entry
+tests.bone:62:33: BONE-TYPE-013: record literal contains an unknown field
+tests.bone:78:9: BONE-TYPE-013: record literal is missing a required field
+tests.bone:78:31: BONE-TYPE-013: record literal contains an unknown field
+tests.bone:79:9: BONE-TYPE-013: record literal is missing a required field
+tests.bone:79:33: BONE-TYPE-013: record literal contains an unknown field
+tests.bone:80:9: BONE-TYPE-013: record literal is missing a required field
+tests.bone:80:31: BONE-TYPE-013: record literal contains an unknown field
+tests.bone:82:12: BONE-TYPE-005: function argument type does not match parameter type
+@ examples/ledger/main.bone errors
+33:23: BONE-RESOLVE-002: unresolved name
+39:21: BONE-RESOLVE-002: unresolved name
+45:17: BONE-RESOLVE-002: unresolved name
+@ examples/ledger/tests.bone errors
+12:23: BONE-RESOLVE-002: unresolved name
+17:23: BONE-RESOLVE-002: unresolved name
+22:21: BONE-RESOLVE-002: unresolved name
+31:21: BONE-RESOLVE-002: unresolved name
+40:21: BONE-RESOLVE-002: unresolved name
+49:23: BONE-RESOLVE-002: unresolved name
+50:19: BONE-RESOLVE-002: unresolved name
+59:19: BONE-RESOLVE-002: unresolved name
+68:5: BONE-RESOLVE-002: unresolved name
+69:12: BONE-RESOLVE-002: unresolved name
+70:12: BONE-RESOLVE-002: unresolved name
+71:12: BONE-RESOLVE-002: unresolved name
+74:27: BONE-RESOLVE-002: unresolved name
+82:5: BONE-RESOLVE-002: unresolved name
+@ examples/unit_price_recovery errors
+main.bone:8:27: BONE-RESOLVE-002: unresolved name
+@ examples/unit_price_recovery/main.bone errors
+8:27: BONE-RESOLVE-002: unresolved name
+@ examples/word_count errors
+tests.bone:77:28: BONE-RESOLVE-002: unresolved name
+tests.bone:78:58: BONE-RESOLVE-002: unresolved name
+tests.bone:79:41: BONE-RESOLVE-002: unresolved name
+tests.bone:87:19: BONE-RESOLVE-002: unresolved name
+tests.bone:88:23: BONE-RESOLVE-002: unresolved name
+tests.bone:89:19: BONE-RESOLVE-002: unresolved name
+tests.bone:92:29: BONE-RESOLVE-002: unresolved name
+@ examples/word_count/main.bone errors
+22:18: BONE-RESOLVE-002: unresolved name
+23:9: BONE-RESOLVE-002: unresolved name
+23:26: BONE-RESOLVE-002: unresolved name
+27:24: BONE-RESOLVE-002: unresolved name
+@ examples/word_count/tests.bone errors
+77:5: BONE-RESOLVE-002: unresolved name
+77:28: BONE-RESOLVE-002: unresolved name
+78:12: BONE-RESOLVE-002: unresolved name
+78:58: BONE-RESOLVE-002: unresolved name
+79:12: BONE-RESOLVE-002: unresolved name
+79:41: BONE-RESOLVE-002: unresolved name
+84:18: BONE-RESOLVE-002: unresolved name
+85:9: BONE-RESOLVE-002: unresolved name
+87:19: BONE-RESOLVE-002: unresolved name
+88:23: BONE-RESOLVE-002: unresolved name
+89:19: BONE-RESOLVE-002: unresolved name
+92:12: BONE-RESOLVE-002: unresolved name
+92:29: BONE-RESOLVE-002: unresolved name
+@ tests/programs/boundary_allowed errors
+src/app.bone:14:5: BONE-RESOLVE-002: unresolved name
+src/app.bone:16:5: BONE-RESOLVE-002: unresolved name
+@ tests/programs/boundary_allowed/src errors
+app.bone:14:5: BONE-RESOLVE-002: unresolved name
+app.bone:16:5: BONE-RESOLVE-002: unresolved name
+@ tests/programs/boundary_allowed/src/app.bone errors
+14:5: BONE-RESOLVE-002: unresolved name
+14:19: BONE-RESOLVE-002: unresolved name
+15:15: BONE-RESOLVE-002: unresolved name
+16:5: BONE-RESOLVE-002: unresolved name
+16:32: BONE-RESOLVE-002: unresolved name
+17:18: BONE-RESOLVE-002: unresolved name
+18:5: BONE-RESOLVE-002: unresolved name
+@ tests/programs/boundary_allowed/src/ui.bone errors
+13:17: BONE-RESOLVE-002: unresolved name
+14:12: BONE-RESOLVE-002: unresolved name
+@ tests/programs/boundary_holding_rejected errors
+src/app.bone:5:37: BONE-TYPE-009: capability qualifies only a direct capability declaration
+src/ui.bone:8:24: BONE-TYPE-009: capability qualifies only a direct capability declaration
+src/ui.bone:12:32: BONE-TYPE-009: capability qualifies only a direct capability declaration
+src/ui.bone:16:30: BONE-TYPE-009: capability qualifies only a direct capability declaration
+src/ui.bone:20:20: BONE-TYPE-009: capability qualifies only a direct capability declaration
+src/ui.bone:37:35: BONE-TYPE-009: capability qualifies only a direct capability declaration
+src/ui.bone:41:28: BONE-TYPE-009: capability qualifies only a direct capability declaration
+@ tests/programs/boundary_holding_rejected/src errors
+app.bone:5:37: BONE-TYPE-009: capability qualifies only a direct capability declaration
+ui.bone:8:24: BONE-TYPE-009: capability qualifies only a direct capability declaration
+ui.bone:12:32: BONE-TYPE-009: capability qualifies only a direct capability declaration
+ui.bone:16:30: BONE-TYPE-009: capability qualifies only a direct capability declaration
+ui.bone:20:20: BONE-TYPE-009: capability qualifies only a direct capability declaration
+ui.bone:37:35: BONE-TYPE-009: capability qualifies only a direct capability declaration
+ui.bone:41:28: BONE-TYPE-009: capability qualifies only a direct capability declaration
+@ tests/programs/boundary_holding_rejected/src/app.bone errors
+6:12: BONE-RESOLVE-002: unresolved name
+@ tests/programs/boundary_holding_rejected/src/ui.bone errors
+21:12: BONE-RESOLVE-002: unresolved name
+25:15: BONE-RESOLVE-002: unresolved name
+30:12: BONE-RESOLVE-002: unresolved name
+30:17: BONE-RESOLVE-002: unresolved name
+42:12: BONE-RESOLVE-002: unresolved name
+46:43: BONE-RESOLVE-002: unresolved name
+46:48: BONE-RESOLVE-002: unresolved name
+54:25: BONE-RESOLVE-002: unresolved name
+54:30: BONE-RESOLVE-002: unresolved name
+57:40: BONE-RESOLVE-002: unresolved name
+@ tests/programs/boundary_manifest_rejected errors
+src/ui.bone:6:27: BONE-TYPE-009: capability qualifies only a direct capability declaration
+@ tests/programs/boundary_manifest_rejected/src errors
+ui.bone:6:27: BONE-TYPE-009: capability qualifies only a direct capability declaration
+@ tests/programs/boundary_manifest_rejected/src/ui.bone errors
+6:27: BONE-TYPE-009: capability qualifies only a direct capability declaration
+@ tests/programs/boundary_places_rejected errors
+src/app.bone:14:16: BONE-RESOLVE-002: unresolved name
+src/ui.bone:13:12: BONE-RESOLVE-002: unresolved name
+@ tests/programs/boundary_places_rejected/src errors
+app.bone:14:16: BONE-RESOLVE-002: unresolved name
+ui.bone:13:12: BONE-RESOLVE-002: unresolved name
+@ tests/programs/boundary_places_rejected/src/app.bone errors
+14:16: BONE-RESOLVE-002: unresolved name
+15:12: BONE-RESOLVE-002: unresolved name
+20:17: BONE-RESOLVE-002: unresolved name
+21:12: BONE-RESOLVE-002: unresolved name
+@ tests/programs/boundary_places_rejected/src/fresh errors
+cut.bone:5:28: BONE-TYPE-009: capability qualifies only a direct capability declaration
+@ tests/programs/boundary_places_rejected/src/legacy errors
+cut.bone:5:29: BONE-TYPE-009: capability qualifies only a direct capability declaration
+@ tests/programs/boundary_places_rejected/src/ui.bone errors
+13:12: BONE-RESOLVE-002: unresolved name
+@ tests/programs/boundary_wildcard_rejected errors
+src/app.bone:5:13: BONE-RESOLVE-002: unresolved name
+@ tests/programs/boundary_wildcard_rejected/src errors
+app.bone:5:13: BONE-RESOLVE-002: unresolved name
+@ tests/programs/boundary_wildcard_rejected/src/app.bone errors
+5:13: BONE-RESOLVE-002: unresolved name
+@ tests/programs/boundary_wildcard_rejected/src/ui.bone errors
+7:13: BONE-RESOLVE-002: unresolved name
+11:23: BONE-RESOLVE-002: unresolved name
+16:37: BONE-RESOLVE-002: unresolved name
+21:18: BONE-RESOLVE-002: unresolved name
+@ tests/programs/cli_package errors
+main.bone:5:12: BONE-RESOLVE-002: unresolved name
+@ tests/programs/cli_package/main.bone errors
+5:12: BONE-RESOLVE-002: unresolved name
+@ tests/programs/conformance_e6 errors
+core.bone:56:20: BONE-RESOLVE-002: unresolved name
+main.bone:7:38: BONE-RESOLVE-002: unresolved name
+main.bone:10:20: BONE-RESOLVE-002: unresolved name
+main.bone:50:26: BONE-RESOLVE-002: unresolved name
+@ tests/programs/conformance_e6/core.bone errors
+44:9: BONE-RESOLVE-002: unresolved name: the error of a fails line is a value, written as after 'fail' (an enum variant as Type.variant)
+46:19: BONE-RESOLVE-002: unresolved name
+47:16: BONE-RESOLVE-002: unresolved name
+47:30: BONE-RESOLVE-002: unresolved name
+47:55: BONE-RESOLVE-002: unresolved name
+50:26: BONE-RESOLVE-002: unresolved name
+52:18: BONE-RESOLVE-002: unresolved name
+56:20: BONE-RESOLVE-002: unresolved name
+61:19: BONE-RESOLVE-002: unresolved name
+@ tests/programs/conformance_e6/main.bone errors
+7:38: BONE-RESOLVE-002: unresolved name
+10:20: BONE-RESOLVE-002: unresolved name
+17:5: BONE-RESOLVE-002: unresolved name
+18:12: BONE-RESOLVE-002: unresolved name
+22:20: BONE-RESOLVE-002: unresolved name
+25:23: BONE-RESOLVE-002: unresolved name
+45:9: BONE-RESOLVE-002: unresolved name
+50:26: BONE-RESOLVE-002: unresolved name
+@ tests/programs/example_expense_policy errors
+main.bone:49:17: BONE-RESOLVE-002: unresolved name
+policy.bone:14:20: BONE-RESOLVE-002: unresolved name
+policy.bone:22:27: BONE-RESOLVE-002: unresolved name
+visible_tests.bone:18:25: BONE-RESOLVE-002: unresolved name
+@ tests/programs/example_expense_policy/main.bone errors
+49:17: BONE-RESOLVE-002: unresolved name
+57:18: BONE-RESOLVE-002: unresolved name
+@ tests/programs/example_expense_policy/policy.bone errors
+13:20: BONE-RESOLVE-002: unresolved name
+14:20: BONE-RESOLVE-002: unresolved name
+15:16: BONE-RESOLVE-002: unresolved name
+17:16: BONE-RESOLVE-002: unresolved name
+19:16: BONE-RESOLVE-002: unresolved name
+21:16: BONE-RESOLVE-002: unresolved name
+22:27: BONE-RESOLVE-002: unresolved name
+23:16: BONE-RESOLVE-002: unresolved name
+29:16: BONE-RESOLVE-002: unresolved name
+31:19: BONE-RESOLVE-002: unresolved name
+33:20: BONE-RESOLVE-002: unresolved name
+35:20: BONE-RESOLVE-002: unresolved name
+@ tests/programs/example_expense_policy/visible_tests.bone errors
+18:18: BONE-RESOLVE-002: unresolved name
+18:25: BONE-RESOLVE-002: unresolved name
+@ tests/programs/example_unit_price_recovery errors
+main.bone:8:27: BONE-RESOLVE-002: unresolved name
+@ tests/programs/example_unit_price_recovery/main.bone errors
+8:27: BONE-RESOLVE-002: unresolved name
+@ tests/programs/failure_package errors
+main.bone:7:32: BONE-RESOLVE-002: unresolved name
+@ tests/programs/failure_package/main.bone errors
+5:16: BONE-RESOLVE-002: unresolved name
+7:32: BONE-RESOLVE-002: unresolved name
+@ tests/programs/files_read_only_root errors
+main.bone:7:31: BONE-RESOLVE-002: unresolved name
+main.bone:9:31: BONE-RESOLVE-002: unresolved name
+@ tests/programs/files_read_only_root/main.bone errors
+7:31: BONE-RESOLVE-002: unresolved name
+9:31: BONE-RESOLVE-002: unresolved name
+@ tests/programs/files_read_only_view errors
+main.bone:8:22: BONE-RESOLVE-002: unresolved name
+main.bone:11:31: BONE-RESOLVE-002: unresolved name
+main.bone:16:31: BONE-RESOLVE-002: unresolved name
+@ tests/programs/files_read_only_view/main.bone errors
+8:22: BONE-RESOLVE-002: unresolved name
+11:31: BONE-RESOLVE-002: unresolved name
+16:31: BONE-RESOLVE-002: unresolved name
+@ tests/programs/formatting_commas errors
+commas.bone:57:9: BONE-RESOLVE-002: unresolved name
+commas.bone:79:12: BONE-RESOLVE-002: unresolved name
+commas.bone:83:8: BONE-RESOLVE-001: duplicate declaration in module
+commas.bone:84:6: BONE-RESOLVE-001: duplicate declaration in module
+commas.bone:85:10: BONE-RESOLVE-001: duplicate declaration in module
+commas.bone:87:29: BONE-RESOLVE-002: unresolved name
+commas.bone:94:10: BONE-RESOLVE-001: duplicate declaration in module
+commas.bone:115:8: BONE-RESOLVE-001: duplicate declaration in module
+commas.bone:119:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:2:5: BONE-RESOLVE-008: import refers to an unknown module
+formatted.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
+formatted.bone:8:5: BONE-RESOLVE-008: import refers to an unknown module
+formatted.bone:67:9: BONE-RESOLVE-002: unresolved name
+formatted.bone:89:12: BONE-RESOLVE-002: unresolved name
+formatted.bone:93:8: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:94:6: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:95:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:97:29: BONE-RESOLVE-002: unresolved name
+formatted.bone:104:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:125:8: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:129:10: BONE-RESOLVE-001: duplicate declaration in module
+imports.bone:2:5: BONE-RESOLVE-008: import refers to an unknown module
+imports.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
+imports.bone:8:5: BONE-RESOLVE-008: import refers to an unknown module
+@ tests/programs/formatting_commas/formatted.bone errors
+67:9: BONE-RESOLVE-002: unresolved name
+89:12: BONE-RESOLVE-002: unresolved name
+93:8: BONE-RESOLVE-001: duplicate declaration in module
+94:6: BONE-RESOLVE-001: duplicate declaration in module
+95:10: BONE-RESOLVE-001: duplicate declaration in module
+97:29: BONE-RESOLVE-002: unresolved name
+104:10: BONE-RESOLVE-001: duplicate declaration in module
+125:8: BONE-RESOLVE-001: duplicate declaration in module
+129:10: BONE-RESOLVE-001: duplicate declaration in module
+@ tests/programs/formatting_commas/imports.bone ok
+@ tests/programs/formatting_layout errors
+formatted.bone:10:18: BONE-RESOLVE-002: unresolved name
+formatted.bone:12:9: BONE-RESOLVE-002: unresolved name
+formatted.bone:61:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:80:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:98:10: BONE-RESOLVE-001: duplicate declaration in module
+formatted.bone:105:12: BONE-RESOLVE-002: unresolved name
+formatted.bone:112:12: BONE-RESOLVE-002: unresolved name
+indentation.bone:42:10: BONE-RESOLVE-001: duplicate declaration in module
+indentation.bone:61:10: BONE-RESOLVE-001: duplicate declaration in module
+indentation.bone:79:10: BONE-RESOLVE-001: duplicate declaration in module
+indentation.bone:86:8: BONE-RESOLVE-002: unresolved name
+indentation.bone:93:8: BONE-RESOLVE-002: unresolved name
+line_ends.bone:4:5: BONE-RESOLVE-008: import refers to an unknown module
+line_ends.bone:8:8: BONE-RESOLVE-001: duplicate declaration in module
+line_ends.bone:12:10: BONE-RESOLVE-001: duplicate declaration in module
+line_ends.bone:14:13: BONE-RESOLVE-002: unresolved name
+line_ends.bone:16:3: BONE-RESOLVE-002: unresolved name
+@ tests/programs/formatting_layout/formatted.bone errors
+10:18: BONE-RESOLVE-002: unresolved name
+12:9: BONE-RESOLVE-002: unresolved name
+61:10: BONE-RESOLVE-001: duplicate declaration in module
+80:10: BONE-RESOLVE-001: duplicate declaration in module
+98:10: BONE-RESOLVE-001: duplicate declaration in module
+105:12: BONE-RESOLVE-002: unresolved name
+112:12: BONE-RESOLVE-002: unresolved name
+@ tests/programs/literal_text_raw errors
+main.bone:31:23: BONE-RESOLVE-002: unresolved name
+main.bone:31:81: BONE-RESOLVE-002: unresolved name
+@ tests/programs/literal_text_raw/main.bone errors
+31:23: BONE-RESOLVE-002: unresolved name
+31:81: BONE-RESOLVE-002: unresolved name
+@ tests/programs/module_grouped_imports errors
+teller.bone:5:8: BONE-RESOLVE-002: unresolved name
+teller.bone:6:16: BONE-RESOLVE-002: unresolved name
+teller.bone:12:12: BONE-RESOLVE-002: unresolved name
+teller.bone:12:49: BONE-RESOLVE-002: unresolved name
+teller.bone:16:12: BONE-RESOLVE-002: unresolved name
+teller.bone:16:49: BONE-RESOLVE-002: unresolved name
+@ tests/programs/module_grouped_imports/main.bone errors
+10:12: BONE-RESOLVE-002: unresolved name
+16:41: BONE-RESOLVE-002: unresolved name
+17:41: BONE-RESOLVE-002: unresolved name
+@ tests/programs/module_grouped_imports/teller.bone errors
+5:8: BONE-RESOLVE-002: unresolved name
+6:16: BONE-RESOLVE-002: unresolved name
+12:12: BONE-RESOLVE-002: unresolved name
+12:49: BONE-RESOLVE-002: unresolved name
+16:12: BONE-RESOLVE-002: unresolved name
+16:49: BONE-RESOLVE-002: unresolved name
+@ tests/programs/module_unimported_names/hidden errors
+main.bone:3:25: BONE-TYPE-009: unresolved declared type
+@ tests/programs/module_unimported_names/hidden/main.bone errors
+3:25: BONE-TYPE-009: unresolved declared type
+@ tests/programs/names_imports/accepted errors
+main.bone:16:35: BONE-RESOLVE-002: unresolved name
+@ tests/programs/names_imports/accepted/main.bone errors
+16:35: BONE-RESOLVE-002: unresolved name
+18:27: BONE-RESOLVE-002: unresolved name
+@ tests/programs/names_rejected errors
+bindings.bone:11:21: BONE-MATCH-003: every alternative binds the same names, but this one does not bind 'r'
+bindings.bone:21:37: BONE-RESOLVE-002: unresolved name
+bindings.bone:25:54: BONE-RESOLVE-002: unresolved name
+bindings.bone:30:12: BONE-RESOLVE-002: unresolved name
+bindings.bone:34:42: BONE-RESOLVE-002: unresolved name
+bindings.bone:38:42: BONE-RESOLVE-003: duplicate name in the same lexical scope
+bindings.bone:46:9: BONE-RESOLVE-002: unresolved name: the error of a fails line is a value, written as after 'fail' (an enum variant as Type.variant)
+bindings.bone:52:28: BONE-RESOLVE-002: unresolved name
+depth.bone:4:12: BONE-RESOLVE-004: expression structure exceeds the semantic traversal limit of 256
+main.bone:5:8: BONE-RESOLVE-001: duplicate declaration in module
+main.bone:8:12: BONE-RESOLVE-002: unresolved name
+main.bone:13:9: BONE-RESOLVE-003: duplicate name in the same lexical scope
+main.bone:20:12: BONE-RESOLVE-002: unresolved name
+main.bone:30:12: BONE-RESOLVE-002: unresolved name
+main.bone:33:15: BONE-RESOLVE-005: duplicate generic parameter name
+main.bone:39:36: BONE-RESOLVE-003: duplicate name in the same lexical scope
+main.bone:47:16: BONE-RESOLVE-002: unresolved name
+primitive_names.bone:3:8: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+primitive_names.bone:7:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+primitive_names.bone:9:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+primitive_names.bone:11:7: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
+@ tests/programs/names_rejected/exact_module ok
+@ tests/programs/names_rejected/exact_module/main.bone ok
+@ tests/programs/package_dependencies errors
+main.bone:31:19: BONE-RESOLVE-002: unresolved name
+ledger/book.bone:9:15: BONE-RESOLVE-002: unresolved name
+ledger/book.bone:11:15: BONE-RESOLVE-002: unresolved name
+@ tests/programs/package_dependencies/ledger errors
+book.bone:9:15: BONE-RESOLVE-002: unresolved name
+book.bone:11:15: BONE-RESOLVE-002: unresolved name
+@ tests/programs/package_dependencies/ledger/book.bone errors
+9:15: BONE-RESOLVE-002: unresolved name
+11:15: BONE-RESOLVE-002: unresolved name
+@ tests/programs/package_dependencies/main.bone errors
+11:16: BONE-RESOLVE-007: unresolved trait in implementation
+17:20: BONE-RESOLVE-007: unresolved trait bound
+21:32: BONE-RESOLVE-002: unresolved name
+21:38: BONE-RESOLVE-002: unresolved name
+21:56: BONE-RESOLVE-002: unresolved name
+28:21: BONE-RESOLVE-002: unresolved name
+30:15: BONE-RESOLVE-002: unresolved name
+30:21: BONE-RESOLVE-002: unresolved name
+31:19: BONE-RESOLVE-002: unresolved name
+@ tests/programs/packages_directory errors
+models/core.bone:10:52: BONE-RESOLVE-002: unresolved name
+models/display.bone:4:16: BONE-RESOLVE-007: unresolved trait in implementation
+models/display.bone:10:27: BONE-RESOLVE-007: unresolved trait bound
+@ tests/programs/packages_directory/main.bone errors
+12:12: BONE-RESOLVE-002: unresolved name
+15:19: BONE-RESOLVE-002: unresolved name
+16:14: BONE-RESOLVE-002: unresolved name
+16:26: BONE-RESOLVE-002: unresolved name
+17:17: BONE-RESOLVE-002: unresolved name
+18:12: BONE-RESOLVE-002: unresolved name
+@ tests/programs/packages_directory/models errors
+core.bone:10:52: BONE-RESOLVE-002: unresolved name
+display.bone:4:16: BONE-RESOLVE-007: unresolved trait in implementation
+display.bone:10:27: BONE-RESOLVE-007: unresolved trait bound
+@ tests/programs/packages_directory/models/core.bone errors
+10:52: BONE-RESOLVE-002: unresolved name
+@ tests/programs/packages_directory/models/display.bone errors
+4:16: BONE-RESOLVE-007: unresolved trait in implementation
+10:27: BONE-RESOLVE-007: unresolved trait bound
+@ tests/programs/packages_directory/services errors
+read.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
+@ tests/programs/packages_directory/services/read.bone errors
+14:36: BONE-TYPE-009: unresolved declared type
+14:50: BONE-TYPE-009: unresolved declared type
+18:45: BONE-TYPE-009: unresolved declared type
+18:66: BONE-TYPE-009: unresolved declared type
+@ tests/programs/resolution_errors/dependency errors
+main.bone:1:8: BONE-RESOLVE-015: module path begins with the name of a dependency of its package
+@ tests/programs/resolution_errors/dependency/main.bone errors
+7:19: BONE-RESOLVE-002: unresolved name
+@ tests/programs/resolution_errors/imports errors
+main.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
+main.bone:4:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+main.bone:5:20: BONE-RESOLVE-012: imported spelling collides with a module declaration
+main.bone:6:5: BONE-RESOLVE-010: imported declaration is private
+main.bone:7:5: BONE-RESOLVE-008: import refers to an unknown module
+@ tests/programs/resolution_errors/imports/main.bone ok
+@ tests/programs/runtime_package_location errors
+main.bone:7:8: BONE-RESOLVE-002: unresolved name
+main.bone:8:27: BONE-RESOLVE-002: unresolved name
+@ tests/programs/runtime_package_location/main.bone errors
+7:8: BONE-RESOLVE-002: unresolved name
+8:27: BONE-RESOLVE-002: unresolved name
+@ tests/programs/session_grouped_imports/empty_group ok
+@ tests/programs/session_grouped_imports/empty_group/main.bone ok
+@ tests/programs/session_grouped_imports/members errors
+main.bone:5:19: BONE-RESOLVE-010: imported declaration is private
+@ tests/programs/session_grouped_imports/members/main.bone ok
+@ tests/programs/syntax_declarations errors
+missing_module.bone:2:1: BONE-PARSE-004: a Bone source file must begin with a module declaration; found record
+rejected.bone:5:1: BONE-PARSE-001: expected a path component after '.'; found function
+rejected.bone:10:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+rejected.bone:14:1: BONE-PARSE-001: expected ',' between entries; found function
+rejected.bone:17:534: BONE-PARSE-010: type nesting exceeds the compiler limit of 256
+rejected.bone:21:1: BONE-PARSE-001: expected a type name; found function
+rejected.bone:24:50: BONE-PARSE-001: expected 'effects' after function return type; found )
+rejected.bone:29:11: BONE-PARSE-001: expected ':' after the parameter name; found identifier
+rejected.bone:38:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
+rejected.bone:43:33: BONE-PARSE-001: expected a type name; found effects
+rejected.bone:50:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier
+rejected.bone:54:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier
+rejected.bone:60:12: BONE-PARSE-028: @intrinsic applies only to a function or to a type the compiler provides
+rejected.bone:63:12: BONE-PARSE-028: @intrinsic applies only to a function or to a type the compiler provides
+rejected.bone:66:34: BONE-PARSE-003: expected a declaration; found =
+rejected.bone:69:17: BONE-PARSE-018: only a function's type parameter may carry a trait bound; found identifier
+rejected.bone:70:24: BONE-PARSE-018: only a function may take an effect-row parameter; found identifier
+rejected.bone:71:18: BONE-PARSE-018: a generic parameter has no default; found =
+rejected.bone:72:24: BONE-PARSE-001: expected a type name; found refined
+rejected.bone:73:29: BONE-PARSE-001: 'using' is not part of Bone; a refined type states its predicate after 'where'; found identifier
+rejected.bone:74:37: BONE-PARSE-001: distinct type declarations cannot have refinement predicates; found where
+rejected.bone:76:1: BONE-PARSE-011: expected a refinement predicate; found type
+rejected.bone:80:21: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+rejected.bone:81:28: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found inout
+rejected.bone:82:26: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+rejected.bone:83:35: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+rejected.bone:85:31: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+rejected.bone:86:51: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+@ tests/programs/syntax_declarations/accepted.bone errors
+19:12: BONE-RESOLVE-001: duplicate declaration in module
+55:42: BONE-RESOLVE-002: unresolved name
+63:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+@ tests/programs/syntax_declarations/imports.bone ok
+@ tests/programs/syntax_declarations/rejected.bone errors
+5:1: BONE-PARSE-001: expected a path component after '.'; found function
+10:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+14:1: BONE-PARSE-001: expected ',' between entries; found function
+17:534: BONE-PARSE-010: type nesting exceeds the compiler limit of 256
+21:1: BONE-PARSE-001: expected a type name; found function
+24:50: BONE-PARSE-001: expected 'effects' after function return type; found )
+29:11: BONE-PARSE-001: expected ':' after the parameter name; found identifier
+38:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
+43:33: BONE-PARSE-001: expected a type name; found effects
+50:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier
+54:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier
+60:12: BONE-PARSE-028: @intrinsic applies only to a function or to a type the compiler provides
+63:12: BONE-PARSE-028: @intrinsic applies only to a function or to a type the compiler provides
+66:34: BONE-PARSE-003: expected a declaration; found =
+69:17: BONE-PARSE-018: only a function's type parameter may carry a trait bound; found identifier
+70:24: BONE-PARSE-018: only a function may take an effect-row parameter; found identifier
+71:18: BONE-PARSE-018: a generic parameter has no default; found =
+72:24: BONE-PARSE-001: expected a type name; found refined
+73:29: BONE-PARSE-001: 'using' is not part of Bone; a refined type states its predicate after 'where'; found identifier
+74:37: BONE-PARSE-001: distinct type declarations cannot have refinement predicates; found where
+76:1: BONE-PARSE-011: expected a refinement predicate; found type
+80:21: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+81:28: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found inout
+82:26: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+83:35: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+85:31: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+86:51: BONE-PARSE-021: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+@ tests/programs/test_declarations_package errors
+main.bone:6:12: BONE-RESOLVE-002: unresolved name
+main.bone:9:20: BONE-RESOLVE-002: unresolved name
+@ tests/programs/test_declarations_package/main.bone errors
+6:12: BONE-RESOLVE-002: unresolved name
+9:20: BONE-RESOLVE-002: unresolved name
+@ tests/programs/text_prelude_functions_shadowed errors
+entry.bone:8:27: BONE-RESOLVE-002: unresolved name
+@ tests/programs/text_prelude_functions_shadowed/entry.bone errors
+8:27: BONE-RESOLVE-002: unresolved name
+@ tests/programs/trait_method_from_other_module/pkg ok
+@ tests/programs/trait_method_from_other_module/pkg/main.bone errors
+4:65: BONE-TYPE-021: no trait method candidate for receiver type
+5:66: BONE-TYPE-021: no trait method candidate for receiver type
+11:37: BONE-TYPE-021: no trait method candidate for receiver type
+11:50: BONE-TYPE-021: no trait method candidate for receiver type
+@corpus tests/programs/trait_self_generic errors
+main.bone:12:16: BONE-RESOLVE-007: unresolved trait in implementation
+main.bone:28:16: BONE-RESOLVE-007: unresolved trait in implementation
+main.bone:42:27: BONE-RESOLVE-007: unresolved trait bound
+main.bone:47:16: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/trait_self_generic/main.bone errors
+12:16: BONE-RESOLVE-007: unresolved trait in implementation
+28:16: BONE-RESOLVE-007: unresolved trait in implementation
+42:27: BONE-RESOLVE-007: unresolved trait bound
+47:16: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/trait_self_type errors
+main.bone:82:27: BONE-RESOLVE-002: unresolved name
+main.bone:99:28: BONE-RESOLVE-002: unresolved name
+main.bone:108:28: BONE-RESOLVE-002: unresolved name
+main.bone:182:17: BONE-RESOLVE-002: unresolved name
+main.bone:183:23: BONE-RESOLVE-002: unresolved name
+main.bone:183:57: BONE-RESOLVE-002: unresolved name
+main.bone:189:16: BONE-RESOLVE-002: unresolved name
+main.bone:190:40: BONE-RESOLVE-002: unresolved name
+main.bone:190:85: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/trait_self_type/main.bone errors
+82:27: BONE-RESOLVE-002: unresolved name
+99:28: BONE-RESOLVE-002: unresolved name
+108:28: BONE-RESOLVE-002: unresolved name
+182:17: BONE-RESOLVE-002: unresolved name
+183:23: BONE-RESOLVE-002: unresolved name
+183:57: BONE-RESOLVE-002: unresolved name
+189:16: BONE-RESOLVE-002: unresolved name
+190:40: BONE-RESOLVE-002: unresolved name
+190:85: BONE-RESOLVE-002: unresolved name
+@ tests/programs/trait_tuple_targets_rejected errors
+main.bone:10:16: BONE-RESOLVE-007: unresolved trait in implementation
+main.bone:14:16: BONE-RESOLVE-007: unresolved trait in implementation
+main.bone:18:16: BONE-RESOLVE-007: unresolved trait in implementation
+main.bone:23:16: BONE-RESOLVE-007: unresolved trait in implementation
+describing/again.bone:6:16: BONE-RESOLVE-007: unresolved trait in implementation
+@ tests/programs/trait_tuple_targets_rejected/describing errors
+again.bone:6:16: BONE-RESOLVE-007: unresolved trait in implementation
+@ tests/programs/trait_tuple_targets_rejected/describing/again.bone errors
+6:16: BONE-RESOLVE-007: unresolved trait in implementation
+@ tests/programs/trait_tuple_targets_rejected/main.bone errors
+10:16: BONE-RESOLVE-007: unresolved trait in implementation
+14:16: BONE-RESOLVE-007: unresolved trait in implementation
+18:16: BONE-RESOLVE-007: unresolved trait in implementation
+23:16: BONE-RESOLVE-007: unresolved trait in implementation

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Times the memory benchmarks in this directory.
 
-    run.py --bone build/bone [--runs 5] [--only NAME] [--mode MODE]
+    run.py --bone build/bone [--runs 5] [--only NAME]
 
-Each program, and examples/lexer on a 4 MB input, runs with `bone run`, `bone run --wasm` and `bone run --wasm -O`.
-For each the median wall time of the runs and the largest peak resident
+Each program, and examples/lexer on a 4 MB input, runs with `bone run`.
+The median wall time of the runs and the largest peak resident
 memory are printed, as `/usr/bin/time` reports it (`-l` on macOS, `-v` on
 Linux). A run that fails or times out prints its error instead. These are run
 by hand; docs/wasm-backend.md records the results.
@@ -37,9 +37,6 @@ BENCHMARKS = [
     ("lexer", [LEXER_SOURCE, str((4 << 20) // len(LEXER_SOURCE.encode()) + 1)]),
 ]
 
-MODES = [("interpreter", []), ("wasm", ["--wasm"]), ("wasm -O", ["--wasm", "-O"])]
-
-
 def peak_bytes(stderr):
     if platform.system() == "Darwin":
         match = re.search(r"(\d+)\s+maximum resident set size", stderr)
@@ -48,9 +45,9 @@ def peak_bytes(stderr):
     return int(match.group(1)) * 1024 if match else None
 
 
-def measure(bone, flags, program, arguments):
+def measure(bone, program, arguments):
     timing = ["-l"] if platform.system() == "Darwin" else ["-v"]
-    command = ["/usr/bin/time"] + timing + [bone, "run"] + flags + [program, "--"] + arguments
+    command = ["/usr/bin/time"] + timing + [bone, "run", program, "--"] + arguments
     start = time.monotonic()
     try:
         done = subprocess.run(command, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
@@ -69,27 +66,23 @@ def main():
     parser.add_argument("--bone", required=True)
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--only", action="append")
-    parser.add_argument("--mode", action="append", choices=[mode for mode, _ in MODES])
     options = parser.parse_args()
     for name, arguments in BENCHMARKS:
         if options.only and name not in options.only:
             continue
         program = LEXER if name == "lexer" else os.path.join(HERE, name + ".bone")
-        for mode, flags in MODES:
-            if options.mode and mode not in options.mode:
-                continue
-            times, peaks, output = [], [], ""
-            for _ in range(options.runs):
-                elapsed, peak, output = measure(options.bone, flags, program, arguments)
-                if elapsed is None:
-                    break
-                times.append(elapsed)
-                peaks.append(peak or 0)
-            if len(times) < options.runs:
-                print(f"{name:16} {mode:12} {output}", flush=True)
-            else:
-                print(f"{name:16} {mode:12} {statistics.median(times):7.2f} s "
-                      f"{max(peaks) / 1e6:8.1f} MB   {output}", flush=True)
+        times, peaks, output = [], [], ""
+        for _ in range(options.runs):
+            elapsed, peak, output = measure(options.bone, program, arguments)
+            if elapsed is None:
+                break
+            times.append(elapsed)
+            peaks.append(peak or 0)
+        if len(times) < options.runs:
+            print(f"{name:16} {output}", flush=True)
+        else:
+            print(f"{name:16} {statistics.median(times):7.2f} s "
+                  f"{max(peaks) / 1e6:8.1f} MB   {output}", flush=True)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,17 @@
+// A name in parentheses that names nothing is reported at its parentheses.
+module programs.parenthesized_references_rejected.unresolved
+
+function read(x: Int64) -> Int64 effects { pure } {
+    return x
+}
+
+function f(x: Int64) -> Int64 effects { pure } {
+    let a = (nope)(x) + ((missing))
+    let b = (read)(x) + (raed)(x)
+    return (y)
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return 0
+}

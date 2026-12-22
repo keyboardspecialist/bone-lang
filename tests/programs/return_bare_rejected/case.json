@@ -5,7 +5,7 @@
       "name": "default",
       "status": 1,
       "stdout": "",
-      "stderr": "return_bare_rejected/main.bone:7:9: error[BONE-TYPE-004]: return type mismatch: expected Int64, found Unit\n"
+      "stderr": "return_bare_rejected/main.bone:7:9: error[BONE-TYPE-004]: return type mismatch: expected Int64, found ()\n"
     }
   ]
 }

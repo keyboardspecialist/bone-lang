@@ -1,0 +1,44 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "fits",
+      "args": ["1000"],
+      "max_memory": 16,
+      "status": 0,
+      "stdout": "1000\n",
+      "stderr": ""
+    },
+    {
+      "name": "exceeds",
+      "args": ["20000"],
+      "max_memory": 16,
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-VALUE-LIMIT] cli_max_memory/main.bone:18:1: memory limit exceeded\n"
+    },
+    {
+      "name": "exceeds_json",
+      "args": ["20000"],
+      "max_memory": 16,
+      "json": true,
+      "status": 1,
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-VALUE-LIMIT\",\"message\":\"memory limit exceeded\",\"path\":\"cli_max_memory/main.bone\",\"offset\":465}}\n",
+      "stderr": ""
+    },
+    {
+      "name": "without_the_limit",
+      "args": ["20000"],
+      "status": 0,
+      "stdout": "20000\n",
+      "stderr": ""
+    },
+    {
+      "name": "tests",
+      "command": "test",
+      "max_memory": 16,
+      "status": 1,
+      "stderr": ""
+    }
+  ]
+}

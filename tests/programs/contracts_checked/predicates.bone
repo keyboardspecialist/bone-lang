@@ -1,0 +1,95 @@
+// What the contract checker rejects: old of a name the condition binds;
+// effectful and inout calls in predicates, mutable bindings and
+// termination statements; and loops without a measure in functions that
+// do not declare diverge.
+module programs.contracts_checked.predicates
+
+enum Failure { invalid }
+enum Maybe { some(value: Int64), none }
+
+function old_binding_test(value: Maybe) -> Int64 effects { pure }
+ensures { value is some(n) && old(n) == result }
+{ return 1 }
+function old_bound(values: inout List<Int64>) -> () effects { pure }
+ensures { all i in 0 .. length(values) { values[i] == old(values[i]) + 1 } }
+{ for i in 0 .. length(values) { values[i] += 1 } }
+
+// A call whose effect-row argument makes it effectful.
+function row_identity(value: Int64) -> Int64 effects { pure } { return value }
+function row_read(value: Int64) -> Int64 effects { panic } { return value }
+function row_apply<effects E>(value: Int64, callback: function(Int64) -> Int64 effects E) -> Int64 effects { E } { return callback(value) }
+function row_sample(value: Int64) -> Int64 effects { pure }
+requires { row_apply(value, row_identity) == value, row_apply(value, row_read) == value }
+{ return value }
+
+// Inferred pure functions, pure callbacks and pure operations are allowed;
+// an effectful function or operation is not, nor is it an effect of the
+// function.
+capability Clock {
+    function read() -> Int64 effects { clock.read<Self> }
+    function constant() -> Int64 effects { pure }
+}
+function purity_inferred(value: Int64) -> Bool { return value >= 0 }
+function purity_effectful(clock: capability Clock) -> Bool
+effects { clock.read<clock> } { return clock.read() >= 0 }
+function purity_sample(
+    value: Int64, clock: capability Clock,
+    callback: function(Int64) -> Bool effects { pure },
+) -> Int64 effects { pure }
+requires {
+    purity_inferred(value) && callback(value) && clock.constant() >= 0
+    purity_effectful(clock)
+    clock.read() >= 0
+}
+{ return value }
+function firewall_sample(clock: capability Clock) -> Int64
+effects { pure }
+requires { clock.read() == 1 }
+ensures { result == old(clock.read()) }
+{ return 1 }
+
+function forbidden() -> Bool effects { pure }
+requires { if true { true } else { unreachable } }
+ensures { if result { true } else { require false else { unreachable }
+true } }
+{ return true }
+
+
+// Nor a call that takes an inout argument: in requires, in the condition
+// or in the error of a fails guard.
+function bump(v: inout Int64) -> Bool { v = v + 1
+return true }
+function next(v: inout Int64) -> Int64 { v = v + 1
+return v }
+function inout_predicates(x: inout Int64) -> Int64 effects { fails<Int64> }
+requires { bump(inout x) }
+fails { 1 when bump(inout x), next(inout x) when x > 0 }
+{ return x }
+
+// A method call performs the method's effects.
+trait Load { function load(self: Self) -> Text effects { panic } }
+implementation Load for Int64 { function load(self: Self) -> Text effects { panic } { return "ok" } }
+function method_checked(value: Int64) -> Text effects { panic } requires { value.load() == value.load() } { return value.load() }
+
+// Refinement predicates, tuples, nested blocks, loop invariants and
+// measures follow the same rules.
+function noisy() -> Int64 effects { panic } { return 1 }
+type Effectful = refined Int64 where noisy() > 0
+function tuple_effect() -> Bool requires { (noisy(), true).0 == 1 } { return true }
+function nested_var() -> Bool requires { if true { var value = true
+value } else { true } } { return true }
+function loop_firewall() -> () effects { pure } { loop invariant { noisy() == 1 } { break } }
+function erased_run(flag: Bool) -> () effects { pure } { while flag invariant { noisy() == 1 } decreases { noisy() } { break } }
+
+// A loop that can repeat needs a measure unless the function declares
+// diverge; an effect parameter is not diverge.
+function missing_decreases(flag: Bool) -> () effects { pure } { while flag { continue } }
+function symbolic_policy<effects E>(callback: function() -> () effects E, flag: Bool) -> () effects { E } { callback()
+while flag { continue } }
+function unmeasured(xs: List<Int64>) -> Int64 effects { pure } {
+    var n = 0
+    for x in xs { var i = 0
+while i < x { i += 1 }
+n += i }
+    return n
+}

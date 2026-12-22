@@ -1,7 +1,7 @@
 // Runs a module `bone build` wrote, in Node.js or a browser, through the
-// module interface in docs/wasm-backend.md ("Module interface", version 2,
-// which runs version 1 modules too). No dependencies; needs WebAssembly with
-// the BigInt integration.
+// module interface in docs/wasm-backend.md ("Module interface", version 3,
+// which runs version 1 and 2 modules too). No dependencies; needs an engine
+// with the WebAssembly features version 3 allows (see there).
 //
 //     import { instantiate, BoneFailure } from './bone.mjs';
 //     const program = await instantiate(bytes,
@@ -14,7 +14,7 @@
 // that does not fit its type throws a TypeError. Both carry the message `bone
 // run` prints.
 
-const VERSIONS = [1, 2];
+const VERSIONS = [1, 2, 3];
 
 // Kinds in the description's type table.
 const INT64 = 0, BOOL = 1, TEXT = 2, UNIT = 3, TUPLE = 4, LIST = 5, MAP = 6,
@@ -25,8 +25,7 @@ const CODES = {
     5: 'BONE-RUNTIME-UNBOUND-OPERATION', 6: 'BONE-RUNTIME-HOST-ERROR',
     7: 'BONE-RUNTIME-INTEGER-OVERFLOW', 8: 'BONE-RUNTIME-DIVISION-BY-ZERO',
     9: 'BONE-RUNTIME-STEP-LIMIT', 10: 'BONE-RUNTIME-CALL-DEPTH-LIMIT',
-    11: 'BONE-RUNTIME-VALUE-LIMIT', 12: 'BONE-RUNTIME-TEXT-LIMIT',
-    13: 'BONE-RUNTIME-HOST-CALL-LIMIT', 14: 'BONE-RUNTIME-NO-MATCH', 15: 'BONE-RUNTIME-PANIC',
+    11: 'BONE-RUNTIME-VALUE-LIMIT', 15: 'BONE-RUNTIME-PANIC',
     16: 'BONE-RUNTIME-REACHED-UNREACHABLE', 17: 'BONE-RUNTIME-REQUIRE-FALLBACK-RETURNED',
     18: 'BONE-RUNTIME-REQUIRE-VIOLATION', 19: 'BONE-RUNTIME-ENSURE-VIOLATION',
     20: 'BONE-RUNTIME-REFINEMENT-VIOLATION', 21: 'BONE-RUNTIME-INTERNAL',
@@ -374,7 +373,11 @@ export async function instantiate(source, options = {}) {
             const message = code === 0 ? error.message
                 : exports.bone_failure_message.value === 0n ? ''
                     : decoder.decode(textAt(exports.bone_failure_message.value));
-            const where = locate(description, exports.bone_failure_span_start.value >>> 0);
+            // A failure with an empty span at 0, such as the memory limit, has no
+            // location of its own and is reported at the entry, as `bone run` does.
+            const start = exports.bone_failure_span_start.value >>> 0;
+            const located = start !== 0 || (exports.bone_failure_span_end.value >>> 0) !== 0;
+            const where = locate(description, located ? start : description.entryOffset);
             throw new BoneFailure(CODES[code || error.code] || 'BONE-RUNTIME-UNKNOWN', message,
                 where.file, where.line, where.column, where.offset);
         } finally {

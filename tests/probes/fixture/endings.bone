@@ -1,0 +1,179 @@
+module endings
+
+// A function for each way a call can end (docs/design/probes.md, 4.6).
+
+type Small = refined Int64 where self < 100
+
+/// A predicate that itself stops for a large value.
+type Doubled = refined Int64 where self * 2 > 0
+
+type Tenth = refined Int64 where 100 / self > 1
+
+record Missing { key: Text }
+
+capability Meter {
+    function read() -> Int64 effects { pure } { return 1 }
+}
+
+trait Shown { function show(self: Self) -> Text effects { pure } }
+
+function half(value: Int64) -> Int64 effects { pure }
+requires { value % 2 == 0 }
+ensures { result * 2 == value }
+{
+    return value / 2
+}
+
+/// Calls half against its contract when value is odd.
+function quarter(value: Int64) -> Int64 effects { pure } { return half(half(value)) }
+
+/// Its own requires calls a function whose requires does not hold.
+function checked_half(value: Int64) -> Int64 effects { pure }
+requires { half(value) > 0 }
+{
+    return value
+}
+
+/// Its own requires calls an operation of the prelude whose requires does
+/// not hold.
+function starts_at(value: Text, at: Int64) -> Int64 effects { pure }
+requires { matches_at(value, at, "a") }
+{
+    return at
+}
+
+/// Its own requires stops with an overflow.
+function doubled(value: Int64) -> Int64 effects { pure }
+requires { value * 2 > 0 }
+{
+    return value * 2
+}
+
+function wrong(value: Int64) -> Int64 effects { pure }
+ensures { result > value }
+{
+    return if value == 7 { value } else { value + 1 }
+}
+
+function small(value: Int64) -> Small effects { pure } { return Small(value) }
+
+function take_small(value: Small, other: List<Small>) -> Int64 effects { pure } { return length(other) }
+
+function take_doubled(value: Doubled) -> Doubled effects { pure } { return value }
+
+function look(key: Text) -> Int64
+effects { fails<Missing> }
+fails {
+    Missing { key = "a" }
+}
+{
+    if key == "z" { return 26 }
+    fail Missing { key }
+}
+
+function invariant_(count: Int64) -> Int64 effects { pure } {
+    var at = 0
+    while at < count
+    invariant { at < 3 }
+    decreases { count - at }
+    {
+        at += 1
+    }
+    return at
+}
+
+function measure(count: Int64) -> Int64 effects { pure } {
+    var at = 0
+    while at < count decreases { count } { at += 1 }
+    return at
+}
+
+function divide(left: Int64, right: Int64) -> Int64 effects { pure } { return left / right }
+
+function add(left: Int64, right: Int64) -> Int64 effects { pure } { return left + right }
+
+function item(values: List<Int64>, at: Int64) -> Int64 effects { pure } { return values[at] }
+
+function entry(values: Map<Text, Int64>, key: Text) -> Int64 effects { pure } { return values[key] }
+
+function byte(value: Int64) -> Bytes effects { pure } { return [value] }
+
+function stop(message: Text) -> Int64 effects { panic } { panic(message) }
+
+function nowhere_(value: Int64) -> Int64 effects { pure } {
+    if value > 0 { return value }
+    unreachable
+}
+
+/// Calls itself until the call depth limit.
+function deep(value: Int64) -> Int64 effects { pure }
+decreases { 9223372036854775807 - value }
+{
+    return 1 + deep(value + 1)
+}
+
+/// Loops until the step limit.
+function long(value: Int64) -> Int64 effects { pure } {
+    var at = 0
+    while at < 9223372036854775807 decreases { 9223372036854775807 - at } { at += 1 }
+    return at + value
+}
+
+/// Doubles a text until the memory limit.
+function large(value: Text) -> Int64 effects { pure } {
+    var held = value
+    for _ in 0 .. 60 { held += held }
+    return byte_length(held)
+}
+
+/// Its result is quickly made and takes long to render.
+function wide_result(value: Text) -> List<List<Text>> effects { pure } {
+    var row: List<Text> = [value]
+    for _ in 0 .. 10 { row += row }
+    var rows: List<List<Text>> = [row]
+    for _ in 0 .. 10 { rows += rows }
+    return rows
+}
+
+/// Changes two of its arguments.
+function fill(row: inout List<Int64>, by: Int64, total: inout Int64) -> Bool effects { pure } {
+    row += [by]
+    total += by
+    return by > 0
+}
+
+/// A failed call reports its error alone.
+function fill_failing(row: inout List<Int64>, by: Int64) -> ()
+effects { fails<Missing> }
+{
+    row += [by]
+    if by < 0 { fail Missing { key = to_text(by) } }
+}
+
+function meter(value: borrow capability Meter) -> Int64 effects { pure } { return value.read() }
+
+record Callback { call: function(Int64) -> Int64 effects { pure } }
+
+function callback(value: (Int64, Callback)) -> Int64 effects { pure } { return value.0 }
+
+function shown<T: Shown>(value: T) -> Text effects { pure } { return value.show() }
+
+/// Writes to the host's console when it is given that one, and else to what
+/// implements it here.
+function greet(console: borrow capability Console, value: Text) -> () effects { console.write<console> } {
+    console.write(value)
+}
+
+capability Quiet: Console { function write(value: Text) -> () effects { pure } { return () } }
+
+function greet_quietly(value: Text) -> Text effects { pure } {
+    greet(Quiet {}, value)
+    return value
+}
+
+@entry
+public function start(console: capability Console, value: Int64) -> ()
+effects { console.write<console> }
+{
+    greet(console, to_text(half(value)))
+}

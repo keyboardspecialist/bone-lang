@@ -1,0 +1,37 @@
+added public capability tools::Log
+  holds: Console
++/// Added; it holds its source.
++public capability Log from console: capability Console {
++    function note(message: Text) -> () effects { console.write<Self> } {
++        console.write("log: " + message + "\n")
++    }
++}
+removed public function tools::copy_setting
+  holds: Configuration, Console
+added public function tools::log_twice
+  holds: Console, tools::Log
++/// Added; its parameter is a Console, and its body builds a Log.
++public function log_twice(console: capability Console, message: Text) -> () effects { console.write<console> } {
++    let log = Log { console }
++    log.note(message)
++    log.note(message)
++}
+added public function tools::thrice
++/// Added; it holds nothing.
++public function thrice(value: Int64) -> Int64 effects { pure } {
++    return 3 * value
++}
+removed public function tools::twice
+changed public function tools::welcome
+  name was: tools::greet
+  holds: Console
+added test tools::"a test holds the capability it builds"
+  holds: tools::Counter
++test "a test holds the capability it builds" {
++    let counter = Counter {}
++    counter.next(1) == 2
++}
+
+summary
+  public API: 3 added, 2 removed, 1 changed in signature or shape
+  behavior: unknown (not analyzed)

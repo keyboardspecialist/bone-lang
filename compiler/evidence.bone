@@ -1,0 +1,156 @@
+module evidence
+
+use declarations.Index
+use digest.identity_target
+use host.{ProbeModules, Refused}
+use ir.{ClauseKind, Ir}
+use load.Build
+use probe_inputs.{function_literals, material_of}
+use probe_values.Shape
+use probes.{TestCalls, definition_of, not_run, recording_of}
+use trials.{Tally, Trial, Version, cut, probes_module, shown, test_calls, tried}
+use wasm.Probed
+
+// `bone contracts --evidence`: what running a program's functions shows of
+// their contracts (specification, Evidence status).
+
+/// What `--evidence` adds to a view: a line for each function run or not run,
+/// by its place in the index; the line of `--stats`; and what is said of tests
+/// whose calls are not all known, or empty.
+public record Evidence { lines: Map<Int64, Text>, counts: Text, recording: Text }
+
+/// Runs the functions at these places in the index, which state a contract.
+/// Fails when they cannot be run at all.
+public function evidence_of(probe_modules: borrow capability ProbeModules, ir: Ir, build: Build, index: Index, places: List<Int64>,
+    seed: Text) -> Evidence
+effects { probe_modules.load<probe_modules>, probe_modules.call<probe_modules>, fails<Refused> }
+{
+    var callables: Map<Int64, Int64> = [:]
+    var functions: List<Int64> = []
+    for place in places {
+        let some(definition) = definition_of(ir, build, index, index.declarations[place]) else { unreachable }
+        callables[place] = ir.definitions[definition].callable
+        if not_run(ir, callables[place]) is none { functions += [callables[place]] }
+    }
+    var evidence = Evidence { lines = [:], counts = "", recording = "" }
+    // Held, without ensures, broken, stopped on a defect, not run, not called
+    // by a test.
+    var counts = [0, 0, 0, 0, 0, 0]
+    if length(functions) == 0 {
+        for place in places { evidence.lines[place] = "not run (" + obstacle(ir, callables[place]) + ")" }
+        counts[4] = length(places)
+        evidence.counts = counted(counts)
+        return evidence
+    }
+    let (tests, recorded) = recording_of(ir)
+    // The functions called for values are known before any call the tests make.
+    let (planned, makers) = material_of(ir, functions, TestCalls { calls = [:], unfinished = [] })
+    var predicated: Map<Int64, ()> = [:]
+    for shape in planned.shapes.list {
+        if shape is wrapper(_, _, _, _, checked) && checked >= 0 { predicated[checked] = () }
+    }
+    var run: Map<Int64, ()> = [:]
+    for callable in functions + makers { run[callable] = () }
+    let probed = Probed { functions = keys(run), predicated = keys(predicated), tests, recorded }
+    let module_ = try probe_modules.load(try probes_module(ir, build, probed))
+    let version = Version { ir, build }
+    let made = try test_calls(module_, tests)
+    evidence.recording = unfinished_recordings(length(made.unfinished))
+    let (material, _) = material_of(ir, functions, made)
+    for place in places {
+        let callable = callables[place]
+        let called = match get(made.calls, callable) {
+            some(calls) => calls
+            none => [:]
+        }
+        let takes_none = length(ir.callables[callable].parameters) == 0
+        // The calls of a generic function are not recorded.
+        let untested = length(called) == 0 && length(ir.callables[callable].generics) == 0
+        var line = ""
+        if not_run(ir, callable) is some(reason) {
+            line = "not run (" + reason + ")"
+            counts[4] += 1
+        } else {
+            let identity = identity_target(index.declarations[place].identity)
+            let t = Trial { version, callable, other = version, other_callable = -1, comparing = false, loose = false }
+            let (tally, reason) = try tried(module_, module_, t, material, function_literals(ir, callable), identity, seed,
+                if takes_none { [:] } else { called })
+            if untested { counts[5] += 1 }
+            if reason != "" {
+                line = "not run (" + reason + ")"
+                counts[4] += 1
+            } else {
+                let ensures_ = states_ensures(ir, callable)
+                let kind = if tally.broken != 0 { 2 } else if tally.stopped != 0 { 3 } else { 0 }
+                counts[kind] += 1
+                if kind == 0 && !ensures_ { counts[1] += 1 }
+                line = line_of(version, callable, tally, ensures_, takes_none, called, untested)
+            }
+        }
+        evidence.lines[place] = line
+    }
+    evidence.counts = counted(counts)
+    return evidence
+}
+
+function obstacle(ir: Ir, callable: Int64) -> Text effects { pure } {
+    return match not_run(ir, callable) {
+        some(reason) => reason
+        none => ""
+    }
+}
+
+function counted(counts: List<Int64>) -> Text effects { pure } {
+    return plural(counts[0] + counts[2] + counts[3] + counts[4], "function") + " with a contract: " + to_text(counts[0]) + " held ("
+        + to_text(counts[1]) + " without ensures), " + to_text(counts[2]) + " broken, " + to_text(counts[3])
+        + " stopped on a defect, " + to_text(counts[4]) + " not run; " + to_text(counts[5]) + " not called by a test"
+}
+
+public function unfinished_recordings(count: Int64) -> Text effects { pure } {
+    if count == 0 { return "" }
+    return "recording the calls of " + plural(count, "test") + " did not finish; calls " + (if count == 1 { "it" } else { "they" })
+        + " would have made are not among the inputs"
+}
+
+public function states_ensures(ir: Ir, callable: Int64) -> Bool effects { pure } {
+    return any clause in ir.callables[callable].contracts { ir.obligations[clause].kind == ClauseKind.ensures_ }
+}
+
+public function plural(count: Int64, noun: Text) -> Text effects { pure } {
+    return to_text(count) + " " + noun + (if count == 1 { "" } else { "s" })
+}
+
+/// A function's line, for the calls the tests make to it.
+function line_of(version: Version, callable: Int64, tally: Tally, ensures_: Bool, takes_none: Bool, calls: Map<Text, ()>, untested: Bool) -> Text effects { pure } {
+    var inputs = "when run (it takes no arguments)"
+    if !takes_none {
+        let generated = tally.inputs - tally.from_tests
+        var kinds: List<Text> = []
+        if tally.from_tests != 0 { kinds += [plural(tally.from_tests, "test call")] }
+        if generated != 0 { kinds += [plural(generated, "generated input")] }
+        inputs = "on " + join(kinds, " and ")
+        if tally.exhausted { inputs += " (stopped at its step limit)" }
+    }
+    var line = ""
+    if tally.example is some(example) {
+        let broken = example.first is broken(_)
+        let what = if broken { "broken" } else { "stopped on a defect" }
+        let count = if broken { tally.broken } else { tally.stopped }
+        line = what + (if takes_none { " " } else { " on " + plural(count, "input") + ", tried " }) + inputs
+    } else {
+        line = "held " + inputs
+        if tally.returned != tally.inputs {
+            line += if takes_none { ", but failed" } else { ", " + to_text(tally.returned) + " of which returned" }
+        }
+        if !ensures_ { line += " (it states no ensures)" }
+    }
+    if tally.unfinished != 0 { line += "; did not finish on " + plural(tally.unfinished, "more input") }
+    if untested && !takes_none { line += "; no test calls it" }
+    if tally.example is some(example) {
+        if !takes_none {
+            line += "; with " + (if get(calls, example.input) is some(_) { "(from a test) " } else { "" }) + cut(example.input)
+        }
+        line += ": " + cut(shown(version, callable, example.first))
+    }
+    return line
+}

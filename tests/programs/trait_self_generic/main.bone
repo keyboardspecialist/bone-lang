@@ -1,0 +1,84 @@
+module main
+
+use ordering.ordered.{Ordered, Trouble, same}
+
+// The clauses of the trait, in another package, pass `Self` to generic
+// functions, which are instantiated for each type that implements it.
+
+record Age {
+    years: Int64,
+    names: List<Text>,
+}
+
+implementation Ordered for Age {
+    function less(self: Self, other: Self) -> Bool effects { pure } { return self.years < other.years }
+
+    function rank(self: Self) -> Int64 effects { pure } { return self.years }
+
+    function raised(self: Self, by: Int64) -> Self effects { fails<Trouble> } {
+        return self with { years = self.years + by, names = self.names + ["raised"] }
+    }
+
+    function reset(self: inout Self) -> () effects { pure } { self.years = 0 }
+}
+
+/// Says that equal values are less, which the trait's `ensures` catches
+/// through `same`, and its `reset` raises the rank.
+type Careless = distinct Int64
+
+implementation Ordered for Careless {
+    function less(self: Self, other: Self) -> Bool effects { pure } { return self.value <= other.value }
+
+    function rank(self: Self) -> Int64 effects { pure } { return self.value }
+
+    function raised(self: Self, by: Int64) -> Self effects { fails<Trouble> } { return Careless(self.value + by + by / 10) }
+
+    function reset(self: inout Self) -> () effects { pure } { self = Careless(self.value + 1) }
+}
+
+function text(value: Bool) -> Text effects { pure } {
+    return if value { "true" } else { "false" }
+}
+
+function through_bound<T: Ordered>(a: T, b: T, by: Int64) -> Text effects { fails<Trouble> } {
+    var changed = try a.raised(by)
+    let raised = changed.rank()
+    inout changed.reset()
+    return text(a.less(b)) + " " + text(b.less(a)) + " " + to_text(raised) + " " + to_text(changed.rank()) + " "
+        + text(same(a, b)) + "\n"
+}
+
+function scenario(name: Text, a: Int64, b: Int64) -> Text effects { fails<Trouble> } {
+    if name == "ages" {
+        let older = Age { years = a, names = ["a" + to_text(a)] }
+        return try through_bound(older, Age { years = b, names = ["b"] }, 2)
+    }
+    if name == "texts" { return try through_bound("a" + to_text(a), to_text(b), 3) }
+    if name == "careless" { return text(Careless(a).less(Careless(b))) + "\n" }
+    if name == "careless_raised" { return to_text((try Careless(a).raised(b)).value) + "\n" }
+    var careless = Careless(a)
+    inout careless.reset()
+    return to_text(careless.value) + "\n"
+}
+
+/// Many calls, whose clauses copy and drop what they are given.
+function many(rounds: Int64) -> Int64 effects { pure } {
+    var total = 0
+    for round in 0 .. rounds {
+        let age = Age { years = round, names = ["name " + to_text(round), "other " + to_text(round)] }
+        let next = try age.raised(1) recover { unranked => age }
+        if age.less(next) { total += length(next.names) + length(age.names[0]) }
+    }
+    return total
+}
+
+@entry
+public function main(console: capability Console, name: Text, a: Int64, b: Int64) -> Int64
+effects { console.write<console> } {
+    if name == "many" {
+        console.write(to_text(many(a)) + "\n")
+        return 0
+    }
+    console.write(try scenario(name, a, b) recover { unranked => "unranked\n" })
+    return 0
+}

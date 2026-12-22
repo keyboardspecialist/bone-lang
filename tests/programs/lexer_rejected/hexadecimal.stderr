@@ -1,0 +1,6 @@
+lexer_rejected/hexadecimal.bone:4:32: error[BONE-LEX-004]: malformed hexadecimal literal
+lexer_rejected/hexadecimal.bone:7:32: error[BONE-LEX-004]: malformed hexadecimal literal
+lexer_rejected/hexadecimal.bone:10:32: error[BONE-LEX-004]: malformed hexadecimal literal
+lexer_rejected/hexadecimal.bone:13:32: error[BONE-LEX-004]: malformed hexadecimal literal
+lexer_rejected/hexadecimal.bone:16:32: error[BONE-LEX-004]: malformed hexadecimal literal
+lexer_rejected/hexadecimal.bone:19:32: error[BONE-LEX-004]: malformed hexadecimal literal

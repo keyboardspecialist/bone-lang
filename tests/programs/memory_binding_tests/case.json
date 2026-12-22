@@ -9,11 +9,12 @@
       "stdout": "310722\n"
     },
     {
-      "name": "a_gigabyte_of_garbage",
-      "args": ["20001"],
+      "name": "garbage_beyond_the_limit",
+      "args": ["2001"],
       "status": 0,
       "stderr": "",
-      "stdout": "875562\n"
+      "stdout": "280946\n",
+      "max_memory": 256
     }
   ]
 }

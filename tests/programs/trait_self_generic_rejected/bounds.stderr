@@ -1,0 +1,5 @@
+trait_self_generic_rejected/bounds.bone:12:16: error[BONE-TYPE-022]: type argument does not satisfy its trait bound
+trait_self_generic_rejected/bounds.bone:12:69: error[BONE-TYPE-005]: function argument type does not match parameter type
+trait_self_generic_rejected/bounds.bone:12:69: error[BONE-TYPE-017]: generic argument inference produced conflicting exact types
+trait_self_generic_rejected/bounds.bone:13:15: error[BONE-TYPE-022]: type argument does not satisfy its trait bound
+trait_self_generic_rejected/bounds.bone:13:30: error[BONE-TYPE-022]: type argument does not satisfy its trait bound

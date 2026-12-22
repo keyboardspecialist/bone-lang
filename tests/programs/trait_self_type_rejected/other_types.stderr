@@ -1,0 +1,11 @@
+trait_self_type_rejected/other_types.bone:17:34: error[BONE-TYPE-005]: function argument type does not match parameter type
+trait_self_type_rejected/other_types.bone:19:9: error[BONE-TYPE-002]: initializer does not have the binding's declared type
+trait_self_type_rejected/other_types.bone:20:9: error[BONE-TYPE-002]: initializer does not have the binding's declared type
+trait_self_type_rejected/other_types.bone:21:34: error[BONE-TYPE-035]: the elements of a list have one type, but this one does not have type Int64
+trait_self_type_rejected/other_types.bone:22:9: error[BONE-TYPE-002]: initializer does not have the binding's declared type
+trait_self_type_rejected/other_types.bone:23:69: error[BONE-TYPE-004]: lambda body type mismatch: expected Int64, found Text
+trait_self_type_rejected/other_types.bone:24:9: error[BONE-TYPE-004]: return type mismatch: expected Int64, found Point
+trait_self_type_rejected/other_types.bone:30:5: error[BONE-TYPE-023]: implementation method signature does not match its requirement
+trait_self_type_rejected/other_types.bone:34:5: error[BONE-TYPE-023]: implementation method signature does not match its requirement
+trait_self_type_rejected/other_types.bone:39:9: error[BONE-TYPE-002]: initializer does not have the binding's declared type
+trait_self_type_rejected/other_types.bone:46:5: error[BONE-TYPE-021]: trait methods require first parameter 'self: Self'

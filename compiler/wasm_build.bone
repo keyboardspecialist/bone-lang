@@ -1,0 +1,215 @@
+module wasm_build
+
+use host.PackagePaths
+use ir.{DefinitionKind, Ir, IrFile}
+use load.{Build, Source, normalized, prelude_path}
+use main.line_and_column
+use probes.{names_function, not_run, predicate_type, recording_of}
+use report.{Options, check_program, escaped_field, human, json, naming_of, options_of, section}
+use wasm.{Probed, build_module, build_probes, build_tests}
+
+/// The file of the module built from path: path with each `/` made `_`,
+/// then `.wasm`.
+public function module_file(path: Text) -> Text effects { pure } {
+    var name: Bytes = []
+    for byte in to_bytes(path) { name += [if byte == '/' { '_' } else { byte }] }
+    let some(text) = to_text(name) else { return "module.wasm" }
+    return text + ".wasm"
+}
+
+/// Builds each package directory or file named after `--build`, the first
+/// of arguments, as `bone build` does, or its module of tests after
+/// `--build-tests`, as `bone test` does, or a module of probes of every
+/// function, refined type and test of it after `--build-probes`, and writes
+/// the module to out (see module_file). `--build-embedded` builds as `--build` does, but lets the
+/// entry point take any capability; only the build of `bone` uses it, for the
+/// module `bone` embeds. The options options_of reads come right after the
+/// mode.
+/// The module names each file of the program by its path below source,
+/// with `--prefix=P` by P followed by that path, as `bone build` did when
+/// the directory it granted as source was not the working directory (P
+/// `/` or `../`), and with `--shown=P` by the path diagnostics name it by
+/// (Naming) with `.` and the components `..` cancels left out. For each it
+/// prints `@@ path built N` with the module's size in bytes, and for a
+/// module of tests `@@ path tests N` and a line for each of its N tests,
+/// in order: the offset of the test's definition, the path diagnostics
+/// name its file by and its label, separated by tabs, each with `\`, a
+/// tab and a line feed written `\\`, `\t` and `\n`. For a module of probes it
+/// prints `@@ path probes N` and a line for each export, its name and the name
+/// of its function or type or the label of its test, escaped as above,
+/// separated by a tab. When there is no module it prints `@@ path load 1` and why the program cannot be loaded;
+/// `@@ path errors N` and the N lines of its diagnostics, as `--check`
+/// prints them; `@@ path application 2`, the code of the application error
+/// `bone run` reports and its message; `@@ path rejected 1` and why else
+/// there is no module; or `@@ path unsupported N` and the N constructs
+/// this back end cannot compile yet, each `file:line:col: what`. Exits
+/// with 3 when a path is not below the directory or a module cannot be
+/// written, with 2 when an option is unknown, and with 4 when the back end
+/// fails itself.
+public function build_paths(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    package_paths: borrow capability PackagePaths, out: borrow capability Directory, console: borrow capability Console,
+    errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    package_paths.resolve<package_paths>,
+    filesystem.write<out>,
+    console.write<console>,
+    error_console.write<errors>,
+}
+{
+    let some((options, paths)) = options_of(arguments) else {
+        errors.write("compiler: unknown option\n")
+        return 2
+    }
+    let tests = arguments[0] == "--build-tests"
+    for path in paths {
+        let naming = naming_of(options, path)
+        if !valid_path(path) || (path == "" && !naming.rooted) {
+            errors.write("compiler: " + path + ": not a path below the directory\n")
+            return 3
+        }
+        let (build, lowered) = match check_program(source, prelude, package_paths, path, naming, true) {
+            unloadable(message) => {
+                console.write(section(path, "load", [message]))
+                continue
+            }
+            rejected(diagnostics) => {
+                console.write(section(path, "errors", if options.json { [json(diagnostics)] } else { human(diagnostics) }))
+                continue
+            }
+            accepted(build, ir, _, _) => {
+                let some(built) = ir else { unreachable }
+                (build, built)
+            }
+        }
+        let (named, sources) = renamed(lowered, build.sources, options)
+        let probed = arguments[0] == "--build-probes"
+        let tried = if probed { probed_of(lowered) } else { Probed { functions = [], predicated = [], tests = [], recorded = [] } }
+        let built = if tests { build_tests(named, sources) } else if probed { build_probes(named, tried) } else { build_module(named, arguments[0] == "--build-embedded") }
+        match built {
+            module_(bytes) => {
+                try out.write_bytes(module_file(path), bytes) recover {
+                    _: FileError => {
+                        errors.write("compiler: " + module_file(path) + ": cannot be written\n")
+                        return 3
+                    }
+                }
+                var report = "@@ " + path + " built " + to_text(length(bytes)) + "\n"
+                if tests { report += section(path, "tests", test_lines(lowered, build)) }
+                if probed { report += section(path, "probes", probe_lines(lowered, tried)) }
+                console.write(report)
+            }
+            rejected(code, reason) => console.write(if code == "" {
+                section(path, "rejected", [reason])
+            } else {
+                section(path, "application", [code, reason])
+            })
+            unsupported(found) => {
+                var lines: List<Text> = []
+                for item in found {
+                    lines += [located(lowered, build, item.span.start) + ": " + item.what]
+                }
+                console.write(section(path, "unsupported", lines))
+            }
+            internal(message) => {
+                errors.write("compiler: " + path + ": the back end failed: " + message + "\n")
+                return 4
+            }
+        }
+    }
+    return 0
+}
+
+/// Where an offset of the aggregate source is, as diagnostics say it:
+/// `file:line:col`.
+public function located(ir: Ir, build: Build, offset: Int64) -> Text effects { pure } {
+    for file in ir.files {
+        if offset < file.start || offset >= file.end { continue }
+        for read in build.sources {
+            if read.path != file.path { continue }
+            let (line, column) = line_and_column(read.bytes, offset - file.start)
+            return read.shown + ":" + to_text(line) + ":" + to_text(column)
+        }
+    }
+    return "offset " + to_text(offset)
+}
+
+/// The callables of the functions of the package of ir that can be tried on
+/// inputs, its refined types without type parameters, as IR types, and its
+/// tests, with the functions they are to record the calls of.
+function probed_of(ir: Ir) -> Probed effects { pure } {
+    var functions: List<Int64> = []
+    var predicated: List<Int64> = []
+    for index in 0 .. length(ir.definitions) {
+        let definition = ir.definitions[index]
+        if definition.in_dependency || definition.span.start >= ir.prelude_start { continue }
+        if names_function(ir, definition) && not_run(ir, definition.callable) is none { functions += [definition.callable] }
+        if predicate_type(ir, index) is some(ty) { predicated += [ty] }
+    }
+    let (tests, recorded) = recording_of(ir)
+    return Probed { functions, predicated, tests, recorded }
+}
+
+/// The exports of a module of probes, in order (see build_paths).
+function probe_lines(ir: Ir, probed: Probed) -> List<Text> effects { pure } {
+    var lines: List<Text> = []
+    for callable in probed.functions { lines += ["probe:" + to_text(callable) + "\t" + ir.callables[callable].name] }
+    for ty in probed.predicated {
+        if ir.types[ty] is nominal(definition, _) { lines += ["holds:" + to_text(ty) + "\t" + ir.definitions[definition].name] }
+    }
+    for test_ in probed.tests { lines += ["test:" + to_text(test_) + "\t" + escaped_field(ir.callables[test_].name)] }
+    return lines
+}
+
+/// The tests of the package of ir, not of its dependencies, in the order
+/// of the exports of its module of tests (build_tests): for each the
+/// offset of its definition, the path diagnostics name its file by and its
+/// label, separated by tabs (see build_paths).
+function test_lines(ir: Ir, build: Build) -> List<Text> effects { pure } {
+    var lines: List<Text> = []
+    for definition in ir.definitions {
+        if definition.kind != DefinitionKind.test_ || definition.in_dependency { continue }
+        var shown = ""
+        for file in ir.files {
+            if definition.span.start < file.start || definition.span.start > file.end { continue }
+            for read in build.sources {
+                if read.path == file.path { shown = read.shown }
+            }
+            break
+        }
+        lines += [to_text(definition.span.start) + "\t" + escaped_field(shown) + "\t" + escaped_field(definition.name)]
+    }
+    return lines
+}
+
+/// The IR and the sources with each file of the program, but not the
+/// prelude, named as options name it in a module (see build_paths).
+function renamed(ir: Ir, sources: List<Source>, options: Options) -> (Ir, List<Source>) effects { pure } {
+    if options.prefix == "" && options.naming is none { return (ir, sources) }
+    var names: Map<Text, Text> = [:]
+    for source in sources {
+        if source.path == prelude_path() { continue }
+        names[source.path] = if options.naming is some(_) { normalized(source.shown) } else { options.prefix + source.path }
+    }
+    var named = ir
+    named.source_path = match options.naming {
+        some(naming) => normalized(naming.shown)
+        none => options.prefix + ir.source_path
+    }
+    var files: List<IrFile> = []
+    for file in ir.files {
+        files += [match get(names, file.path) {
+            some(name) => IrFile { path = name, start = file.start, end = file.end }
+            none => file
+        }]
+    }
+    named.files = files
+    var read: List<Source> = []
+    for source in sources {
+        var source_named = source
+        if get(names, source.path) is some(name) { source_named.path = name }
+        read += [source_named]
+    }
+    return (named, read)
+}

@@ -1,0 +1,4 @@
+module programs.lexer_rejected.comment
+
+// test_nested_and_unterminated_comments: a nested comment left open is one error
+/* outer /* inner */

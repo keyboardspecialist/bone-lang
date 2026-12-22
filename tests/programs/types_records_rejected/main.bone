@@ -1,0 +1,84 @@
+module types_records_rejected
+
+record Pair {
+    left: Int64,
+    ready: Bool,
+}
+
+function missing() -> Pair {
+    return Pair { left = 1 }
+}
+
+function unknown() -> Pair {
+    return Pair { left = 1, ready = true, extra = 2 }
+}
+
+function duplicate() -> Pair {
+    return Pair { left = 1, left = 2, ready = true }
+}
+
+function wrong() -> Pair {
+    return Pair { left = true, ready = true }
+}
+
+function access(pair: Pair) -> Int64 {
+    return pair.missing
+}
+
+capability Clock {}
+
+record Holder {
+    clock: capability Clock,
+    count: Int64,
+}
+
+type Ordered = refined Pair where self.left >= 0
+
+type Count = distinct Int64
+
+function update_unknown(pair: Pair) -> Pair {
+    return pair with { extra = 1 }
+}
+
+function update_repeated(pair: Pair) -> Pair {
+    return pair with { left = 1, left = 2 }
+}
+
+function update_wrong(pair: Pair) -> Pair {
+    return pair with { left = true }
+}
+
+function update_number(value: Int64) -> Int64 {
+    return value with { left = 1 }
+}
+
+function update_wrapped(count: Count) -> Count {
+    return count with { left = 1 }
+}
+
+function update_misnamed(ordered: Ordered) -> Ordered {
+    return ordered with { right = 1 }
+}
+
+function update_holder(held: Holder) -> Holder {
+    return held with { count = 1 }
+}
+
+record Duplicate {
+    value: Int64,
+    value: Bool,
+}
+
+record Missing {
+    value: Unknown,
+}
+
+type Id = distinct Int64
+
+function existing() -> Id {
+    return Id(1)
+}
+
+function constructor_head() -> Id {
+    return existing()(2)
+}

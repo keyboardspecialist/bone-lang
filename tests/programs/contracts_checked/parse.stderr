@@ -1,0 +1,10 @@
+contracts_checked/parse.bone:11:26: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
+contracts_checked/parse.bone:14:9: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
+contracts_checked/parse.bone:16:12: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
+contracts_checked/parse.bone:17:42: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
+contracts_checked/parse.bone:18:53: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
+contracts_checked/parse.bone:20:40: error[BONE-PARSE-011]: expected an expression; found var
+contracts_checked/parse.bone:21:49: error[BONE-PARSE-011]: expected an expression; found var
+contracts_checked/parse.bone:24:36: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
+contracts_checked/parse.bone:27:45: error[BONE-PARSE-011]: expected an expression; found loop
+contracts_checked/parse.bone:28:43: error[BONE-PARSE-011]: expected an expression; found loop

@@ -1,0 +1,291 @@
+module wasm
+
+use ir.{Ir, IrType, tests_description}
+use syntax.Mode
+use wasm_encode.{
+    Code,
+    Export,
+    ExportKind,
+    append,
+    call,
+    code,
+    drop,
+    empty,
+    end,
+    global_get,
+    global_set,
+    i32_const,
+    i64,
+    i64_add,
+    i64_const,
+    i64_eq,
+    i64_lt_u,
+    i64_ne,
+    if_,
+    local_get,
+    local_set,
+}
+
+// The module of probes, which the compiler builds to try functions on inputs
+// (docs/wasm-backend.md, Modules of probes). Each export takes its input, a
+// text, from `bone:argument`, leaves its outcome, a text, in
+// `bone_probe_text`, and returns 0. It goes through phases, and reports each but the first
+// through `bone:phase` as it begins: reading the input, checking the refined
+// values in it, running, and rendering the outcome.
+
+// The phases of an export, as `bone:phase` is given them.
+function phase_checking() -> Int64 effects { pure } { return 1 }
+function phase_running() -> Int64 effects { pure } { return 2 }
+function phase_rendering() -> Int64 effects { pure } { return 3 }
+
+function probe_text_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone_probe_text", i64()) }
+function heap_base_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.heap.base", i64()) }
+
+/// What a module of probes is to try: callables, and types (see build_probes).
+public record Probed { functions: List<Int64>, predicated: List<Int64>, tests: List<Int64>, recorded: List<Int64> }
+
+/// The module of probes of the IR:
+///
+/// - `probe:N` for each callable N of functions, functions with a body that
+///   take only data: its input is `name = value, name = value`, a value for
+///   each parameter in order, and its outcome `returned V`, then
+///   `; name = V` for each `inout` parameter, or `failed with E`. Type
+///   parameters stand for Int64.
+/// - `holds:T` for each type T of predicated, a refined type without type
+///   parameters in it: its input is a list of values of the type, `[a, b]`,
+///   and its outcome the position of the first that satisfies the predicate,
+///   or their number. When a check stops, the outcome is the position of the
+///   value being checked.
+/// - `test:N` for each callable N of tests: runs the test, and its outcome,
+///   there also when the test stops, is a line `N name = value, name = value`
+///   for each distinct call it made to a callable N of recorded, functions as
+///   those of the first kind without type parameters, in the order of the
+///   calls: the first calls_kept() of each function. What follows N is the
+///   input of `probe:N`.
+public function build_probes(ir: Ir, probed: Probed) -> Built effects { pure } {
+    var e = new_emitter(ir)
+    e.probes.active = true
+    for callable in probed.recorded { e.probes.recorded[callable] = length(e.probes.recorded) }
+    let _ = routine(ir, inout e, Routine.host_alloc)
+    let entry_type = function_type(inout e, [], [])
+    let begin = reserve_function(inout e, entry_type)
+    var exported: List<(Text, Int64)> = []
+    for callable in probed.functions { exported += [("probe:" + to_text(callable), define_probe(ir, inout e, begin, callable))] }
+    for ty in probed.predicated { exported += [("holds:" + to_text(ty), define_holds(ir, inout e, begin, ty))] }
+    for test_ in probed.tests { exported += [("test:" + to_text(test_), define_recorded_test(ir, inout e, begin, test_))] }
+    define_readers(ir, inout e)
+    write_units(ir, inout e)
+    define_begin(ir, inout e, begin)
+    define_failure_helpers(ir, inout e)
+    define_walks(ir, inout e)
+    define_runtime(ir, inout e)
+    if length(e.unsupported) != 0 { return Built.unsupported(e.unsupported) }
+    if length(e.internal) != 0 { return Built.internal(e.internal[0]) }
+    let base = heap_base_global(inout e)
+    e.globals[base].initial = heap_start(e)
+    let depth = depth_global(inout e)
+    let text = probe_text_global(inout e)
+    e.exports += [
+        Export { name = "bone_call_depth", kind = ExportKind.global_, index = depth },
+        Export { name = "bone_probe_text", kind = ExportKind.global_, index = text },
+    ]
+    return finish_module(ir, inout e, exported, tests_description(ir, frame_bytes(e)))
+}
+
+/// What every export begins with: () clears what an earlier call left, then
+/// takes the input to be read.
+function define_begin(ir: Ir, e: inout Emitter, target: Int64) -> () effects { pure } {
+    let input = 0
+    let base = heap_base_global(inout e)
+    var heap_base = code()
+    global_get(inout heap_base, base)
+    var c = code()
+    clear_call(ir, inout e, inout c, heap_base)
+    entry_failure(inout e, inout c, false)
+    for cleared in [probe_text_global(inout e), recording_global(inout e)] {
+        i64_const(inout c, 0)
+        global_set(inout c, cleared)
+    }
+    i64_const(inout c, 0)
+    call(inout c, argument_import(inout e))
+    local_set(inout c, input)
+    local_plus(inout c, input, 8)
+    global_set(inout c, read_start_global(inout e))
+    local_plus(inout c, input, 8)
+    global_set(inout c, read_at_global(inout e))
+    local_plus(inout c, input, 8)
+    first_word(inout c, input)
+    i64_add(inout c)
+    global_set(inout c, read_end_global(inout e))
+    define_function(inout e, target, 1, c)
+}
+
+/// Ends the reading: nothing but white space may follow.
+function read_nothing(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
+    call(inout c, routine(ir, inout e, Routine.read_peek))
+    i64_const(inout c, -1)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    refuse(ir, inout e, inout c, "expected the end of the input")
+    end(inout c)
+}
+
+/// Tells the host that a phase begins.
+function begin_phase(e: inout Emitter, c: inout Code, phase: Int64) -> () effects { pure } {
+    let type_index = values_type(inout e, 1)
+    i64_const(inout c, phase)
+    call(inout c, import_function(inout e, "bone:phase", type_index))
+    drop(inout c)
+}
+
+/// Writes `probe:N`: its call target. After the parameters' values, the
+/// locals are what a check found, the result, and the cells of the `inout`
+/// parameters.
+function define_probe(ir: Ir, e: inout Emitter, begin: Int64, index: Int64) -> Int64 effects { pure } {
+    let callable = ir.callables[index]
+    let count = length(callable.parameters)
+    let found = count
+    let result = count + 1
+    let cells = count + 2
+    var arguments: List<Int64> = []
+    for _ in callable.generics { arguments += [intern_type(inout e, IrType.int64)] }
+    let env = Env { generics = callable.generics, arguments, self_type = -1 }
+    var types: List<Int64> = []
+    for local in callable.parameters { types += [concrete(ir, inout e, env, ir.locals[local].ty, callable.span)] }
+
+    var c = code()
+    call(inout c, begin)
+    for at in 0 .. count {
+        if at != 0 { read_byte(ir, inout e, inout c, ',', ",") }
+        read_word(ir, inout e, inout c, ir.locals[callable.parameters[at]].name)
+        read_byte(ir, inout e, inout c, '=', "=")
+        read_value(ir, inout e, inout c, types[at])
+        local_set(inout c, at)
+    }
+    read_nothing(ir, inout e, inout c)
+
+    begin_phase(inout e, inout c, phase_checking())
+    for at in 0 .. count {
+        let check = refinements_check(ir, inout e, types[at])
+        if check < 0 { continue }
+        local_get(inout c, at)
+        call(inout c, check)
+        local_set(inout c, found)
+        local_get(inout c, found)
+        i64_const(inout c, 0)
+        i64_ne(inout c)
+        if_(inout c, empty())
+        i32_const(inout c, code_refinement_violation())
+        i32_const(inout c, offset(callable.span.start))
+        i32_const(inout c, offset(callable.span.end))
+        i64_const(inout c, static_text(inout e, "'" + ir.locals[callable.parameters[at]].name + "': "))
+        local_get(inout c, found)
+        call(inout c, routine(ir, inout e, Routine.text_concat))
+        fail_with(ir, inout e, inout c)
+        end(inout c)
+    }
+
+    begin_phase(inout e, inout c, phase_running())
+    // Each `inout` argument in a cell, as any caller passes it.
+    i64_const(inout c, 8 * count)
+    i64_const(inout c, 0)
+    call(inout c, routine(ir, inout e, Routine.alloc))
+    local_set(inout c, cells)
+    i32_const(inout c, offset(callable.span.start))
+    i32_const(inout c, offset(callable.span.end))
+    call(inout c, routine(ir, inout e, Routine.enter))
+    for at in 0 .. count {
+        if ir.locals[callable.parameters[at]].mode == Mode.exclusive {
+            store_slot(inout c, cells, at, local_code(at))
+            local_plus(inout c, cells, 8 * at)
+        } else {
+            local_get(inout c, at)
+        }
+    }
+    call(inout c, unit_function(ir, inout e, Unit { kind = UnitKind.body, callable = index, arguments, evidence = [] }))
+    local_set(inout c, result)
+
+    begin_phase(inout e, inout c, phase_rendering())
+    render_begin(ir, inout e, inout c)
+    for effect in callable.effects_ {
+        if effect.error < 0 { continue }
+        let error = concrete(ir, inout e, env, effect.error, callable.span)
+        global_get(inout c, pending_global(inout e))
+        i64_const(inout c, error_tag(inout e, error))
+        i64_eq(inout c)
+        if_(inout c, empty())
+        render_static(ir, inout e, inout c, "failed with ")
+        global_get(inout c, pending_value_global(inout e))
+        render_value(ir, inout e, inout c, error)
+        leave_text(inout e, inout c)
+        return_zero(inout c)
+        end(inout c)
+    }
+    render_static(ir, inout e, inout c, "returned ")
+    local_get(inout c, result)
+    let returned = concrete(ir, inout e, env, callable.result, callable.span)
+    render_value(ir, inout e, inout c, returned)
+    for at in 0 .. count {
+        let local = ir.locals[callable.parameters[at]]
+        if local.mode != Mode.exclusive { continue }
+        render_static(ir, inout e, inout c, "; " + local.name + " = ")
+        append(inout c, slot_of(cells, at))
+        render_value(ir, inout e, inout c, types[at])
+    }
+    leave_text(inout e, inout c)
+    i64_const(inout c, 0)
+    let entry_type = values_type(inout e, 0)
+    let target = reserve_function(inout e, entry_type)
+    define_function(inout e, target, count + 3, c)
+    return target
+}
+
+/// Makes the text rendered so far the outcome.
+function leave_text(e: inout Emitter, c: inout Code) -> () effects { pure } {
+    global_get(inout c, render_global(inout e))
+    global_set(inout c, probe_text_global(inout e))
+}
+
+/// Writes `holds:T`: its call target. The whole list is read before any
+/// value is checked.
+function define_holds(ir: Ir, e: inout Emitter, begin: Int64, declared: Int64) -> Int64 effects { pure } {
+    let candidates = 0
+    let position = 1
+    let ty = concrete(ir, inout e, no_env(), declared, nowhere())
+    let list = list_of(ir, inout e, ty)
+    var c = code()
+    call(inout c, begin)
+    read_value(ir, inout e, inout c, list)
+    local_set(inout c, candidates)
+    read_nothing(ir, inout e, inout c)
+    begin_phase(inout e, inout c, phase_checking())
+    loop_while(inout c)
+    local_get(inout c, position)
+    call(inout c, routine(ir, inout e, Routine.int_to_text))
+    global_set(inout c, probe_text_global(inout e))
+    local_get(inout c, position)
+    append(inout c, slot_of(candidates, collection_count()))
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    // The first that holds ends the loop. A check that finds a value that
+    // does not hold leaves the call depth as it was there.
+    i64_const(inout c, 0)
+    global_set(inout c, depth_global(inout e))
+    append(inout c, list_element(candidates, position))
+    let check = refinements_check(ir, inout e, ty)
+    if check < 0 {
+        internal_error(inout e, inout c, "a type without a predicate to check")
+    } else {
+        call(inout c, check)
+    }
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    exit_unless(inout c)
+    increment(inout c, position)
+    next_iteration(inout c)
+    i64_const(inout c, 0)
+    let entry_type = values_type(inout e, 0)
+    let target = reserve_function(inout e, entry_type)
+    define_function(inout e, target, 2, c)
+    return target
+}

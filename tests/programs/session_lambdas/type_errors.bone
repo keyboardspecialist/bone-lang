@@ -1,0 +1,30 @@
+module programs.session_lambdas.type_errors
+
+// A capture is read-only.
+function assigned() -> Int64 effects { pure } {
+    var v = 1
+    let g = function() -> Int64 {
+        v = 2
+        v
+    }
+    return g()
+}
+
+// Capabilities are not captured or taken.
+function captured(console: capability Console) -> Int64 effects { console.write<console> } {
+    let g = function() -> Int64 {
+        console.write("x")
+        1
+    }
+    return g()
+}
+function taken() -> Int64 effects { pure } {
+    let g = function(console: capability Console) -> Int64 { 1 }
+    return 0
+}
+
+// Function types stay out of type arguments.
+function listed() -> Int64 effects { pure } {
+    let fs = [function(y: Int64) -> Int64 { y }]
+    return 0
+}

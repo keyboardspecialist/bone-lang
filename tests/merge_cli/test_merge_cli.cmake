@@ -2,7 +2,8 @@
 # directory; the fixtures themselves are only read.
 #
 # Each case under cases/<case>/ holds the files ours and theirs change relative
-# to base/ (and an optional <side>.remove listing files that side deletes).
+# to base/, .bone files and bone.package (and an optional <side>.remove listing
+# files that side deletes).
 # Expected reports name the work directory as <work>.
 # Required: BONE_EXECUTABLE, FIXTURE_DIR, WORK_DIR.
 
@@ -34,7 +35,8 @@ function(make_side directory case side)
     if(IS_DIRECTORY "${FIXTURE_DIR}/cases/${case}/${side}")
         # file(COPY) skips a destination with the same timestamp as its source,
         # which every file has after a fresh checkout, so overwrite explicitly.
-        file(GLOB overlay "${FIXTURE_DIR}/cases/${case}/${side}/*.bone")
+        file(GLOB overlay "${FIXTURE_DIR}/cases/${case}/${side}/*.bone"
+            "${FIXTURE_DIR}/cases/${case}/${side}/bone.package")
         foreach(source IN LISTS overlay)
             get_filename_component(name "${source}" NAME)
             configure_file("${source}" "${directory}/${name}" COPYONLY)
@@ -52,7 +54,7 @@ endfunction()
 function(prepare name case)
     set(directory "${WORK_DIR}/${name}")
     file(REMOVE_RECURSE "${directory}")
-    make_side("${directory}/base" "" base)
+    make_side("${directory}/base" "${case}" base)
     make_side("${directory}/ours" "${case}" ours)
     make_side("${directory}/theirs" "${case}" theirs)
     set(dir "${directory}" PARENT_SCOPE)
@@ -225,6 +227,67 @@ if(NOT broken_output STREQUAL ""
     message(FATAL_ERROR "broken:\n${broken_output}${broken_error}")
 endif()
 expect_nothing_written(broken "${dir}/merged")
+
+# ---- Package mode: boundaries ---------------------------------------------------
+
+# Theirs adds a manifest line that ours does not: the manifest is not merged,
+# so the change is a conflict.
+prepare(boundary_conflict boundary_conflict)
+run_bone(boundary_conflict merge "${dir}/base" "${dir}/ours" "${dir}/theirs" -o "${dir}/merged")
+expect_result(boundary_conflict 1)
+expect_text(boundary_conflict "${boundary_conflict_output}" boundary_conflict.txt)
+expect_nothing_written(boundary_conflict "${dir}/merged")
+
+# Both add the same line: the merge reports the change, and a merge written to
+# a new directory does not copy the manifest.
+prepare(boundary_shared boundary_shared)
+run_bone(boundary_shared merge "${dir}/base" "${dir}/ours" "${dir}/theirs" -o "${dir}/merged")
+expect_merged(boundary_shared)
+expect_text(boundary_shared "${boundary_shared_output}" boundary_shared.txt)
+expect_nothing_written(boundary_shared "${dir}/merged/bone.package")
+
+# Ours denies Console in shop.main; theirs adds a function there that holds
+# one. Each side checks; the merged package, checked with ours' manifest, does
+# not.
+prepare(boundary_semantic boundary_semantic)
+run_bone(boundary_semantic_ours check "${dir}/ours")
+run_bone(boundary_semantic_theirs check "${dir}/theirs")
+expect_result(boundary_semantic_ours 0)
+expect_result(boundary_semantic_theirs 0)
+run_bone(boundary_semantic merge "${dir}/base" "${dir}/ours" "${dir}/theirs" -o "${dir}/merged")
+expect_result(boundary_semantic 1)
+if(NOT boundary_semantic_error MATCHES "error\\[BONE-BOUNDARY-001\\]: function shop.main::show holds capability Console, which bone.package:1 denies in shop.main\n")
+    message(FATAL_ERROR "boundary_semantic:\n${boundary_semantic_output}${boundary_semantic_error}")
+endif()
+expect_nothing_written(boundary_semantic "${dir}/merged")
+
+# ---- Package mode: held capabilities --------------------------------------------
+
+# Each side's contract delta in a conflict says how what the declaration
+# holds changed: against base, and for a declaration both sides added, theirs
+# against ours. An added declaration is listed with all it holds.
+prepare(holding holding)
+run_bone(holding merge "${dir}/base" "${dir}/ours" "${dir}/theirs" -o "${dir}/merged")
+expect_result(holding 1)
+expect_text(holding "${holding_output}" holding.txt)
+expect_nothing_written(holding "${dir}/merged")
+
+# A declaration one side removed is listed with what it held in base, and one
+# that held nothing without such a line.
+prepare(holding_removed holding_removed)
+run_bone(holding_removed merge "${dir}/base" "${dir}/ours" "${dir}/theirs" -o "${dir}/merged")
+expect_result(holding_removed 1)
+expect_text(holding_removed "${holding_removed_output}" holding_removed.txt)
+expect_nothing_written(holding_removed "${dir}/merged")
+
+# So do the deltas of a semantic conflict: theirs' function comes to hold a
+# Console, which ours denies there.
+prepare(holding_semantic holding_semantic)
+run_bone(holding_semantic merge "${dir}/base" "${dir}/ours" "${dir}/theirs" -o "${dir}/merged")
+expect_result(holding_semantic 1)
+if(NOT holding_semantic_error MATCHES "\n      authority added: console: borrow capability Console\n      holds added: Console\n      changed: body\n")
+    message(FATAL_ERROR "holding_semantic:\n${holding_semantic_output}${holding_semantic_error}")
+endif()
 
 # ---- Package mode: usage --------------------------------------------------------
 

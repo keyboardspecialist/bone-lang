@@ -1,0 +1,21 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "unclosed_record",
+      "command": "fmt",
+      "program": "unclosed_record.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "formatting_refused/unclosed_record.bone:3:1: error[BONE-PARSE-001]: expected ',' between entries; found end of file\n"
+    },
+    {
+      "name": "unclosed_record_check",
+      "command": "check",
+      "program": "unclosed_record.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "formatting_refused/unclosed_record.bone:3:1: error[BONE-PARSE-001]: expected ',' between entries; found end of file\n"
+    }
+  ]
+}

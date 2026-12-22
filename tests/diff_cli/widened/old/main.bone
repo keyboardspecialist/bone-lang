@@ -1,0 +1,83 @@
+module widened.main
+
+// Types that accept more values in the new version, and functions that take
+// them, unchanged in their text: billing's change c02 of the third review
+// experiment in small (`extended`).
+
+/// A unit price.
+public type Price = refined Int64 where self >= 0 && self <= 100_000
+
+/// Up to 10,000 units; the new version allows 100,000.
+public type Quantity = refined Int64 where self > 0 && self <= 10_000
+
+/// What one line of an order may come to.
+public type Cents = refined Int64 where self >= 0 && self <= 1_000_000_000
+
+/// From 0 to 100; the new version allows at most 50.
+public type Percent = refined Int64 where self >= 0 && self <= 100
+
+/// The same in both versions.
+public type Small = refined Int64 where self >= 0 && self <= 1_000
+
+/// The new version adds a quarter.
+public enum Coin { penny, nickel, dime }
+
+public record Line { sku: Text, quantity: Quantity }
+
+/// A quantity the new version allows overflows Cents.
+public function extended(price: Price, quantity: Quantity) -> Cents
+effects { pure }
+ensures { result.value == price.value * quantity.value }
+{
+    return Cents(price.value * quantity.value)
+}
+
+/// A coin the old version did not have is taken for a dime.
+public function cents(coin: Coin) -> Int64
+effects { pure }
+ensures { coin is dime || result < 10 }
+{
+    if coin is penny { return 1 }
+    if coin is nickel { return 5 }
+    return 10
+}
+
+/// A wider type inside a record.
+public function line_cost(line: Line, price: Price) -> Cents
+effects { pure }
+{
+    return Cents(price.value * line.quantity.value)
+}
+
+/// A wider type inside a list.
+public function first_cost(quantities: List<Quantity>, price: Price) -> Cents
+effects { pure }
+{
+    if length(quantities) == 0 { return Cents(0) }
+    return Cents(price.value * quantities[0].value)
+}
+
+/// Takes a wider type and keeps its contract on the new values: counted,
+/// not listed.
+public function units(quantity: Quantity) -> Int64
+effects { pure }
+ensures { result == quantity.value }
+{
+    return quantity.value
+}
+
+/// Takes a type whose predicate the new version narrows.
+public function share(percent: Percent, amount: Small) -> Int64
+effects { pure }
+ensures { result <= amount.value }
+{
+    return amount.value * percent.value / 100
+}
+
+/// Takes a type that is the same in both versions.
+public function doubled(amount: Small) -> Int64
+effects { pure }
+ensures { result == 2 * amount.value }
+{
+    return 2 * amount.value
+}

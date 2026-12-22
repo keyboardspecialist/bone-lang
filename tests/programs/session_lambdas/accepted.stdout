@@ -1,0 +1,8 @@
+PASS "captured" (session_lambdas/accepted.bone)
+PASS "snapshot" (session_lambdas/accepted.bone)
+PASS "through a callback" (session_lambdas/accepted.bone)
+PASS "prelude" (session_lambdas/accepted.bone)
+PASS "captured before the call" (session_lambdas/accepted.bone)
+PASS "measured" (session_lambdas/accepted.bone)
+PASS "nested callbacks" (session_lambdas/accepted.bone)
+7 tests, 7 passed, 0 failed

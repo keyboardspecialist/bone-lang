@@ -9,11 +9,12 @@
       "stderr": ""
     },
     {
-      "name": "a_gigabyte_of_garbage",
-      "args": ["10000"],
+      "name": "garbage_beyond_the_limit",
+      "args": ["2000"],
       "status": 0,
-      "stdout": "880000\n",
-      "stderr": ""
+      "stdout": "176000\n",
+      "stderr": "",
+      "max_memory": 256
     }
   ]
 }

@@ -6,19 +6,18 @@ use resolved.{DeclarationKind, Resolution}
 use syntax.{Arm, Block, Clause, Declaration, Definition, Expr, FailsLine, Function, LoopClauses, Mode, Span, Statement}
 use types.Ty
 
-// What `bone_ir_lower_scoped` checks once the effects check: the values
-// dropped in statement position (`bone_ir_check_dropped_values`), then
-// ownership (ownership.bone). The C compiler numbers expressions as its
-// parser makes them, each after the expressions inside it, and reports the
-// dropped values and the places of calls in that order.
+// What is checked once the effects check: the values dropped in statement
+// position, then ownership (ownership.bone). Expressions are visited each
+// after the expressions inside it, and the dropped values and the places of
+// calls are recorded in that order.
 
 /// What the walk over every expression finds: the values dropped that may
 /// not be, and the first call that takes by `inout` what is not a local
 /// place.
 record Lowering { dropped: List<Located>, invalid: List<Located>, rows: Rows, source: Int64 }
 
-function lower_error(w: inout Lowering, start: Int64, code: Text, message: Text) -> () effects { pure } {
-    w.dropped += [Located { source = w.source, diagnostic = Diagnostic { code, start, message } }]
+function lower_error(w: inout Lowering, span: Span, code: Text, message: Text) -> () effects { pure } {
+    w.dropped += [Located { source = w.source, diagnostic = Diagnostic { code, start = span.start, end = span.end, message } }]
 }
 
 /// Whether the value of the expression may be dropped: it is (), or a call
@@ -45,7 +44,7 @@ function check_dropped(c: Checker, w: inout Lowering, value: Expr, dropped: Bool
         binary(_, operator, _, _) => operator == Kind.equal_equal
         _ => false
     }
-    lower_error(inout w, c_start(value), "BONE-TYPE-043",
+    lower_error(inout w, c_span(c, value), "BONE-TYPE-043",
         "unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; "
         + "write 'let _ = …' to drop it" + if comparison { "; did you mean '='?" } else { "" })
 }
@@ -72,7 +71,7 @@ function check_call_places(c: Checker, w: inout Lowering, expression: Expr) -> (
     if length(w.invalid) != 0 { return }
     let call(_, callee, arguments, _) = bare(expression) else { return }
     let shape = shape_of(c, w.rows, expression)
-    let start = c_start(expression)
+    let at = c_span(c, expression)
     let message = if shape.kind == 3 && shape.receiver_mode == Mode.exclusive && !receiver_is_place(c, callee) {
         "a temporary value cannot be passed as an inout receiver: store it in a var first"
     } else if any position in shape.order {
@@ -83,7 +82,7 @@ function check_call_places(c: Checker, w: inout Lowering, expression: Expr) -> (
         ""
     }
     if message == "" { return }
-    w.invalid = [Located { source = w.source, diagnostic = Diagnostic { code = "BONE-OWNERSHIP-004", start, message } }]
+    w.invalid = [Located { source = w.source, diagnostic = Diagnostic { code = "BONE-OWNERSHIP-004", start = at.start, end = at.end, message } }]
 }
 
 function receiver_is_place(c: Checker, callee: Expr) -> Bool effects { pure } {
@@ -142,7 +141,7 @@ function lower_expression(c: Checker, w: inout Lowering, expression: Expr) -> ()
             if drops_value(own, then_type) {
                 let value_type = then_type
                 if !(value_type is unit | never) {
-                    lower_error(inout w, then_block.span.start, "BONE-TYPE-043",
+                    lower_error(inout w, then_block.span, "BONE-TYPE-043",
                         "unused value: only () or the result of a call that passes 'inout' or has effects is dropped "
                         + "silently; write 'let _ = …' to drop it")
                 }
@@ -273,35 +272,8 @@ function lower_declaration(c: Checker, w: inout Lowering, declaration: Declarati
     }
 }
 
-// The entry.
-
-/// Checks the types and the effects of a build that resolved without
-/// errors and, when they check, what `bone_ir_lower_scoped` checks: the
-/// dropped values, then ownership, whose first error ends it.
-public function check_lowering(build: Build, resolution: Resolution) -> (Typed, Effected, List<Located>) effects { pure } {
-    var c = checked_build(build, resolution)
-    if length(c.diagnostics) != 0 { return (typed_of(c), Effected { diagnostics = [], rows = [], listed = [], contracts = [] }, []) }
-    var e = effect_state(inout c)
-    let effected = effected_of(inout c, inout e)
-    if length(e.diagnostics) != 0 || length(effected.contracts) != 0 { return (typed_of(c), effected, []) }
-    let rows = Rows { functions = e.functions, members = e.members }
-    var w = Lowering { dropped = [], invalid = [], rows, source = 0 }
-    for index in 0 .. length(c.entries) {
-        let entry = c.entries[index]
-        if entry.declared.lambda || entry.declared.source == c.prelude { continue }
-        c.source = entry.declared.source
-        w.source = c.source
-        lower_declaration(c, inout w, entry.tree)
-    }
-    var found = w.dropped
-    if length(w.invalid) != 0 { return (typed_of(c), effected, found + w.invalid) }
-    found += analyze_ownership(inout c, rows)
-    if length(found) == 0 { found = check_recursion(inout c, rows) }
-    return (typed_of(c), effected, found)
-}
-
-/// How many locals each declaration owns, as the C compiler counts them:
-/// a capability's also one for each operation with a body.
+/// How many locals each declaration owns: a capability's also one for each
+/// operation with a body.
 function owned_counts(c: Checker) -> List<Int64> effects { pure } {
     var counts: List<Int64> = []
     for _ in 0 .. length(c.entries) { counts += [0] }
@@ -318,8 +290,7 @@ function owned_counts(c: Checker) -> List<Int64> effects { pure } {
 }
 
 /// Analyzes the body of each function, lambda and test, then of each
-/// capability operation, then of each trait and implementation method, as
-/// the C compiler numbers its callables, until one has an error.
+/// capability operation, then of each trait and implementation method.
 function analyze_ownership(c: inout Checker, rows: Rows) -> List<Located> effects { pure } {
     let move_only = move_only_declarations(inout c)
     let counts = owned_counts(c)
@@ -331,8 +302,7 @@ function analyze_ownership(c: inout Checker, rows: Rows) -> List<Located> effect
         loans = [],
         call_loans = 0,
         exits = [],
-        quiet = false,
-        failed = false,
+        reported = [:],
         found = [],
         move_only,
         rows,
@@ -347,7 +317,6 @@ function analyze_ownership(c: inout Checker, rows: Rows) -> List<Located> effect
         } else if function_of(c, index).body is some(body) {
             own_block_value(c, inout o, body)
         }
-        if o.failed { return o.found }
     }
     for capabilities in [true, false] {
         for index in 0 .. length(c.entries) {
@@ -361,7 +330,6 @@ function analyze_ownership(c: inout Checker, rows: Rows) -> List<Located> effect
                 let some(body) = member.body else { continue }
                 begin_body(inout c, inout o, index, counts)
                 own_block_value(c, inout o, body)
-                if o.failed { return o.found }
             }
         }
     }

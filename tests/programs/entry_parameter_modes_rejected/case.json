@@ -1,0 +1,29 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "inout_data",
+      "program": "inout_data.bone",
+      "args": ["3"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "entry_parameter_modes_rejected/inout_data.bone:6:1: error[BONE-ENTRY-003]: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply\n"
+    },
+    {
+      "name": "inout_capability",
+      "program": "inout_capability.bone",
+      "args": ["3"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "entry_parameter_modes_rejected/inout_capability.bone:5:1: error[BONE-ENTRY-003]: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply\n"
+    },
+    {
+      "name": "borrowed_data",
+      "program": "borrowed_data.bone",
+      "args": ["3"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "entry_parameter_modes_rejected/borrowed_data.bone:5:1: error[BONE-ENTRY-003]: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply\n"
+    }
+  ]
+}

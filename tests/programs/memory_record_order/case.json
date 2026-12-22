@@ -1,0 +1,18 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "small",
+      "args": ["2"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "reused_memory",
+      "args": ["20000"],
+      "status": 0,
+      "max_memory": 2,
+      "stderr": ""
+    }
+  ]
+}

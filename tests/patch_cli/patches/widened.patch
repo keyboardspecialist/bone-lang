@@ -1,0 +1,8 @@
+bone-patch 1
+
+replace stock.main::Quantity
+base fp:@QUANTITY_FP@
+<<<
+/// Up to 100,000 units.
+public type Quantity = refined Int64 where self > 0 && self <= 100_000
+>>>

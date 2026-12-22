@@ -1,0 +1,1263 @@
+module contract_diff
+
+use declarations.{Index, Indexed, ViewFile, boundary_line_text, declaration_of, identity_of, in_body, is_doc_comment, kind_and_name, kind_word, path_of, token_at}
+use digest.Identity
+use lexer.{Kind, Token}
+use resolved.DeclarationKind
+use syntax.{Function, Span, Type, expr_span, pattern_span, type_span}
+use tools.Program
+use typecheck.{FilePlace, LineMeaning, LinePlace, NamedCapability}
+
+// `bone diff`: the contract delta between two
+// versions of a package, declaration by declaration, and what the other
+// contract tools use of it.
+
+/// Which source lines a delta prints (`--no-source`, the default,
+/// `--source`).
+public enum SourceLines { none, where_needed, all }
+
+/// A capability a declaration holds, by the declaration's identity, named
+/// as the root's manifest would name it.
+public record Held { identity: Identity, name: Text }
+
+/// What a delta is given besides the two indexes: which source lines it
+/// prints, what each declaration of the old and the new version holds,
+/// ordered by identity and then by name, the entry `changed manifest
+/// bone.package` and the `boundaries:` parts of the summary (see
+/// compare_boundaries). Each may be empty.
+public record DeltaOptions {
+    lines: SourceLines,
+    old_held: List<Held>,
+    new_held: List<Held>,
+    manifest_entry: Text,
+    boundaries_summary: Text,
+    /// What running the two versions showed, unless nothing was run.
+    findings: Option<Findings>,
+}
+
+/// What running showed of a changed or an added function, or of one whose text
+/// is the same and that behaved differently (behavior.bone): its lines; whether
+/// they settle a change to its body, as it behaved as before and broke no contract
+/// that it did not break before; whether, besides, it broke none at all; and
+/// whether it stopped on a contract on an input on which the old version did not
+/// stop in the same way, which rejects a patch.
+public record Finding { lines: Text, settled: Bool, clean: Bool, breaks: Bool }
+
+/// The findings by the function's position in the new index, the lines of the
+/// summary that count them, those that end it, and whether any declaration changed,
+/// those of dependencies included.
+public record Findings { by_position: Map<Int64, Finding>, counts: Text, notes: Text, changed: Bool }
+
+// The facets of a declaration.
+
+/// The comparable facets of one declaration, each normalized single-line
+/// text: shape holds the fields, variants, operations or methods, and
+/// shape_names the name of each; error_types the E of each `fails<E>`
+/// effect; guards those `fails` lines that are guards, in the order they
+/// are tried.
+record Surface {
+    header: Text,
+    /// The interface a capability implements, or empty.
+    implements: Text,
+    signature: Text,
+    attributes: Text,
+    representation: Text,
+    predicate: Text,
+    row: List<Text>,
+    authority: List<Text>,
+    demands: List<Text>,
+    promises: List<Text>,
+    /// The measure of a recursive function.
+    measure_lines: List<Text>,
+    fail_lines: List<Text>,
+    error_types: List<Text>,
+    guards: List<Text>,
+    shape: List<Text>,
+    shape_names: List<Text>,
+    docs: Text,
+    surface: Text,
+    body: Text,
+}
+
+/// A declaration and the view file it is written in.
+record Viewed { file: ViewFile, entry: Indexed }
+
+function is_trivia(kind: Kind) -> Bool effects { pure } {
+    return kind is whitespace | newline | line_comment | block_comment
+}
+
+function skipped(v: Viewed, token: Token, skip_bodies: Bool) -> Bool effects { pure } {
+    return is_trivia(token.kind) || skip_bodies && in_body(v.entry, token.start)
+}
+
+/// The significant tokens in [from, to) joined into one line: a single
+/// space where the source had any layout, none just inside brackets, and no
+/// trailing comma before a closing bracket. Comments are dropped, and so
+/// are the bodies when skip_bodies.
+function collapse(v: Viewed, from: Int64, to: Int64, skip_bodies: Bool) -> Text effects { pure } {
+    let tokens = v.file.tokens
+    let count = length(tokens)
+    var out = ""
+    var gap = false
+    var have_previous = false
+    var previous = Kind.eof
+    var index = token_at(tokens, from)
+    while index < count decreases { count - index } {
+        let token = tokens[index]
+        index += 1
+        if token.kind == Kind.eof || token.start >= to { break }
+        if skipped(v, token, skip_bodies) {
+            gap = true
+            continue
+        }
+        if token.kind == Kind.comma {
+            var next = index
+            while next < count && tokens[next].kind != Kind.eof && tokens[next].start < to
+                && skipped(v, tokens[next], skip_bodies) decreases { count - next } {
+                    next += 1
+                }
+            let following = if next < count && tokens[next].start < to { tokens[next].kind } else { Kind.eof }
+            if following is right_paren | right_bracket | right_brace | greater | eof {
+                gap = true
+                continue
+            }
+        }
+        if have_previous && gap && !(previous is left_paren | left_bracket) && !(token.kind is right_paren | right_bracket) {
+            out += " "
+        }
+        out += slice(v.file.text, token.start, token.end)
+        previous = token.kind
+        have_previous = true
+        gap = false
+    }
+    return out
+}
+
+/// "prefix: text", or text when prefix is empty.
+function prefixed(prefix: Text, text: Text) -> Text effects { pure } {
+    if prefix == "" { return text }
+    return prefix + ": " + text
+}
+
+/// The first token of kind at bracket depth zero in [from, to), counting
+/// angle brackets as brackets when track_angles.
+function find_token(v: Viewed, from: Int64, to: Int64, kind: Kind, track_angles: Bool) -> Option<Token> effects { pure } {
+    let tokens = v.file.tokens
+    var depth = 0
+    for index in token_at(tokens, from) .. length(tokens) {
+        let token = tokens[index]
+        if token.kind == Kind.eof || token.start >= to { break }
+        if is_trivia(token.kind) { continue }
+        if depth == 0 && token.kind == kind { return Option.some(token) }
+        if token.kind is left_paren | left_bracket | left_brace || track_angles && token.kind == Kind.less { depth += 1 }
+        if token.kind is right_paren | right_bracket | right_brace || track_angles && token.kind == Kind.greater {
+            depth -= 1
+        }
+    }
+    return Option.none
+}
+
+/// The end of the parenthesized list that opens at open, or open's end when
+/// it is not closed.
+function parentheses_end(v: Viewed, open: Token) -> Int64 effects { pure } {
+    let tokens = v.file.tokens
+    var depth = 0
+    for index in token_at(tokens, open.start) .. length(tokens) {
+        let token = tokens[index]
+        if token.kind == Kind.eof { break }
+        if token.kind == Kind.left_paren { depth += 1 }
+        if token.kind == Kind.right_paren {
+            depth -= 1
+            if depth == 0 { return token.end }
+        }
+    }
+    return open.end
+}
+
+/// A function's generic parameters, parameters with access modes, and
+/// result type.
+function function_signature(v: Viewed, name: Span, result: Type, end: Int64) -> Text effects { pure } {
+    let some(open) = find_token(v, name.end, end, Kind.left_paren, true) else { return "" }
+    var signature_end = parentheses_end(v, open)
+    let result_end = type_span(result).end
+    if result_end > signature_end && result_end <= end { signature_end = result_end }
+    return collapse(v, name.end, signature_end, false)
+}
+
+/// The facets of a function or a member: its effects, the capabilities its
+/// parameters hold and its contract clauses, each prefixed with the
+/// member's name when there is one.
+function function_facets(v: Viewed, s: inout Surface, declared: Function, prefix: Text) -> () effects { pure } {
+    var has_clause = false
+    for clause in declared.clauses {
+        let effect_row(_, entries) = clause else { continue }
+        has_clause = true
+        for effect in entries {
+            match effect {
+                fails_effect(_, raised) => {
+                    // What a declaration can fail with is compared as its
+                    // own facet.
+                    let span = type_span(raised)
+                    s.error_types += [prefixed(prefix, collapse(v, span.start, span.end, false))]
+                }
+                pure_effect(span) | panic_effect(span) | named(span, _, _) => {
+                    s.row += [prefixed(prefix, collapse(v, span.start, span.end, false))]
+                }
+            }
+        }
+    }
+    if !has_clause { s.row += [prefixed(prefix, "(no effects clause)")] }
+    for parameter in declared.parameters {
+        let named(_, is_capability, _, _) = parameter.written else { continue }
+        if !is_capability { continue }
+        s.authority += [prefixed(prefix, collapse(v, parameter.name.start, type_span(parameter.written).end, false))]
+    }
+    for clause in declared.clauses {
+        match clause {
+            precondition(span, conditions) => {
+                var starts: List<Int64> = []
+                for condition in conditions { starts += [expr_span(condition).start] }
+                s.demands += condition_texts(v, starts, span.end, prefix)
+            }
+            postcondition(span, conditions) => {
+                var starts: List<Int64> = []
+                for condition in conditions { starts += [expr_span(condition).start] }
+                s.promises += condition_texts(v, starts, span.end, prefix)
+            }
+            measure(span, measure) => { s.measure_lines += condition_texts(v, [expr_span(measure).start], span.end, prefix) }
+            failure(span, lines) => {
+                var starts: List<Int64> = []
+                for written in lines {
+                    starts += [match written {
+                        guard(raised, _) => expr_span(raised).start
+                        error_pattern(pattern) => pattern_span(pattern).start
+                    }]
+                }
+                let texts = condition_texts(v, starts, span.end, prefix)
+                for at in 0 .. length(lines) {
+                    s.fail_lines += [texts[at]]
+                    if lines[at] is guard(_, _) { s.guards += [texts[at]] }
+                }
+            }
+            _ => ()
+        }
+    }
+}
+
+/// The text of each condition of a clause, from its start up to the next
+/// one's or the clause's closing brace (clause_end is just after it).
+function condition_texts(v: Viewed, starts: List<Int64>, clause_end: Int64, prefix: Text) -> List<Text> effects { pure } {
+    var texts: List<Text> = []
+    for at in 0 .. length(starts) {
+        let end = if at + 1 < length(starts) { starts[at + 1] } else { clause_end - 1 }
+        texts += [prefixed(prefix, collapse(v, starts[at], end, false))]
+    }
+    return texts
+}
+
+/// The operations of a capability, or the methods of a trait or an
+/// implementation, with their facets.
+function member_facets(v: Viewed, s: inout Surface, members: List<Function>) -> () effects { pure } {
+    for member in members {
+        let name = collapse(v, member.name.start, member.name.end, false)
+        s.shape += [collapse(v, member.span.start, member.span.end, true)]
+        function_facets(v, inout s, member, name)
+        s.shape_names += [name]
+    }
+}
+
+/// The documentation of a declaration: its `///` lines, each with a line
+/// feed.
+function docs_of(v: Viewed) -> Text effects { pure } {
+    let tokens = v.file.tokens
+    var text = ""
+    for index in token_at(tokens, v.entry.start) .. length(tokens) {
+        let token = tokens[index]
+        if token.kind == Kind.eof || token.start >= v.entry.code_start { break }
+        if !is_doc_comment(v.file.bytes, token) { continue }
+        text += slice(v.file.text, token.start, token.end) + "\n"
+    }
+    return text
+}
+
+/// The bodies of a declaration, each with a line feed, after, for a test,
+/// all that follows its label.
+function body_of(v: Viewed, label_end: Option<Int64>) -> Text effects { pure } {
+    var text = ""
+    if label_end is some(end) { text += slice(v.file.text, end, v.entry.end) }
+    for hole in v.entry.holes { text += slice(v.file.text, hole.start, hole.end) + "\n" }
+    return text
+}
+
+/// The facets of a declaration of an index.
+function surface_of(index: Index, entry: Indexed) -> Surface effects { pure } {
+    let v = Viewed { file = index.files[entry.file], entry }
+    let declaration = declaration_of(index, entry)
+    let end = entry.end
+    var attributes = ""
+    if entry.entry { attributes = "@entry" }
+    if entry.stable is some(token) {
+        if attributes != "" { attributes += " " }
+        attributes += "@stable(\"" + token + "\")"
+    }
+    if attributes == "" { attributes = "(none)" }
+    var s = Surface {
+        header = "",
+        implements = "",
+        signature = "",
+        attributes,
+        representation = "",
+        predicate = "",
+        row = [],
+        authority = [],
+        demands = [],
+        promises = [],
+        measure_lines = [],
+        fail_lines = [],
+        error_types = [],
+        guards = [],
+        shape = [],
+        shape_names = [],
+        docs = docs_of(v),
+        surface = "",
+        body = "",
+    }
+    let (_, name) = kind_and_name(v.file.bytes, declaration)
+    var label_end: Option<Int64> = Option.none
+    match declaration.item {
+        function_item(declared) => {
+            s.signature = function_signature(v, declared.name, declared.result, end)
+            function_facets(v, inout s, declared, "")
+        }
+        test_item(label, _) => { label_end = Option.some(label.end) }
+        type_item(_, _, _) => {
+            var start = name.end
+            if find_token(v, name.end, end, Kind.equal, true) is some(equal) {
+                s.header = collapse(v, name.end, equal.start, false)
+                start = equal.end
+            }
+            match find_token(v, start, end, Kind.where_, false) {
+                some(refinement) => {
+                    s.representation = collapse(v, start, refinement.start, false)
+                    s.predicate = collapse(v, refinement.end, end, false)
+                }
+                none => {
+                    s.representation = collapse(v, start, end, false)
+                    s.predicate = "(none)"
+                }
+            }
+        }
+        _ => {
+            // A capability's `: Interface` is its own facet; the header is
+            // the rest, such as a wrapper's source.
+            var header_start = name.end
+            if declaration.item is capability_item(_, some(interface), _, _) {
+                if interface.end > interface.start {
+                    s.implements = slice(v.file.text, interface.start, interface.end)
+                    header_start = interface.end
+                }
+            }
+            if find_token(v, header_start, end, Kind.left_brace, false) is some(brace) {
+                s.header = collapse(v, header_start, brace.start, false)
+            }
+            match declaration.item {
+                record_item(_, _, fields) => {
+                    for field in fields {
+                        s.shape += [collapse(v, field.name.start, type_span(field.written).end, false)]
+                        s.shape_names += [collapse(v, field.name.start, field.name.end, false)]
+                    }
+                }
+                enum_item(_, _, variants) => {
+                    for variant in variants {
+                        var variant_end = variant.name.end
+                        if variant.fields is some(_) {
+                            if find_token(v, variant.name.end, end, Kind.left_paren, false) is some(open) {
+                                variant_end = parentheses_end(v, open)
+                            }
+                        }
+                        s.shape += [collapse(v, variant.name.start, variant_end, false)]
+                        s.shape_names += [collapse(v, variant.name.start, variant.name.end, false)]
+                    }
+                }
+                capability_item(_, _, _, operations) => member_facets(v, inout s, operations)
+                trait_item(_, methods) | implementation_item(_, _, methods) => member_facets(v, inout s, methods)
+                _ => ()
+            }
+        }
+    }
+    let surface_end = match label_end {
+        some(label) => label
+        none => end
+    }
+    return s with { surface = collapse(v, entry.code_start, surface_end, true), body = body_of(v, label_end) }
+}
+
+// The report.
+
+/// A declaration of the old version, of the new one, or of both, by
+/// position (-1 when absent), and the one that names the entry: the new one
+/// when present.
+public record Pair { old_position: Int64, new_position: Int64, key: Indexed }
+
+/// What the report has counted, and the names each declaration of either
+/// version holds, by its identity.
+record Report {
+    lines: SourceLines,
+    findings: Option<Findings>,
+    old_held: Map<Identity, List<Text>>,
+    new_held: Map<Identity, List<Text>>,
+    /// The changed functions whose entries are left out.
+    settled: List<Text>,
+    public_added: Int64,
+    public_removed: Int64,
+    public_changed: Int64,
+    effect_declarations: Int64,
+    effects_added: Int64,
+    effects_removed: Int64,
+    authority_declarations: Int64,
+    authority_added: Int64,
+    authority_removed: Int64,
+    holds_added: Int64,
+    holds_removed: Int64,
+    contracts_compatible: Int64,
+    contracts_breaking: Int64,
+    contracts_unknown: Int64,
+    /// Declarations whose `decreases` changed: callers see no difference.
+    measures: Int64,
+    failure_compatible: Int64,
+    failure_breaking: Int64,
+    failure_unknown: Int64,
+    entries: Int64,
+}
+
+function new_report(lines: SourceLines, findings: Option<Findings>, old_held: Map<Identity, List<Text>>, new_held: Map<Identity, List<Text>>) -> Report
+effects { pure }
+{
+    return Report {
+        lines,
+        findings,
+        old_held,
+        new_held,
+        settled = [],
+        public_added = 0,
+        public_removed = 0,
+        public_changed = 0,
+        effect_declarations = 0,
+        effects_added = 0,
+        effects_removed = 0,
+        authority_declarations = 0,
+        authority_added = 0,
+        authority_removed = 0,
+        holds_added = 0,
+        holds_removed = 0,
+        contracts_compatible = 0,
+        contracts_breaking = 0,
+        contracts_unknown = 0,
+        measures = 0,
+        failure_compatible = 0,
+        failure_breaking = 0,
+        failure_unknown = 0,
+        entries = 0,
+    }
+}
+
+/// The names each declaration holds, by its identity.
+public function held_map(held: List<Held>) -> Map<Identity, List<Text>> effects { pure } {
+    var map: Map<Identity, List<Text>> = [:]
+    for entry in held {
+        let names = match get(map, entry.identity) {
+            some(known) => known
+            none => []
+        }
+        map[entry.identity] = names + [entry.name]
+    }
+    return map
+}
+
+function line(label: Text, value: Text) -> Text effects { pure } {
+    return "  " + label + " " + value + "\n"
+}
+
+/// "changed public function m::f (body)": what besides the facets changed
+/// is named in parentheses; a declaration that is not marked public is
+/// private.
+function entry_header(status: Text, entry: Indexed, other: Text) -> Text effects { pure } {
+    let shown_public = entry.exported && !(entry.kind is test_ | implementation_)
+    var out = status + " " + (if shown_public { "public " } else { "" }) + kind_word(entry.kind) + " " + path_of(entry)
+    if other != "" { out += " (" + other + ")" }
+    return out + "\n"
+}
+
+function was_now(facet: Text, was: Text, now: Text) -> Text effects { pure } {
+    return line(facet + " was:", if was == "" { "(none)" } else { was })
+        + line(facet + " now:", if now == "" { "(none)" } else { now })
+}
+
+function has(list: List<Text>, item: Text) -> Bool effects { pure } {
+    return any entry in list { entry == item }
+}
+
+/// The lines for the items of from that against lacks, and how many.
+function set_lines(label: Text, from: List<Text>, against: List<Text>) -> (Text, Int64) effects { pure } {
+    var out = ""
+    var count = 0
+    for item in from {
+        if has(against, item) { continue }
+        out += line(label, item)
+        count += 1
+    }
+    return (out, count)
+}
+
+/// Whether the guards both versions have are tried in a different order.
+function guards_reordered(was: List<Text>, now: List<Text>) -> Bool effects { pure } {
+    var next = 0
+    for item in was {
+        if !has(now, item) { continue }
+        while next < length(now) && !has(was, now[next]) decreases { length(now) - next } { next += 1 }
+        if next == length(now) || item != now[next] { return true }
+        next += 1
+    }
+    return false
+}
+
+/// Whether a guard was taken away from before one that stays.
+function guards_exposed(was: List<Text>, now: List<Text>) -> Bool effects { pure } {
+    var removed = false
+    for item in was {
+        if !has(now, item) {
+            removed = true
+        } else if removed {
+            return true
+        }
+    }
+    return false
+}
+
+function position_of(list: List<Text>, name: Text) -> Int64 effects { pure } {
+    for index in 0 .. length(list) {
+        if list[index] == name { return index }
+    }
+    return -1
+}
+
+/// The shape entries (fields, variants, operations, methods): those on one
+/// side only by name are added or removed, those whose text differs under
+/// the same name changed, and otherwise a different order is reported.
+function shape_lines(noun: Text, was: Surface, now: Surface) -> Text effects { pure } {
+    var out = ""
+    let aligned = length(was.shape) == length(was.shape_names) && length(now.shape) == length(now.shape_names)
+    for index in 0 .. length(now.shape) {
+        if has(was.shape, now.shape[index]) { continue }
+        let previous = if aligned { position_of(was.shape_names, now.shape_names[index]) } else { -1 }
+        if previous < 0 {
+            out += line(noun + " added:", now.shape[index])
+        } else {
+            out += line(noun + " was:", was.shape[previous]) + line(noun + " now:", now.shape[index])
+        }
+    }
+    for index in 0 .. length(was.shape) {
+        if has(now.shape, was.shape[index]) { continue }
+        if aligned && position_of(now.shape_names, was.shape_names[index]) >= 0 { continue }
+        out += line(noun + " removed:", was.shape[index])
+    }
+    if out == "" && was.shape != now.shape { out += line(noun + "s:", "reordered") }
+    return out
+}
+
+/// The names a declaration holds, of one version's.
+public function held_by(held: Map<Identity, List<Text>>, entry: Indexed) -> List<Text> effects { pure } {
+    return match get(held, entry.identity) {
+        some(names) => names
+        none => []
+    }
+}
+
+/// The line of all that a declaration holds, or nothing when it holds
+/// nothing.
+public function holds_line(names: List<Text>) -> Text effects { pure } {
+    return if length(names) == 0 { "" } else { line("holds:", join(names, ", ")) }
+}
+
+/// The holds facets: what the declaration holds only now and only before,
+/// and for one that moved, all it holds; and the number of lines of the
+/// first two.
+function holds_lines(r: inout Report, was: Indexed, now: Indexed, moved: Bool) -> (Text, Int64) effects { pure } {
+    let before = held_by(r.old_held, was)
+    let after = held_by(r.new_held, now)
+    let (added_lines, added) = set_lines("holds added:", after, before)
+    let (removed_lines, removed) = set_lines("holds removed:", before, after)
+    var out = added_lines + removed_lines
+    if moved { out += holds_line(after) }
+    r.holds_added += added
+    r.holds_removed += removed
+    return (out, added + removed)
+}
+
+/// The facet lines of a declaration that changed, what besides the facets
+/// changed ("body", "documentation", "comments"), and whether source lines
+/// would show something the facet lines leave out.
+function changed_lines(r: inout Report, old_entry: Indexed, new_entry: Indexed, was: Surface, now: Surface) -> (Text, Text, Bool)
+effects { pure }
+{
+    var out = ""
+    let is_test = new_entry.kind == DeclarationKind.test_ && old_entry.kind == DeclarationKind.test_
+    let is_public = old_entry.exported || new_entry.exported
+    var shape_changed = false
+    var contract_facets = false
+    if old_entry.kind != new_entry.kind {
+        out += line("kind was:", kind_word(old_entry.kind))
+        shape_changed = true
+    }
+    let moved = old_entry.module_name != new_entry.module_name || old_entry.name != new_entry.name
+    if moved {
+        // The entry header names it now.
+        out += line("name was:", path_of(old_entry))
+        shape_changed = true
+    }
+    if old_entry.exported != new_entry.exported && !(new_entry.kind is test_ | implementation_) {
+        out += line("visibility was:", if old_entry.exported { "public" } else { "private" })
+        if new_entry.exported { r.public_added += 1 } else { r.public_removed += 1 }
+        contract_facets = true
+    }
+    if was.attributes != now.attributes {
+        out += was_now("attributes", was.attributes, now.attributes)
+        shape_changed = true
+    }
+    if was.header != now.header {
+        out += was_now("header", was.header, now.header)
+        shape_changed = true
+    }
+    // Implementing an interface makes the capability usable where the
+    // interface is expected, and binds it to the interface's contracts.
+    if was.implements != now.implements {
+        if was.implements != "" { out += line("implements removed:", was.implements) }
+        if now.implements != "" { out += line("implements added:", now.implements) }
+        shape_changed = true
+    }
+    if was.signature != now.signature {
+        out += was_now("signature", was.signature, now.signature)
+        shape_changed = true
+    }
+    if was.representation != now.representation {
+        out += was_now("representation", was.representation, now.representation)
+        shape_changed = true
+    }
+    if was.predicate != now.predicate {
+        out += was_now("predicate", was.predicate, now.predicate)
+        shape_changed = true
+    }
+    let noun = match new_entry.kind {
+        record_ => "field"
+        enum_ => "variant"
+        capability_ => "operation"
+        _ => "method"
+    }
+    let shape = shape_lines(noun, was, now)
+    if shape != "" {
+        out += shape
+        shape_changed = true
+    }
+
+    let (effects_added_lines, effects_added) = set_lines("effects added:", now.row, was.row)
+    let (effects_removed_lines, effects_removed) = set_lines("effects removed:", was.row, now.row)
+    out += effects_added_lines + effects_removed_lines
+    if effects_added + effects_removed != 0 {
+        r.effect_declarations += 1
+        r.effects_added += effects_added
+        r.effects_removed += effects_removed
+        contract_facets = true
+    }
+    let (authority_added_lines, authority_added) = set_lines("authority added:", now.authority, was.authority)
+    let (authority_removed_lines, authority_removed) = set_lines("authority removed:", was.authority, now.authority)
+    out += authority_added_lines + authority_removed_lines
+    let (holds, holds_changed) = holds_lines(inout r, old_entry, new_entry, moved)
+    out += holds
+    if authority_added + authority_removed + holds_changed != 0 {
+        r.authority_declarations += 1
+        r.authority_added += authority_added
+        r.authority_removed += authority_removed
+        contract_facets = true
+    }
+
+    let (requires_added_lines, requires_added) = set_lines("requires added:", now.demands, was.demands)
+    let (requires_removed_lines, requires_removed) = set_lines("requires removed:", was.demands, now.demands)
+    let (ensures_added_lines, ensures_added) = set_lines("ensures added:", now.promises, was.promises)
+    let (ensures_removed_lines, ensures_removed) = set_lines("ensures removed:", was.promises, now.promises)
+    out += requires_added_lines + requires_removed_lines + ensures_added_lines + ensures_removed_lines
+    if requires_added + requires_removed + ensures_added + ensures_removed != 0 {
+        var classification = "changed (unknown)"
+        if ensures_removed == 0 && requires_added == 0 {
+            classification = "guarantees more / demands less (compatible for callers)"
+            r.contracts_compatible += 1
+        } else if ensures_added == 0 && requires_removed == 0 {
+            classification = "guarantees less / demands more (may break callers)"
+            r.contracts_breaking += 1
+        } else {
+            r.contracts_unknown += 1
+        }
+        out += line("contract:", classification)
+        contract_facets = true
+    }
+
+    // The measure is what shows that a recursive function ends.
+    let (decreases_added_lines, decreases_added) = set_lines("decreases added:", now.measure_lines, was.measure_lines)
+    let (decreases_removed_lines, decreases_removed) = set_lines("decreases removed:", was.measure_lines, now.measure_lines)
+    out += decreases_added_lines + decreases_removed_lines
+    if decreases_added + decreases_removed != 0 {
+        r.measures += 1
+        contract_facets = true
+    }
+
+    // Failure: a caller is only safe from a change that takes failures
+    // away.
+    let (types_added_lines, types_added) = set_lines("error types added:", now.error_types, was.error_types)
+    let (fails_added_lines, fails_added) = set_lines("fails added:", now.fail_lines, was.fail_lines)
+    let (types_removed_lines, types_removed) = set_lines("error types removed:", was.error_types, now.error_types)
+    let (fails_removed_lines, fails_removed) = set_lines("fails removed:", was.fail_lines, now.fail_lines)
+    out += types_added_lines + fails_added_lines + types_removed_lines + fails_removed_lines
+    let failure_added = types_added + fails_added
+    let failure_removed = types_removed + fails_removed
+    // Guards are tried in written order, and one that holds keeps the later
+    // ones from being evaluated. So the order of the guards both versions
+    // have is part of when the function fails, and taking away a guard from
+    // before one that stays changes which cases reach that one.
+    let reordered = guards_reordered(was.guards, now.guards)
+    let exposed = guards_exposed(was.guards, now.guards)
+    if reordered { out += line("fails order:", "guards reordered") }
+    if failure_added + failure_removed != 0 || reordered {
+        var classification = "changed (unknown)"
+        if reordered || failure_added == 0 && exposed {
+            r.failure_unknown += 1
+        } else if failure_added == 0 {
+            classification = "fails less (compatible for callers)"
+            r.failure_compatible += 1
+        } else if failure_removed == 0 {
+            classification = "fails more (may break callers)"
+            r.failure_breaking += 1
+        } else {
+            r.failure_unknown += 1
+        }
+        out += line("failure:", classification)
+        contract_facets = true
+    }
+
+    let docs_changed = was.docs != now.docs
+    var classified = shape_changed || contract_facets
+    var unclassified = false
+    if !classified && was.surface != now.surface {
+        out += line("declaration:", "changed (not classified)")
+        classified = true
+        shape_changed = true
+        unclassified = true
+    }
+    let body_changed = was.body != now.body
+    let comments_only = !body_changed && !classified && !docs_changed
+    var other = ""
+    if body_changed && !is_test { other = "body" }
+    if body_changed && !is_test && docs_changed { other += ", " }
+    if docs_changed { other += "documentation" }
+    if comments_only { other += "comments" }
+    // Source lines show what the facet lines do not spell out: a changed
+    // body, changed documentation or comments, and an unclassified change.
+    let wanted = body_changed || docs_changed || comments_only || unclassified
+    if shape_changed && is_public && old_entry.exported == new_entry.exported { r.public_changed += 1 }
+    return (out, other, wanted)
+}
+
+// Source lines.
+
+/// The lines of a text, without their line feeds.
+function text_lines(text: Text) -> List<Text> effects { pure } {
+    if text == "" { return [] }
+    let lines = split(text, "\n")
+    if ends_with(text, "\n") { return slice(lines, 0, length(lines) - 1) }
+    return lines
+}
+
+/// A line marked as in a unified diff; no trailing space on an empty line.
+function source_line(mark: Text, text: Text) -> Text effects { pure } {
+    if text == "" && mark == " " { return "\n" }
+    return mark + text + "\n"
+}
+
+/// Unchanged lines kept on each side of a change.
+function context_lines() -> Int64 effects { pure } {
+    return 3
+}
+
+/// Above this many cell pairs the middle of a change is not aligned.
+function align_limit() -> Int64 effects { pure } {
+    return shift_left(1, 22)
+}
+
+/// The lines of a changed text: removed lines marked '-', added lines '+',
+/// and up to three unchanged lines around each change, with longer
+/// unchanged runs replaced by their length. The alignment is a longest
+/// common subsequence of whole lines.
+function source_changes(old_text: Text, new_text: Text) -> Text effects { pure } {
+    let was = text_lines(old_text)
+    let now = text_lines(new_text)
+    let old_count = length(was)
+    let new_count = length(now)
+    var head = 0
+    while head < old_count && head < new_count && was[head] == now[head] decreases { old_count - head } { head += 1 }
+    var tail = 0
+    while tail < old_count - head && tail < new_count - head && was[old_count - 1 - tail] == now[new_count - 1 - tail]
+    decreases { old_count - tail } {
+        tail += 1
+    }
+    let rows = old_count - head - tail
+    let columns = new_count - head - tail
+    var marks: List<Text> = []
+    var texts: List<Text> = []
+    for index in 0 .. head {
+        marks += [" "]
+        texts += [now[index]]
+    }
+    if rows != 0 && columns != 0 && rows <= align_limit() / columns {
+        // lengths[row * (columns + 1) + column]: the longest common
+        // subsequence of the old lines from row and the new lines from
+        // column.
+        let width = columns + 1
+        var lengths: List<Int64> = []
+        for _ in 0 .. (rows + 1) * width { lengths += [0] }
+        var row = rows - 1
+        while row >= 0 decreases { row + 1 } {
+            var column = columns - 1
+            while column >= 0 decreases { column + 1 } {
+                let at = row * width + column
+                if was[head + row] == now[head + column] {
+                    lengths[at] = lengths[at + width + 1] + 1
+                } else {
+                    let down = lengths[at + width]
+                    let right = lengths[at + 1]
+                    lengths[at] = if down > right { down } else { right }
+                }
+                column -= 1
+            }
+            row -= 1
+        }
+        var row_at = 0
+        var column_at = 0
+        while row_at < rows || column_at < columns decreases { rows - row_at + columns - column_at } {
+            if row_at < rows && column_at < columns && was[head + row_at] == now[head + column_at] {
+                marks += [" "]
+                texts += [now[head + column_at]]
+                row_at += 1
+                column_at += 1
+            } else if row_at < rows
+                && (column_at == columns || lengths[(row_at + 1) * width + column_at] >= lengths[row_at * width + column_at + 1]) {
+                    marks += ["-"]
+                    texts += [was[head + row_at]]
+                    row_at += 1
+                } else {
+                marks += ["+"]
+                texts += [now[head + column_at]]
+                column_at += 1
+            }
+        }
+    } else {
+        for row in 0 .. rows {
+            marks += ["-"]
+            texts += [was[head + row]]
+        }
+        for column in 0 .. columns {
+            marks += ["+"]
+            texts += [now[head + column]]
+        }
+    }
+    for index in 0 .. tail {
+        marks += [" "]
+        texts += [now[new_count - tail + index]]
+    }
+
+    let count = length(marks)
+    var out = ""
+    var index = 0
+    while index < count decreases { count - index } {
+        if marks[index] != " " {
+            out += source_line(marks[index], texts[index])
+            index += 1
+            continue
+        }
+        var end = index
+        while end < count && marks[end] == " " decreases { count - end } { end += 1 }
+        let leading = if index == 0 { 0 } else { context_lines() }
+        let trailing = if end == count { 0 } else { context_lines() }
+        let run = end - index
+        if run <= leading + trailing + 1 {
+            for at in index .. end { out += source_line(" ", texts[at]) }
+            index = end
+            continue
+        }
+        for at in index .. index + leading { out += source_line(" ", texts[at]) }
+        out += "  (" + to_text(run - leading - trailing) + " unchanged lines)\n"
+        for at in end - trailing .. end { out += source_line(" ", texts[at]) }
+        index = end
+    }
+    return out
+}
+
+/// Every line of an added declaration, marked '+'.
+function source_added(entry: Indexed) -> Text effects { pure } {
+    var out = ""
+    for text in text_lines(entry.text) { out += source_line("+", text) }
+    return out
+}
+
+/// Whether a function has the same signature in both versions.
+public function same_signature(old: Index, old_position: Int64, new: Index, new_position: Int64) -> Bool effects { pure } {
+    return surface_of(old, old.declarations[old_position]).signature == surface_of(new, new.declarations[new_position]).signature
+}
+
+/// What running showed of the declaration at a position of the new index.
+function finding_at(r: Report, position: Int64) -> Option<Finding> effects { pure } {
+    let some(findings) = r.findings else { return Option.none }
+    return get(findings.by_position, position)
+}
+
+/// The entry of a pair, or nothing for a declaration that did not change.
+function pair_lines(r: inout Report, old: Index, new: Index, pair: Pair) -> Text effects { pure } {
+    if pair.old_position < 0 || pair.new_position < 0 {
+        let added = pair.old_position < 0
+        let entry = pair.key
+        var out = entry_header(if added { "added" } else { "removed" }, entry, "")
+            + holds_line(held_by(if added { r.new_held } else { r.old_held }, entry))
+        if added && finding_at(r, pair.new_position) is some(found) { out += found.lines }
+        if added && r.lines != SourceLines.none { out += source_added(entry) }
+        r.entries += 1
+        if entry.kind != DeclarationKind.test_ && entry.exported {
+            if added { r.public_added += 1 } else { r.public_removed += 1 }
+        }
+        return out
+    }
+    let old_entry = old.declarations[pair.old_position]
+    let new_entry = new.declarations[pair.new_position]
+    if old_entry.text == new_entry.text && old_entry.kind == new_entry.kind && old_entry.module_name == new_entry.module_name
+        && old_entry.name == new_entry.name {
+            // Its text is the same; what it calls, and so what it holds, may
+            // not be.
+            let (holds, changed) = holds_lines(inout r, old_entry, new_entry, false)
+            let behaved = match finding_at(r, pair.new_position) {
+                some(found) => found.lines
+                none => ""
+            }
+            if changed == 0 && behaved == "" { return "" }
+            if changed != 0 { r.authority_declarations += 1 }
+            r.entries += 1
+            return entry_header(if changed == 0 { "affected" } else { "changed" }, new_entry, "") + holds + behaved
+        }
+    let was = surface_of(old, old_entry)
+    let now = surface_of(new, new_entry)
+    let (facets, other, wanted) = changed_lines(inout r, old_entry, new_entry, was, now)
+    var out = entry_header("changed", new_entry, other) + facets
+    // What a run can settle is a changed body, not what else the source shows.
+    var settled = false
+    if finding_at(r, pair.new_position) is some(found) {
+        settled = found.settled && was.body != now.body
+        if settled && found.clean && facets == "" && was.docs == now.docs && r.lines != SourceLines.all {
+            r.settled += [path_of(new_entry)]
+            return ""
+        }
+        out += found.lines
+    }
+    if r.lines == SourceLines.all || r.lines == SourceLines.where_needed && !settled {
+        if wanted { out += source_changes(old_entry.text, new_entry.text) }
+    } else if r.lines != SourceLines.none && was.docs != now.docs {
+        // Documentation is read, not run.
+        out += source_changes(was.docs, now.docs)
+    }
+    r.entries += 1
+    return out
+}
+
+function plural(count: Int64, one: Text, many: Text) -> Text effects { pure } {
+    return if count == 1 { one } else { many }
+}
+
+/// The summary: a line for each facet callers depend on that changed,
+/// counted by how it changed, then what running the functions showed and the
+/// changed ones without an entry, or that nothing was run. What the entries
+/// alone show, such as how many bodies or tests changed, is not counted again.
+function summary(r: Report, boundaries: Text) -> Text effects { pure } {
+    let changed = match r.findings {
+        some(findings) => findings.changed
+        none => false
+    }
+    if r.entries == 0 && !changed { return "no declaration changes\n" }
+    var out = "\nsummary\n"
+    if r.public_added + r.public_removed + r.public_changed != 0 {
+        out += "  public API: " + to_text(r.public_added) + " added, " + to_text(r.public_removed) + " removed, "
+            + to_text(r.public_changed) + " changed in signature or shape\n"
+    }
+    if r.effect_declarations != 0 {
+        out += "  effects: changed in " + to_text(r.effect_declarations) + " "
+            + plural(r.effect_declarations, "declaration", "declarations") + " (" + to_text(r.effects_added) + " added, "
+            + to_text(r.effects_removed) + " removed)\n"
+    }
+    if r.authority_declarations != 0 {
+        out += "  authority: changed in " + to_text(r.authority_declarations) + " "
+            + plural(r.authority_declarations, "declaration", "declarations") + " (" + to_text(r.authority_added)
+            + " capability " + plural(r.authority_added, "parameter", "parameters") + " added, "
+            + to_text(r.authority_removed) + " removed"
+        if r.holds_added + r.holds_removed != 0 {
+            out += "; " + to_text(r.holds_added) + " holds added, " + to_text(r.holds_removed) + " removed"
+        }
+        out += ")\n"
+    }
+    if boundaries != "" { out += "  boundaries: " + boundaries + "\n" }
+    if r.contracts_compatible + r.contracts_breaking + r.contracts_unknown + r.measures != 0 {
+        out += "  contracts: " + to_text(r.contracts_compatible) + " compatible, " + to_text(r.contracts_breaking)
+            + " may break callers, " + to_text(r.contracts_unknown) + " unknown"
+        if r.measures != 0 {
+            out += "; " + to_text(r.measures) + " recursion " + plural(r.measures, "measure", "measures") + " changed"
+        }
+        out += "\n"
+    }
+    if r.failure_compatible + r.failure_breaking + r.failure_unknown != 0 {
+        out += "  failure: " + to_text(r.failure_compatible) + " compatible, " + to_text(r.failure_breaking)
+            + " may break callers, " + to_text(r.failure_unknown) + " unknown\n"
+    }
+    let some(findings) = r.findings else { return out + "  behavior: unknown (not analyzed)\n" }
+    out += findings.counts
+    if length(r.settled) != 0 { out += "  same behavior, contract kept, not listed: " + join(r.settled, ", ") + "\n" }
+    return out + findings.notes
+}
+
+/// Whether pair a comes before pair b: by module, the tests of a module
+/// after its other declarations, by name, by kind word, then by position.
+function pair_before(a: Pair, b: Pair) -> Bool effects { pure } {
+    let x = a.key
+    let y = b.key
+    if x.module_name != y.module_name { return x.module_name < y.module_name }
+    let x_test = x.kind == DeclarationKind.test_
+    let y_test = y.kind == DeclarationKind.test_
+    if x_test != y_test { return y_test }
+    if x.name != y.name { return x.name < y.name }
+    let x_word = kind_word(x.kind)
+    let y_word = kind_word(y.kind)
+    if x_word != y_word { return x_word < y_word }
+    let first = if a.old_position < 0 { a.new_position } else { a.old_position }
+    let second = if b.old_position < 0 { b.new_position } else { b.old_position }
+    return first < second
+}
+
+/// Each declaration of old with the first declaration of new with its identity
+/// that is not paired yet, and those of either without one, in the order of the
+/// report.
+public function pairs_of(old: Index, new: Index) -> List<Pair> effects { pure } {
+    var by_identity: Map<Identity, List<Int64>> = [:]
+    for position in 0 .. length(new.declarations) {
+        let identity = new.declarations[position].identity
+        let known = match get(by_identity, identity) {
+            some(list) => list
+            none => []
+        }
+        by_identity[identity] = known + [position]
+    }
+    var used: Map<Identity, Int64> = [:]
+    var matched: List<Bool> = []
+    for _ in 0 .. length(new.declarations) { matched += [false] }
+    var pairs: List<Pair> = []
+    for position in 0 .. length(old.declarations) {
+        let entry = old.declarations[position]
+        let taken = match get(used, entry.identity) {
+            some(count) => count
+            none => 0
+        }
+        let candidates = match get(by_identity, entry.identity) {
+            some(list) => list
+            none => []
+        }
+        if taken < length(candidates) {
+            let partner = candidates[taken]
+            used[entry.identity] = taken + 1
+            matched[partner] = true
+            pairs += [Pair { old_position = position, new_position = partner, key = new.declarations[partner] }]
+        } else {
+            pairs += [Pair { old_position = position, new_position = -1, key = entry }]
+        }
+    }
+    for position in 0 .. length(new.declarations) {
+        if !matched[position] { pairs += [Pair { old_position = -1, new_position = position, key = new.declarations[position] }] }
+    }
+    return sort_by(pairs, pair_before)
+}
+
+/// The contract delta from old to new as `bone diff` prints it
+/// (bone_contract_diff_render).
+public function delta(old: Index, new: Index, options: DeltaOptions) -> Text effects { pure } {
+    var r = new_report(options.lines, options.findings, held_map(options.old_held), held_map(options.new_held))
+    var out = ""
+    if options.manifest_entry != "" {
+        out += options.manifest_entry
+        r.entries += 1
+    }
+    for pair in pairs_of(old, new) { out += pair_lines(inout r, old, new, pair) }
+    return out + summary(r, options.boundaries_summary)
+}
+
+/// The facet lines `bone diff` prints under a `changed` entry for the
+/// declaration at old_position of old compared with the one at
+/// new_position of new, followed by a `changed:` line
+/// (bone_contract_diff_render_declaration). old_held and new_held are what
+/// the declarations of each version hold (see held_map).
+public function declaration_delta(old: Index, old_position: Int64, old_held: Map<Identity, List<Text>>, new: Index,
+    new_position: Int64, new_held: Map<Identity, List<Text>>) -> Text effects { pure }
+{
+    var r = new_report(SourceLines.none, Option.none, old_held, new_held)
+    let old_entry = old.declarations[old_position]
+    let new_entry = new.declarations[new_position]
+    let (facets, other, _) = changed_lines(inout r, old_entry, new_entry, surface_of(old, old_entry),
+        surface_of(new, new_entry))
+    if other == "" { return facets }
+    return facets + line("changed:", other)
+}
+
+// Boundaries.
+
+/// Whether identity a comes before b, each half compared as an unsigned
+/// number.
+function identity_before(a: Identity, b: Identity) -> Bool effects { pure } {
+    if a.high != b.high { return unsigned_before(a.high, b.high) }
+    return unsigned_before(a.low, b.low)
+}
+
+function unsigned_before(a: Int64, b: Int64) -> Bool effects { pure } {
+    if (a < 0) != (b < 0) { return b < 0 }
+    return a < b
+}
+
+/// What every top-level declaration of a program's root package holds
+/// (bone_compilation_boundary_held_names).
+public function held_names(program: Program) -> List<Held> effects { pure } {
+    var held: List<Held> = []
+    for entry in program.facts.held {
+        let source = program.build.sources[entry.source]
+        let identity = identity_of(source.bytes, source.file, source.file.declarations[entry.index])
+        held += [Held { identity, name = entry.name }]
+    }
+    return sort_by(held, function(a: Held, b: Held) -> Bool effects { pure } {
+        if a.identity != b.identity { return identity_before(a.identity, b.identity) }
+        return a.name < b.name
+    })
+}
+
+/// The boundaries of a program's root manifest, resolved
+/// (bone_compilation_boundary_meaning): the lines in canonical form, in
+/// manifest order; the capabilities they name, in the order they first
+/// name them; the lines resolved; and the files outside the prelude.
+public record Meaning {
+    lines: List<Text>,
+    capabilities: List<NamedCapability>,
+    resolved: List<LineMeaning>,
+    files: List<FilePlace>,
+}
+
+public function meaning(program: Program) -> Meaning effects { pure } {
+    var lines: List<Text> = []
+    if length(program.build.packages) != 0 && program.build.packages[0].manifest is some(manifest) {
+        for boundary in manifest.boundaries { lines += [boundary_line_text(manifest, boundary)] }
+    }
+    return Meaning {
+        lines,
+        capabilities = program.facts.capabilities,
+        resolved = program.facts.lines,
+        files = program.facts.files,
+    }
+}
+
+function module_matches(module_name: Text, path: Text, star: Bool) -> Bool effects { pure } {
+    if module_name == path { return true }
+    if !star { return false }
+    return path == "" || starts_with(module_name, path + ".")
+}
+
+function place_covers(place: LinePlace, file: FilePlace) -> Bool effects { pure } {
+    if place.qualifier != file.qualifier { return false }
+    if place.directory is some(directory) { return starts_with(file.path, directory + "/") }
+    return module_matches(file.module_name, place.module_name, place.star)
+}
+
+/// Whether a declaration in file may hold the capability named name.
+function allows(meaning: Meaning, name: Text, file: FilePlace) -> Bool effects { pure } {
+    var named_at = 0
+    while named_at < length(meaning.capabilities) && meaning.capabilities[named_at].name != name
+    decreases { length(meaning.capabilities) - named_at } {
+        named_at += 1
+    }
+    if named_at == length(meaning.capabilities) { return true }
+    if meaning.capabilities[named_at].declared is some(declared) {
+        if declared.0 == file.qualifier && declared.1 == file.module_name { return true }
+    }
+    var confined = false
+    var inside = false
+    for rule in meaning.resolved {
+        if !(any named in rule.capabilities { named == named_at }) { continue }
+        let covers = any place in rule.places { place_covers(place, file) }
+        if !rule.confine && covers { return false }
+        if rule.confine {
+            confined = true
+            inside = inside || covers
+        }
+    }
+    return !confined || inside
+}
+
+/// The modules, as the root names them, of the files of the versions at
+/// which to allows the capability and from does not, sorted.
+function changed_modules(from: Meaning, to: Meaning, extra: Option<Meaning>, name: Text) -> List<Text> effects { pure } {
+    var versions = [from, to]
+    if extra is some(third) { versions += [third] }
+    var modules: List<Text> = []
+    for version in versions {
+        for file in version.files {
+            if allows(to, name, file) && !allows(from, name, file) && !has(modules, file.shown) { modules += [file.shown] }
+        }
+    }
+    return sort_by(modules, function(a: Text, b: Text) -> Bool effects { pure } { a < b })
+}
+
+/// What compare_boundaries finds.
+public record BoundaryChange { entry: Text, summary: Text, changed: Bool }
+
+/// Compares the boundaries of two versions, judged on the files of both
+/// and of extra when there is one (bone_boundary_compare): when a
+/// capability is widened or narrowed, the entry `changed manifest
+/// bone.package` (the lines added and removed, then `widened:` and
+/// `narrowed:` per capability) and the `widened for C (modules)` parts of
+/// the summary, separated by "; ". Both are empty when the meaning is the
+/// same.
+public function compare_boundaries(old: Meaning, new: Meaning, extra: Option<Meaning>) -> BoundaryChange effects { pure } {
+    // The capabilities either version names: the new version's order, then
+    // the old one's.
+    var names: List<Text> = []
+    for named in new.capabilities { names += [named.name] }
+    for named in old.capabilities {
+        if !(any other in new.capabilities { other.name == named.name }) { names += [named.name] }
+    }
+    var changes = ""
+    var parts = ""
+    var changed = false
+    for name in names {
+        for direction in 0 .. 2 {
+            let modules = if direction == 0 { changed_modules(old, new, extra, name) } else { changed_modules(new, old, extra, name) }
+            if length(modules) == 0 { continue }
+            let word = if direction == 0 { "widened" } else { "narrowed" }
+            changes += "  " + word + ": " + name + " (" + join(modules, ", ") + ")\n"
+            if changed { parts += "; " }
+            parts += word + " for " + name + " (" + join(modules, ", ") + ")"
+            changed = true
+        }
+    }
+    if !changed { return BoundaryChange { entry = "", summary = "", changed = false } }
+    var entry = "changed manifest bone.package\n"
+    for text in new.lines {
+        if !has(old.lines, text) { entry += "  boundary added: " + text + "\n" }
+    }
+    for text in old.lines {
+        if !has(new.lines, text) { entry += "  boundary removed: " + text + "\n" }
+    }
+    return BoundaryChange { entry = entry + changes, summary = parts, changed }
+}

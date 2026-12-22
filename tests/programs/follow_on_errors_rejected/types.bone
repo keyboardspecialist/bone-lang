@@ -1,0 +1,89 @@
+module programs.follow_on_errors_rejected.types
+
+// Each `Option<Int64, Int64>` or `List<Int64, Int64>` is one mistake and one
+// error: a type written with an error reports nothing more, wherever it is
+// used.
+capability Clock {
+    function at(hour: Int64) -> Int64 effects { pure }
+}
+
+enum Problem { odd, even }
+
+/// A type with a wrong part is reported at the part alone.
+record Nested { value: List<(Int64, Option<Int64, Int64>)>, act: function(Option<Int64, Int64>) -> Option<Int64, Int64> effects { pure } }
+
+// Entry points.
+@entry
+public function parameter_wrong(value: Option<Int64, Int64>) -> Int64 effects { pure } { return 1 }
+
+// Traits, implementations and interfaces.
+trait Timed {
+    function times(self: Self, by: Option<Int64, Int64>) -> Int64 effects { pure }
+    function halved(self: Option<Int64, Int64>) -> Int64 effects { pure }
+}
+
+implementation Timed for Int64 {
+    function times(self: Self, by: Int64) -> Int64 effects { pure } { return self * by }
+    function halved(self: Self) -> Int64 effects { pure } { return self / 2 }
+}
+
+capability Fast: Clock {
+    function at(hour: Option<Int64, Int64>) -> Int64 effects { pure } { return 1 }
+}
+
+trait Shown {
+    function shown(self: Self) -> Text effects { pure }
+}
+
+/// The two targets are not taken to be one type, and `shown` may be meant for
+/// either.
+implementation Shown for Option<Int64, Int64> {
+    function shown(self: Self) -> Text effects { pure } { return "one" }
+}
+
+implementation Shown for List<Int64, Int64> {
+    function shown(self: Self) -> Text effects { pure } { return "two" }
+}
+
+function show<T: Shown>(value: T) -> Text effects { pure } { return value.shown() }
+
+function shown_twice(flag: Bool, clock: capability Clock) -> Text {
+    return flag.shown() + show(flag) + (1, 2).shown() + clock.shown()
+}
+
+// Declarations of types.
+enum Only { broken(value: Option<Int64, Int64>) }
+
+function without_arms(only: Only) -> Int64 {
+    return match only {}
+}
+
+type Held = distinct capability Clock
+
+function held(value: Held) -> List<Held> {
+    if value == value { return [] }
+    return [value]
+}
+
+type Wrong = distinct Option<Int64, Int64>
+
+function changed(value: Wrong) -> Wrong { return value with { field = 1 } }
+
+// Errors.
+function failing(value: Int64) -> Int64 effects { fails<Option<Int64, Int64>> }
+fails { Problem.odd when value == 1, odd() }
+{
+    if value == 2 { fail "text" }
+    return try failing_too(value)
+}
+
+function failing_too(value: Int64) -> Int64 effects { fails<Problem>, fails<Option<Int64, Int64>> } { fail Problem.odd }
+
+function recovering(value: Int64) -> Int64 effects { pure } {
+    let first = try failing(value) recover { odd() => 0, message: Text => 1 }
+    return first + try failing_too(value) recover { odd() => 0, even() => 1, message: Text => 2 }
+}
+
+function called_back(callback: function() -> Int64 effects { fails<Option<Int64, Int64>> }) -> Int64 {
+    return try callback()
+}

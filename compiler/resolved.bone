@@ -3,8 +3,8 @@ module resolved
 use load.Located
 use syntax.{Mode, Span}
 
-/// What a declaration declares. A type the compiler provides
-/// (`@intrinsic type List<T>`) is a record, as it is to the C resolver.
+/// What a declaration declares. A type the compiler provides (`@intrinsic
+/// type List<T>`) is a record.
 public enum DeclarationKind {
     record_,
     enum_,
@@ -16,8 +16,7 @@ public enum DeclarationKind {
     test_,
 }
 
-/// A declaration of a build, or a lambda, which the C compiler also makes a
-/// declaration of its own.
+/// A declaration of a build, or a lambda, which is a declaration of its own.
 public record Declared {
     /// The source it is written in, an index into Build.sources.
     source: Int64,
@@ -100,7 +99,7 @@ public enum Role {
 public record Reference { role: Role, source: Int64, span: Span, target: Target }
 
 /// The result of resolving a build: every declaration and local, every
-/// reference, and the errors, in the order the C compiler reports them.
+/// reference, and the errors.
 public record Resolution {
     declarations: List<Declared>,
     locals: List<Local>,

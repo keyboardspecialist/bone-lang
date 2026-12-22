@@ -1,0 +1,19 @@
+conflict  function shop.report::rate  (removed on one side and changed on the other)
+  ours removed it
+  theirs changed it (in report.bone):
+      changed: body
+
+conflict  function shop.report::report  (removed on one side and changed on the other)
+  ours removed it
+      holds: Console
+  theirs changed it (in report.bone):
+      changed: body
+
+conflict  function shop.report::warn  (removed on one side and changed on the other)
+  ours changed it (in report.bone):
+      changed: body
+  theirs removed it
+      holds: ErrorConsole
+
+3 conflicts: 3 removed on one side and changed on the other
+nothing was written

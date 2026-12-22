@@ -1,0 +1,7 @@
+module programs.session_rejections.entries
+
+// At most one entry point, and only a public nongeneric function.
+@entry public function first() -> () effects { pure } { () }
+@entry public function second() -> Int64 effects { pure } { return 0 }
+@entry function private_entry() -> () effects { pure } { () }
+@entry public function generic_entry<T>() -> () effects { pure } { () }

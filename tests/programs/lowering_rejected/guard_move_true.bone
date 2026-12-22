@@ -1,0 +1,10 @@
+// A record holding a capability cannot be moved in a guard.
+module programs.lowering_rejected.guard_move_true
+
+capability Token {}
+record Box { value: capability Token }
+enum Hold { one(item: Box) }
+function consume(value: Box, result: Bool) -> Bool { return result }
+function outer_true(value: Hold, box: Box) -> Bool {
+return match value { one(_) if consume(box, true) => consume(box, true),
+one(_) => false } }

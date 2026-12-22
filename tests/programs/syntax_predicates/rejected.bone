@@ -1,0 +1,229 @@
+module programs.syntax_predicates.rejected
+
+// test_quantifier_syntax: `return false` in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { return false
+x > 0 } }
+
+// `return false` nested in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { if x > 0 { match x { _ => { return false } } }
+x > 0 } }
+
+// `return false` nested in a requires clause
+function f(xs: List<Int64>) -> Bool requires { { if true { return false }
+true } } { return true }
+
+// `return false` in a match guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = match 1 { _ if { if true { return false }
+true } => 1 } } }
+
+// `return false` in a recover guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = try g() recover { _: E if { if true { return false }
+true } => 1 } } }
+
+// `return false` in an invariant inside a loop
+function f(xs: List<Int64>) -> () { while true invariant { { if true { return false }
+true } } { } }
+
+// `return false` in a decreases clause inside a loop
+function f(xs: List<Int64>) -> () { while true decreases { { if true { return false }
+1 } } { } }
+
+// `break` in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { break
+x > 0 } }
+
+// `break` nested in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { if x > 0 { match x { _ => { break } } }
+x > 0 } }
+
+// `break` nested in a requires clause
+function f(xs: List<Int64>) -> Bool requires { { if true { break }
+true } } { return true }
+
+// `break` in a match guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = match 1 { _ if { if true { break }
+true } => 1 } } }
+
+// `break` in a recover guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = try g() recover { _: E if { if true { break }
+true } => 1 } } }
+
+// `break` in an invariant inside a loop
+function f(xs: List<Int64>) -> () { while true invariant { { if true { break }
+true } } { } }
+
+// `break` in a decreases clause inside a loop
+function f(xs: List<Int64>) -> () { while true decreases { { if true { break }
+1 } } { } }
+
+// `continue` in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { continue
+x > 0 } }
+
+// `continue` nested in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { if x > 0 { match x { _ => { continue } } }
+x > 0 } }
+
+// `continue` nested in a requires clause
+function f(xs: List<Int64>) -> Bool requires { { if true { continue }
+true } } { return true }
+
+// `continue` in a match guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = match 1 { _ if { if true { continue }
+true } => 1 } } }
+
+// `continue` in a recover guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = try g() recover { _: E if { if true { continue }
+true } => 1 } } }
+
+// `continue` in an invariant inside a loop
+function f(xs: List<Int64>) -> () { while true invariant { { if true { continue }
+true } } { } }
+
+// `continue` in a decreases clause inside a loop
+function f(xs: List<Int64>) -> () { while true decreases { { if true { continue }
+1 } } { } }
+
+// `while true { }` in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { while true { }
+x > 0 } }
+
+// `while true { }` nested in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { if x > 0 { match x { _ => { while true { } } } }
+x > 0 } }
+
+// `while true { }` nested in a requires clause
+function f(xs: List<Int64>) -> Bool requires { { if true { while true { } }
+true } } { return true }
+
+// `while true { }` in a match guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = match 1 { _ if { if true { while true { } }
+true } => 1 } } }
+
+// `while true { }` in a recover guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = try g() recover { _: E if { if true { while true { } }
+true } => 1 } } }
+
+// `while true { }` in an invariant inside a loop
+function f(xs: List<Int64>) -> () { while true invariant { { if true { while true { } }
+true } } { } }
+
+// `while true { }` in a decreases clause inside a loop
+function f(xs: List<Int64>) -> () { while true decreases { { if true { while true { } }
+1 } } { } }
+
+// `loop { }` in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { loop { }
+x > 0 } }
+
+// `loop { }` nested in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { if x > 0 { match x { _ => { loop { } } } }
+x > 0 } }
+
+// `loop { }` nested in a requires clause
+function f(xs: List<Int64>) -> Bool requires { { if true { loop { } }
+true } } { return true }
+
+// `loop { }` in a match guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = match 1 { _ if { if true { loop { } }
+true } => 1 } } }
+
+// `loop { }` in a recover guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = try g() recover { _: E if { if true { loop { } }
+true } => 1 } } }
+
+// `loop { }` in an invariant inside a loop
+function f(xs: List<Int64>) -> () { while true invariant { { if true { loop { } }
+true } } { } }
+
+// `loop { }` in a decreases clause inside a loop
+function f(xs: List<Int64>) -> () { while true decreases { { if true { loop { } }
+1 } } { } }
+
+// `for y in xs { }` in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { for y in xs { }
+x > 0 } }
+
+// `for y in xs { }` nested in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { if x > 0 { match x { _ => { for y in xs { } } } }
+x > 0 } }
+
+// `for y in xs { }` nested in a requires clause
+function f(xs: List<Int64>) -> Bool requires { { if true { for y in xs { } }
+true } } { return true }
+
+// `for y in xs { }` in a match guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = match 1 { _ if { if true { for y in xs { } }
+true } => 1 } } }
+
+// `for y in xs { }` in a recover guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = try g() recover { _: E if { if true { for y in xs { } }
+true } => 1 } } }
+
+// `for y in xs { }` in an invariant inside a loop
+function f(xs: List<Int64>) -> () { while true invariant { { if true { for y in xs { } }
+true } } { } }
+
+// `for y in xs { }` in a decreases clause inside a loop
+function f(xs: List<Int64>) -> () { while true decreases { { if true { for y in xs { } }
+1 } } { } }
+
+// `panic "no"` in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { panic "no"
+x > 0 } }
+
+// `panic "no"` nested in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { if x > 0 { match x { _ => { panic "no" } } }
+x > 0 } }
+
+// `panic "no"` nested in a requires clause
+function f(xs: List<Int64>) -> Bool requires { { if true { panic "no" }
+true } } { return true }
+
+// `panic "no"` in a match guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = match 1 { _ if { if true { panic "no" }
+true } => 1 } } }
+
+// `panic "no"` in a recover guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = try g() recover { _: E if { if true { panic "no" }
+true } => 1 } } }
+
+// `panic "no"` in an invariant inside a loop
+function f(xs: List<Int64>) -> () { while true invariant { { if true { panic "no" }
+true } } { } }
+
+// `panic "no"` in a decreases clause inside a loop
+function f(xs: List<Int64>) -> () { while true decreases { { if true { panic "no" }
+1 } } { } }
+
+// `fail E.bad` in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { fail E.bad
+x > 0 } }
+
+// `fail E.bad` nested in a quantifier body
+function f(xs: List<Int64>) -> Bool { return all x in xs { if x > 0 { match x { _ => { fail E.bad } } }
+x > 0 } }
+
+// `fail E.bad` nested in a requires clause
+function f(xs: List<Int64>) -> Bool requires { { if true { fail E.bad }
+true } } { return true }
+
+// `fail E.bad` in a match guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = match 1 { _ if { if true { fail E.bad }
+true } => 1 } } }
+
+// `fail E.bad` in a recover guard inside a loop
+function f(xs: List<Int64>) -> () { while true { let y = try g() recover { _: E if { if true { fail E.bad }
+true } => 1 } } }
+
+// `fail E.bad` in an invariant inside a loop
+function f(xs: List<Int64>) -> () { while true invariant { { if true { fail E.bad }
+true } } { } }
+
+// `fail E.bad` in a decreases clause inside a loop
+function f(xs: List<Int64>) -> () { while true decreases { { if true { fail E.bad }
+1 } } { } }
+
+// `break` inside a quantifier inside a `for` does not reach the loop
+function f(xs: List<Int64>) -> () { for y in xs { let b = any x in xs { break
+x > 0 } } }

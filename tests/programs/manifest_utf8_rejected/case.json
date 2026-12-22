@@ -1,0 +1,79 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "boundary",
+      "command": "check",
+      "program": ".",
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: manifest_utf8_rejected/bone.package:1: the manifest must be well-formed UTF-8; byte 0xe9 at column 24 is not\n"
+    },
+    {
+      "name": "boundary_json",
+      "command": "check",
+      "json": true,
+      "program": ".",
+      "status": 1,
+      "stdout": "{\"schema\":\"bone.cli-error/1\",\"kind\":\"load\",\"message\":\"manifest_utf8_rejected/bone.package:1: the manifest must be well-formed UTF-8; byte 0xe9 at column 24 is not\",\"path\":\"manifest_utf8_rejected\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "dependency",
+      "command": "check",
+      "program": "dependency",
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: manifest_utf8_rejected/dependency/bone.package:3: the manifest must be well-formed UTF-8; byte 0xe9 at column 15 is not\n"
+    },
+    {
+      "name": "dependency_json",
+      "command": "check",
+      "json": true,
+      "program": "dependency",
+      "status": 1,
+      "stdout": "{\"schema\":\"bone.cli-error/1\",\"kind\":\"load\",\"message\":\"manifest_utf8_rejected/dependency/bone.package:3: the manifest must be well-formed UTF-8; byte 0xe9 at column 15 is not\",\"path\":\"manifest_utf8_rejected/dependency\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "cut_off",
+      "command": "check",
+      "program": "cut_off",
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: manifest_utf8_rejected/cut_off/bone.package:1: the manifest must be well-formed UTF-8; byte 0xe2 at column 7 is not\n"
+    },
+    {
+      "name": "nul",
+      "command": "check",
+      "program": "nul",
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: manifest_utf8_rejected/nul/bone.package:1: expected 'dependency NAME = \"PATH\"', 'confine CAPABILITIES to PLACES' or 'deny CAPABILITIES in PLACES'\n"
+    },
+    {
+      "name": "within",
+      "command": "check",
+      "program": "within",
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: manifest_utf8_rejected/cut_off/bone.package:1: the manifest must be well-formed UTF-8; byte 0xe2 at column 7 is not\n"
+    },
+    {
+      "name": "well_formed",
+      "command": "check",
+      "program": "well_formed",
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: manifest_utf8_rejected/well_formed/bone.package:1: expected 'dependency NAME = \"PATH\"', 'confine CAPABILITIES to PLACES' or 'deny CAPABILITIES in PLACES'\n"
+    },
+    {
+      "name": "directory",
+      "command": "check",
+      "program": "directory",
+      "status": 1,
+      "stdout": "",
+      "stderr": "manifest_utf8_rejected/directory/bone.package:1:20: error[BONE-BOUNDARY-004]: no source file of the package is under \"café\"\n"
+    }
+  ]
+}

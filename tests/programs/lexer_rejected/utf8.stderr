@@ -1,0 +1,7 @@
+lexer_rejected/utf8.bone:4:33: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xff is not
+lexer_rejected/utf8.bone:7:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0x80 is not
+lexer_rejected/utf8.bone:10:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xc0 is not
+lexer_rejected/utf8.bone:13:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xed is not
+lexer_rejected/utf8.bone:16:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xe2 is not
+lexer_rejected/utf8.bone:19:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xf4 is not
+lexer_rejected/utf8.bone:22:35: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xff is not

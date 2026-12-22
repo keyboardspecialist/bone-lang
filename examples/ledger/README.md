@@ -20,16 +20,13 @@ the entry point recovers from.
 
 ## Running it
 
-From the repository root, with a `bone` executable (for `--wasm`, one built
-with the WebAssembly back end):
+From the repository root, with a `bone` executable:
 
 ```sh
 bone run examples/ledger -- alice 1250 bob -300 alice 400 carol 99
-bone run --wasm examples/ledger -- alice 1250 bob -300 alice 400 carol 99
-bone run --wasm -O examples/ledger -- alice 1250 bob -300 alice 400 carol 99
 ```
 
-All three print the same report and exit with status 0:
+It prints this report and exits with status 0:
 
 ```text
 alice  16.50
@@ -70,10 +67,9 @@ approximately.
 
 ```sh
 bone test examples/ledger
-bone test --wasm examples/ledger
 ```
 
-Both run the ten tests in `tests.bone` and print `10 tests, 10 passed, 0
+It runs the ten tests in `tests.bone` and print `10 tests, 10 passed, 0
 failed`. The tests use `recover` with a success arm to check which error a
 bad input produces, for example:
 
@@ -123,6 +119,6 @@ neither loses nor invents money: every name gets a total and the totals add
 up to the sum of the entries. The entry point's signature shows that the
 program's only inputs are its arguments, as an `arguments: List<Text>`
 parameter, and its configuration, and its `effects` show that it only writes
-to the console and reads that configuration. These contracts are checked at run time in every back end, so
+to the console and reads that configuration. These contracts are checked at run time, so
 a change to `totals` that dropped an amount would stop the program with
 `BONE-RUNTIME-ENSURE-VIOLATION` instead of printing a wrong report.

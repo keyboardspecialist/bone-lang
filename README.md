@@ -5,8 +5,8 @@
 *Bare bones. Hard guarantees.* Explicit intent, safe implementation, reliable
 change.
 
-Bone is an experimental programming language and a C17 compiler for it. The
-language makes assumptions that usually live in conventions explicit in the
+Bone is an experimental programming language and a compiler for it, written
+in Bone. The language makes assumptions that usually live in conventions explicit in the
 source: what a value means, who may mutate it, which effects a function can
 have, and which authority it was given to perform them.
 
@@ -16,9 +16,9 @@ an agent or a reviewer can work from them instead of reading the implementation.
 The contract tools show a package's contract surface, report a change as a
 contract delta, and patch and merge code by declaration.
 
-Bone is not production-ready. The interpreter runs the whole implemented
-language, and the optional WebAssembly backend compiles all of it with the same
-behavior. See [ROADMAP.md](ROADMAP.md).
+Bone is not production-ready. The compiler, written in Bone and embedded in
+`bone`, compiles the whole implemented language to WebAssembly, and `bone run`
+and `bone test` run the module it builds. See [ROADMAP.md](ROADMAP.md).
 
 ## A taste
 
@@ -120,18 +120,21 @@ takes one program argument, given after `--`, as a value of its type
 
 ## Build
 
-Requires a C17 compiler, CMake and Ninja on a POSIX system; tests need
-Python 3. (CMake 3.17.1 is known not to work with recent Apple Clang; use a
-current CMake.)
+Requires a C17 compiler for the host, CMake, Ninja and Wasmtime 49.0.1's C
+API on a POSIX system; tests need Python 3. (CMake 3.17.1 is known not to work with
+recent Apple Clang; use a current CMake.) `scripts/fetch-wasm-deps.sh`
+downloads Wasmtime into `.deps/wasm`:
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+scripts/fetch-wasm-deps.sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+  -DBONE_WASMTIME_ROOT="$PWD/.deps/wasm/wasmtime-49.0.1"
 cmake --build build
-ctest --test-dir build -LE slow -j 8
+ctest --test-dir build -j 8
 ```
 
-The Wasm backend is optional and needs Binaryen and Wasmtime; see
-[docs/wasm-toolchain.md](docs/wasm-toolchain.md).
+The build bootstraps the compiler in Bone from `seed/compiler.wasm` and
+embeds it in `bone`; see [docs/wasm-toolchain.md](docs/wasm-toolchain.md).
 
 ## Use
 
@@ -146,25 +149,20 @@ The Wasm backend is optional and needs Binaryen and Wasmtime; see
 ./build/bone fmt --check tests/valid.bone          # canonical formatting
 ./build/bone contracts examples/expense_policy    # declarations without bodies
 ./build/bone contracts --targets examples/expense_policy  # with identities and fingerprints
-./build/bone contracts --evidence examples/expense_policy # with whether each contract held when run
-./build/bone contracts --evidence --seed 7 examples/expense_policy  # the same on other generated inputs; a broken contract is shown with a shrunk input
 ./build/bone contracts examples/expense_policy expense_policy.policy::decide  # one function and the contracts it depends on
 ./build/bone contracts --calls examples/expense_policy expense_policy.policy::decide  # and the contracts of what its body calls
-./build/bone diff old-package new-package         # how the contracts changed, whether the new code honors them and behaves as before on the calls the tests make and on generated inputs, and source where that leaves a question
+./build/bone diff old-package new-package         # how the contracts changed, what running both versions showed, and the changed source
 ./build/bone show examples/expense_policy expense_policy.policy::decide  # one declaration
-./build/bone patch --dry-run <package> change.patch      # apply a patch addressed to declarations; reports the contract delta and whether the patched functions honor their contracts and behave as before, and rejects a patch that newly breaks a contract
+./build/bone patch --dry-run <package> change.patch      # apply a patch addressed to declarations; reports the contract delta and rejects a newly broken contract
 ./build/bone merge <base> <ours> <theirs> -o merged      # three-way merge by declaration
 ./build/bone inspect tests/valid.bone              # JSON view of the checked program (debugging aid)
 ```
 
-With the Wasm backend enabled (here in `build-wasm`):
+WebAssembly:
 
 ```sh
-./build-wasm/bone build examples/game_of_life -o life.wasm   # write a Wasm module
-./build-wasm/bone run life.wasm                              # run the module as built (it carries no source)
-./build-wasm/bone run --wasm examples/game_of_life           # compile and run it
-./build-wasm/bone run --wasm -O examples/game_of_life        # the same, optimized by Binaryen
-./build-wasm/bone test --wasm examples/expense_policy        # authored tests in Wasm
+./build/bone build examples/game_of_life -o life.wasm   # write a Wasm module
+./build/bone run life.wasm                              # run the module as built (it carries no source)
 ```
 
 A built module also runs in Node.js or a browser through
@@ -218,11 +216,11 @@ Programs to read:
 | Contracts | `requires`, `ensures`, `old`, quantifiers (`all`, `any`, `count`, `sum`), `fails` guards (`error when condition`) and error patterns, refinement predicates, contracts on capability operations, implementation methods and trait methods (a trait method's clauses bind every implementation), loop `invariant` and `decreases` clauses, and `decreases` measures on recursive functions and methods, all checked at run time |
 | Hosting | standard output and standard error, explicit configuration values, and program arguments as typed entry-point parameters of any data type |
 | Contract tools | `bone contracts`, `bone diff`, `bone show`, `bone patch`, `bone merge`, `bone merge-file` |
-| WebAssembly | the whole language above: `bone build` writes a module, `bone run --wasm` and `bone test --wasm` execute through it with the same output as the interpreter, freeing memory by reference counting as they run, and `host/bone.mjs` runs it in Node.js and browsers (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
+| WebAssembly | the whole language above: `bone run` and `bone test` build a module and run it, freeing memory by reference counting as they run, `bone build` writes one, and `host/bone.mjs` runs it in Node.js and browsers |
 
-Not implemented yet: text interpolation, and lambdas that use capabilities. Contracts
-are checked at run time, so they establish a property for the executions that
-ran, not for all executions; static proof is not planned.
+Not implemented yet: text interpolation and lambdas that use capabilities.
+Contracts are checked at run time, so they establish a property for the
+executions that ran, not for all executions; static proof is not planned.
 
 ## Documentation
 
@@ -235,8 +233,9 @@ ran, not for all executions; static proof is not planned.
 | [docs/data-layer.md](docs/data-layer.md) | Text operations, `List`, `Map`, `for`, quantifiers, `.value`, refined `fails` and copyable function values, as implemented, with the settled rules |
 | [docs/merging.md](docs/merging.md) | Declaration-level merging with `bone merge` and `bone merge-file` |
 | [docs/wasm-backend.md](docs/wasm-backend.md) | Design of the Wasm backend and the stable interface of built modules |
-| [docs/wasm-toolchain.md](docs/wasm-toolchain.md) | Binaryen and Wasmtime setup |
-| [docs/feature-status.md](docs/feature-status.md) | Feature support in the interpreter and the Wasm backend |
+| [docs/wasm-toolchain.md](docs/wasm-toolchain.md) | Wasmtime setup |
+| [docs/feature-status.md](docs/feature-status.md) | How programs run, what is not implemented, and the execution limits |
+| [compiler/README.md](compiler/README.md) | How the compiler is built up, and its bootstrap |
 | [tests/README.md](tests/README.md) | Running and writing tests |
 | [AGENTS.md](AGENTS.md) | How to work on this repository |
 

@@ -1,0 +1,65 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "accepted",
+      "command": "test",
+      "program": "accepted.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "entry_parameters",
+      "command": "check",
+      "program": "entry_parameters.bone",
+      "status": 0,
+      "stdout": "checked session_front_end_regressions/entry_parameters.bone: 3 declarations\n",
+      "stderr": ""
+    },
+    {
+      "name": "entry_borrowed_data",
+      "command": "check",
+      "program": "entry_borrowed_data.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_front_end_regressions/entry_borrowed_data.bone:3:1: error[BONE-ENTRY-003]: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply\n"
+    },
+    {
+      "name": "parse_errors",
+      "command": "check",
+      "program": "parse_errors.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "type_errors",
+      "command": "check",
+      "program": "type_errors.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "dropped_value",
+      "command": "check",
+      "program": "dropped_value.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_front_end_regressions/dropped_value.bone:5:16: error[BONE-TYPE-043]: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it\n"
+    },
+    {
+      "name": "loop_measures",
+      "command": "check",
+      "program": "loop_measures.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "loop_measure_type",
+      "command": "check",
+      "program": "loop_measure_type.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_front_end_regressions/loop_measure_type.bone:3:78: error[BONE-CONTRACT-001]: loop decreases expression must have type Int64\n"
+    }
+  ]
+}

@@ -1,0 +1,467 @@
+module wasm
+
+use ir.{CallKind, ClauseKind, DefinitionKind, Ir, IrArm, IrExpr, IrStatement, Operand, Place}
+use lexer.Kind
+use syntax.{Mode, Span}
+
+// Last uses of locals. A read of a local that nothing reads after it can take
+// the local's reference instead of adding one, leaving 0 in the local, which
+// every later release ignores. Then `state = step(state)` hands `step` the
+// only reference, and `step` can change the value in place.
+//
+// The rule is syntactic and errs toward no move. In a block, a read of a
+// local is its last use when it is the only mention of the local in its
+// statement, no statement after it in the block mentions the local, the
+// local's life ends with the block (it is bound in the block, by the arm or
+// loop the block is the body of, or is a parameter and the block is the
+// function's body), and no loop inside the statement can run it twice. And
+// in `x = e`, a read of `x` that is the only mention of `x` in `e` is a last
+// use when `e` contains no `break` or `continue`, since `x` is overwritten
+// once `e` has a value, and nothing can read `x` if `e` leaves the function.
+// A mention is anything that names the local: a read, a place written, an
+// `inout` argument.
+//
+// The IR is a tree without indices, so a read is known by its local and its
+// span: a read of a local names the local where it is written, so two reads
+// of one local have different spans. Should the IR ever hold two reads of one
+// local with the same span, neither moves.
+
+/// The last uses in one callable's body: the reads that move, by local and
+/// span, and, per parameter, whether the callable owns it (its caller
+/// passes a reference the callable releases).
+public record Moves { reads: Map<(Int64, Int64, Int64), ()>, owned: List<Bool> }
+
+/// Too deep to look at is treated as many mentions.
+function deepest_mention() -> Int64 effects { pure } { return 512 }
+
+/// The mentions of one local found so far: how many, the span of the last
+/// one, and whether that one is a whole-local read outside any loop; and
+/// whether a `break` or `continue` was found.
+record Mentions { local: Int64, count: Int64, mention: Span, movable: Bool, jumps: Bool }
+
+function no_mentions(local: Int64) -> Mentions effects { pure } {
+    return Mentions { local, count = 0, mention = Span { start = 0, end = 0 }, movable = false, jumps = false }
+}
+
+function mentions_in_statement(statement: IrStatement, found: inout Mentions, looped: Bool, depth: Int64) -> () effects { pure } {
+    match statement.kind {
+        let_(_, value, _, _, else_block) => {
+            mentions_in(value, inout found, looped, depth + 1)
+            if else_block is some(block) { mentions_in(block, inout found, looped, depth + 1) }
+        }
+        assignment(target, _, value) => {
+            place_mentions(target, inout found, looped, depth + 1)
+            mentions_in(value, inout found, looped, depth + 1)
+        }
+        return_(value) | expression(value) | panic_(value) | fail_(value) => mentions_in(value, inout found, looped, depth + 1)
+        loop_(body, obligations) => {
+            mentions_in(body, inout found, true, depth + 1)
+            for obligation in obligations { mentions_in(obligation.expression, inout found, true, depth + 1) }
+        }
+        while_(condition, body, _, obligations) => {
+            mentions_in(body, inout found, true, depth + 1)
+            mentions_in(condition, inout found, true, depth + 1)
+            for obligation in obligations { mentions_in(obligation.expression, inout found, true, depth + 1) }
+        }
+        for_(iteration) => mentions_in(iteration, inout found, true, depth + 1)
+        require_(condition, else_block) => {
+            mentions_in(condition, inout found, looped, depth + 1)
+            mentions_in(else_block, inout found, looped, depth + 1)
+        }
+        break_ | continue_ => { found.jumps = true }
+        unreachable_ => ()
+    }
+}
+
+/// A mention that is a place written, or passed `inout`, is never a move.
+function place_mentions(x: IrExpr, found: inout Mentions, looped: Bool, depth: Int64) -> () effects { pure } {
+    mentions_in(x, inout found, looped, depth)
+    if x.kind is place(place) {
+        if place.root is local(id) {
+            if id == found.local { found.movable = false }
+        }
+    }
+}
+
+function mentions_in_operands(operands: List<Operand>, found: inout Mentions, looped: Bool, depth: Int64) -> () effects { pure } {
+    for operand in operands {
+        if operand.mode == Mode.exclusive {
+            place_mentions(operand.value, inout found, looped, depth)
+        } else {
+            mentions_in(operand.value, inout found, looped, depth)
+        }
+    }
+}
+
+function mentions_in_arms(arms: List<IrArm>, found: inout Mentions, looped: Bool, depth: Int64) -> () effects { pure } {
+    for arm in arms {
+        if arm.guard is some(guard) { mentions_in(guard, inout found, looped, depth) }
+        mentions_in(arm.body, inout found, looped, depth)
+    }
+}
+
+function mentions_in_place(place: Place, span: Span, found: inout Mentions, looped: Bool, depth: Int64) -> () effects { pure } {
+    match place.root {
+        temporary(value) => mentions_in(value, inout found, looped, depth)
+        local(id) => {
+            if id == found.local {
+                found.count += 1
+                found.mention = span
+                found.movable = !looped && length(place.projections) == 0
+            }
+        }
+    }
+    for projection in place.projections {
+        if projection.kind is index(value) { mentions_in(value, inout found, looped, depth) }
+    }
+}
+
+function mentions_in(x: IrExpr, found: inout Mentions, looped: Bool, depth: Int64) -> () effects { pure } {
+    if depth >= deepest_mention() {
+        found.count += 2
+        return
+    }
+    let deeper = depth + 1
+    match x.kind {
+        place(place) => mentions_in_place(place, x.span, inout found, looped, deeper)
+        unary(_, operand) => mentions_in(operand, inout found, looped, deeper)
+        binary(_, left, right) => {
+            mentions_in(left, inout found, looped, deeper)
+            mentions_in(right, inout found, looped, deeper)
+        }
+        call(called) => {
+            // The callee is an expression of its own only for a call of a
+            // function value or of a capability's operation.
+            if called.kind is callback | capability_ { mentions_in(called.callee, inout found, looped, deeper) }
+            if called.kind == CallKind.method && called.receiver is some(receiver) {
+                if called.receiver_mode == Mode.exclusive {
+                    place_mentions(receiver, inout found, looped, deeper)
+                } else {
+                    mentions_in(receiver, inout found, looped, deeper)
+                }
+            }
+            mentions_in_operands(called.operands, inout found, looped, deeper)
+        }
+        operation(receiver, _) => mentions_in(receiver, inout found, looped, deeper)
+        // A lambda copies what it captures, and holds the copy.
+        lambda(_, captures) => {
+            for captured in captures {
+                if captured != found.local { continue }
+                found.count += 1
+                found.mention = x.span
+                found.movable = false
+            }
+        }
+        record_(_, fields, base, _) => {
+            if base is some(value) { mentions_in(value, inout found, looped, deeper) }
+            mentions_in_operands(fields, inout found, looped, deeper)
+        }
+        tuple(operands) | collection(_, operands) => mentions_in_operands(operands, inout found, looped, deeper)
+        iteration(iteration) => {
+            mentions_in(iteration.source, inout found, true, deeper)
+            if iteration.range_end is some(range_end) { mentions_in(range_end, inout found, true, deeper) }
+            mentions_in(iteration.body, inout found, true, deeper)
+        }
+        conditional(condition, then_branch, else_branch, _) => {
+            mentions_in(condition, inout found, looped, deeper)
+            mentions_in(then_branch, inout found, looped, deeper)
+            if else_branch is some(otherwise) { mentions_in(otherwise, inout found, looped, deeper) }
+        }
+        match_(scrutinee, arms, _) => {
+            mentions_in(scrutinee, inout found, looped, deeper)
+            mentions_in_arms(arms, inout found, looped, deeper)
+        }
+        try_(called, arms, _) => {
+            mentions_in(called, inout found, looped, deeper)
+            mentions_in_arms(arms, inout found, looped, deeper)
+        }
+        block(statements, _) => {
+            for statement in statements { mentions_in_statement(statement, inout found, looped, deeper) }
+        }
+        _ => ()
+    }
+}
+
+/// The local `x` that `x = e` assigns as a whole, or -1.
+function whole_assignment(statement: IrStatement) -> Int64 effects { pure } {
+    let assignment(target, operator, _) = statement.kind else { return -1 }
+    if operator != Kind.equal { return -1 }
+    let place(place) = target.kind else { return -1 }
+    let local(id) = place.root else { return -1 }
+    return if length(place.projections) == 0 { id } else { -1 }
+}
+
+/// The analysis of one body: the moves found, as local and span.
+record Analysis { moves: List<(Int64, Span)> }
+
+/// The last use of local among a block's statements, whose end ends its life.
+function last_use(a: inout Analysis, statements: List<IrStatement>, local: Int64) -> () effects { pure } {
+    var at = length(statements)
+    while at > 0 decreases { at } {
+        at -= 1
+        var found = no_mentions(local)
+        mentions_in_statement(statements[at], inout found, false, 0)
+        if found.count == 0 { continue }
+        if found.count == 1 && found.movable { a.moves += [(local, found.mention)] }
+        return
+    }
+}
+
+function analyze_operands(a: inout Analysis, operands: List<Operand>, depth: Int64) -> () effects { pure } {
+    for operand in operands { analyze(inout a, operand.value, [], [], depth) }
+}
+
+function analyze_arms(a: inout Analysis, arms: List<IrArm>, depth: Int64) -> () effects { pure } {
+    for arm in arms {
+        if arm.guard is some(guard) { analyze(inout a, guard, [], [], depth) }
+        analyze(inout a, arm.body, arm.cleanup, [], depth)
+    }
+}
+
+function analyze_statement(a: inout Analysis, statement: IrStatement, depth: Int64) -> () effects { pure } {
+    match statement.kind {
+        let_(_, value, _, _, else_block) => {
+            analyze(inout a, value, [], [], depth)
+            if else_block is some(block) { analyze(inout a, block, [], [], depth) }
+        }
+        assignment(target, _, value) => {
+            analyze(inout a, target, [], [], depth)
+            analyze(inout a, value, [], [], depth)
+        }
+        return_(value) | expression(value) | panic_(value) | fail_(value) | for_(value) => analyze(inout a, value, [], [], depth)
+        loop_(body, _) => analyze(inout a, body, [], [], depth)
+        while_(condition, body, _, _) => {
+            analyze(inout a, body, [], [], depth)
+            analyze(inout a, condition, [], [], depth)
+        }
+        require_(condition, else_block) => {
+            analyze(inout a, condition, [], [], depth)
+            analyze(inout a, else_block, [], [], depth)
+        }
+        _ => ()
+    }
+}
+
+function analyze_block(a: inout Analysis, statements: List<IrStatement>, cleanup: List<Int64>, ending: List<Int64>, parameters: List<Int64>,
+    depth: Int64) -> () effects { pure }
+{
+    for local in cleanup + ending + parameters { last_use(inout a, statements, local) }
+    for statement in statements {
+        let assigned = whole_assignment(statement)
+        if assigned >= 0 {
+            if statement.kind is assignment(_, _, value) {
+                var found = no_mentions(assigned)
+                mentions_in(value, inout found, false, 0)
+                if found.count == 1 && found.movable && !found.jumps { a.moves += [(assigned, found.mention)] }
+            }
+        }
+        analyze_statement(inout a, statement, depth)
+    }
+}
+
+/// Finds the moves in every block of an expression. A block that is the
+/// body of an arm or a loop also ends the life of what `ending` lists, and
+/// the function's body that of the parameters.
+function analyze(a: inout Analysis, x: IrExpr, ending: List<Int64>, parameters: List<Int64>, depth: Int64) -> () effects { pure } {
+    if depth >= deepest_mention() { return }
+    let deeper = depth + 1
+    match x.kind {
+        place(place) => {
+            if place.root is temporary(value) { analyze(inout a, value, [], [], deeper) }
+            for projection in place.projections {
+                if projection.kind is index(value) { analyze(inout a, value, [], [], deeper) }
+            }
+        }
+        unary(_, operand) => analyze(inout a, operand, [], [], deeper)
+        binary(_, left, right) => {
+            analyze(inout a, left, [], [], deeper)
+            analyze(inout a, right, [], [], deeper)
+        }
+        call(called) => {
+            if called.kind is callback | capability_ { analyze(inout a, called.callee, [], [], deeper) }
+            if called.kind == CallKind.method && called.receiver is some(receiver) { analyze(inout a, receiver, [], [], deeper) }
+            analyze_operands(inout a, called.operands, deeper)
+        }
+        operation(receiver, _) => analyze(inout a, receiver, [], [], deeper)
+        record_(_, fields, base, _) => {
+            if base is some(value) { analyze(inout a, value, [], [], deeper) }
+            analyze_operands(inout a, fields, deeper)
+        }
+        tuple(operands) | collection(_, operands) => analyze_operands(inout a, operands, deeper)
+        iteration(iteration) => {
+            analyze(inout a, iteration.source, [], [], deeper)
+            if iteration.range_end is some(range_end) { analyze(inout a, range_end, [], [], deeper) }
+            analyze(inout a, iteration.body, iteration.cleanup, [], deeper)
+        }
+        conditional(condition, then_branch, else_branch, _) => {
+            analyze(inout a, condition, [], [], deeper)
+            analyze(inout a, then_branch, [], [], deeper)
+            if else_branch is some(otherwise) { analyze(inout a, otherwise, [], [], deeper) }
+        }
+        match_(scrutinee, arms, _) => {
+            analyze(inout a, scrutinee, [], [], deeper)
+            analyze_arms(inout a, arms, deeper)
+        }
+        try_(called, arms, _) => {
+            analyze(inout a, called, [], [], deeper)
+            analyze_arms(inout a, arms, deeper)
+        }
+        block(statements, cleanup) => analyze_block(inout a, statements, cleanup, ending, parameters, deeper)
+        _ => ()
+    }
+}
+
+/// Counts the whole-local reads of each local by span, to find any two
+/// reads of one local with the same span.
+function count_reads(x: IrExpr, counts: inout Map<(Int64, Int64, Int64), Int64>) -> () effects { pure } {
+    if x.kind is place(place) {
+        if place.root is local(id) {
+            let key = (id, x.span.start, x.span.end)
+            counts[key] = 1 + match get(counts, key) {
+                some(count) => count
+                none => 0
+            }
+        }
+    }
+    each_part(x, inout counts)
+}
+
+/// count_reads on each expression directly inside x.
+function each_part(x: IrExpr, counts: inout Map<(Int64, Int64, Int64), Int64>) -> () effects { pure } {
+    match x.kind {
+        place(place) => {
+            if place.root is temporary(value) { count_reads(value, inout counts) }
+            for projection in place.projections {
+                if projection.kind is index(value) { count_reads(value, inout counts) }
+            }
+        }
+        unary(_, operand) => count_reads(operand, inout counts)
+        binary(_, left, right) => {
+            count_reads(left, inout counts)
+            count_reads(right, inout counts)
+        }
+        call(called) => {
+            count_reads(called.callee, inout counts)
+            if called.receiver is some(receiver) { count_reads(receiver, inout counts) }
+            for operand in called.operands { count_reads(operand.value, inout counts) }
+        }
+        operation(receiver, _) => count_reads(receiver, inout counts)
+        record_(_, fields, base, _) => {
+            if base is some(value) { count_reads(value, inout counts) }
+            for operand in fields { count_reads(operand.value, inout counts) }
+        }
+        tuple(operands) | collection(_, operands) => {
+            for operand in operands { count_reads(operand.value, inout counts) }
+        }
+        iteration(iteration) => {
+            count_reads(iteration.source, inout counts)
+            if iteration.range_end is some(range_end) { count_reads(range_end, inout counts) }
+            count_reads(iteration.body, inout counts)
+        }
+        conditional(condition, then_branch, else_branch, _) => {
+            count_reads(condition, inout counts)
+            count_reads(then_branch, inout counts)
+            if else_branch is some(otherwise) { count_reads(otherwise, inout counts) }
+        }
+        match_(scrutinee, arms, _) | try_(scrutinee, arms, _) => {
+            count_reads(scrutinee, inout counts)
+            for arm in arms {
+                if arm.guard is some(guard) { count_reads(guard, inout counts) }
+                count_reads(arm.body, inout counts)
+            }
+        }
+        block(statements, _) => {
+            for statement in statements { statement_reads(statement, inout counts) }
+        }
+        _ => ()
+    }
+}
+
+function statement_reads(statement: IrStatement, counts: inout Map<(Int64, Int64, Int64), Int64>) -> () effects { pure } {
+    match statement.kind {
+        let_(_, value, _, _, else_block) => {
+            count_reads(value, inout counts)
+            if else_block is some(block) { count_reads(block, inout counts) }
+        }
+        assignment(target, _, value) => {
+            count_reads(target, inout counts)
+            count_reads(value, inout counts)
+        }
+        return_(value) | expression(value) | panic_(value) | fail_(value) | for_(value) | loop_(value, _) => count_reads(value, inout counts)
+        while_(condition, body, _, _) | require_(condition, body) => {
+            count_reads(condition, inout counts)
+            count_reads(body, inout counts)
+        }
+        _ => ()
+    }
+}
+
+/// Whether the callable's parameters may be owned: a plain function with a
+/// body whose `ensures` clauses, which read the parameters as they were
+/// passed, do not need them kept.
+function may_own_parameters(ir: Ir, callable: Int64) -> Bool effects { pure } {
+    let entry = ir.callables[callable]
+    if entry.body is none || entry.receiver >= 0 || entry.requirement >= 0 || ir.definitions[entry.owner].kind != DefinitionKind.function_ {
+        return false
+    }
+    for index in entry.contracts {
+        if ir.obligations[index].kind == ClauseKind.ensures_ { return false }
+    }
+    return true
+}
+
+/// The last uses of a callable's body, found on first use.
+public function moves_of(ir: Ir, e: inout Emitter, callable: Int64) -> Moves effects { pure } {
+    if get(e.moves, callable) is some(found) { return found }
+    let entry = ir.callables[callable]
+    var moves = Moves { reads = [:], owned = [] }
+    if entry.body is some(body) {
+        let own = may_own_parameters(ir, callable)
+        var a = Analysis { moves = [] }
+        analyze(inout a, body, [], if own { entry.parameters } else { [] }, 0)
+        var counts: Map<(Int64, Int64, Int64), Int64> = [:]
+        if length(a.moves) != 0 { count_reads(body, inout counts) }
+        for (local, span) in a.moves {
+            let key = (local, span.start, span.end)
+            if get(counts, key) is some(count) {
+                if count == 1 { moves.reads[key] = () }
+            }
+        }
+        for local in entry.parameters {
+            moves.owned += [own && ir.locals[local].mode != Mode.exclusive && moved_anywhere(moves, local)]
+        }
+    }
+    e.moves[callable] = moves
+    return moves
+}
+
+/// Whether some read of the local moves.
+function moved_anywhere(moves: Moves, local: Int64) -> Bool effects { pure } {
+    for (key, _) in moves.reads {
+        if key.0 == local { return true }
+    }
+    return false
+}
+
+/// Whether the read of local at span takes the local's reference.
+public function is_move(ir: Ir, e: inout Emitter, callable: Int64, local: Int64, span: Span) -> Bool effects { pure } {
+    let moves = moves_of(ir, inout e, callable)
+    return get(moves.reads, (local, span.start, span.end)) is some(_)
+}
+
+/// Whether some read of local other than the one at span takes the local's
+/// reference.
+public function moved_elsewhere(ir: Ir, e: inout Emitter, callable: Int64, local: Int64, span: Span) -> Bool effects { pure } {
+    let moves = moves_of(ir, inout e, callable)
+    for (key, _) in moves.reads {
+        if key.0 == local && (key.1 != span.start || key.2 != span.end) { return true }
+    }
+    return false
+}
+
+/// Whether the callable owns its parameter at position: its caller passes a
+/// reference of its own, which the callable releases.
+public function parameter_owned_by(ir: Ir, e: inout Emitter, callable: Int64, position: Int64) -> Bool effects { pure } {
+    let moves = moves_of(ir, inout e, callable)
+    return position >= 0 && position < length(moves.owned) && moves.owned[position]
+}

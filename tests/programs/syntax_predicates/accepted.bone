@@ -1,0 +1,16 @@
+module programs.syntax_predicates.accepted
+
+// test_quantifier_syntax: all, any, count and sum over lists, maps and ranges
+function f(xs: List<Int64>, m: Map<Text, Int64>) -> () {
+    let every = all x in xs { x > 0 }
+    let some = any x in xs { x == 1 }
+    let large = count x in xs { x >= 90 }
+    let total = sum x in xs { x }
+    let entries = all (k, v) in m { v >= 0 }
+    let indexes = sum i in 0 .. length(xs) { xs[i] }
+}
+
+// every other impure statement is left to the contract checks
+function f() -> Bool requires { { if true { unreachable }
+require true else { }
+true } } { return true }

@@ -1,0 +1,59 @@
+module host
+
+/// Why the host refused: a path that cannot be resolved, in the C library's
+/// words, or a module it cannot load or call, in the engine's.
+public record Refused { reason: Text }
+
+// The host serves these capabilities to the module `bone` embeds
+// (compiler/embedded/) and to no other program.
+
+/// The operating system's resolution of package paths.
+public capability PackagePaths {
+    /// The absolute path that path resolves to, after symbolic links and
+    /// with each `..` taken as the operating system takes it.
+    function resolve(path: Text) -> Text
+    effects { package_paths.resolve<Self>, fails<Refused> }
+    requires { starts_with(path, "/") }
+    ensures { starts_with(result, "/") }
+}
+
+/// A call's limits: steps for the running phase and for each other, call
+/// depth, and bytes of memory.
+public record CallLimits { steps: Int64, other_steps: Int64, call_depth: Int64, memory: Int64 }
+
+/// The phases of a call, in order: the module reads the input, checks the
+/// refined values in it, runs, and renders the outcome.
+public enum Phase { reading, checking, running, rendering }
+
+/// How a call ended: a runtime error's code and span as a module reports them.
+public enum Ending {
+    returned,
+    stopped(code: Int64, start: Int64, end: Int64, call_depth: Int64, message: Text),
+    out_of_steps,
+}
+
+/// What came of a call: the phase it reached, how it ended, the text the
+/// module left, which is there also when the call stopped, and the steps the
+/// running phase took.
+public record Called { phase: Phase, ending: Ending, text: Text, steps: Int64 }
+
+/// Runs the modules of probes the compiler builds (wasm.build_probes).
+public capability ProbeModules {
+    /// Compiles and instantiates a module, which is given no operation of a
+    /// capability.
+    function load(contents: Bytes) -> capability ProbeModule
+    authority { result derives_from Self }
+    effects { probe_modules.load<Self>, fails<Refused> }
+}
+
+/// A loaded module. It lasts until the compiler returns.
+public capability ProbeModule {
+    /// Calls the export name with input, in a reset heap. The call depth is
+    /// at most what the stack of the module's thread is sized for.
+    function call(name: Text, input: Text, limits: CallLimits) -> Called
+    effects { probe_modules.call<Self>, fails<Refused> }
+    requires {
+        limits.steps > 0 && limits.other_steps > 0 && limits.memory > 0
+        limits.call_depth > 0 && limits.call_depth <= 10000
+    }
+}

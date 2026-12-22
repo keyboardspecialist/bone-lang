@@ -20,14 +20,14 @@
       "program": "function_element.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "list_rejected/function_element.bone:7:21: error[BONE-TYPE-032]: a type argument must be data, but function is or holds a capability or a function\n"
+      "stderr": "list_rejected/function_element.bone:7:21: error[BONE-TYPE-032]: a type argument must be data, but function value is or holds a capability or a function\n"
     },
     {
       "name": "function_element_type",
       "program": "function_element_type.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "list_rejected/function_element_type.bone:3:25: error[BONE-TYPE-032]: a type argument must be data, but function type is or holds a capability or a function\n"
+      "stderr": "list_rejected/function_element_type.bone:3:25: error[BONE-TYPE-032]: a type argument must be data, but function(Int64) -> Int64 effects { pure } is or holds a capability or a function\n"
     },
     {
       "name": "record_holding_a_function",
@@ -170,7 +170,7 @@
       "program": "wrong_type_argument_count.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "list_rejected/wrong_type_argument_count.bone:5:13: error[BONE-TYPE-009]: generic type application has incorrect arity or constructor\n"
+      "stderr": "list_rejected/wrong_type_argument_count.bone:5:13: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type\n"
     },
     {
       "name": "entry_returns_a_list",

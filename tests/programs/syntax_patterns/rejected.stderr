@@ -1,0 +1,11 @@
+syntax_patterns/rejected.bone:4:27: error[BONE-PARSE-016]: unit is not a pattern; found )
+syntax_patterns/rejected.bone:5:31: error[BONE-PARSE-016]: singleton tuple patterns are reserved; found (
+syntax_patterns/rejected.bone:6:27: error[BONE-PARSE-016]: tuple patterns cannot contain more than 16 elements; found (
+syntax_patterns/rejected.bone:7:37: error[BONE-PARSE-001]: expected ',' between tuple pattern elements; found identifier
+syntax_patterns/rejected.bone:11:39: error[BONE-PARSE-032]: 'var' declares one name; destructure with 'let' and copy the parts into a 'var'
+syntax_patterns/rejected.bone:14:30: error[BONE-PARSE-032]: 'var' declares one name; destructure with 'let' and copy the parts into a 'var'
+syntax_patterns/rejected.bone:18:9: error[BONE-PARSE-030]: a record pattern does not name the elements of a loop; write a name and destructure it with 'let' in the body; found identifier
+syntax_patterns/rejected.bone:23:26: error[BONE-PARSE-016]: '||' is not a pattern; separate alternatives with '|'; found ||
+syntax_patterns/rejected.bone:29:27: error[BONE-PARSE-016]: a range bound is an Int64 literal; found identifier
+syntax_patterns/rejected.bone:36:7: error[BONE-PARSE-016]: a fails line is one pattern without alternatives; write one line for each alternative; found |
+syntax_patterns/rejected.bone:43:20: error[BONE-PARSE-016]: 'name: Type' and '()' name a whole type and are not alternatives; write one arm for each; found |

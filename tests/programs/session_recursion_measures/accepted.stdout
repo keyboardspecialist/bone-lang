@@ -1,0 +1,5 @@
+PASS "measured" (session_recursion_measures/accepted.bone)
+PASS "diverging" (session_recursion_measures/accepted.bone)
+PASS "structural" (session_recursion_measures/accepted.bone)
+PASS "method measure" (session_recursion_measures/accepted.bone)
+4 tests, 4 passed, 0 failed

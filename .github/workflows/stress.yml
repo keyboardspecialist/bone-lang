@@ -1,4 +1,4 @@
-name: Stress Baselines
+name: Stress Baselines and Fuzzing
 
 on:
   workflow_dispatch:
@@ -15,6 +15,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y clang ninja-build
-      - run: CC=clang cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF -DBONE_ENABLE_WERROR=ON
+      - run: scripts/fetch-wasm-deps.sh "$RUNNER_TEMP/wasm-deps"
+      - run: >
+          CC=clang cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DBUILD_TESTING=OFF -DBONE_ENABLE_WERROR=ON
+          "-DBONE_WASMTIME_ROOT=$RUNNER_TEMP/wasm-deps/wasmtime-49.0.1"
       - run: cmake --build build --parallel 2 --target bone
       - run: python3 tests/stress/run_stress.py --bone build/bone --baseline tests/stress/baselines.json --work-dir build/stress --enforce-time
+
+  # New broken programs each run: the run number is the seed, so a failure
+  # can be made again.
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang ninja-build
+      - run: scripts/fetch-wasm-deps.sh "$RUNNER_TEMP/wasm-deps"
+      - run: >
+          CC=clang cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DBUILD_TESTING=OFF -DBONE_ENABLE_WERROR=ON
+          "-DBONE_WASMTIME_ROOT=$RUNNER_TEMP/wasm-deps/wasmtime-49.0.1"
+      - run: cmake --build build --parallel 2 --target bone bone_compiler_module
+      - run: >
+          timeout 600 python3 tests/fuzz_compiler.py --bone build/bone
+          --module build/bootstrap/b.wasm --seed ${{ github.run_number }} --runs 20000 --jobs 2
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: fuzz-failures
+          path: fuzz-failures
+          if-no-files-found: ignore

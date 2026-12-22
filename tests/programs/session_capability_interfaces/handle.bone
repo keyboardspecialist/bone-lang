@@ -1,0 +1,11 @@
+module programs.session_capability_interfaces.handle
+
+capability Clock {
+    function now(offset: Int64) -> Int64 effects { clock.now<Self> }
+}
+
+// There is no handle expression.
+function read(clock: borrow capability Clock) -> Int64 effects { clock.now<clock> } {
+    let value = handle clock.now<clock> with clock { clock.now(1) }
+    return value
+}

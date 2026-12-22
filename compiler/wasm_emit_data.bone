@@ -1,0 +1,961 @@
+module wasm
+
+use ir.Ir
+use wasm_encode.{
+    Code,
+    block,
+    br,
+    br_if,
+    call,
+    drop,
+    else_,
+    empty,
+    end,
+    global_get,
+    global_set,
+    i32_and,
+    i32_const,
+    i32_eq,
+    i32_eqz,
+    i32_load,
+    i32_load8_u,
+    i32_ne,
+    i32_store,
+    i32_wrap_i64,
+    i64_add,
+    i64_and,
+    i64_const,
+    i64_ctz,
+    i64_div_u,
+    i64_eq,
+    i64_eqz,
+    i64_extend_i32_u,
+    i64_ge_u,
+    i64_gt_u,
+    i64_le_u,
+    i64_load,
+    i64_load32_u,
+    i64_load8_u,
+    i64_lt_s,
+    i64_lt_u,
+    i64_ne,
+    i64_rem_u,
+    i64_shl,
+    i64_shr_u,
+    i64_store,
+    i64_store32,
+    i64_store8,
+    i64_sub,
+    if_,
+    local_get,
+    local_set,
+    loop_,
+    memory_copy,
+    return_,
+    select,
+    unreachable_,
+}
+
+// The routines that free objects (release, free_object, children, free_block) and the ones
+// that work on text (text_equal, text_compare, text_length, int_to_text,
+// text_reserve, text_append, is_boundary, matches_at, slice).
+//
+// Text is `[length: i64][bytes...]`; every routine works on the bytes, valid
+// UTF-8 or not.
+
+/// Writes the code of one of the routines this file defines; the number of
+/// Int64 locals it uses after its parameters.
+public function define_data_routine(ir: Ir, e: inout Emitter, c: inout Code, wanted: Routine) -> Int64 effects { pure } {
+    var locals = 0
+    match wanted {
+        release => { locals = define_release(ir, inout e, inout c) }
+        free_object => { locals = define_free_object(ir, inout e, inout c) }
+        children => { locals = define_children(ir, inout e, inout c) }
+        free_block => { locals = define_free_block(inout c) }
+        text_equal => { locals = define_text_equal(inout c) }
+        text_compare => { locals = define_text_compare(inout c) }
+        text_length => { locals = define_text_length(inout c) }
+        int_to_text => { locals = define_int_to_text(ir, inout e, inout c) }
+        text_reserve => { locals = define_text_reserve(ir, inout e, inout c) }
+        text_append => { locals = define_text_append(ir, inout e, inout c) }
+        is_boundary => { locals = define_is_boundary(inout c) }
+        matches_at => { locals = define_matches_at(inout c) }
+        slice => { locals = define_slice(ir, inout e, inout c) }
+        _ => unreachable_(inout c)
+    }
+    return locals
+}
+
+// Loops. `while (condition) { steps }` is written as loop_while, the
+// condition (an i32), exit_unless, the steps, then next_iteration. A step
+// may only branch out of the routine (return).
+
+function loop_while(c: inout Code) -> () effects { pure } {
+    block(inout c, empty())
+    loop_(inout c, empty())
+}
+
+function exit_unless(c: inout Code) -> () effects { pure } {
+    i32_eqz(inout c)
+    br_if(inout c, 1)
+}
+
+function next_iteration(c: inout Code) -> () effects { pure } {
+    br(inout c, 0)
+    end(inout c)
+    end(inout c)
+}
+
+/// Pushes local `local` plus `amount`.
+function local_plus(c: inout Code, local: Int64, amount: Int64) -> () effects { pure } {
+    local_get(inout c, local)
+    i64_const(inout c, amount)
+    i64_add(inout c)
+}
+
+/// Adds one to local `local`.
+function increment(c: inout Code, local: Int64) -> () effects { pure } {
+    local_plus(inout c, local, 1)
+    local_set(inout c, local)
+}
+
+/// Pushes the first word of the object in local `object`: a text's length.
+function first_word(c: inout Code, object: Int64) -> () effects { pure } {
+    address_of(inout c, object)
+    i64_load(inout c, 0)
+}
+
+/// Pushes the i32 address of the bytes of the text in local `text`, from
+/// byte `offset` (a local) on.
+function bytes_address(c: inout Code, text: Int64, offset: Int64) -> () effects { pure } {
+    local_plus(inout c, text, 8)
+    local_get(inout c, offset)
+    i64_add(inout c)
+    i32_wrap_i64(inout c)
+}
+
+/// Pushes byte `index` (a local) of the text in local `text`, zero-extended
+/// to an i64.
+function text_byte_at(c: inout Code, text: Int64, index: Int64) -> () effects { pure } {
+    bytes_address(inout c, text, index)
+    i64_load8_u(inout c, 0)
+}
+
+/// Pushes a new text of 8 bytes more than local `bytes` says: an object
+/// without counted slots.
+function alloc_text(ir: Ir, e: inout Emitter, c: inout Code, bytes: Int64) -> () effects { pure } {
+    local_plus(inout c, bytes, 8)
+    i64_const(inout c, 0)
+    call(inout c, routine(ir, inout e, Routine.alloc))
+}
+
+/// Pushes the i32 that is 1 when the object in local `object` has exactly
+/// one reference.
+function is_unique(c: inout Code, object: Int64) -> () effects { pure } {
+    header_of(inout c, object)
+    i32_load(inout c, 0)
+    i32_const(inout c, 1)
+    i32_eq(inout c)
+}
+
+/// Pushes the bytes the block of the object in local `object` holds after
+/// its header: the size of its class less 8.
+function block_room(ir: Ir, e: inout Emitter, c: inout Code, object: Int64) -> () effects { pure } {
+    header_of(inout c, object)
+    i64_load(inout c, 0)
+    i64_const(inout c, 24)
+    i64_shl(inout c)
+    i64_const(inout c, 56)
+    i64_shr_u(inout c)
+    call(inout c, routine(ir, inout e, Routine.class_size))
+    i64_const(inout c, 8)
+    i64_sub(inout c)
+}
+
+/// Copies local `count` bytes from the address in local `source` plus 8 to
+/// the address in local `destination` plus 8: from text to text.
+function copy_text_bytes(c: inout Code, destination: Int64, source: Int64, count: Int64) -> () effects { pure } {
+    local_plus(inout c, destination, 8)
+    i32_wrap_i64(inout c)
+    local_plus(inout c, source, 8)
+    i32_wrap_i64(inout c)
+    address_of(inout c, count)
+    memory_copy(inout c)
+}
+
+// Freeing. A shape is the address, divided by 8, of its entry in static data:
+// a word `kind | detail << 8`, the kind one of the four below, then for some
+// kinds more words. A list is `[reserved][length][capacity][elements...]` and
+// a map is `[index][count][capacity][key, value, ...]`.
+
+function shape_kind_slots() -> Int64 effects { pure } { return 1 }
+function shape_kind_list() -> Int64 effects { pure } { return 2 }
+function shape_kind_map() -> Int64 effects { pure } { return 3 }
+function shape_kind_enum() -> Int64 effects { pure } { return 4 }
+
+/// The words before a list's elements or a map's entries.
+function collection_header() -> Int64 effects { pure } { return 3 }
+
+/// The slot of a list's length or a map's count.
+function collection_count() -> Int64 effects { pure } { return 1 }
+
+/// (object): one reference fewer, which frees an object that has no other
+/// (free_object). Only this much runs for most releases, so it calls
+/// nothing else.
+function define_release(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let object = 0
+    local_get(inout c, object)
+    i64_eqz(inout c)
+    if_(inout c, empty())
+    return_(inout c)
+    end(inout c)
+    drop_reference(ir, inout e, inout c, object, 1)
+    return 1
+}
+
+/// One reference fewer to the object in local `object`, which is not 0,
+/// using local `count`.
+function drop_reference(ir: Ir, e: inout Emitter, c: inout Code, object: Int64, count: Int64) -> () effects { pure } {
+    header_of(inout c, object)
+    i64_load32_u(inout c, 0)
+    local_set(inout c, count)
+    local_get(inout c, count)
+    i64_const(inout c, 1)
+    i64_eq(inout c)
+    if_(inout c, empty())
+    local_get(inout c, object)
+    call(inout c, routine(ir, inout e, Routine.free_object))
+    else_(inout c)
+    local_get(inout c, count)
+    i64_const(inout c, sticky())
+    i64_ne(inout c)
+    if_(inout c, empty())
+    header_of(inout c, object)
+    local_get(inout c, count)
+    i64_const(inout c, 1)
+    i64_sub(inout c)
+    i64_store32(inout c, 0)
+    end(inout c)
+    end(inout c)
+}
+
+/// (object): frees an object whose last reference is gone. A leaf's block
+/// goes on its free list at once. Any other object goes on the `bone.dead`
+/// stack, linked through its count. Unless a release further out is already
+/// freeing, the stack is then emptied: each dead object releases what it
+/// refers to, which may add to the stack, and its block goes on its free
+/// list. So freeing a value of any depth takes no Wasm stack.
+function define_free_object(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let object = 0
+    let dead = 1
+    let dead_stack = dead_global(inout e)
+    let freeing = freeing_global(inout e)
+    header_of(inout c, object)
+    i64_load(inout c, 0)
+    i64_const(inout c, 40)
+    i64_shr_u(inout c)
+    i64_eqz(inout c)
+    if_(inout c, empty())
+    local_get(inout c, object)
+    call(inout c, routine(ir, inout e, Routine.free_block))
+    return_(inout c)
+    end(inout c)
+    header_of(inout c, object)
+    global_get(inout c, dead_stack)
+    i32_wrap_i64(inout c)
+    i32_store(inout c, 0)
+    local_get(inout c, object)
+    global_set(inout c, dead_stack)
+    global_get(inout c, freeing)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    return_(inout c)
+    end(inout c)
+    i64_const(inout c, 1)
+    global_set(inout c, freeing)
+    loop_while(inout c)
+    global_get(inout c, dead_stack)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    exit_unless(inout c)
+    global_get(inout c, dead_stack)
+    local_set(inout c, dead)
+    header_of(inout c, dead)
+    i32_load(inout c, 0)
+    i64_extend_i32_u(inout c)
+    global_set(inout c, dead_stack)
+    local_get(inout c, dead)
+    i64_const(inout c, 0)
+    i64_const(inout c, 0)
+    call(inout c, routine(ir, inout e, Routine.children))
+    local_get(inout c, dead)
+    call(inout c, routine(ir, inout e, Routine.free_block))
+    next_iteration(inout c)
+    i64_const(inout c, 0)
+    global_set(inout c, freeing)
+    return 1
+}
+
+// The locals of children.
+function children_object() -> Int64 effects { pure } { return 0 }
+function children_retain() -> Int64 effects { pure } { return 1 }
+function children_first() -> Int64 effects { pure } { return 2 }
+function children_entry() -> Int64 effects { pure } { return 3 }
+function children_word() -> Int64 effects { pure } { return 4 }
+function children_kind() -> Int64 effects { pure } { return 5 }
+function children_limit() -> Int64 effects { pure } { return 6 }
+function children_index() -> Int64 effects { pure } { return 7 }
+function children_mask() -> Int64 effects { pure } { return 8 }
+function children_base() -> Int64 effects { pure } { return 9 }
+function children_slot() -> Int64 effects { pure } { return 10 }
+function children_visited() -> Int64 effects { pure } { return 11 }
+function children_count() -> Int64 effects { pure } { return 12 }
+
+/// Pushes the value children visits: with `element`, the word at byte
+/// `offset` of element or entry INDEX of a list or map, of 2^SLOT bytes
+/// each; else the slot at the address in SLOT.
+function push_visited(c: inout Code, element: Bool, offset: Int64) -> () effects { pure } {
+    if element {
+        local_plus(inout c, children_object(), 8 * collection_header())
+        local_get(inout c, children_index())
+        local_get(inout c, children_slot())
+        i64_shl(inout c)
+        i64_add(inout c)
+    } else {
+        local_get(inout c, children_slot())
+    }
+    i32_wrap_i64(inout c)
+    i64_load(inout c, offset)
+}
+
+/// Retains (RETAIN nonzero) or releases the value push_visited pushes. A
+/// release drops the reference here: freeing visits every child of every
+/// object it frees.
+function visit_child(ir: Ir, e: inout Emitter, c: inout Code, element: Bool, offset: Int64) -> () effects { pure } {
+    let visited = children_visited()
+    push_visited(inout c, element, offset)
+    local_set(inout c, visited)
+    local_get(inout c, children_retain())
+    i32_wrap_i64(inout c)
+    if_(inout c, empty())
+    local_get(inout c, visited)
+    call(inout c, routine(ir, inout e, Routine.retain))
+    drop(inout c)
+    else_(inout c)
+    local_get(inout c, visited)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    drop_reference(ir, inout e, inout c, visited, children_count())
+    end(inout c)
+    end(inout c)
+}
+
+/// Sets WORD to the word at the address in ENTRY and KIND to its low byte.
+function read_shape_word(c: inout Code) -> () effects { pure } {
+    first_word(inout c, children_entry())
+    local_set(inout c, children_word())
+    local_get(inout c, children_word())
+    i64_const(inout c, 255)
+    i64_and(inout c)
+    local_set(inout c, children_kind())
+}
+
+/// Returns when ENTRY is 0: a shape with no references.
+function return_if_no_entry(c: inout Code) -> () effects { pure } {
+    local_get(inout c, children_entry())
+    i64_eqz(inout c)
+    if_(inout c, empty())
+    return_(inout c)
+    end(inout c)
+}
+
+/// (object, retain, first): retains (retain nonzero) or releases what the
+/// object's counted slots refer to, as its shape says: for a list or map the
+/// elements or entries from `first` on, for anything else every counted slot.
+function define_children(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let object = children_object()
+    let retain = children_retain()
+    let first = children_first()
+    let entry = children_entry()
+    let word = children_word()
+    let kind = children_kind()
+    let limit = children_limit()
+    let index = children_index()
+    let mask = children_mask()
+    let base = children_base()
+    let slot = children_slot()
+    header_of(inout c, object)
+    i64_load(inout c, 0)
+    i64_const(inout c, 40)
+    i64_shr_u(inout c)
+    i64_const(inout c, 3)
+    i64_shl(inout c)
+    local_set(inout c, entry)
+    return_if_no_entry(inout c)
+    read_shape_word(inout c)
+    // An enum value has the shape of its tag's payload, SLOTS or LEAF.
+    local_get(inout c, kind)
+    i64_const(inout c, shape_kind_enum())
+    i64_eq(inout c)
+    if_(inout c, empty())
+    local_get(inout c, entry)
+    first_word(inout c, object)
+    i64_const(inout c, 1)
+    i64_add(inout c)
+    i64_const(inout c, 3)
+    i64_shl(inout c)
+    i64_add(inout c)
+    i32_wrap_i64(inout c)
+    i64_load(inout c, 0)
+    i64_const(inout c, 3)
+    i64_shl(inout c)
+    local_set(inout c, entry)
+    return_if_no_entry(inout c)
+    read_shape_word(inout c)
+    end(inout c)
+    local_get(inout c, kind)
+    i64_const(inout c, shape_kind_slots())
+    i64_eq(inout c)
+    if_(inout c, empty())
+    // Slots marked in the bitmask words at ENTRY + 8, WORD >> 8 of them,
+    // each over 64 slots.
+    local_get(inout c, word)
+    i64_const(inout c, 8)
+    i64_shr_u(inout c)
+    local_set(inout c, limit)
+    i64_const(inout c, 0)
+    local_set(inout c, index)
+    loop_while(inout c)
+    local_get(inout c, index)
+    local_get(inout c, limit)
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    local_get(inout c, entry)
+    local_plus(inout c, index, 1)
+    i64_const(inout c, 3)
+    i64_shl(inout c)
+    i64_add(inout c)
+    i32_wrap_i64(inout c)
+    i64_load(inout c, 0)
+    local_set(inout c, mask)
+    local_get(inout c, object)
+    local_get(inout c, index)
+    i64_const(inout c, 9)
+    i64_shl(inout c)
+    i64_add(inout c)
+    local_set(inout c, base)
+    loop_while(inout c)
+    local_get(inout c, mask)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    exit_unless(inout c)
+    local_get(inout c, base)
+    local_get(inout c, mask)
+    i64_ctz(inout c)
+    i64_const(inout c, 3)
+    i64_shl(inout c)
+    i64_add(inout c)
+    local_set(inout c, slot)
+    visit_child(ir, inout e, inout c, false, 0)
+    local_get(inout c, mask)
+    local_get(inout c, mask)
+    i64_const(inout c, 1)
+    i64_sub(inout c)
+    i64_and(inout c)
+    local_set(inout c, mask)
+    next_iteration(inout c)
+    increment(inout c, index)
+    next_iteration(inout c)
+    else_(inout c)
+    // A list's elements are one slot each and its flag is bit 0; a map's
+    // entries are two, its keys' flag bit 0 and its values' bit 1. A map
+    // that is freed frees its index, which nothing else refers to.
+    local_get(inout c, kind)
+    i64_const(inout c, shape_kind_map())
+    i64_eq(inout c)
+    local_get(inout c, retain)
+    i64_eqz(inout c)
+    first_word(inout c, object)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    i32_and(inout c)
+    i32_and(inout c)
+    if_(inout c, empty())
+    first_word(inout c, object)
+    call(inout c, routine(ir, inout e, Routine.free_block))
+    end(inout c)
+    local_get(inout c, word)
+    i64_const(inout c, 8)
+    i64_shr_u(inout c)
+    i64_eqz(inout c)
+    if_(inout c, empty())
+    return_(inout c)
+    end(inout c)
+    address_of(inout c, object)
+    i64_load(inout c, 8 * collection_count())
+    local_set(inout c, limit)
+    local_get(inout c, first)
+    local_set(inout c, index)
+    i64_const(inout c, 3)
+    i64_const(inout c, 4)
+    local_get(inout c, kind)
+    i64_const(inout c, shape_kind_list())
+    i64_eq(inout c)
+    select(inout c)
+    local_set(inout c, slot)
+    loop_while(inout c)
+    local_get(inout c, index)
+    local_get(inout c, limit)
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    for (flag, offset) in [(1, 0), (2, 8)] {
+        local_get(inout c, word)
+        i64_const(inout c, flag * 256)
+        i64_and(inout c)
+        i32_wrap_i64(inout c)
+        if_(inout c, empty())
+        visit_child(ir, inout e, inout c, true, offset)
+        end(inout c)
+    }
+    increment(inout c, index)
+    next_iteration(inout c)
+    end(inout c)
+    return 10
+}
+
+/// (object): the object's block on the free list of its class.
+function define_free_block(c: inout Code) -> Int64 effects { pure } {
+    let object = 0
+    let head = 1
+    i64_const(inout c, static_base())
+    local_get(inout c, object)
+    i64_const(inout c, 4)
+    i64_sub(inout c)
+    i32_wrap_i64(inout c)
+    i64_load8_u(inout c, 0)
+    i64_const(inout c, 3)
+    i64_shl(inout c)
+    i64_add(inout c)
+    local_set(inout c, head)
+    address_of(inout c, object)
+    first_word(inout c, head)
+    i64_store(inout c, 0)
+    address_of(inout c, head)
+    local_get(inout c, object)
+    i64_store(inout c, 0)
+    return 1
+}
+
+// Text.
+
+/// (left, right) -> i32: whether two Text values hold the same bytes.
+function define_text_equal(c: inout Code) -> Int64 effects { pure } {
+    let left = 0
+    let right = 1
+    let length = 2
+    let index = 3
+    first_word(inout c, left)
+    local_set(inout c, length)
+    local_get(inout c, length)
+    first_word(inout c, right)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    i32_const(inout c, 0)
+    return_(inout c)
+    end(inout c)
+    loop_(inout c, empty())
+    local_get(inout c, index)
+    local_get(inout c, length)
+    i64_ge_u(inout c)
+    if_(inout c, empty())
+    i32_const(inout c, 1)
+    return_(inout c)
+    end(inout c)
+    for text in [left, right] {
+        local_get(inout c, text)
+        local_get(inout c, index)
+        i64_add(inout c)
+        i32_wrap_i64(inout c)
+        i32_load8_u(inout c, 8)
+    }
+    i32_ne(inout c)
+    if_(inout c, empty())
+    i32_const(inout c, 0)
+    return_(inout c)
+    end(inout c)
+    increment(inout c, index)
+    br(inout c, 0)
+    end(inout c)
+    unreachable_(inout c)
+    return 2
+}
+
+/// (left, right) -> -1, 0 or 1: the bytewise order of two texts.
+function define_text_compare(c: inout Code) -> Int64 effects { pure } {
+    let left = 0
+    let right = 1
+    let left_length = 2
+    let right_length = 3
+    let shared = 4
+    let index = 5
+    let a = 6
+    let b = 7
+    first_word(inout c, left)
+    local_set(inout c, left_length)
+    first_word(inout c, right)
+    local_set(inout c, right_length)
+    local_get(inout c, left_length)
+    local_get(inout c, right_length)
+    local_get(inout c, left_length)
+    local_get(inout c, right_length)
+    i64_lt_u(inout c)
+    select(inout c)
+    local_set(inout c, shared)
+    loop_while(inout c)
+    local_get(inout c, index)
+    local_get(inout c, shared)
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    text_byte_at(inout c, left, index)
+    local_set(inout c, a)
+    text_byte_at(inout c, right, index)
+    local_set(inout c, b)
+    local_get(inout c, a)
+    local_get(inout c, b)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    i64_const(inout c, -1)
+    i64_const(inout c, 1)
+    local_get(inout c, a)
+    local_get(inout c, b)
+    i64_lt_u(inout c)
+    select(inout c)
+    return_(inout c)
+    end(inout c)
+    increment(inout c, index)
+    next_iteration(inout c)
+    local_get(inout c, left_length)
+    local_get(inout c, right_length)
+    i64_gt_u(inout c)
+    i64_extend_i32_u(inout c)
+    local_get(inout c, left_length)
+    local_get(inout c, right_length)
+    i64_lt_u(inout c)
+    i64_extend_i32_u(inout c)
+    i64_sub(inout c)
+    return 6
+}
+
+/// Pushes 1 (an i64) when byte `index` (a local) of the text in local
+/// `text` does not continue a character, else 0.
+function starts_character(c: inout Code, text: Int64, index: Int64) -> () effects { pure } {
+    text_byte_at(inout c, text, index)
+    i64_const(inout c, 0xC0)
+    i64_and(inout c)
+    i64_const(inout c, 0x80)
+    i64_ne(inout c)
+    i64_extend_i32_u(inout c)
+}
+
+/// (text) -> the number of bytes that do not continue a character.
+function define_text_length(c: inout Code) -> Int64 effects { pure } {
+    let text = 0
+    let length = 1
+    let index = 2
+    let count = 3
+    first_word(inout c, text)
+    local_set(inout c, length)
+    loop_while(inout c)
+    local_get(inout c, index)
+    local_get(inout c, length)
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    local_get(inout c, count)
+    starts_character(inout c, text, index)
+    i64_add(inout c)
+    local_set(inout c, count)
+    increment(inout c, index)
+    next_iteration(inout c)
+    local_get(inout c, count)
+    return 3
+}
+
+// The locals of int_to_text that write_digit uses.
+function int_to_text_magnitude() -> Int64 effects { pure } { return 2 }
+function int_to_text_result() -> Int64 effects { pure } { return 5 }
+function int_to_text_position() -> Int64 effects { pure } { return 6 }
+
+/// Writes the last digit of MAGNITUDE before POSITION, then drops it from
+/// MAGNITUDE.
+function write_digit(c: inout Code) -> () effects { pure } {
+    let magnitude = int_to_text_magnitude()
+    let position = int_to_text_position()
+    local_get(inout c, position)
+    i64_const(inout c, 1)
+    i64_sub(inout c)
+    local_set(inout c, position)
+    bytes_address(inout c, int_to_text_result(), position)
+    i64_const(inout c, 48)
+    local_get(inout c, magnitude)
+    i64_const(inout c, 10)
+    i64_rem_u(inout c)
+    i64_add(inout c)
+    i64_store8(inout c, 0)
+    local_get(inout c, magnitude)
+    i64_const(inout c, 10)
+    i64_div_u(inout c)
+    local_set(inout c, magnitude)
+}
+
+/// (value) -> its decimal spelling. The magnitude of a negative value is
+/// taken unsigned, which is right for the least Int64 as well.
+function define_int_to_text(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let value = 0
+    let negative = 1
+    let magnitude = int_to_text_magnitude()
+    let rest = 3
+    let length = 4
+    let result = int_to_text_result()
+    let position = int_to_text_position()
+    local_get(inout c, value)
+    i64_const(inout c, 0)
+    i64_lt_s(inout c)
+    i64_extend_i32_u(inout c)
+    local_set(inout c, negative)
+    i64_const(inout c, 0)
+    local_get(inout c, value)
+    i64_sub(inout c)
+    local_get(inout c, value)
+    local_get(inout c, value)
+    i64_const(inout c, 0)
+    i64_lt_s(inout c)
+    select(inout c)
+    local_set(inout c, magnitude)
+    local_get(inout c, magnitude)
+    local_set(inout c, rest)
+    local_plus(inout c, negative, 1)
+    local_set(inout c, length)
+    loop_while(inout c)
+    local_get(inout c, rest)
+    i64_const(inout c, 10)
+    i64_ge_u(inout c)
+    exit_unless(inout c)
+    local_get(inout c, rest)
+    i64_const(inout c, 10)
+    i64_div_u(inout c)
+    local_set(inout c, rest)
+    increment(inout c, length)
+    next_iteration(inout c)
+    alloc_text(ir, inout e, inout c, length)
+    local_set(inout c, result)
+    address_of(inout c, result)
+    local_get(inout c, length)
+    i64_store(inout c, 0)
+    local_get(inout c, length)
+    local_set(inout c, position)
+    // At least one digit is written, then one per remaining power of ten.
+    write_digit(inout c)
+    loop_while(inout c)
+    local_get(inout c, magnitude)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    exit_unless(inout c)
+    write_digit(inout c)
+    next_iteration(inout c)
+    local_get(inout c, negative)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    local_plus(inout c, result, 8)
+    i32_wrap_i64(inout c)
+    i64_const(inout c, 45)
+    i64_store8(inout c, 0)
+    end(inout c)
+    local_get(inout c, result)
+    return 6
+}
+
+/// (text, added) -> a text holding the bytes of `text`, then `added` more,
+/// which the caller writes. When the text's holder holds it alone and its
+/// block has room, that is the text itself, lengthened; otherwise a new text
+/// with as much room again as it holds, so that appending piece by piece
+/// copies each byte a bounded number of times. Either way the caller's
+/// reference to `text` is still its own to release.
+function define_text_reserve(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let text = 0
+    let added = 1
+    let length = 2
+    let total = 3
+    let room = 4
+    let result = 5
+    first_word(inout c, text)
+    local_set(inout c, length)
+    local_get(inout c, length)
+    local_get(inout c, added)
+    i64_add(inout c)
+    local_set(inout c, total)
+    is_unique(inout c, text)
+    local_plus(inout c, total, 8)
+    block_room(ir, inout e, inout c, text)
+    i64_le_u(inout c)
+    i32_and(inout c)
+    if_(inout c, empty())
+    address_of(inout c, text)
+    local_get(inout c, total)
+    i64_store(inout c, 0)
+    local_get(inout c, text)
+    return_(inout c)
+    end(inout c)
+    i64_const(inout c, 16)
+    local_get(inout c, total)
+    i64_const(inout c, 1)
+    i64_shl(inout c)
+    local_get(inout c, total)
+    i64_const(inout c, 8)
+    i64_lt_u(inout c)
+    select(inout c)
+    local_set(inout c, room)
+    alloc_text(ir, inout e, inout c, room)
+    local_set(inout c, result)
+    address_of(inout c, result)
+    local_get(inout c, total)
+    i64_store(inout c, 0)
+    copy_text_bytes(inout c, result, text, length)
+    local_get(inout c, result)
+    return 4
+}
+
+/// (text, more) -> text followed by more, through text_reserve: `text +=
+/// more`. Takes over the reference to `text`; `more` is only looked at.
+function define_text_append(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let text = 0
+    let more = 1
+    let added = 2
+    let result = 3
+    first_word(inout c, more)
+    local_set(inout c, added)
+    local_get(inout c, text)
+    local_get(inout c, added)
+    call(inout c, routine(ir, inout e, Routine.text_reserve))
+    local_set(inout c, result)
+    local_plus(inout c, result, 8)
+    first_word(inout c, result)
+    i64_add(inout c)
+    local_get(inout c, added)
+    i64_sub(inout c)
+    i32_wrap_i64(inout c)
+    local_plus(inout c, more, 8)
+    i32_wrap_i64(inout c)
+    address_of(inout c, added)
+    memory_copy(inout c)
+    // Only now: `more` may be the text.
+    local_get(inout c, result)
+    local_get(inout c, text)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    local_get(inout c, text)
+    call(inout c, routine(ir, inout e, Routine.release))
+    end(inout c)
+    local_get(inout c, result)
+    return 2
+}
+
+// Byte offsets. The prelude's `requires` clauses keep the offsets these
+// routines are given in range; is_boundary takes any.
+
+/// (text, offset) -> 1 when offset is 0, the length, or the offset of a byte
+/// that does not continue a character; else 0.
+function define_is_boundary(c: inout Code) -> Int64 effects { pure } {
+    let text = 0
+    let offset = 1
+    let length = 2
+    first_word(inout c, text)
+    local_set(inout c, length)
+    // Unsigned, so a negative offset is past the end too.
+    local_get(inout c, offset)
+    local_get(inout c, length)
+    i64_gt_u(inout c)
+    if_(inout c, empty())
+    i64_const(inout c, 0)
+    return_(inout c)
+    end(inout c)
+    local_get(inout c, offset)
+    local_get(inout c, length)
+    i64_eq(inout c)
+    if_(inout c, empty())
+    i64_const(inout c, 1)
+    return_(inout c)
+    end(inout c)
+    starts_character(inout c, text, offset)
+    return 1
+}
+
+/// (text, offset, needle) -> 1 when the needle's bytes occur at offset,
+/// which is at most the text's length; else 0.
+function define_matches_at(c: inout Code) -> Int64 effects { pure } {
+    let text = 0
+    let offset = 1
+    let needle = 2
+    let length = 3
+    let index = 4
+    first_word(inout c, needle)
+    local_set(inout c, length)
+    local_get(inout c, length)
+    first_word(inout c, text)
+    local_get(inout c, offset)
+    i64_sub(inout c)
+    i64_gt_u(inout c)
+    if_(inout c, empty())
+    i64_const(inout c, 0)
+    return_(inout c)
+    end(inout c)
+    loop_while(inout c)
+    local_get(inout c, index)
+    local_get(inout c, length)
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    local_plus(inout c, text, 8)
+    local_get(inout c, offset)
+    i64_add(inout c)
+    local_get(inout c, index)
+    i64_add(inout c)
+    i32_wrap_i64(inout c)
+    i64_load8_u(inout c, 0)
+    text_byte_at(inout c, needle, index)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    i64_const(inout c, 0)
+    return_(inout c)
+    end(inout c)
+    increment(inout c, index)
+    next_iteration(inout c)
+    i64_const(inout c, 1)
+    return 2
+}
+
+/// (text, start, end) -> a new text of the bytes from start up to end.
+function define_slice(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+    let text = 0
+    let start = 1
+    let finish = 2
+    let length = 3
+    let result = 4
+    local_get(inout c, finish)
+    local_get(inout c, start)
+    i64_sub(inout c)
+    local_set(inout c, length)
+    alloc_text(ir, inout e, inout c, length)
+    local_set(inout c, result)
+    address_of(inout c, result)
+    local_get(inout c, length)
+    i64_store(inout c, 0)
+    local_plus(inout c, result, 8)
+    i32_wrap_i64(inout c)
+    bytes_address(inout c, text, start)
+    address_of(inout c, length)
+    memory_copy(inout c)
+    local_get(inout c, result)
+    return 2
+}

@@ -1,0 +1,42 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "other_types",
+      "command": "check",
+      "program": "other_types.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "not_named",
+      "command": "check",
+      "program": "not_named.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "holder",
+      "command": "check",
+      "program": "holder.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "failure",
+      "command": "check",
+      "program": "failure.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "trait_self_type_rejected/failure.bone:18:51: error[BONE-EFFECT-009]: an implementation method cannot have an effect the trait's method does not declare\n"
+    },
+    {
+      "name": "failure_in_trait",
+      "command": "check",
+      "program": "failure_in_trait.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "trait_self_type_rejected/failure_in_trait.bone:5:57: error[BONE-FAIL-009]: an error type must be a concrete data type that can be copied: it cannot hold a function, a capability or a type parameter\n"
+    }
+  ]
+}

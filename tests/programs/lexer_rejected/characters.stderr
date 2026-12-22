@@ -1,0 +1,4 @@
+lexer_rejected/characters.bone:4:32: error[BONE-LEX-005]: a character literal holds one character; write a text in double quotes
+lexer_rejected/characters.bone:7:32: error[BONE-LEX-005]: a character literal holds one character; write a text in double quotes
+lexer_rejected/characters.bone:10:32: error[BONE-LEX-005]: a character literal holds one character; write a text in double quotes
+lexer_rejected/characters.bone:13:32: error[BONE-LEX-005]: unterminated character literal

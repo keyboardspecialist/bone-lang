@@ -1,0 +1,4 @@
+lexer_rejected/comment_utf8.bone:5:45: error[BONE-LEX-001]: invalid source byte 0xe9
+lexer_rejected/comment_utf8.bone:8:50: error[BONE-LEX-001]: invalid source byte 0xed
+lexer_rejected/comment_utf8.bone:13:26: error[BONE-LEX-001]: invalid source byte 0xc3
+lexer_rejected/comment_utf8.bone:14:41: error[BONE-LEX-001]: invalid source byte 0xe2

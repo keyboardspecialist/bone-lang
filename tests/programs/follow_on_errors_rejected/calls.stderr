@@ -1,0 +1,16 @@
+follow_on_errors_rejected/calls.bone:24:16: error[BONE-TYPE-034]: no function of this name takes a first argument of type Bool
+follow_on_errors_rejected/calls.bone:24:31: error[BONE-TYPE-005]: function argument type does not match parameter type
+follow_on_errors_rejected/calls.bone:28:12: error[BONE-TYPE-006]: function call has the wrong number of arguments
+follow_on_errors_rejected/calls.bone:28:16: error[BONE-TYPE-034]: no function of this name takes a first argument of type Bool
+follow_on_errors_rejected/calls.bone:32:21: error[BONE-TYPE-034]: no function of this name takes a first argument of type Bool
+follow_on_errors_rejected/calls.bone:32:36: error[BONE-TYPE-005]: function argument type does not match parameter type
+follow_on_errors_rejected/calls.bone:36:21: error[BONE-TYPE-034]: no function of this name takes a first argument of type Bool
+follow_on_errors_rejected/calls.bone:36:36: error[BONE-TYPE-005]: method argument type does not match parameter type
+follow_on_errors_rejected/calls.bone:40:29: error[BONE-TYPE-034]: no function of this name takes a first argument of type Bool
+follow_on_errors_rejected/calls.bone:40:44: error[BONE-TYPE-014]: variant payload has the wrong type
+follow_on_errors_rejected/calls.bone:40:64: error[BONE-TYPE-034]: no function of this name takes a first argument of type Bool
+follow_on_errors_rejected/calls.bone:40:87: error[BONE-TYPE-013]: record field value has the wrong type
+follow_on_errors_rejected/calls.bone:46:12: error[BONE-TYPE-034]: no function of this name takes a first argument of type Bool
+follow_on_errors_rejected/calls.bone:46:31: error[BONE-TYPE-002]: invalid operand types for binary operator
+follow_on_errors_rejected/calls.bone:51:12: error[BONE-TYPE-034]: no function of this name takes a first argument of type Bool
+follow_on_errors_rejected/calls.bone:51:39: error[BONE-TYPE-034]: no function of this name takes a first argument of type Bool

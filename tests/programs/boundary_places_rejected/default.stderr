@@ -1,0 +1,14 @@
+boundary_places_rejected/src/app.bone:16:17: error[BONE-BOUNDARY-002]: capability vault::Disk given as capability vault::Store, which tools.cut may hold, where bone.package:7 confines vault::Disk to app
+boundary_places_rejected/bone.package:7:1: note: the line this breaks
+boundary_places_rejected/src/legacy/cut.bone:6:17: error[BONE-BOUNDARY-001]: function tools.cut::legacy holds capability vault::Key, which bone.package:4 denies in "src/legacy"
+boundary_places_rejected/bone.package:4:1: note: the line this breaks
+boundary_places_rejected/src/legacy/cut.bone:11:16: error[BONE-BOUNDARY-001]: function tools.cut::shout holds capability Console, which bone.package:6 denies in tools.cut
+boundary_places_rejected/bone.package:6:1: note: the line this breaks
+boundary_places_rejected/src/ui.bone:12:23: error[BONE-BOUNDARY-001]: function ui::build holds capability Console, which bone.package:5 confines to app, tools.*
+boundary_places_rejected/bone.package:5:1: note: the line this breaks
+boundary_places_rejected/src/ui.bone:18:22: error[BONE-BOUNDARY-001]: function ui::hold holds capability vault::Key, which bone.package:2 confines to app
+boundary_places_rejected/bone.package:2:1: note: the line this breaks
+boundary_places_rejected/src/ui.bone:18:22: error[BONE-BOUNDARY-001]: function ui::hold holds capability vault::Key, which bone.package:3 confines to tools.*
+boundary_places_rejected/bone.package:3:1: note: the line this breaks
+boundary_places_rejected/lib/io.bone:4:21: error[BONE-BOUNDARY-001]: function io::say holds capability Console, which bone.package:5 confines to app, tools.*
+boundary_places_rejected/bone.package:5:1: note: the line this breaks

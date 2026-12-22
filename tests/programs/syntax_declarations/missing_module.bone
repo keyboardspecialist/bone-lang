@@ -1,0 +1,2 @@
+// test_missing_module: a file without a module declaration
+record Value { value: Int64, }

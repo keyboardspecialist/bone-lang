@@ -1,0 +1,32 @@
+module programs.trait_tuple_targets_rejected
+
+use describing.describe.Describe
+
+record Coin {
+    cents: Int64,
+}
+
+/// Outside the trait's package, an implementation for a tuple, for `()` or
+/// for a tuple of this package's own record is rejected.
+implementation Describe for (Int64, Text) {
+    function describe(self: Self) -> Text effects { pure } { return "pair" }
+}
+
+implementation Describe for () {
+    function describe(self: Self) -> Text effects { pure } { return "unit" }
+}
+
+implementation Describe for (Coin, Int64) {
+    function describe(self: Self) -> Text effects { pure } { return "coin" }
+}
+
+/// This package declares Coin, so this one is allowed.
+implementation Describe for Coin {
+    function describe(self: Self) -> Text effects { pure } { return "coin" }
+}
+
+@entry
+public function main(console: capability Console) -> Int64 effects { console.write<console> } {
+    console.write(Coin { cents = 5 }.describe() + "\n")
+    return 0
+}

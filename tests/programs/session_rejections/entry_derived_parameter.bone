@@ -1,0 +1,5 @@
+module programs.session_rejections.entry_derived_parameter
+
+capability Root {}
+capability Derived from source: capability Root {}
+@entry public function run(value: capability Derived) -> () effects { pure } { () }

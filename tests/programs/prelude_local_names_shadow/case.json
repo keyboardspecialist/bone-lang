@@ -44,7 +44,8 @@
       "name": "parameter_named_get_then_called",
       "program": "parameter_named_get_then_called.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "prelude_local_names_shadow/parameter_named_get_then_called.bone:4:18: error[BONE-TYPE-010]: expression is not callable\n"
     },
     {
       "name": "shadow_ends_with_its_block",

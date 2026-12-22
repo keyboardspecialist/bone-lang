@@ -1,0 +1,405 @@
+module tools
+
+use behavior.{Choice, behavior_of}
+use contract_diff.{DeltaOptions, Findings, SourceLines, compare_boundaries, delta, held_names, meaning}
+use contract_view.contracts_command
+use declarations.{Index, header_of, index_build, resolve_target, unresolved}
+use host.{CallLimits, PackagePaths, Phase, ProbeModules, Refused}
+use ir.{DefinitionKind, Ir}
+use load.{Build, Naming}
+use patch.{Asked, apply}
+use merge.{merge_file, merge_packages}
+use probes.{Stop, Verdict, definition_of, not_run, predicate_type, probe_limits, recording_of, verdict_of}
+use report.{check_program, human}
+use trials.{Version, probes_module, test_calls}
+use typecheck.BoundaryFacts
+use wasm.Probed
+use wasm_build.located
+
+/// A package or file a command names, as the host gives it: the path the
+/// user wrote, and the path it resolves to below the directory the
+/// compiler reads, or, when it cannot be resolved, why not.
+public record Operand { shown: Text, path: Option<Text>, failure: Text }
+
+/// The operand given at position in arguments as two arguments: the path
+/// the user wrote, and `/` followed by the path it resolves to, or what
+/// the C library says of a path it cannot resolve, which never begins with
+/// `/`.
+public function operand_at(arguments: List<Text>, position: Int64) -> Operand effects { pure } {
+    let shown = arguments[position]
+    let resolved = arguments[position + 1]
+    if starts_with(resolved, "/") {
+        return Operand { shown, path = Option.some(slice(resolved, 1, byte_length(resolved))), failure = "" }
+    }
+    return Operand { shown, path = Option.none, failure = "cannot inspect '" + shown + "': " + resolved }
+}
+
+/// What the host prints on standard output.
+public function out(text: Text) -> Text effects { pure } {
+    if text == "" { return "" }
+    return "@@ out " + to_text(byte_length(text)) + "\n" + text
+}
+
+/// What the host prints on standard error.
+public function err(text: Text) -> Text effects { pure } {
+    if text == "" { return "" }
+    return "@@ err " + to_text(byte_length(text)) + "\n" + text
+}
+
+/// The status the command exits with.
+public function exit(status: Int64) -> Text effects { pure } {
+    return "@@ exit " + to_text(status) + "\n"
+}
+
+/// A program that checks, as the contract tools see it: its build,
+/// the index of its root package and what its boundaries are to the tools.
+public record Program { build: Build, index: Index, facts: BoundaryFacts }
+
+/// A program that checks, and lowered when that was asked for, or what `bone`
+/// prints when it does not check.
+public enum Compiled { failed(report: Text), compiled(program: Program, ir: Option<Ir>) }
+
+/// Loads and checks the package or file of an operand as `bone check`
+/// does. When it does not check, the report is what the contract tools
+/// print: `bone: the SIDE side 'PATH' does not check` when side is not
+/// empty, then why it cannot be loaded, or its diagnostics.
+public function compile_operand(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    package_paths: borrow capability PackagePaths, operand: Operand, side: Text, lowered: Bool) -> Compiled
+effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
+{
+    let heading = if side == "" { "" } else { "bone: the " + side + " side '" + operand.shown + "' does not check\n" }
+    let some(path) = operand.path else { return Compiled.failed(heading + "bone: " + operand.failure + "\n") }
+    return compile_files(source, prelude, package_paths, path, Naming { shown = operand.shown, rooted = true },
+        lowered, heading)
+}
+
+/// Loads and checks the package or file at path as compile_operand does, and
+/// with lowered lowers it. heading begins the report when it does not check.
+public function compile_files(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    package_paths: borrow capability PackagePaths, path: Text, naming: Naming, lowered: Bool, heading: Text) -> Compiled
+effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
+{
+    return match check_program(source, prelude, package_paths, path, naming, lowered) {
+        unloadable(message) => Compiled.failed(heading + "bone: " + message + "\n")
+        rejected(diagnostics) => {
+            var report = heading
+            for line in human(diagnostics) { report += line + "\n" }
+            Compiled.failed(report)
+        }
+        accepted(build, ir, _, facts) => Compiled.compiled(Program { build, index = index_build(build), facts }, ir)
+    }
+}
+
+/// Runs a contract tool, named by the first of arguments, and prints what
+/// the host is to do, as records: `@@ out N` and N bytes for standard
+/// output, `@@ err N` and N bytes for standard error, in the order they are
+/// printed, and `@@ exit S`, the status the command exits with. An operand
+/// is given as two arguments (operand_at).
+///
+/// - `--show PATH RESOLVED TARGET`: `bone show`.
+/// - `--patch PATH RESOLVED NAME DRY RUNS SEED BROKEN`: `bone patch`, of the
+///   patch the host gives as the file `patch` beside the prelude, named NAME in
+///   messages; DRY is `--dry-run` or `-`, RUNS `none` for `--no-behavior` or
+///   `reached`, and BROKEN `--accept-broken` or `-`. It prints a `@@ write`
+///   record for every file of the build but the prelude, so that the host
+///   checks each is still a regular file: one that does not change as `@@ write 0 0 NAME`,
+///   with no bytes. Then `@@ commit`; with `--dry-run`, or when the patch is
+///   rejected, neither.
+/// - `--diff LINES RUNS SEED OLD RESOLVED NEW RESOLVED`: `bone diff`, LINES
+///   `none`, `where-needed` or `all` for `--no-source`, the default and
+///   `--source`, RUNS `none` for `--no-behavior`, `reached`, or `every` for
+///   `--every-function`, which no help names (behavior.Choice).
+/// - `--contracts [--all] [--calls] [--targets] [--stats] [--json]
+///   [--evidence SEED] PATH RESOLVED [TARGET...]`: `bone contracts` (see
+///   contract_view.bone).
+/// - `--merge MODE OUTPUT BASE RESOLVED OURS RESOLVED THEIRS RESOLVED`:
+///   `bone merge` (merge.merge_packages; MODE is `dry`, `new` or `place`,
+///   OUTPUT empty when none is given).
+/// - `--merge-file BASE OURS THEIRS NAME`: `bone merge-file`
+///   (merge.merge_file); the host gives the three files' bytes in memory,
+///   beside the prelude, as `merge-base`, `merge-ours` and `merge-theirs`.
+///
+/// - `--probe PATH RESOLVED TARGET INPUT [TARGET INPUT...]`: `bone --probe`,
+///   which no help names: what each function or refined type does with an
+///   input (see probe).
+///
+/// Besides `@@ out`, `@@ err` and `@@ exit`, a tool that writes files
+/// prints records the host collects, then `@@ commit` or `@@ commit S`:
+/// the host writes all the files collected so far, or none, and when it
+/// cannot, it has said why and the command exits with S (1 when not given)
+/// without reading further records. A record names its file NAME escaped
+/// as report.escaped_field escapes it:
+///
+/// - `@@ write L M NAME`, L bytes and M bytes: rewrite the file, read as
+///   the L bytes, with the M bytes, unless it changed since it was read.
+/// - `@@ create M NAME` and M bytes: create the file, and the directories
+///   above it, with the M bytes.
+/// - `@@ remove L NAME` and L bytes: remove the file, read as the L bytes,
+///   unless it changed since it was read.
+///
+/// What the host does with them is the command's: `bone merge` into a new
+/// directory creates it from its `@@ create` records with NAME below it.
+public function tool_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    package_paths: borrow capability PackagePaths, probe_modules: borrow capability ProbeModules,
+    console: borrow capability Console, errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    package_paths.resolve<package_paths>,
+    probe_modules.load<probe_modules>,
+    probe_modules.call<probe_modules>,
+    console.write<console>,
+    error_console.write<errors>,
+}
+{
+    let mode = arguments[0]
+    if mode == "--show" && length(arguments) == 4 {
+        console.write(show(source, prelude, package_paths, operand_at(arguments, 1), arguments[3]))
+        return 0
+    }
+    if mode == "--patch" && length(arguments) == 8 {
+        let patch = try prelude.read_text("patch") recover {
+            _: FileError => {
+                errors.write("compiler: the patch was not given\n")
+                return 2
+            }
+        }
+        let asked = Asked {
+            dry_run = arguments[4] == "--dry-run",
+            runs = arguments[5] != "none",
+            accept_broken = arguments[7] == "--accept-broken",
+            seed = arguments[6],
+        }
+        for printed in apply(source, prelude, package_paths, probe_modules, operand_at(arguments, 1), patch, arguments[3], asked) {
+            console.write(printed)
+        }
+        return 0
+    }
+    if mode == "--merge" && length(arguments) == 9 {
+        let operands = [operand_at(arguments, 3), operand_at(arguments, 5), operand_at(arguments, 7)]
+        console.write(merge_packages(source, prelude, package_paths, operands, arguments[2], arguments[1]))
+        return 0
+    }
+    if mode == "--merge-file" && length(arguments) == 5 {
+        var texts: List<Bytes> = []
+        for side in ["base", "ours", "theirs"] {
+            let text = try prelude.read_bytes("merge-" + side) recover {
+                _: FileError => {
+                    errors.write("compiler: --merge-file: the host gave no " + side + " version\n")
+                    return 2
+                }
+            }
+            texts += [text]
+        }
+        console.write(merge_file(slice(arguments, 1, 4), texts, arguments[4]))
+        return 0
+    }
+    if mode == "--diff" && length(arguments) == 8 {
+        console.write(diff(source, prelude, package_paths, probe_modules, slice(arguments, 1, 4), operand_at(arguments, 4), operand_at(arguments, 6)))
+        return 0
+    }
+    if mode == "--contracts" {
+        console.write(contracts_command(source, prelude, package_paths, probe_modules, arguments))
+        return 0
+    }
+    if mode == "--probe" && length(arguments) >= 3 && length(arguments) % 2 == 1 {
+        console.write(probe(source, prelude, package_paths, probe_modules, operand_at(arguments, 1), slice(arguments, 3, length(arguments))))
+        return 0
+    }
+    errors.write("compiler: " + mode + ": not a tool, or the wrong arguments\n")
+    return 2
+}
+
+/// `bone show`: a declaration's target line and its text.
+function show(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    package_paths: borrow capability PackagePaths, operand: Operand, target: Text) -> Text
+effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
+{
+    let index = match compile_operand(source, prelude, package_paths, operand, "", false) {
+        failed(report) => { return err(report) + exit(1) }
+        compiled(program, _) => program.index
+    }
+    let matches = resolve_target(index, target)
+    if length(matches) != 1 { return err(unresolved(index, target, matches)) + exit(1) }
+    let entry = index.declarations[matches[0]]
+    return out(header_of(entry) + entry.text) + exit(0)
+}
+
+/// `bone diff`: the contract delta from the old version to the new one.
+/// Both are checked before either report is printed. options are LINES, RUNS and
+/// SEED (tool_main).
+function diff(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    package_paths: borrow capability PackagePaths, probe_modules: borrow capability ProbeModules, options: List<Text>, old_operand: Operand,
+    new_operand: Operand) -> Text
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    package_paths.resolve<package_paths>,
+    probe_modules.load<probe_modules>,
+    probe_modules.call<probe_modules>,
+}
+{
+    let runs = options[1]
+    let old_compiled = compile_operand(source, prelude, package_paths, old_operand, "old", runs != "none")
+    let new_compiled = compile_operand(source, prelude, package_paths, new_operand, "new", runs != "none")
+    var reports = ""
+    if old_compiled is failed(report) { reports += report }
+    if new_compiled is failed(report) { reports += report }
+    let compiled(old, old_ir) = old_compiled else { return err(reports) + exit(1) }
+    let compiled(new, new_ir) = new_compiled else { return err(reports) + exit(1) }
+    let lines = if options[0] == "none" { SourceLines.none } else if options[0] == "all" {
+        SourceLines.all
+    } else {
+        SourceLines.where_needed
+    }
+    let change = compare_boundaries(meaning(old), meaning(new), Option.none)
+    var findings: Option<Findings> = Option.none
+    if old_ir is some(before) && new_ir is some(after) {
+        let was = Version { ir = before, build = old.build }
+        let now = Version { ir = after, build = new.build }
+        let choice = if runs == "every" { Choice.every } else { Choice.reached }
+        findings = Option.some(try behavior_of(probe_modules, was, old.index, now, new.index, options[2], choice) recover {
+            Refused { reason } => { return err("bone: the functions of the two versions cannot be run: " + reason + "\n") + exit(1) }
+        })
+    }
+    let shown = DeltaOptions {
+        lines,
+        old_held = held_names(old),
+        new_held = held_names(new),
+        manifest_entry = change.entry,
+        boundaries_summary = change.summary,
+        findings,
+    }
+    return out(delta(old.index, new.index, shown)) + exit(0)
+}
+
+/// `bone --probe`: calls all is a list of targets, each followed by an input
+/// for it, as wasm.build_probes describes the input of `probe:N` and
+/// `holds:T`. Prints a line for each, in order, all from one module, and
+/// fails when the compiler or the host does. The target `--limits` with the
+/// four numbers of a CallLimits, `steps, other_steps, call_depth, memory`,
+/// gives the calls after it these limits. The target `--recorded` with a
+/// function in place of the input prints the calls the package's tests make to
+/// it: their number and how many tests did not finish, then a line for each.
+function probe(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    package_paths: borrow capability PackagePaths, probe_modules: borrow capability ProbeModules, operand: Operand,
+    calls: List<Text>) -> Text
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    package_paths.resolve<package_paths>,
+    probe_modules.load<probe_modules>,
+    probe_modules.call<probe_modules>,
+}
+{
+    let some(path) = operand.path else { return err("bone: " + operand.failure + "\n") + exit(1) }
+    let naming = Naming { shown = operand.shown, rooted = true }
+    let (build, ir) = match check_program(source, prelude, package_paths, path, naming, true) {
+        unloadable(message) => { return err("bone: " + message + "\n") + exit(1) }
+        rejected(diagnostics) => { return err(join(human(diagnostics), "\n") + "\n") + exit(1) }
+        accepted(build, ir, _, _) => {
+            let some(lowered) = ir else { unreachable }
+            (build, lowered)
+        }
+    }
+    let index = index_build(build)
+    // The export for each call, or why there is none.
+    var exports: List<(Text, Text)> = []
+    var functions: Map<Int64, ()> = [:]
+    var predicated: Map<Int64, ()> = [:]
+    var recording = false
+    for at in 0 .. length(calls) / 2 {
+        if calls[2 * at] == "--limits" {
+            exports += [("", "")]
+            continue
+        }
+        let target = if calls[2 * at] == "--recorded" { calls[2 * at + 1] } else { calls[2 * at] }
+        let matches = resolve_target(index, target)
+        if length(matches) != 1 { return err(unresolved(index, target, matches)) + exit(1) }
+        let some(definition) = definition_of(ir, build, index, index.declarations[matches[0]]) else { unreachable }
+        let declared = ir.definitions[definition]
+        if calls[2 * at] == "--recorded" {
+            recording = true
+            exports += [("", to_text(declared.callable))]
+            continue
+        }
+        if declared.kind == DefinitionKind.function_ {
+            if not_run(ir, declared.callable) is some(reason) {
+                exports += [("", reason)]
+                continue
+            }
+            exports += [("probe:" + to_text(declared.callable), "")]
+            functions[declared.callable] = ()
+        } else if predicate_type(ir, definition) is some(ty) {
+            exports += [("holds:" + to_text(ty), "")]
+            predicated[ty] = ()
+        } else {
+            exports += [("", "no function, and no refined type without type parameters")]
+        }
+    }
+    let (tests, recorded) = if recording { recording_of(ir) } else { ([], []) }
+    let probed = Probed { functions = keys(functions), predicated = keys(predicated), tests, recorded }
+    let contents = try probes_module(ir, build, probed) recover {
+        Refused { reason } => { return err("bone: " + reason + "\n") + exit(1) }
+    }
+    let module_ = try probe_modules.load(contents) recover {
+        Refused { reason } => { return err("bone: a module of probes cannot be loaded: " + reason + "\n") + exit(1) }
+    }
+    let made = try test_calls(module_, tests) recover {
+        Refused { reason } => { return err("bone: a test cannot be run: " + reason + "\n") + exit(1) }
+    }
+    var report = ""
+    var limits = probe_limits()
+    for at in 0 .. length(exports) {
+        let (name, reason) = exports[at]
+        if calls[2 * at] == "--limits" {
+            var given: List<Int64> = []
+            for number in split(calls[2 * at + 1], ", ") {
+                if to_int(number) is some(value) { given += [value] }
+            }
+            if length(given) != 4 { return err("bone: --limits takes four numbers\n") + exit(2) }
+            limits = CallLimits { steps = given[0], other_steps = given[1], call_depth = given[2], memory = given[3] }
+            continue
+        }
+        if calls[2 * at] == "--recorded" {
+            let some(callable) = to_int(reason) else { unreachable }
+            let inputs = if get(made.calls, callable) is some(kept) { keys(kept) } else { [] }
+            report += to_text(length(inputs)) + " calls, " + to_text(length(made.unfinished)) + " tests did not finish\n"
+            for input in inputs { report += input + "\n" }
+            continue
+        }
+        if name == "" {
+            report += "not run (" + reason + ")\n"
+            continue
+        }
+        let called = try module_.call(name, calls[2 * at + 1], limits) recover {
+            Refused { reason } => { return out(report) + err("bone: " + calls[2 * at] + " cannot be called: " + reason + "\n") + exit(1) }
+        }
+        report += match verdict_of(called) {
+            finished(outcome) => outcome
+            invalid(stop) => "not valid" + stop_text(ir, build, stop)
+            refused(stop) => "refused" + stop_text(ir, build, stop)
+            broken(stop) => "contract broken" + stop_text(ir, build, stop)
+            defect(stop) => "defect" + stop_text(ir, build, stop)
+            unfinished(phase, limit) => "did not finish " + phase_text(phase) + ": " + limit
+            impossible(stop) => "impossible " + phase_text(called.phase) + stop_text(ir, build, stop)
+        } + "\n"
+    }
+    return out(report) + exit(0)
+}
+
+function phase_text(phase: Phase) -> Text effects { pure } {
+    return match phase {
+        reading => "reading"
+        checking => "checking"
+        running => "running"
+        rendering => "rendering"
+    }
+}
+
+/// `: MESSAGE (code N, call depth N, at file:line:col)`, without the place
+/// when there is none.
+function stop_text(ir: Ir, build: Build, stop: Stop) -> Text effects { pure } {
+    let place = if stop.end == 0 { "" } else { ", at " + located(ir, build, stop.start) }
+    return ": " + stop.message + " (code " + to_text(stop.code) + ", call depth " + to_text(stop.call_depth) + place + ")"
+}

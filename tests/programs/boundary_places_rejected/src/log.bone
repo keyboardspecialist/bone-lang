@@ -1,0 +1,8 @@
+module tools.log
+
+/// A wrapper of Console, declared where Console may be held.
+public capability Logger from sink: capability Console {
+    function info(text: Text) -> () effects { console.write<Self> } {
+        sink.write(text)
+    }
+}

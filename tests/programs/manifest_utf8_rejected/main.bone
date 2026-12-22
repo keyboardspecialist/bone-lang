@@ -1,0 +1,6 @@
+module programs.manifest_utf8_rejected
+
+// A manifest is well-formed UTF-8. A line that is not, here a directory's
+// name, stops the load as another malformed line does; so do the manifests of
+// the packages below.
+public function main() -> Int64 effects { pure } { return 1 }

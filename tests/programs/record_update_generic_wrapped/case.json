@@ -1,0 +1,11 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "updates",
+      "status": 0,
+      "stdout": "kept item, kept note, 1\nkept item, kept note, 2\ncounted item, 0; counted item, 5\n21, right text; 42, right text\n",
+      "stderr": ""
+    }
+  ]
+}

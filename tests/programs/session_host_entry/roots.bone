@@ -1,0 +1,9 @@
+module programs.session_host_entry.roots
+
+// Each root capability parameter is a root of its own.
+@entry
+public function launch(left: capability Console, right: capability Console) -> ()
+effects { console.write<left>, console.write<right> } {
+    left.write("left")
+    right.write("right")
+}

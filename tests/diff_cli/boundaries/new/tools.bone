@@ -1,0 +1,15 @@
+module tools
+
+public function double(console: borrow capability Console, value: Int64) -> Int64 effects { console.write<console> } {
+    console.write("doubling\n")
+    return 2 * value
+}
+
+@stable("boundaries.greet.v1")
+public function greet(console: borrow capability Console) -> () effects { console.write<console> } {
+    console.write("hello\n")
+}
+
+public function shout(console: borrow capability Console, value: Int64) -> () effects { console.write<console> } {
+    console.write(to_text(double(console, value)) + "!\n")
+}

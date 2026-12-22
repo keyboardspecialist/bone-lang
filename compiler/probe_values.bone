@@ -1,0 +1,551 @@
+module probe_values
+
+use ir.{DefinitionKind, Intrinsic, Ir, IrType, intern}
+use probes.predicate_type
+
+// The values of a program's data types as the compiler handles them when it
+// tries functions on inputs (docs/design/probes.md): trees, each read and
+// written by its type as modules of probes read and write them.
+
+/// A value of a data type. It holds no type: a value is always handled with
+/// its type beside it.
+public enum Value {
+    integer(value: Int64),
+    boolean(value: Bool),
+    text(value: Text),
+    bytes(value: Bytes),
+    unit,
+    /// A tuple's elements, a record's fields or a list's items.
+    parts(values: List<Value>),
+    variant(index: Int64, fields: List<Value>),
+    /// The value of the entry of each key.
+    entries(keys: List<Value>, values: List<Value>),
+    /// A value of a distinct or refined type, by the value it wraps.
+    wrapped(value: Value),
+}
+
+/// What the values of a type are. Types in it are positions in Shapes.list.
+public enum Shape {
+    integer,
+    boolean,
+    text,
+    bytes,
+    unit,
+    tuple(elements: List<Int64>),
+    record_(name: Text, fields: List<Text>, types: List<Int64>),
+    enum_(name: Text, variants: List<Text>, fields: List<List<Int64>>),
+    list(item: Int64),
+    map(key: Int64, value: Int64),
+    /// A distinct or refined type, by its definition in the IR. For one whose
+    /// predicate `holds:T` can check, checked is T, else -1.
+    wrapper(name: Text, inner: Int64, definition: Int64, constrained: Bool, checked: Int64),
+    /// Holds a capability or a function.
+    opaque,
+}
+
+/// The shapes of types and of every type inside them. depths says how far the
+/// least deep value of each is nested, -1 for a type that has no finite value.
+public record Shapes { list: List<Shape>, depths: List<Int64>, positions: Map<Int64, Int64> }
+
+/// The shapes of types of the IR, by their index in it, with Int64 for each
+/// type parameter.
+public function shapes_of(program: Ir, types: List<Int64>) -> Shapes effects { pure } {
+    var ir = program
+    var positions: Map<Int64, Int64> = [:]
+    var found: List<Int64> = []
+    for ty in types { let _ = position_of(inout ir, inout found, inout positions, ty, [], []) }
+    var list: List<Shape> = []
+    // Each shape may add the types inside it to those found.
+    for at in 0 .. 1000000 {
+        if at == length(found) { break }
+        list += [shape_of(inout ir, inout found, inout positions, found[at])]
+    }
+    return Shapes { list, depths = depths_of(list), positions }
+}
+
+/// The type with arguments for the type parameters generics, and Int64 for any
+/// other. A type's index is greater than those of the types it is made of.
+function instance(ir: inout Ir, ty: Int64, generics: List<Int64>, arguments: List<Int64>) -> Int64 effects { pure }
+decreases { ty }
+{
+    match ir.types[ty] {
+        parameter(generic) => {
+            for at in 0 .. length(generics) {
+                if generics[at] == generic { return arguments[at] }
+            }
+            return intern(inout ir, IrType.int64)
+        }
+        nominal(definition, given) => {
+            if length(given) == 0 { return ty }
+            var inner: List<Int64> = []
+            for argument in given { inner += [instance(inout ir, argument, generics, arguments)] }
+            return intern(inout ir, IrType.nominal(definition, inner))
+        }
+        tuple(elements) => {
+            var inner: List<Int64> = []
+            for element in elements { inner += [instance(inout ir, element, generics, arguments)] }
+            return intern(inout ir, IrType.tuple(inner))
+        }
+        _ => { return ty }
+    }
+}
+
+/// The position of a type's shape, a new one when the type is new.
+function position_of(ir: inout Ir, found: inout List<Int64>, positions: inout Map<Int64, Int64>, ty: Int64,
+    generics: List<Int64>, arguments: List<Int64>) -> Int64 effects { pure }
+{
+    let concrete = instance(inout ir, ty, generics, arguments)
+    let known = get(positions, concrete)
+    let position = match known {
+        some(position) => position
+        none => length(found)
+    }
+    // A type with a type parameter is found by its own index too.
+    positions[concrete] = position
+    positions[ty] = position
+    if known is some(_) { return position }
+    found += [concrete]
+    return length(found) - 1
+}
+
+function shape_of(ir: inout Ir, found: inout List<Int64>, positions: inout Map<Int64, Int64>, ty: Int64) -> Shape effects { pure } {
+    let (id, arguments) = match ir.types[ty] {
+        int64 => { return Shape.integer }
+        boolean => { return Shape.boolean }
+        text => { return Shape.text }
+        unit => { return Shape.unit }
+        tuple(elements) => {
+            var inner: List<Int64> = []
+            for element in elements { inner += [position_of(inout ir, inout found, inout positions, element, [], [])] }
+            return Shape.tuple(inner)
+        }
+        nominal(definition, given) => (definition, given)
+        _ => { return Shape.opaque }
+    }
+    let declared = ir.definitions[id]
+    if declared.intrinsic == Intrinsic.bytes { return Shape.bytes }
+    if declared.intrinsic == Intrinsic.list {
+        return Shape.list(position_of(inout ir, inout found, inout positions, arguments[0], [], []))
+    }
+    if declared.intrinsic == Intrinsic.map {
+        let key = position_of(inout ir, inout found, inout positions, arguments[0], [], [])
+        return Shape.map(key, position_of(inout ir, inout found, inout positions, arguments[1], [], []))
+    }
+    match declared.kind {
+        record_ => {
+            var names: List<Text> = []
+            var types: List<Int64> = []
+            for field in declared.fields {
+                names += [ir.fields[field].name]
+                let written = ir.fields[field].ty
+                types += [position_of(inout ir, inout found, inout positions, written, declared.generics, arguments)]
+            }
+            return Shape.record_(declared.name, names, types)
+        }
+        enum_ => {
+            var names: List<Text> = []
+            var fields: List<List<Int64>> = []
+            for variant in declared.variants {
+                names += [ir.variants[variant].name]
+                var types: List<Int64> = []
+                for field in ir.variants[variant].fields {
+                    let written = ir.fields[field].ty
+                    types += [position_of(inout ir, inout found, inout positions, written, declared.generics, arguments)]
+                }
+                fields += [types]
+            }
+            return Shape.enum_(declared.name, names, fields)
+        }
+        distinct_ | refined_ => {
+            let checked = match predicate_type(ir, id) {
+                some(found_type) => found_type
+                none => -1
+            }
+            let inner = position_of(inout ir, inout found, inout positions, declared.representation, declared.generics,
+                arguments)
+            return Shape.wrapper(declared.name, inner, id, declared.kind == DefinitionKind.refined_, checked)
+        }
+        _ => { return Shape.opaque }
+    }
+}
+
+/// How far the least deep value of each shape is nested (Shapes.depths).
+function depths_of(list: List<Shape>) -> List<Int64> effects { pure } {
+    var depths: List<Int64> = []
+    for _ in list { depths += [-1] }
+    // A depth is final once all inside it are, so a pass for each shape is
+    // enough.
+    for _ in list {
+        var changed = false
+        for at in 0 .. length(list) {
+            let depth = match list[at] {
+                integer | boolean | text | bytes | unit | list(_) | map(_, _) => 0
+                tuple(types) | record_(_, _, types) => deepest(depths, types)
+                wrapper(_, inner, _, _, _) => deepest(depths, [inner])
+                enum_(_, _, fields) => {
+                    var least = -1
+                    for types in fields {
+                        let depth = deepest(depths, types)
+                        if depth >= 0 && (least < 0 || depth < least) { least = depth }
+                    }
+                    least
+                }
+                opaque => -1
+            }
+            if depth != depths[at] {
+                depths[at] = depth
+                changed = true
+            }
+        }
+        if !changed { break }
+    }
+    return depths
+}
+
+/// How far a value made of values of the types is nested at least; -1 when
+/// there is none.
+public function deepest(depths: List<Int64>, types: List<Int64>) -> Int64 effects { pure } {
+    var deepest = -1
+    for ty in types {
+        if depths[ty] < 0 { return -1 }
+        deepest = max(deepest, depths[ty])
+    }
+    return deepest + 1
+}
+
+// Writing.
+
+/// A text as diagnostics write it, in double quotes.
+public function quoted(text: Text) -> Text effects { pure } {
+    var out = "\""
+    var plain = 0
+    var at = 0
+    for byte in to_bytes(text) {
+        if byte < 32 || byte is '"' | '\\' | 127 {
+            out += slice(text, plain, at)
+            plain = at + 1
+            out += match byte {
+                '"' => "\\\""
+                '\\' => "\\\\"
+                '\n' => "\\n"
+                '\r' => "\\r"
+                '\t' => "\\t"
+                _ => "\\u{" + ascii_upper(to_text_base(byte, 16)) + "}"
+            }
+        }
+        at += 1
+    }
+    return out + slice(text, plain, at) + "\""
+}
+
+/// Adds the value of the type to out, as modules of probes read and write it.
+public function write_value(shapes: Shapes, ty: Int64, value: Value, out: inout Text) -> () effects { pure } {
+    match value {
+        integer(number) => { out += to_text(number) }
+        boolean(truth) => { out += if truth { "true" } else { "false" } }
+        text(text) => { out += quoted(text) }
+        unit => { out += "()" }
+        bytes(bytes) => {
+            let digits = "0123456789abcdef"
+            var separator = "["
+            for byte in bytes {
+                out += separator + "0x" + slice(digits, byte / 16, byte / 16 + 1) + slice(digits, byte % 16, byte % 16 + 1)
+                separator = ", "
+            }
+            out += if length(bytes) == 0 { "[]" } else { "]" }
+        }
+        wrapped(inner) => {
+            let wrapper(name, inner_type, _, _, _) = shapes.list[ty] else { unreachable }
+            out += name + "("
+            write_value(shapes, inner_type, inner, inout out)
+            out += ")"
+        }
+        variant(index, fields) => {
+            let enum_(name, variants, types) = shapes.list[ty] else { unreachable }
+            out += name + "." + variants[index]
+            for at in 0 .. length(fields) {
+                out += if at == 0 { "(" } else { ", " }
+                write_value(shapes, types[index][at], fields[at], inout out)
+            }
+            if length(fields) != 0 { out += ")" }
+        }
+        entries(keys, values) => {
+            let map(key_type, value_type) = shapes.list[ty] else { unreachable }
+            out += "["
+            for at in 0 .. length(keys) {
+                if at != 0 { out += ", " }
+                write_value(shapes, key_type, keys[at], inout out)
+                out += ": "
+                write_value(shapes, value_type, values[at], inout out)
+            }
+            out += if length(keys) == 0 { ":]" } else { "]" }
+        }
+        parts(values) => {
+            match shapes.list[ty] {
+                record_(name, fields, types) => {
+                    out += name + " {"
+                    for at in 0 .. length(values) {
+                        out += (if at == 0 { " " } else { ", " }) + fields[at] + " = "
+                        write_value(shapes, types[at], values[at], inout out)
+                    }
+                    out += if length(values) == 0 { "}" } else { " }" }
+                }
+                list(item) => {
+                    out += "["
+                    for at in 0 .. length(values) {
+                        if at != 0 { out += ", " }
+                        write_value(shapes, item, values[at], inout out)
+                    }
+                    out += "]"
+                }
+                tuple(types) => {
+                    out += "("
+                    for at in 0 .. length(values) {
+                        if at != 0 { out += ", " }
+                        write_value(shapes, types[at], values[at], inout out)
+                    }
+                    out += ")"
+                }
+                _ => { unreachable }
+            }
+        }
+    }
+}
+
+/// A function's parameters: their names, and their types as positions in
+/// Shapes.list.
+public record Parameters { names: List<Text>, types: List<Int64> }
+
+/// The arguments as `probe:N` reads them: `name = value, name = value`.
+public function write_arguments(shapes: Shapes, parameters: Parameters, arguments: List<Value>) -> Text effects { pure } {
+    var out = ""
+    for at in 0 .. length(arguments) {
+        out += (if at == 0 { "" } else { ", " }) + parameters.names[at] + " = "
+        write_value(shapes, parameters.types[at], arguments[at], inout out)
+    }
+    return out
+}
+
+// Reading what a module of probes wrote. The text is known to be of the type,
+// so only what tells values apart is looked at.
+
+/// How deep a value is read. The functions of the compiler that handle values
+/// recurse on them.
+function deepest_read() -> Int64 effects { pure } { return 200 }
+
+record Reader { text: Text, bytes: Bytes, at: Int64, too_deep: Bool }
+
+/// The arguments that write_arguments writes as text, or none, as when they
+/// are nested too deeply.
+public function read_arguments(shapes: Shapes, parameters: Parameters, text: Text) -> Option<List<Value>> effects { pure }
+ensures {
+    match result {
+        some(arguments) => write_arguments(shapes, parameters, arguments) == text
+        none => true
+    }
+}
+{
+    var r = Reader { text, bytes = to_bytes(text), at = 0, too_deep = false }
+    var arguments: List<Value> = []
+    for at in 0 .. length(parameters.types) {
+        r.at += (if at == 0 { 0 } else { 2 }) + byte_length(parameters.names[at]) + 3
+        arguments += [read_value(shapes, inout r, parameters.types[at], deepest_read())]
+    }
+    if r.too_deep || write_arguments(shapes, parameters, arguments) != text { return Option.none }
+    return Option.some(arguments)
+}
+
+/// The value at an offset of a text; none when it is nested too deeply.
+public function read_at(shapes: Shapes, ty: Int64, text: Text, offset: Int64) -> Option<Value> effects { pure } {
+    var r = Reader { text, bytes = to_bytes(text), at = offset, too_deep = false }
+    let value = read_value(shapes, inout r, ty, deepest_read())
+    return if r.too_deep { Option.none } else { Option.some(value) }
+}
+
+/// Reads a value; depth is how deep it may still be nested.
+function read_value(shapes: Shapes, r: inout Reader, ty: Int64, depth: Int64) -> Value effects { pure }
+decreases { 2 * depth }
+{
+    if depth == 0 { r.too_deep = true }
+    if r.too_deep { return Value.unit }
+    match shapes.list[ty] {
+        integer => { return Value.integer(read_integer(inout r)) }
+        boolean => {
+            let truth = r.bytes[r.at] == 't'
+            r.at += if truth { 4 } else { 5 }
+            return Value.boolean(truth)
+        }
+        text => { return Value.text(read_quoted(inout r)) }
+        unit => {
+            r.at += 2
+            return Value.unit
+        }
+        bytes => {
+            var bytes: Bytes = []
+            r.at += 1
+            // `0x7f` for each byte.
+            while r.bytes[r.at - 1] != ']' && r.bytes[r.at] != ']' decreases { length(r.bytes) - r.at } {
+                let some(byte) = to_int_base(slice(r.text, r.at + 2, r.at + 4), 16) else { unreachable }
+                bytes += [byte]
+                r.at += if r.bytes[r.at + 4] == ',' { 6 } else { 5 }
+            }
+            if r.bytes[r.at - 1] != ']' { r.at += 1 }
+            return Value.bytes(bytes)
+        }
+        tuple(types) => {
+            r.at += 1
+            return Value.parts(read_all(shapes, inout r, types, [], depth))
+        }
+        record_(name, fields, types) => {
+            r.at += byte_length(name) + 3
+            let values = read_all(shapes, inout r, types, fields, depth)
+            // `Name { a = 1 }` ends in a space more than a list; `Name {}`
+            // has no first space.
+            r.at += if length(types) == 0 { 0 } else { 1 }
+            return Value.parts(values)
+        }
+        enum_(name, variants, fields) => {
+            r.at += byte_length(name) + 1
+            let start = r.at
+            while r.at < length(r.bytes) && r.bytes[r.at] is 'a' ..= 'z' | 'A' ..= 'Z' | '0' ..= '9' | '_'
+            decreases { length(r.bytes) - r.at } {
+                r.at += 1
+            }
+            let written = slice(r.text, start, r.at)
+            for index in 0 .. length(variants) {
+                if variants[index] != written { continue }
+                if length(fields[index]) == 0 { return Value.variant(index, []) }
+                r.at += 1
+                return Value.variant(index, read_all(shapes, inout r, fields[index], [], depth))
+            }
+            unreachable
+        }
+        list(item) => {
+            r.at += 1
+            var values: List<Value> = []
+            while r.bytes[r.at] != ']' && !r.too_deep decreases { length(r.bytes) - r.at } {
+                if length(values) != 0 { r.at += 2 }
+                values += [read_value(shapes, inout r, item, depth - 1)]
+            }
+            r.at += 1
+            return Value.parts(values)
+        }
+        map(key, value) => {
+            var keys: List<Value> = []
+            var values: List<Value> = []
+            r.at += if r.bytes[r.at + 1] == ':' { 2 } else { 1 }
+            while r.bytes[r.at] != ']' && !r.too_deep decreases { length(r.bytes) - r.at } {
+                if length(values) != 0 { r.at += 2 }
+                keys += [read_value(shapes, inout r, key, depth - 1)]
+                r.at += 2
+                values += [read_value(shapes, inout r, value, depth - 1)]
+            }
+            r.at += 1
+            return Value.entries(keys, values)
+        }
+        wrapper(name, inner, _, _, _) => {
+            r.at += byte_length(name) + 1
+            let value = read_value(shapes, inout r, inner, depth - 1)
+            r.at += 1
+            return Value.wrapped(value)
+        }
+        opaque => { unreachable }
+    }
+}
+
+/// Reads a value of each type, after its name and ` = ` when it has one, with
+/// `, ` between them, and the bracket after the last.
+function read_all(shapes: Shapes, r: inout Reader, types: List<Int64>, names: List<Text>, depth: Int64) -> List<Value>
+effects { pure }
+decreases { 2 * depth - 1 }
+{
+    var values: List<Value> = []
+    for at in 0 .. length(types) {
+        if at != 0 { r.at += 2 }
+        if length(names) != 0 { r.at += byte_length(names[at]) + 3 }
+        values += [read_value(shapes, inout r, types[at], depth - 1)]
+    }
+    if !r.too_deep { r.at += 1 }
+    return values
+}
+
+function read_integer(r: inout Reader) -> Int64 effects { pure } {
+    let start = r.at
+    r.at += 1
+    while r.at < length(r.bytes) && r.bytes[r.at] is '0' ..= '9' decreases { length(r.bytes) - r.at } { r.at += 1 }
+    let some(number) = to_int(slice(r.text, start, r.at)) else { unreachable }
+    return number
+}
+
+function read_quoted(r: inout Reader) -> Text effects { pure } {
+    r.at += 1
+    var text = ""
+    var plain = r.at
+    while r.bytes[r.at] != '"' decreases { length(r.bytes) - r.at } {
+        if r.bytes[r.at] != '\\' {
+            r.at += 1
+            continue
+        }
+        text += slice(r.text, plain, r.at)
+        let escape = r.bytes[r.at + 1]
+        r.at += 2
+        if escape == 'u' {
+            let some(end) = find_from(r.text, "}", r.at) else { unreachable }
+            let some(code_point) = to_int_base(slice(r.text, r.at + 1, end), 16) else { unreachable }
+            text += code_point_text(code_point)
+            r.at = end + 1
+        } else {
+            text += match escape {
+                'n' => "\n"
+                'r' => "\r"
+                't' => "\t"
+                '"' => "\""
+                _ => "\\"
+            }
+        }
+        plain = r.at
+    }
+    text += slice(r.text, plain, r.at)
+    r.at += 1
+    return text
+}
+
+// Parts of values.
+
+/// The value at a path of positions from its outside in, from the one at from
+/// on: into parts, a variant's fields, the values of entries, or what a value
+/// wraps.
+public function part_at(value: Value, path: List<Int64>, from: Int64) -> Value effects { pure }
+decreases { length(path) - from }
+{
+    if from == length(path) { return value }
+    return match value {
+        parts(values) | variant(_, values) | entries(_, values) => part_at(values[path[from]], path, from + 1)
+        wrapped(inner) => part_at(inner, path, from + 1)
+        _ => value
+    }
+}
+
+/// The value with another one at the path (see part_at).
+public function with_part(value: Value, path: List<Int64>, from: Int64, part: Value) -> Value effects { pure }
+requires { from >= 0 && from <= length(path) }
+ensures { part_at(result, path, from) == part }
+decreases { 2 * (length(path) - from) + 1 }
+{
+    if from == length(path) { return part }
+    match value {
+        parts(values) => { return Value.parts(with_item(values, path, from, part)) }
+        variant(index, fields) => { return Value.variant(index, with_item(fields, path, from, part)) }
+        entries(keys, values) => { return Value.entries(keys, with_item(values, path, from, part)) }
+        wrapped(inner) => { return Value.wrapped(with_part(inner, path, from + 1, part)) }
+        _ => { unreachable }
+    }
+}
+
+function with_item(values: List<Value>, path: List<Int64>, from: Int64, part: Value) -> List<Value> effects { pure }
+decreases { 2 * (length(path) - from) }
+{
+    var changed = values
+    changed[path[from]] = with_part(values[path[from]], path, from + 1, part)
+    return changed
+}

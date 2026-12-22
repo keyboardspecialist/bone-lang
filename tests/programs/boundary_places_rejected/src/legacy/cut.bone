@@ -1,0 +1,13 @@
+module tools.cut
+
+use vault.Key
+
+/// The same module, in a file under src/legacy.
+function legacy(key: borrow capability Key) -> Int64 effects { pure } {
+    return key.turn()
+}
+
+/// tools.* allows Console, and the deny on tools.cut wins.
+function shout(console: borrow capability Console) -> () effects { console.write<console> } {
+    console.write("!")
+}

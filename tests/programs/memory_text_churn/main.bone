@@ -1,7 +1,8 @@
 module programs.memory_text_churn
 
-// Builds a new 64 KiB text `count` times and keeps none of them: about a
-// gigabyte of text in all, while only one is alive at a time.
+// Builds a new 64 KiB text `count` times and keeps none of them: 512 MiB of
+// text in all for 8,192, twice the memory limit its Wasm run is given, while
+// only one is alive at a time.
 
 @entry
 public function main(console: capability Console, count: Int64) -> Int64

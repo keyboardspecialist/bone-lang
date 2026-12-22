@@ -1,0 +1,10 @@
+follow_on_errors_rejected/ambiguous_methods.bone:83:74: error[BONE-TYPE-021]: method call is ambiguous across trait implementations
+follow_on_errors_rejected/ambiguous_methods.bone:85:69: error[BONE-TYPE-021]: method call is ambiguous across trait implementations
+follow_on_errors_rejected/ambiguous_methods.bone:87:70: error[BONE-TYPE-021]: method call is ambiguous across trait implementations
+follow_on_errors_rejected/ambiguous_methods.bone:89:79: error[BONE-TYPE-021]: method call is ambiguous across trait implementations
+follow_on_errors_rejected/ambiguous_methods.bone:91:76: error[BONE-TYPE-021]: method call is ambiguous across trait implementations
+follow_on_errors_rejected/ambiguous_methods.bone:94:67: error[BONE-TYPE-021]: method call is ambiguous across trait implementations
+follow_on_errors_rejected/ambiguous_methods.bone:97:74: error[BONE-TYPE-021]: method call is ambiguous across trait implementations
+follow_on_errors_rejected/ambiguous_methods.bone:97:80: error[BONE-TYPE-002]: invalid operand types for binary operator
+follow_on_errors_rejected/ambiguous_methods.bone:97:99: error[BONE-TYPE-021]: method call is ambiguous across trait implementations
+follow_on_errors_rejected/ambiguous_methods.bone:100:72: error[BONE-TYPE-021]: no trait method candidate for receiver type

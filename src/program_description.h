@@ -1,9 +1,7 @@
 #ifndef BONE_PROGRAM_DESCRIPTION_H
 #define BONE_PROGRAM_DESCRIPTION_H
 
-#include "bone/compilation.h"
-#include "bone/interpreter.h"
-#include "bone/ir.h"
+#include "host.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -14,8 +12,7 @@
  * report what happens, without the program itself: the entry's parameters,
  * the types of its data parameters written out as a table, and the table that
  * turns a source offset into a file, line and column. `bone build` records it
- * in the module it writes (docs/wasm-backend.md, "Module interface"); `bone
- * run` builds it from the IR to read the program arguments.
+ * in the module it writes (docs/wasm-backend.md, "Module interface").
  */
 
 typedef enum {
@@ -70,10 +67,6 @@ typedef struct {
     /* members[first .. first + count), or variants[...] for an enum. */
     size_t first;
     size_t count;
-    /* Built from the IR only, for the interpreter: the definition, and the
-       IR id of an enum's first variant. BONE_IR_NONE and 0 when decoded. */
-    BoneIrDefinitionId definition;
-    BoneIrVariantId variant_base;
 } BoneDescribedType;
 
 typedef struct {
@@ -91,7 +84,8 @@ typedef struct {
     char *entry;
     /* Source offset of the entry's declaration. */
     size_t entry_offset;
-    BoneEntrypointResultKind result;
+    /* Whether the entry returns an Int64, the exit status, rather than (). */
+    bool returns_status;
     /* Upper bound, in bytes, on the engine stack one level of call depth
        uses; 0 when unknown. Recorded by `bone build`. */
     size_t frame_bytes;
@@ -112,51 +106,39 @@ typedef struct {
     size_t line_count;
 } BoneProgramDescription;
 
-/*
- * Describes the program; entry may be BONE_IR_NONE for the source locations
- * only. On failure *reason says why (static: "out of memory" when memory ran
- * out) and the description is left empty.
- */
-bool bone_program_description_build(const BoneIr *ir, BoneIrCallableId entry,
-    BoneProgramDescription *description, const char **reason);
 void bone_program_description_free(BoneProgramDescription *description);
 
-/* The description as `bone build` records it; NULL when memory runs out. */
-uint8_t *bone_program_description_encode(const BoneProgramDescription *description,
-    size_t *length);
-/* Reads a recorded description; NULL on success, else why not (static). */
+/* Reads a description a module records (compiler/description.bone writes
+   it); NULL on success, else why not (static). */
 const char *bone_program_description_decode(const uint8_t *bytes, size_t length,
     BoneProgramDescription *description);
 
-/* As bone_interpreter_diagnostic_locate: the file, line and column of offset. */
+/* Sets the error's file, its offset in that file, and the line and column
+   of offset, an offset in the program's aggregated source. */
 void bone_program_description_locate(const BoneProgramDescription *description,
-    size_t offset, BoneInterpreterDiagnostic *diagnostic);
-
-/* A value of the type, written as the interpreter writes it; NULL on exhaustion. */
-char *bone_program_description_render(const BoneProgramDescription *description,
-    size_t type, const BoneInterpreterValue *value);
+    size_t offset, BoneRuntimeError *error);
 
 /*
- * Reads the program arguments as the values of the entry's data parameters
- * (see bone_host_registry_bind_arguments): values has one slot per parameter,
- * initialized; the data parameters' slots are filled. On
- * BONE_ARGUMENTS_REJECTED, error says why. Refined values are read, not
- * checked: the program checks them when it starts.
+ * The program arguments, read as the values of the entry's data parameters:
+ * values[i] is the value of parameter i, or kind BONE_HOST_VALUE_INVALID for
+ * a capability parameter. The values live as long as the arguments.
+ */
+typedef struct BoneProgramArguments BoneProgramArguments;
+
+/*
+ * Reads the program arguments (specification, "Entry points"). An argument
+ * for an Int64 is decimal or hexadecimal, for a Bool `true` or `false`, for a
+ * Text the argument itself; an argument for any other type is a value as
+ * Bone writes it, with texts inside it quoted. A last data parameter of type
+ * List<T> takes every remaining argument, each a T. Refined values are read,
+ * not checked: the program checks them when it starts. On
+ * BONE_ARGUMENTS_REJECTED, error says why; *read is set only on
+ * BONE_ARGUMENTS_BOUND.
  */
 BoneArgumentsOutcome bone_program_read_arguments(const BoneProgramDescription *description,
-    const char *const *arguments, size_t count, BoneInterpreterValue *values, char *error,
+    const char *const *arguments, size_t count, BoneProgramArguments **read, char *error,
     size_t capacity);
-
-/*
- * The message of BONE-RUNTIME-REFINEMENT-VIOLATION for an entry argument
- * holding a value of the refined type `refined` that does not satisfy its
- * predicate: the prefix names the argument (its position among the data
- * parameters, counted from 1, and the parameter), the rest names the type.
- * Both back ends report it at the entry point's declaration. The prefix is
- * NULL when memory runs out.
- */
-char *bone_program_argument_violation_prefix(const BoneProgramDescription *description,
-    size_t parameter);
-#define BONE_ARGUMENT_VIOLATION_FORMAT "the predicate of %s does not hold"
+const BoneHostValue *bone_program_arguments_values(const BoneProgramArguments *arguments);
+void bone_program_arguments_free(BoneProgramArguments *arguments);
 
 #endif

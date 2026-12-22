@@ -1,0 +1,5 @@
+module tools
+
+public function double(value: Int64) -> Int64 effects { pure } {
+    return 2 * value
+}

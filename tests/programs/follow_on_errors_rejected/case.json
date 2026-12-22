@@ -1,0 +1,33 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "ambiguous_methods",
+      "command": "check",
+      "program": "ambiguous_methods.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "calls",
+      "command": "check",
+      "program": "calls.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "check",
+      "command": "check",
+      "program": "main.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "types",
+      "command": "check",
+      "program": "types.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

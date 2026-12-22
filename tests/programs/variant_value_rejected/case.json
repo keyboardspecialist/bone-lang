@@ -1,0 +1,26 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "plain",
+      "program": "plain.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "variant_value_rejected/plain.bone:8:17: error[BONE-TYPE-020]: an enum variant with a payload is not a value: call it, or wrap the call in a lambda\n"
+    },
+    {
+      "name": "generic",
+      "program": "generic.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "variant_value_rejected/generic.bone:13:24: error[BONE-TYPE-020]: an enum variant with a payload is not a value: call it, or wrap the call in a lambda\n"
+    },
+    {
+      "name": "wrapped",
+      "program": "wrapped.bone",
+      "status": 5,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

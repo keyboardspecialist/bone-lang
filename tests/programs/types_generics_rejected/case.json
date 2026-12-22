@@ -1,0 +1,26 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "main",
+      "command": "check",
+      "program": "main.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "data_arguments",
+      "command": "check",
+      "program": "data_arguments.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "representation_safety",
+      "command": "check",
+      "program": "representation_safety.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

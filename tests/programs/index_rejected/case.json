@@ -117,13 +117,15 @@
       "name": "two_indexes",
       "program": "two_indexes.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "index_rejected/two_indexes.bone:6:16: error[BONE-PARSE-001]: expected ']' after the index; found ,\n"
     },
     {
       "name": "empty_index",
       "program": "empty_index.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "index_rejected/empty_index.bone:6:15: error[BONE-PARSE-011]: expected an expression; found ]\n"
     },
     {
       "name": "tuple_index_on_a_list",

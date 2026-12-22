@@ -1,0 +1,224 @@
+module types_accepted.patterns
+
+function literals(x: Int64, t: Text, o: Option<Int64>) -> Int64 {
+    let a = match x { 0 => 1, -1 => 2, 1_000 => 3, _ => 4 }
+    let b = match t { "a" => 1, "\t" => 2, _ => 3 }
+    let c = match o { some(0) => 1, some(_) => 2, none => 3 }
+    let d = match (x, t) { (0, "a") => 1, (0, _) => 2, _ => 3 }
+    return a + b + c + d
+}
+
+function guarded_literal(x: Int64, y: Bool) -> Int64 {
+    return match x { 1 if y => 1, 1 => 2, _ => 3 }
+}
+
+record Pair<T> {
+    left: T,
+    right: Bool,
+}
+
+enum Wrap<T> {
+    some(value: T),
+    pair(value: Pair<T>),
+    none,
+}
+
+function select(value: Wrap<(Int64, Bool)>) -> Int64 {
+    return match value {
+        some((number, flag)) => number
+        pair(Pair { right = true, left = (number, _) }) => number
+        pair(Pair { left = (number, _), right = false }) => number
+        none => 0
+    }
+}
+
+enum Maybe {
+    none,
+    some,
+}
+
+enum Outer {
+    box(value: Maybe),
+}
+
+function nested(value: Outer) -> Int64 {
+    return match value {
+        box(none()) => 1
+        box(some()) => 2
+    }
+}
+
+enum Bits {
+    bits(value: (Bool, Bool)),
+}
+
+function products(value: Bits) -> Int64 {
+    return match value {
+        bits((true, _)) => 1
+        bits((false, true)) => 2
+        bits((false, false)) => 3
+    }
+}
+
+function guarded(value: Bits, gate: Bool) -> Int64 {
+    return match value {
+        bits((true, _)) if gate => 1
+        bits((false, _)) => 2
+        bits((true, _)) => 3
+    }
+}
+
+enum List {
+    nil,
+    cons(tail: List),
+}
+
+function length_of(value: List) -> Int64 {
+    return match value {
+        nil => 0
+        cons(_) => 1
+    }
+}
+
+enum Shade {
+    red,
+    blue,
+}
+
+function shade(value: Shade) -> Bool {
+    return match value {
+        red => true
+        blue => false
+    }
+}
+
+record Twin {
+    left: Bool,
+    right: Bool,
+}
+
+function twin(value: Twin) -> Bool {
+    return match value {
+        Twin { left = selected } => selected
+    }
+}
+
+enum Never {}
+
+enum Loop {
+    stop(never: Never),
+    next(value: Loop),
+}
+
+enum First {
+    stop(never: Never),
+    second(value: Second),
+}
+
+enum Second {
+    first(value: First),
+}
+
+record Holder {
+    value: Nested,
+}
+
+enum Nested {
+    stop(never: Never),
+    tuple(value: (Nested, Bool)),
+    boxed(value: Holder),
+}
+
+enum Generic<T> {
+    stop(never: Never),
+    next(value: Generic<T>),
+}
+
+function direct(value: Loop) -> Int64 {
+    return match value {}
+}
+
+function mutual(value: First) -> Int64 {
+    return match value {}
+}
+
+function nested_domain(value: Nested) -> Int64 {
+    return match value {}
+}
+
+function generic(value: Generic<Int64>) -> Int64 {
+    return match value {}
+}
+
+enum Shape {
+    circle(radius: Int64),
+    ring(radius: Int64, width: Int64),
+    empty,
+}
+
+function alternatives(s: Shape) -> Int64 {
+    return match s {
+        circle(r) | ring(r, _) => r
+        empty => 0
+    }
+}
+
+enum Color {
+    red,
+    green,
+    blue,
+}
+
+function nested_alternatives(p: (Color, Color)) -> Int64 {
+    return match p {
+        (red() | green(), _) => 1,
+        (blue(), red() | green() | blue()) => 2
+    }
+}
+
+record Point {
+    x: Int64,
+    y: Int64,
+}
+
+enum Single {
+    only(value: Int64),
+}
+
+function destructure(p: (Int64, (Bool, Text)), q: Point, s: Single) -> Int64 {
+    let (a, (_, _)) = p
+    let Point { x, y = b } = q
+    let only(v) = s
+    let (c, d): (Int64, Int64) = (x, b)
+    return a + x + b + v + c + d
+}
+
+function test_binds(shape: Shape) -> Bool {
+    return shape is circle(radius) && radius > 0
+}
+
+function negated(shape: Option<Shape>) -> Bool {
+    return !(shape is some(circle(_))) && shape is none
+}
+
+enum Token {
+    word,
+    error,
+}
+
+enum Expr {
+    number(value: Int64),
+    error(at: Int64),
+}
+
+enum Line {
+    guard(error: Expr, note: Text),
+    plain(error: Text),
+}
+
+function other_enum_variant(line: Line) -> Int64 {
+    return match line {
+        plain(error) => length(error)
+        guard(_, error) => length(error)
+    }
+}

@@ -1,0 +1,8 @@
+module tools.cut
+
+use vault.Key
+
+/// tools.* allows Key, and this file is not under src/legacy.
+function fresh(key: borrow capability Key) -> Int64 effects { pure } {
+    return key.turn()
+}

@@ -1,0 +1,10 @@
+boundary_manifest_rejected/bone.package:2:9: error[BONE-BOUNDARY-003]: Nope is not a capability of the prelude; a declared capability is named module::Nope
+boundary_manifest_rejected/bone.package:3:9: error[BONE-BOUNDARY-003]: no module nowhere for the capability nowhere::Key
+boundary_manifest_rejected/bone.package:4:9: error[BONE-BOUNDARY-003]: module vault declares no Lock
+boundary_manifest_rejected/bone.package:5:9: error[BONE-BOUNDARY-003]: vault::mint is a function, not a capability
+boundary_manifest_rejected/bone.package:7:23: error[BONE-BOUNDARY-004]: no module nowhere
+boundary_manifest_rejected/bone.package:8:23: error[BONE-BOUNDARY-004]: no module is nothere or below it
+boundary_manifest_rejected/bone.package:9:23: error[BONE-BOUNDARY-004]: no source file of the package is under "src/none"
+boundary_manifest_rejected/bone.package:10:1: error[BONE-BOUNDARY-005]: this line denies vault::Key in its declaring module vault, which may always hold it
+boundary_manifest_rejected/bone.package:11:1: error[BONE-BOUNDARY-005]: this line denies vault::Key in its declaring module vault, which may always hold it
+boundary_manifest_rejected/lib/bone.package:1:17: error[BONE-BOUNDARY-004]: no module missing

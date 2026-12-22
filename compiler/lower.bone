@@ -1,0 +1,765 @@
+module typecheck
+
+use ir.{
+    Authority,
+    CallableKind,
+    DefinitionKind,
+    Intrinsic,
+    Ir,
+    IrCallable,
+    IrDefinition,
+    IrEffect,
+    IrEffectParameter,
+    IrField,
+    IrFile,
+    IrGeneric,
+    IrLocal,
+    IrLocalKind,
+    IrType,
+    IrVariant,
+    Snapshot,
+    intern,
+}
+use load.{Build, Located}
+use resolved.{DeclarationKind, LocalKind, Resolution}
+use resolver.text_value
+use syntax.{Field, Function, Mode, Span}
+use types.{Atom, Ty}
+
+// The builder of the IR: once a build checks, it makes the IR of
+// compiler/ir.bone from the syntax tree and what the checkers found. It
+// reports nothing: every check is made before it.
+
+/// What building the IR keeps besides the IR.
+record IrBuilder {
+    ir: Ir,
+    /// Where each source begins in the aggregate source.
+    starts: List<Int64>,
+    /// The callables as the recursion check made them: callable i of the IR
+    /// is graph[i].
+    graph: List<Callable>,
+    items: Map<Int64, Int64>,
+    members: Map<(Int64, Int64), Int64>,
+    /// The field written at (source, start of its name).
+    fields: Map<(Int64, Int64), Int64>,
+    /// By (enum, index), the variant.
+    variants: Map<(Int64, Int64), Int64>,
+    /// By (declaration, index among its type parameters), the generic.
+    generics: Map<(Int64, Int64), Int64>,
+    /// By declaration, its effect parameter.
+    effect_parameters: Map<Int64, Int64>,
+    /// By callable, the receiver of a capability operation with a body.
+    receivers: Map<Int64, Int64>,
+    rows: Rows,
+    /// The row each call of a function with an effect parameter performs.
+    instantiations: Map<(Int64, Int64, Int64), (Int64, EffectRow)>,
+    /// The source being lowered.
+    source: Int64,
+    /// The callable whose body or contract is being lowered.
+    callable: Int64,
+    /// The snapshots of the obligation being lowered.
+    snapshots: List<Snapshot>,
+}
+
+/// What checking and lowering a build gives: the errors of the first check
+/// that reports any, in the source files (diagnostics) or, for the boundary
+/// check, in the files and manifests (boundaries); or the IR, when it was
+/// asked for, and what the contract tools need of the boundaries.
+public enum Lowered { rejected(diagnostics: List<Located>, boundaries: List<Bounded>), lowered(ir: Option<Ir>, facts: BoundaryFacts) }
+
+/// What the checks of a build that resolved without errors give
+/// (check_phases): the errors of the first that reports any, or the state of
+/// the effect checker and the call graph.
+enum Phases {
+    failed(diagnostics: List<Located>),
+    passed(state: EffectState, recursion: Recursion),
+}
+
+/// Runs the checks `bone check` runs on a build once its types and its
+/// boundaries check: its effects, its contracts, then dropped values,
+/// ownership and recursion.
+function check_phases(c: inout Checker) -> Phases effects { pure } {
+    var e = effect_state(inout c)
+    let effected = effected_of(inout c, inout e)
+    if length(effected.diagnostics) != 0 { return Phases.failed(effected.diagnostics) }
+    if length(effected.contracts) != 0 { return Phases.failed(effected.contracts) }
+    let rows = Rows { functions = e.functions, members = e.members }
+    var w = Lowering { dropped = [], invalid = [], rows, source = 0 }
+    for index in 0 .. length(c.entries) {
+        let entry = c.entries[index]
+        if entry.declared.lambda || entry.declared.source == c.prelude { continue }
+        c.source = entry.declared.source
+        w.source = c.source
+        lower_declaration(c, inout w, entry.tree)
+    }
+    if length(w.invalid) != 0 { return Phases.failed(w.dropped + w.invalid) }
+    let owned = w.dropped + analyze_ownership(inout c, rows)
+    if length(owned) != 0 { return Phases.failed(owned) }
+    let (found, recursion) = recursion_of(inout c, rows)
+    if length(found) != 0 { return Phases.failed(found) }
+    return Phases.passed(e, recursion)
+}
+
+/// Checks a build that resolved without errors as `bone check` does (its
+/// types and its boundaries, then check_phases), and with wanted lowers it,
+/// which reports nothing. path is what the build was named by.
+public function lower_build(build: Build, resolution: Resolution, path: Text, wanted: Bool) -> Lowered effects { pure } {
+    var c = checked_build(build, resolution)
+    if length(c.diagnostics) != 0 || length(c.boundaries) != 0 { return Lowered.rejected(c.diagnostics, c.boundaries) }
+    let facts = boundary_facts(c)
+    return match check_phases(inout c) {
+        failed(diagnostics) => Lowered.rejected(diagnostics, [])
+        passed(e, recursion) => {
+            if !wanted { return Lowered.lowered(Option.none, facts) }
+            let rows = Rows { functions = e.functions, members = e.members }
+            Lowered.lowered(Option.some(lowered_ir(inout c, rows, e.instantiations, recursion, path)), facts)
+        }
+    }
+}
+
+function lowered_ir(c: inout Checker, rows: Rows, instantiations: Map<(Int64, Int64, Int64), (Int64, EffectRow)>,
+    recursion: Recursion, path: Text) -> Ir
+effects { pure }
+{
+    var l = IrBuilder {
+        ir = Ir {
+            source_path = path,
+            source_length = 0,
+            line_starts = [],
+            files = [],
+            prelude_start = 0,
+            prelude_definitions = 0,
+            types = [],
+            type_ids = [:],
+            definitions = [],
+            callables = [],
+            locals = [],
+            fields = [],
+            variants = [],
+            generics = [],
+            effect_parameters = [],
+            obligations = [],
+        },
+        starts = [],
+        graph = recursion.callables,
+        items = recursion.items,
+        members = recursion.members,
+        fields = [:],
+        variants = [:],
+        generics = [:],
+        effect_parameters = [:],
+        receivers = [:],
+        rows,
+        instantiations,
+        source = 0,
+        callable = -1,
+        snapshots = [],
+    }
+    aggregate(c, inout l)
+    generic_tables(c, inout l)
+    member_tables(c, inout l)
+    local_table(c, inout l)
+    definition_table(c, inout l)
+    callable_table(inout c, inout l, recursion)
+    lower_bodies(inout c, inout l)
+    lower_contracts(inout c, inout l)
+    return l.ir
+}
+
+// The aggregate source.
+
+/// Where each source lies in the aggregate source, and where its lines
+/// begin: each file is followed by a newline, and the prelude comes last.
+function aggregate(c: Checker, l: inout IrBuilder) -> () effects { pure } {
+    var at = 0
+    var after_return = false
+    let count = length(c.build.sources)
+    for index in 0 .. count {
+        let source = c.build.sources[index]
+        if index != 0 {
+            // The separator, a newline.
+            if !after_return { l.ir.line_starts += [at + 1] } else { l.ir.line_starts[length(l.ir.line_starts) - 1] = at + 1 }
+            at += 1
+            after_return = false
+        }
+        l.starts += [at]
+        let bytes = source.bytes
+        for offset in 0 .. length(bytes) {
+            let byte = bytes[offset]
+            if byte == '\n' && after_return {
+                l.ir.line_starts[length(l.ir.line_starts) - 1] = at + offset + 1
+            } else if byte == '\n' || byte == '\r' {
+                l.ir.line_starts += [at + offset + 1]
+            }
+            after_return = byte == '\r'
+        }
+        let end = at + length(bytes)
+        if index + 1 < count {
+            l.ir.files += [IrFile { path = source.path, start = at, end }]
+        } else {
+            l.ir.prelude_start = at
+        }
+        at = end
+    }
+    l.ir.source_length = at
+}
+
+/// A span of the source being lowered in the aggregate source.
+function at(l: IrBuilder, span: Span) -> Span effects { pure } {
+    let base = l.starts[l.source]
+    return Span { start = base + span.start, end = base + span.end }
+}
+
+function in_source(l: IrBuilder, source: Int64, span: Span) -> Span effects { pure } {
+    let base = l.starts[source]
+    return Span { start = base + span.start, end = base + span.end }
+}
+
+// Types.
+
+function interned(l: inout IrBuilder, ty: IrType) -> Int64 effects { pure } {
+    return intern(inout l.ir, ty)
+}
+
+/// How deeply lowering may nest types inside types.
+function type_depth() -> Int64 effects { pure } { return 1000000 }
+
+/// The IR type of a checked type; -1 for a type the IR has none for.
+function ir_type(c: Checker, l: inout IrBuilder, ty: Ty) -> Int64 effects { pure } {
+    return type_within(c, inout l, ty, type_depth())
+}
+
+/// The effects of a function type's row.
+function type_row_effects(c: Checker, l: inout IrBuilder, atoms: List<Atom>) -> List<IrEffect> effects { pure } {
+    return row_within(c, inout l, atoms, type_depth())
+}
+
+/// The effects of a row the effect checker found.
+function row_effects(c: Checker, l: inout IrBuilder, row: EffectRow) -> List<IrEffect> effects { pure } {
+    return effects_within(c, inout l, row, type_depth())
+}
+
+/// The IR type of a checked type; -1 for a type the IR has none for (an
+/// unknown, a variant or a method named as a value).
+function type_within(c: Checker, l: inout IrBuilder, ty: Ty, depth: Int64) -> Int64 effects { pure }
+decreases { depth }
+{
+    return match ty {
+        int64 => interned(inout l, IrType.int64)
+        boolean => interned(inout l, IrType.boolean)
+        text => interned(inout l, IrType.text)
+        unit => interned(inout l, IrType.unit)
+        never => interned(inout l, IrType.never)
+        nominal(declaration) => interned(inout l, IrType.nominal(declaration, []))
+        applied(declaration, arguments) => {
+            let lowered = types_within(c, inout l, arguments, depth - 1)
+            interned(inout l, IrType.nominal(declaration, lowered))
+        }
+        tuple(elements) => {
+            let lowered = types_within(c, inout l, elements, depth - 1)
+            interned(inout l, IrType.tuple(lowered))
+        }
+        function_value(declaration) => {
+            if c.entries[declaration].declared.lambda {
+                lambda_within(c, inout l, declaration, depth - 1)
+            } else {
+                interned(inout l, IrType.signature(declaration, [], [], -1, [], -1))
+            }
+        }
+        signature(parameters, modes, result, row, tail) => {
+            let lowered = types_within(c, inout l, parameters, depth - 1)
+            let result_type = type_within(c, inout l, result, depth - 1)
+            let performed = row_within(c, inout l, row, depth - 1)
+            interned(inout l, IrType.signature(-1, lowered, modes, result_type, performed, effect_parameter_of(l, tail)))
+        }
+        operation(declaration, index) => {
+            let member = members_of(c, declaration)[index]
+            let source = c.entries[declaration].declared.source
+            var parameters: List<Int64> = []
+            var modes: List<Mode> = []
+            for parameter in member.parameters {
+                parameters += [type_within(c, inout l, written_at(c, source, parameter.written), depth - 1)]
+                modes += [parameter.mode]
+            }
+            let result = type_within(c, inout l, written_at(c, source, member.result), depth - 1)
+            let row = match get(l.rows.members, (declaration, index)) {
+                some(found) => found
+                none => empty_row()
+            }
+            let performed = effects_within(c, inout l, row, depth - 1)
+            interned(inout l, IrType.signature(-1, parameters, modes, result, performed, -1))
+        }
+        parameter(declaration, index) => {
+            let generic = match get(l.generics, (declaration, index)) {
+                some(id) => id
+                none => -1
+            }
+            interned(inout l, IrType.parameter(generic))
+        }
+        self_type(declaration) => interned(inout l, IrType.self_type(declaration))
+        _ => -1
+    }
+}
+
+function types_within(c: Checker, l: inout IrBuilder, types: List<Ty>, depth: Int64) -> List<Int64> effects { pure }
+decreases { depth }
+{
+    var lowered: List<Int64> = []
+    for ty in types { lowered += [type_within(c, inout l, ty, depth - 1)] }
+    return lowered
+}
+
+/// The function type of a lambda's values: its parameters, result and row.
+function lambda_within(c: Checker, l: inout IrBuilder, lambda: Int64, depth: Int64) -> Int64 effects { pure }
+decreases { depth }
+{
+    let declared = function_of(c, lambda)
+    let source = c.entries[lambda].declared.source
+    var parameters: List<Int64> = []
+    var modes: List<Mode> = []
+    for parameter in declared.parameters {
+        parameters += [type_within(c, inout l, written_at(c, source, parameter.written), depth - 1)]
+        modes += [parameter.mode]
+    }
+    let result = type_within(c, inout l, c.definitions[lambda], depth - 1)
+    let row = l.rows.functions[lambda]
+    let performed = effects_within(c, inout l, row, depth - 1)
+    return interned(inout l, IrType.signature(-1, parameters, modes, result, performed, effect_parameter_of(l, row.tail)))
+}
+
+/// The effect parameter of a declaration, or -1.
+function effect_parameter_of(l: IrBuilder, declaration: Int64) -> Int64 effects { pure } {
+    if declaration < 0 { return -1 }
+    return match get(l.effect_parameters, declaration) {
+        some(id) => id
+        none => -1
+    }
+}
+
+/// The effects of a function type's row.
+function row_within(c: Checker, l: inout IrBuilder, atoms: List<Atom>, depth: Int64) -> List<IrEffect> effects { pure }
+decreases { depth }
+{
+    var performed: List<IrEffect> = []
+    for atom in atoms {
+        performed += [match atom {
+            named(name, _) => IrEffect { name, authority = Authority.none, error = -1 }
+            failing(failure) => IrEffect { name = "fails", authority = Authority.none, error = type_within(c, inout l, failure, depth - 1) }
+        }]
+    }
+    return performed
+}
+
+/// The effects of a row the effect checker found.
+function effects_within(c: Checker, l: inout IrBuilder, row: EffectRow, depth: Int64) -> List<IrEffect> effects { pure }
+decreases { depth }
+{
+    var performed: List<IrEffect> = []
+    for atom in row.atoms { performed += [atom_within(c, inout l, atom, depth - 1)] }
+    return performed
+}
+
+function atom_within(c: Checker, l: inout IrBuilder, atom: EffectAtom, depth: Int64) -> IrEffect effects { pure }
+decreases { depth }
+{
+    if atom.kind == 4 { return IrEffect { name = "fails", authority = Authority.none, error = type_within(c, inout l, atom.failure, depth - 1) } }
+    let authority = if atom.kind == 2 {
+        match get(c.local_at, atom.parameter) {
+            some(local) => Authority.local(local)
+            none => Authority.none
+        }
+    } else if atom.kind == 3 {
+        Authority.receiver
+    } else {
+        Authority.none
+    }
+    return IrEffect { name = atom.written, authority, error = -1 }
+}
+
+/// The locals of a list of roots (source, start of a parameter's name).
+function roots_of(c: Checker, origin: Option<List<(Int64, Int64)>>) -> List<Int64> effects { pure } {
+    let some(roots) = origin else { return [] }
+    var locals: List<Int64> = []
+    for root in roots {
+        if get(c.local_at, root) is some(local) { locals += [local] }
+    }
+    return locals
+}
+
+// The tables.
+
+/// The generic and effect parameters of each declaration.
+function generic_tables(c: Checker, l: inout IrBuilder) -> () effects { pure } {
+    for index in 0 .. length(c.entries) {
+        let entry = c.entries[index]
+        if entry.declared.lambda { continue }
+        let source = entry.declared.source
+        var ordinal = 0
+        var row_ordinal = 0
+        for parameter in generics_of(entry.tree) {
+            let span = in_source(l, source, parameter.name)
+            let name = declared_text(c, index, parameter.name)
+            if parameter.row {
+                l.effect_parameters[index] = length(l.ir.effect_parameters)
+                l.ir.effect_parameters += [IrEffectParameter { owner = index, name, span, ordinal = row_ordinal }]
+                row_ordinal += 1
+            } else {
+                l.generics[(index, ordinal)] = length(l.ir.generics)
+                l.ir.generics += [IrGeneric { owner = index, name, span, ordinal, bound = bound_of(c, index, ordinal) }]
+                ordinal += 1
+            }
+        }
+    }
+}
+
+/// The fields of records and of variants, and the variants of enums.
+function member_tables(c: Checker, l: inout IrBuilder) -> () effects { pure } {
+    for index in 0 .. length(c.entries) {
+        let entry = c.entries[index]
+        if entry.declared.lambda { continue }
+        let source = entry.declared.source
+        match entry.tree.item {
+            record_item(_, _, fields) => {
+                for field in fields { add_field(c, inout l, index, source, field) }
+            }
+            enum_item(_, _, variants) => {
+                var at = 0
+                for variant in variants {
+                    var ids: List<Int64> = []
+                    for field in payload_of(variant) {
+                        ids += [length(l.ir.fields)]
+                        add_field(c, inout l, index, source, field)
+                    }
+                    l.variants[(index, at)] = length(l.ir.variants)
+                    l.ir.variants += [IrVariant {
+                        owner = index,
+                        name = declared_text(c, index, variant.name),
+                        span = in_source(l, source, variant.name),
+                        fields = ids,
+                    }]
+                    at += 1
+                }
+            }
+            _ => ()
+        }
+    }
+}
+
+function add_field(c: Checker, l: inout IrBuilder, owner: Int64, source: Int64, field: Field) -> () effects { pure } {
+    l.fields[(source, field.name.start)] = length(l.ir.fields)
+    let ty = ir_type(c, inout l, written_at(c, source, field.written))
+    l.ir.fields += [IrField { owner, name = declared_text(c, owner, field.name), span = in_source(l, source, field.name), ty }]
+}
+
+function local_kind(kind: LocalKind) -> IrLocalKind effects { pure } {
+    return match kind {
+        parameter => IrLocalKind.parameter
+        binding => IrLocalKind.binding
+        pattern => IrLocalKind.pattern
+        capture => IrLocalKind.capture
+    }
+}
+
+/// The locals the resolver found, in its order.
+function local_table(c: Checker, l: inout IrBuilder) -> () effects { pure } {
+    for id in 0 .. length(c.resolution.locals) {
+        let local = c.resolution.locals[id]
+        let ty = ir_type(c, inout l, c.locals[id])
+        l.ir.locals += [IrLocal {
+            kind = local_kind(local.kind),
+            owner = local.owner,
+            name = local.name,
+            span = in_source(l, local.source, local.span),
+            ty,
+            mode = local.mode,
+            capability_roots = roots_of(c, local_origin(c, id, true)),
+            operation_roots = roots_of(c, local_origin(c, id, false)),
+            mutable = local.mutable && local.kind != LocalKind.capture,
+        }]
+    }
+}
+
+function definition_kind(c: Checker, index: Int64) -> DefinitionKind effects { pure } {
+    if c.entries[index].declared.lambda { return DefinitionKind.function_ }
+    return match c.entries[index].tree.item {
+        record_item(_, _, _) | intrinsic_type(_, _) => DefinitionKind.record_
+        enum_item(_, _, _) => DefinitionKind.enum_
+        type_item(_, _, definition) => if definition is refined_type(_, _, _) { DefinitionKind.refined_ } else {
+            DefinitionKind.distinct_
+        }
+        capability_item(_, _, _, _) => DefinitionKind.capability_
+        trait_item(_, _) => DefinitionKind.trait_
+        implementation_item(_, _, _) => DefinitionKind.implementation_
+        function_item(_) => DefinitionKind.function_
+        test_item(_, _) => DefinitionKind.test_
+    }
+}
+
+function intrinsic_named(name: Text) -> Intrinsic effects { pure } {
+    return match name {
+        "list" => Intrinsic.list
+        "map" => Intrinsic.map
+        "bytes" => Intrinsic.bytes
+        "text.length" => Intrinsic.text_length
+        "int.to_text" => Intrinsic.int_to_text
+        "int.bit_and" => Intrinsic.int_bit_and
+        "int.bit_or" => Intrinsic.int_bit_or
+        "int.bit_xor" => Intrinsic.int_bit_xor
+        "int.bit_not" => Intrinsic.int_bit_not
+        "int.shift_left" => Intrinsic.int_shift_left
+        "int.shift_right" => Intrinsic.int_shift_right
+        "int.shift_right_logical" => Intrinsic.int_shift_right_logical
+        "text.to_int" => Intrinsic.text_to_int
+        "text.byte_length" => Intrinsic.text_byte_length
+        "text.is_boundary" => Intrinsic.text_is_boundary
+        "text.slice" => Intrinsic.text_slice
+        "text.find_from" => Intrinsic.text_find_from
+        "text.matches_at" => Intrinsic.text_matches_at
+        "text.to_bytes" => Intrinsic.text_to_bytes
+        "bytes.length" => Intrinsic.bytes_length
+        "bytes.slice" => Intrinsic.bytes_slice
+        "bytes.find_from" => Intrinsic.bytes_find_from
+        "bytes.to_text" => Intrinsic.bytes_to_text
+        "list.length" => Intrinsic.list_length
+        "map.length" => Intrinsic.map_length
+        "map.get" => Intrinsic.map_get
+        "map.remove" => Intrinsic.map_remove
+        _ => Intrinsic.none
+    }
+}
+
+/// The name a definition has in the IR: a test's label's value, `function`
+/// for a lambda.
+function definition_name(c: Checker, index: Int64) -> Text effects { pure } {
+    let entry = c.entries[index]
+    if entry.declared.lambda { return "function" }
+    if entry.tree.item is test_item(label, _) { return text_value(c.build.sources[entry.declared.source], label) }
+    return name_of(c, index)
+}
+
+function definition_table(c: Checker, l: inout IrBuilder) -> () effects { pure } {
+    for index in 0 .. length(c.entries) {
+        let entry = c.entries[index]
+        let source = entry.declared.source
+        let lambda = entry.declared.lambda
+        let kind = definition_kind(c, index)
+        let declared = ir_type(c, inout l, c.definitions[index])
+        var fields: List<Int64> = []
+        var variants: List<Int64> = []
+        var members: List<Int64> = []
+        var generics: List<Int64> = []
+        var effect_parameters: List<Int64> = []
+        var representation = -1
+        var trait_id = -1
+        var target = -1
+        var capability_source = -1
+        var intrinsic = Intrinsic.none
+        if !lambda {
+            match entry.tree.item {
+                record_item(_, _, written) => {
+                    for field in written {
+                        if get(l.fields, (source, field.name.start)) is some(id) { fields += [id] }
+                    }
+                }
+                enum_item(_, _, written) => {
+                    for at in 0 .. length(written) {
+                        if get(l.variants, (index, at)) is some(id) { variants += [id] }
+                    }
+                }
+                type_item(_, _, _) => { representation = ir_type(c, inout l, c.representations[index]) }
+                capability_item(_, _, written_source, _) => {
+                    trait_id = trait_of(c, index)
+                    if written_source is some(parameter) {
+                        if get(c.local_at, (source, parameter.name.start)) is some(local) { capability_source = local }
+                    }
+                }
+                implementation_item(_, _, _) => {
+                    trait_id = trait_of(c, index)
+                    target = ir_type(c, inout l, c.targets[index])
+                }
+                _ => ()
+            }
+            for at in 0 .. length(members_of(c, index)) {
+                if get(l.members, (index, at)) is some(callable) { members += [callable] }
+            }
+            var ordinal = 0
+            for parameter in generics_of(entry.tree) {
+                if parameter.row {
+                    effect_parameters += [effect_parameter_of(l, index)]
+                } else {
+                    if get(l.generics, (index, ordinal)) is some(id) { generics += [id] }
+                    ordinal += 1
+                }
+            }
+            if annotated(c, index, "intrinsic") is some(written) {
+                if written.argument is some(argument) {
+                    let quoted = declared_text(c, index, argument)
+                    intrinsic = intrinsic_named(slice(quoted, 1, byte_length(quoted) - 1))
+                }
+            }
+        }
+        let in_dependency = c.build.sources[source].package > 0
+        l.ir.definitions += [IrDefinition {
+            kind,
+            name = definition_name(c, index),
+            span = in_source(l, source, item_span(c, index)),
+            callable = match get(l.items, index) {
+                some(callable) => callable
+                none => -1
+            },
+            declared,
+            representation,
+            trait_id,
+            target,
+            fields,
+            variants,
+            members,
+            generics,
+            effect_parameters,
+            capability_source,
+            entry = !lambda && !in_dependency && annotated(c, index, "entry") is some(_),
+            in_dependency,
+            intrinsic,
+        }]
+        if source == c.prelude { l.ir.prelude_definitions += 1 }
+    }
+}
+
+function callable_kind(code: Int64) -> CallableKind effects { pure } {
+    return match code {
+        0 => CallableKind.function_
+        1 => CallableKind.test_
+        2 => CallableKind.lambda
+        3 => CallableKind.capability_
+        4 => CallableKind.requirement
+        _ => CallableKind.method
+    }
+}
+
+/// The written function of a callable: a function's, a lambda's or a
+/// member's.
+function routine_of(c: Checker, callable: Callable) -> Function effects { pure } {
+    if callable.member >= 0 { return members_of(c, callable.declaration)[callable.member] }
+    return function_of(c, callable.declaration)
+}
+
+function callable_table(c: inout Checker, l: inout IrBuilder, recursion: Recursion) -> () effects { pure } {
+    // The lambdas of each declaration, numbered in the order their parses
+    // end.
+    var ordinals: Map<Int64, Int64> = [:]
+    var ordinal = 0
+    for index in ordered_items(c) {
+        if c.entries[index].declared.lambda {
+            ordinal += 1
+            ordinals[index] = ordinal
+        } else {
+            ordinal = 0
+        }
+    }
+    for id in 0 .. length(l.graph) {
+        let callable = l.graph[id]
+        let declaration = callable.declaration
+        let entry = c.entries[declaration]
+        let source = entry.declared.source
+        l.source = source
+        let kind = callable_kind(callable.kind)
+        let routine = routine_of(c, callable)
+        let owner_definition = entry.owner
+        var parameters: List<Int64> = []
+        for local in callable.inputs {
+            if local >= 0 { parameters += [local] }
+        }
+        var receiver = -1
+        var receiver_mode = Mode.owned
+        if callable.kind == 4 || callable.kind == 5 {
+            if length(parameters) != 0 {
+                receiver = parameters[length(parameters) - 1]
+                parameters = slice(parameters, 0, length(parameters) - 1)
+                receiver_mode = callable.receiver_mode
+            }
+        } else if callable.kind == 3 && routine.body is some(_) {
+            receiver = length(l.ir.locals)
+            l.receivers[id] = receiver
+            receiver_mode = Mode.shared
+            let ty = interned(inout l, IrType.nominal(declaration, []))
+            l.ir.locals += [IrLocal {
+                kind = IrLocalKind.parameter,
+                owner = declaration,
+                name = "$self",
+                span = in_source(l, source, routine.span),
+                ty,
+                mode = Mode.shared,
+                capability_roots = [],
+                operation_roots = [],
+                mutable = false,
+            }]
+        }
+        let result = if callable.member >= 0 {
+            ir_type(c, inout l, written_at(c, source, routine.result))
+        } else {
+            ir_type(c, inout l, c.definitions[declaration])
+        }
+        let row = callable.row
+        let performed = row_effects(c, inout l, row)
+        let name = if callable.kind == 2 {
+            let outer = lambda_function(c, l.graph, l.items, id)
+            let base = definition_name(c, owner_definition)
+            let member = if outer >= 0 && l.graph[outer].member >= 0 {
+                "." + declared_text(c, owner_definition, members_of(c, owner_definition)[l.graph[outer].member].name)
+            } else {
+                ""
+            }
+            base + member + ".lambda" + to_text(match get(ordinals, declaration) {
+                some(number) => number
+                none => 0
+            })
+        } else if callable.kind == 1 {
+            definition_name(c, declaration)
+        } else if callable.member >= 0 {
+            declared_text(c, declaration, routine.name)
+        } else {
+            name_of(c, declaration)
+        }
+        let span = if callable.member >= 0 { in_source(l, source, routine.span) } else { in_source(l, source, item_span(c, declaration)) }
+        let definition = l.ir.definitions[owner_definition]
+        var authority = Authority.none
+        if callable.kind == 0 {
+            if authority_parameter(c, declaration) is some(root) {
+                if get(c.local_at, root) is some(local) { authority = Authority.local(local) }
+            }
+        } else if callable.kind == 3 && derives_from_self(routine) {
+            authority = Authority.receiver
+        }
+        let captures = if callable.kind == 2 {
+            match get(c.captures, declaration) {
+                some(pairs) => map(pairs, function(pair: (Int64, Int64)) -> Int64 effects { pure } { pair.0 })
+                none => []
+            }
+        } else {
+            []
+        }
+        l.ir.callables += [IrCallable {
+            kind,
+            owner = declaration,
+            name,
+            span,
+            parameters,
+            result,
+            body = Option.none,
+            effects_ = performed,
+            effect_parameter = effect_parameter_of(l, row.tail),
+            generics = definition.generics,
+            effect_parameters = definition.effect_parameters,
+            receiver,
+            receiver_mode,
+            capability_source = l.ir.definitions[declaration].capability_source,
+            result_authority = authority,
+            requirement = callable.requirement,
+            contracts = [],
+            captures,
+            cycle = recursion.cycles[id],
+            lambda_predecessors = recursion.predecessors[id],
+            lambda_reenters = recursion.reenters[id],
+        }]
+    }
+}

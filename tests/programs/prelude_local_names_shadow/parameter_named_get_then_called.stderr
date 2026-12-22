@@ -1,4 +1,0 @@
-prelude_local_names_shadow/parameter_named_get_then_called.bone:4:18: error[BONE-TYPE-010]: expression is not callable
-prelude_local_names_shadow/parameter_named_get_then_called.bone:5:9: error[BONE-MATCH-001]: variant pattern requires an exact enum value
-prelude_local_names_shadow/parameter_named_get_then_called.bone:6:9: error[BONE-MATCH-001]: variant pattern requires an exact enum value
-prelude_local_names_shadow/parameter_named_get_then_called.bone:4:12: error[BONE-MATCH-001]: match expression is not exhaustive

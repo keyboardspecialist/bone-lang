@@ -1,0 +1,57 @@
+syntax_predicates/rejected.bone:4:60: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found return
+syntax_predicates/rejected.bone:8:88: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found return
+syntax_predicates/rejected.bone:12:60: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found return
+syntax_predicates/rejected.bone:16:85: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found return
+syntax_predicates/rejected.bone:20:96: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found return
+syntax_predicates/rejected.bone:24:72: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found return
+syntax_predicates/rejected.bone:28:72: error[BONE-PARSE-022]: this statement is not allowed in a loop's decreases clause; found return
+syntax_predicates/rejected.bone:32:60: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found break
+syntax_predicates/rejected.bone:36:88: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found break
+syntax_predicates/rejected.bone:40:60: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found break
+syntax_predicates/rejected.bone:44:85: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found break
+syntax_predicates/rejected.bone:48:96: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found break
+syntax_predicates/rejected.bone:52:72: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found break
+syntax_predicates/rejected.bone:56:72: error[BONE-PARSE-022]: this statement is not allowed in a loop's decreases clause; found break
+syntax_predicates/rejected.bone:60:60: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found continue
+syntax_predicates/rejected.bone:64:88: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found continue
+syntax_predicates/rejected.bone:68:60: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found continue
+syntax_predicates/rejected.bone:72:85: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found continue
+syntax_predicates/rejected.bone:76:96: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found continue
+syntax_predicates/rejected.bone:80:72: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found continue
+syntax_predicates/rejected.bone:84:72: error[BONE-PARSE-022]: this statement is not allowed in a loop's decreases clause; found continue
+syntax_predicates/rejected.bone:88:60: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found while
+syntax_predicates/rejected.bone:92:88: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found while
+syntax_predicates/rejected.bone:96:60: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found while
+syntax_predicates/rejected.bone:100:85: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found while
+syntax_predicates/rejected.bone:104:96: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found while
+syntax_predicates/rejected.bone:108:72: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found while
+syntax_predicates/rejected.bone:112:72: error[BONE-PARSE-022]: this statement is not allowed in a loop's decreases clause; found while
+syntax_predicates/rejected.bone:116:60: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found loop
+syntax_predicates/rejected.bone:120:88: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found loop
+syntax_predicates/rejected.bone:124:60: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found loop
+syntax_predicates/rejected.bone:128:85: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found loop
+syntax_predicates/rejected.bone:132:96: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found loop
+syntax_predicates/rejected.bone:136:72: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found loop
+syntax_predicates/rejected.bone:140:72: error[BONE-PARSE-022]: this statement is not allowed in a loop's decreases clause; found loop
+syntax_predicates/rejected.bone:144:60: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found for
+syntax_predicates/rejected.bone:148:88: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found for
+syntax_predicates/rejected.bone:152:60: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found for
+syntax_predicates/rejected.bone:156:85: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found for
+syntax_predicates/rejected.bone:160:96: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found for
+syntax_predicates/rejected.bone:164:72: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found for
+syntax_predicates/rejected.bone:168:72: error[BONE-PARSE-022]: this statement is not allowed in a loop's decreases clause; found for
+syntax_predicates/rejected.bone:172:60: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found panic
+syntax_predicates/rejected.bone:176:88: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found panic
+syntax_predicates/rejected.bone:180:60: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found panic
+syntax_predicates/rejected.bone:184:85: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found panic
+syntax_predicates/rejected.bone:188:96: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found panic
+syntax_predicates/rejected.bone:192:72: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found panic
+syntax_predicates/rejected.bone:196:72: error[BONE-PARSE-022]: this statement is not allowed in a loop's decreases clause; found panic
+syntax_predicates/rejected.bone:200:60: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found fail
+syntax_predicates/rejected.bone:204:88: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found fail
+syntax_predicates/rejected.bone:208:60: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
+syntax_predicates/rejected.bone:212:85: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found fail
+syntax_predicates/rejected.bone:216:96: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found fail
+syntax_predicates/rejected.bone:220:72: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found fail
+syntax_predicates/rejected.bone:224:72: error[BONE-PARSE-022]: this statement is not allowed in a loop's decreases clause; found fail
+syntax_predicates/rejected.bone:228:73: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found break

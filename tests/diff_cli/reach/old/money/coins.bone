@@ -1,0 +1,6 @@
+module coins
+
+/// Rounds cents to whole dimes.
+public function round(cents: Int64) -> Int64 effects { pure } {
+    return cents / 10 * 10
+}

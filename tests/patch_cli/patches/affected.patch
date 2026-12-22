@@ -1,0 +1,14 @@
+bone-patch 1
+
+replace shop.catalog::price_of
+base fp:@PRICE_OF_FP@
+<<<
+/// The price of one item.
+public function price_of(item: Item) -> Int64
+effects { pure }
+requires { item.price >= 0 && item.quantity > 0 }
+ensures { result >= 0 }
+{
+    return item.price
+}
+>>>

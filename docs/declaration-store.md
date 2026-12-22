@@ -50,7 +50,7 @@ canonical text byte for byte:
   derived from the `@stable` token when there is one, else from kind, module
   and name.
 - *Text* is the declaration's canonical text with its attached `///` comments,
-  as the declaration index already extracts it (`src/declaration_index.c`);
+  as the declaration index already extracts it (`compiler/declarations.bone`);
   the *fingerprint* is the existing `fp:` of that text.
 - The *contract fingerprint* is new: the SHA-256 of the declaration as `bone
   contracts` prints it, bodies removed. Two versions with the same contract
@@ -245,7 +245,7 @@ twenty seconds to a clean build.
   write correct patches by identity (C6). The store depends on it.
 - **Refactoring.** `bone patch` and `bone merge` read and write directories
   today; both must work on packages in memory. That is a real change to
-  `src/patch.c` and `src/merge.c`, and should land first, on its own.
+  `compiler/patch.bone` and `compiler/merge.bone`, and should land first, on its own.
 
 ## The smallest useful first slice
 

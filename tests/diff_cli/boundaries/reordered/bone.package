@@ -1,0 +1,3 @@
+deny vault::Key in ui
+
+confine Console to app

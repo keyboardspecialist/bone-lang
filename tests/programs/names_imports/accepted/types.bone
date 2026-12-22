@@ -1,0 +1,7 @@
+module accepted.types
+
+public type Identifier = distinct Int64
+
+public function External() -> Int64 effects { pure } {
+    return 1
+}

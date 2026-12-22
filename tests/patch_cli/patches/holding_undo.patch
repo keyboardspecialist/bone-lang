@@ -1,0 +1,12 @@
+bone-patch 1
+
+replace shop.catalog::unused_helper
+base fp:@HOLDING_FP@
+<<<
+function unused_helper(value: Int64) -> Int64 effects { pure } {
+    return value
+}
+>>>
+
+remove shop.catalog::announce
+base fp:@ANNOUNCE_FP@

@@ -1,0 +1,25 @@
+module programs.session_capability_interfaces.type_errors
+
+capability Clock {
+    function now(offset: Int64) -> Int64 effects { clock.now<Self> }
+}
+
+// A capability implements an interface by providing each of its operations
+// with the same signature.
+capability Missing: Clock {
+    function later(offset: Int64) -> Int64 effects { pure } { return offset }
+}
+capability Mismatched: Clock {
+    function now(offset: Bool) -> Int64 effects { pure } { return 1 }
+}
+
+// An interface is a capability whose operations have no bodies.
+capability Fixed: Clock {
+    function now(offset: Int64) -> Int64 effects { pure } { return offset }
+}
+capability Other: Fixed {
+    function now(offset: Int64) -> Int64 effects { pure } { return offset }
+}
+
+// An interface cannot be constructed.
+function make() -> capability Clock effects { pure } { return Clock {} }

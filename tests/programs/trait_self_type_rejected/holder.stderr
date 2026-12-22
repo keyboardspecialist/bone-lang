@@ -1,0 +1,10 @@
+trait_self_type_rejected/holder.bone:17:28: error[BONE-TYPE-032]: a type argument must be data, but Holder is or holds a capability or a function
+trait_self_type_rejected/holder.bone:17:36: error[BONE-TYPE-032]: a type argument must be data, but Holder is or holds a capability or a function
+trait_self_type_rejected/holder.bone:18:31: error[BONE-TYPE-032]: a type argument must be data, but Holder is or holds a capability or a function
+trait_self_type_rejected/holder.bone:19:29: error[BONE-TYPE-042]: a lambda cannot take a capability or a value that holds one, but this parameter has type Holder
+trait_self_type_rejected/holder.bone:20:22: error[BONE-TYPE-032]: a type argument must be data, but Holder is or holds a capability or a function
+trait_self_type_rejected/holder.bone:26:24: error[BONE-TYPE-032]: a type argument must be data, but Holder is or holds a capability or a function
+trait_self_type_rejected/holder.bone:26:34: error[BONE-TYPE-032]: a type argument must be data, but Holder is or holds a capability or a function
+trait_self_type_rejected/holder.bone:27:27: error[BONE-TYPE-032]: a type argument must be data, but Holder is or holds a capability or a function
+trait_self_type_rejected/holder.bone:28:25: error[BONE-TYPE-042]: a lambda cannot take a capability or a value that holds one, but this parameter has type Holder
+trait_self_type_rejected/holder.bone:29:18: error[BONE-TYPE-032]: a type argument must be data, but Holder is or holds a capability or a function

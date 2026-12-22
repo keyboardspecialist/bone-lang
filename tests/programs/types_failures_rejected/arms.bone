@@ -1,0 +1,116 @@
+module types_failures_rejected.arms
+
+function int_error(x: Int64) -> Int64 effects { fails<Int64> } {
+    return x
+}
+
+function ambiguous_type(x: Int64) -> Int64 {
+    return try int_error(x) recover { Int64 => 0 }
+}
+
+function ambiguous_binding(x: Int64) -> Int64 {
+    return try int_error(x) recover { v: Int64 => v }
+}
+
+enum E {
+    a,
+}
+
+enum Pair {
+    a,
+    b,
+}
+
+function h(x: Int64) -> Int64 effects { fails<E> } {
+    return x
+}
+
+function two(x: Int64) -> Int64 effects { fails<Pair> } {
+    return x
+}
+
+function guarded_success(x: Int64) -> Bool {
+    return try h(x) recover { v: Int64 if v > 0 => true, _ => false }
+}
+
+function second_success(x: Int64) -> Bool {
+    return try h(x) recover { v: Int64 => true, Int64 => false, a => false }
+}
+
+function after_binding(x: Int64) -> Int64 {
+    return try two(x) recover { e: Pair => 0, a => 1 }
+}
+
+function foreign_type(x: Int64) -> Int64 {
+    return try h(x) recover { t: Text => 0, a => 1 }
+}
+
+function mixed_arms(x: Int64) -> Bool {
+    return try h(x) recover { v: Int64 => true, a => 1 }
+}
+
+enum MoneyError {
+    negative(amount: Int64),
+}
+
+type Cents = refined Int64 where self >= 0 fails MoneyError.negative(self)
+
+type Plain = refined Int64 where self >= 0
+
+function inferred(x: Int64) -> Cents {
+    return try Cents(x)
+}
+
+function inferred_caller(x: Int64) -> Cents effects { fails<MoneyError> } {
+    return inferred(x)
+}
+
+function refined_no_error(x: Int64) -> Plain {
+    return try Plain(x)
+}
+
+function refined_pure(x: Int64) -> Cents effects { pure } {
+    return try Cents(x)
+}
+
+enum BankError {
+    overdrawn,
+}
+
+enum LoadError {
+    missing,
+}
+
+record Ledger {
+    balance: Int64,
+}
+
+type Account = refined Ledger where self.balance >= 0 fails BankError.overdrawn
+
+type PlainAccount = refined Ledger where self.balance >= 0
+
+type Tagged = distinct Ledger
+
+function load() -> Account effects { fails<LoadError> } {
+    return Account(Ledger { balance = 1 })
+}
+
+function update_plain(p: PlainAccount) -> PlainAccount {
+    return try p with { balance = 1 }
+}
+
+function update_distinct(t: Tagged) -> Tagged {
+    return try t with { balance = 1 }
+}
+
+function update_record(l: Ledger) -> Ledger {
+    return try l with { balance = 1 }
+}
+
+function update_inner_call() -> Account effects { fails<LoadError>, fails<BankError> } {
+    return try load() with { balance = 2 }
+}
+
+function update_undeclared(a: Account) -> Account effects { pure } {
+    return try a with { balance = 2 }
+}

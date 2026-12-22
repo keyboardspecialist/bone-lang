@@ -1,0 +1,49 @@
+module names_rejected
+
+record Value {}
+
+record Value {}
+
+function unresolved() -> Int64 {
+    return missing
+}
+
+function scopes(value: Int64) -> Int64 {
+    let repeated = value
+    let repeated = value
+    if true {
+        let hidden = value
+        hidden
+    } else {
+        0
+    }
+    return hidden
+}
+
+public type UserId = distinct Int64
+
+type Positive = refined Int64 where self > 0
+
+type Negative = refined Int64 where self < 0
+
+function consume(value: UserId) -> Int64 {
+    return self
+}
+
+record Box<T, T> {
+    value: T,
+}
+
+function choose(value: Int64) -> Int64 {
+    return match value {
+        some((item, Pair { first = item })) => item
+    }
+}
+
+capability Root {}
+
+capability Wrapper from source: capability Root {
+    function invalid() -> capability Root effects { pure } {
+        return Self
+    }
+}

@@ -1,0 +1,8 @@
+names_rejected/bindings.bone:11:21: error[BONE-MATCH-003]: every alternative binds the same names, but this one does not bind 'r'
+names_rejected/bindings.bone:21:37: error[BONE-RESOLVE-002]: unresolved name
+names_rejected/bindings.bone:25:54: error[BONE-RESOLVE-002]: unresolved name
+names_rejected/bindings.bone:30:12: error[BONE-RESOLVE-002]: unresolved name
+names_rejected/bindings.bone:34:42: error[BONE-RESOLVE-002]: unresolved name
+names_rejected/bindings.bone:38:42: error[BONE-RESOLVE-003]: duplicate name in the same lexical scope
+names_rejected/bindings.bone:46:9: error[BONE-RESOLVE-002]: unresolved name: the error of a fails line is a value, written as after 'fail' (an enum variant as Type.variant)
+names_rejected/bindings.bone:52:28: error[BONE-RESOLVE-002]: unresolved name

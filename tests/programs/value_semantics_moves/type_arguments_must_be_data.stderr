@@ -1,5 +1,5 @@
 value_semantics_moves/capability_type_argument.bone:20:15: error[BONE-TYPE-032]: a type argument must be data, but Console is or holds a capability or a function
 value_semantics_moves/capability_type_argument.bone:24:16: error[BONE-TYPE-032]: a type argument must be data, but Console is or holds a capability or a function
 value_semantics_moves/capability_type_argument.bone:28:16: error[BONE-TYPE-032]: a type argument must be data, but Holder is or holds a capability or a function
-value_semantics_moves/capability_type_argument.bone:32:16: error[BONE-TYPE-032]: a type argument must be data, but function is or holds a capability or a function
+value_semantics_moves/capability_type_argument.bone:32:16: error[BONE-TYPE-032]: a type argument must be data, but function value is or holds a capability or a function
 value_semantics_moves/capability_type_argument.bone:35:28: error[BONE-TYPE-032]: a type argument must be data, but Console is or holds a capability or a function

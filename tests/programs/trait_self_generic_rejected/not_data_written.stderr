@@ -1,0 +1,6 @@
+trait_self_generic_rejected/not_data_written.bone:18:45: error[BONE-TYPE-032]: a type argument must be data, but Holder is or holds a capability or a function
+trait_self_generic_rejected/not_data_written.bone:19:22: error[BONE-TYPE-032]: a type argument must be data, but Holder is or holds a capability or a function
+trait_self_generic_rejected/not_data_written.bone:22:42: error[BONE-TYPE-032]: a type argument must be data, but Holder is or holds a capability or a function
+trait_self_generic_rejected/not_data_written.bone:23:25: error[BONE-TYPE-032]: a type argument must be data, but (Holder, Int64) is or holds a capability or a function
+trait_self_generic_rejected/not_data_written.bone:23:42: error[BONE-TYPE-032]: a type argument must be data, but (Holder, Int64) is or holds a capability or a function
+trait_self_generic_rejected/not_data_written.bone:24:16: error[BONE-TYPE-032]: a type argument must be data, but Holder is or holds a capability or a function

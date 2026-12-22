@@ -1,0 +1,6 @@
+module tools.sum
+
+/// Under src/tools/quiet, where Console is denied: it holds none.
+public function sum(values: List<Int64>) -> Int64 effects { pure } {
+    return fold(values, 0, function(a: Int64, b: Int64) -> Int64 { a + b })
+}

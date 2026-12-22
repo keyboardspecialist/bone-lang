@@ -1,0 +1,78 @@
+module programs.syntax_failures.accepted
+
+// test_failure_effect_syntax: fails atoms, a fails clause, fail, try and try ... recover
+enum E { a(n: Int64), b }
+function f(x: inout Int64, y: Int64,
+    g: function(Int64) -> Int64 effects { fails<E> }) -> Int64
+effects { fails<E>, fails<Int64>, panic }
+requires { y > 0 }
+ensures { result == x }
+fails {
+    E.a(y) when y > 5
+    a(n)
+    3 when y == 3, _
+}
+{
+    if y > 5 { fail E.a(y) }
+    let v = try g(y)
+    let w = try f(x, y, g) recover {
+        a(n) if n > 2 => n
+        b => { fail 3 }
+        Int64 => 0
+    }
+    return v + try x.f(y) recover { _ => 1 } + w
+}
+
+// test_fails_guard_lines: guard lines and pattern lines of a fails clause
+enum E { a(n: Int64), b }
+record R { code: Int64 }
+function f(x: Int64, y: Int64) -> Int64
+effects { fails<E>, fails<(Int64, Int64)>, fails<Int64>, fails<R> }
+fails {
+    b
+    -1 when x < 0
+    (x, y) when x > y
+    -2 when x == 1
+    R { code = x } when x == 7
+    (E.b) when y == 0
+    a(_)
+    E.a(x) when y > 1, _
+}
+{ return x }
+
+// test_recover_typed_patterns: typed recover arms
+enum E { a(n: Int64), b }
+function g(x: Int64) -> Int64 effects { fails<E>, fails<Text> } { return x }
+function f(x: Int64) -> Int64 {
+    let first = try g(x) recover {
+        whole: E => 1
+        _: Text => 2
+        () => 3
+        pair: (Int64, Text) => 4
+        missing: Option<Int64> => 5
+        b => 6
+        a(n) => n
+    }
+    return match x { value => value }
+}
+
+// test_failure_effect_diagnostics: a new line with `when` starts the next guard even when it begins with `(`
+enum E { b }
+function f(x: Int64, y: Int64) -> Int64
+effects { fails<E>, fails<(Int64, Int64)> }
+fails {
+    b
+    (x, y) when x > y
+} { return x }
+
+// pattern lines separated by a comma
+enum E { a(n: Int64), b }
+function f(value: Int64) -> Int64 effects { fails<E> }
+fails { a(_), b } { return 1 }
+
+// test_failure_statement_syntax: panic, unreachable and require ... else
+function guard(ready: Bool, message: Text) -> () {
+panic message
+unreachable
+require ready else { panic "required" }
+}

@@ -1,0 +1,2 @@
+session_front_end_regressions/loop_measures.bone:5:5: error[BONE-CONTRACT-006]: a loop that can repeat needs 'decreases' unless its function declares the 'diverge' effect
+session_front_end_regressions/loop_measures.bone:8:42: error[BONE-CONTRACT-006]: a loop that can repeat needs 'decreases' unless its function declares the 'diverge' effect

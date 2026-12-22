@@ -1,0 +1,4 @@
+parenthesized_references_rejected/unresolved.bone:9:13: error[BONE-RESOLVE-002]: unresolved name
+parenthesized_references_rejected/unresolved.bone:9:25: error[BONE-RESOLVE-002]: unresolved name
+parenthesized_references_rejected/unresolved.bone:10:25: error[BONE-RESOLVE-002]: unresolved name
+parenthesized_references_rejected/unresolved.bone:11:12: error[BONE-RESOLVE-002]: unresolved name

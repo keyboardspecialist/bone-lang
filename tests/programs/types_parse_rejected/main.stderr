@@ -1,0 +1,9 @@
+types_parse_rejected/main.bone:9:22: error[BONE-PARSE-001]: a record update names at least one field
+types_parse_rejected/main.bone:24:15: error[BONE-PARSE-001]: expected a record field name; found true
+types_parse_rejected/main.bone:32:15: error[BONE-PARSE-001]: expected '(' after the function name; found .
+types_parse_rejected/main.bone:42:27: error[BONE-PARSE-001]: 'is' does not chain with another comparison; add parentheses; found is
+types_parse_rejected/main.bone:46:23: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
+types_parse_rejected/main.bone:50:21: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
+types_parse_rejected/main.bone:54:22: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
+types_parse_rejected/main.bone:59:13: error[BONE-PARSE-031]: 'inout' must be written before a call argument or a method call
+types_parse_rejected/main.bone:70:29: error[BONE-PARSE-031]: 'inout' must be written before a whole argument

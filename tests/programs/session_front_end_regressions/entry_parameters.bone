@@ -1,0 +1,7 @@
+module programs.session_front_end_regressions.entry_parameters
+
+// Data parameters of any type beside capabilities.
+record Point { x: Int64, y: Int64 }
+capability Console {}
+@entry public function launch(name: Text, console: capability Console, point: Point, rest: List<Bool>) -> ()
+effects { pure } { () }

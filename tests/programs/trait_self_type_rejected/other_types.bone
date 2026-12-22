@@ -1,0 +1,47 @@
+module programs.trait_self_type_rejected.other_types
+
+// In an implementation `Self` is its type and no other. A message names the
+// type.
+trait Steps {
+    function step(self: Self, more: List<Self>) -> Self effects { pure }
+}
+
+record Point {
+    x: Int64,
+}
+
+function same<T>(a: T, b: T) -> Bool effects { pure } { return a == b }
+
+implementation Steps for Int64 {
+    function step(self: Self, more: List<Self>) -> Self effects { pure }
+    ensures { same<Self>(result, "one") }
+    {
+        let word: Self = "one"
+        let text: Text = self
+        let words: List<Self> = ["one"]
+        let optional: Option<Text> = Option<Self>.some(self)
+        let change = function(value: Self) -> Self effects { pure } { "one" }
+        return Point { x = 1 }
+    }
+}
+
+// The signature is the trait's with `Self` the type after `for`.
+implementation Steps for Text {
+    function step(self: Self, more: List<Int64>) -> Self effects { pure } { return self }
+}
+
+implementation Steps for Bool {
+    function step(self: Self, more: List<Bool>) -> Int64 effects { pure } { return 1 }
+}
+
+implementation Steps for (Int64, Text) {
+    function step(self: Self, more: List<Self>) -> (Int64, Text) effects { pure } {
+        let turned: Self = (self.1, self.0)
+        return turned
+    }
+}
+
+// The receiver is written `Self`.
+implementation Steps for Point {
+    function step(self: Point, more: List<Self>) -> Self effects { pure } { return self }
+}

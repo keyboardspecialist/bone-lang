@@ -1,0 +1,60 @@
+module ui.forms
+
+use vault.Key
+use vault.Pocket
+use vault.apply
+use vault.mint
+use vault.peek
+
+function by_value(key: capability Key) -> () effects { pure } {
+    return ()
+}
+
+function by_borrow(key: borrow capability Key) -> () effects { pure } {
+    return ()
+}
+
+function by_inout(key: inout capability Key) -> () effects { pure } {
+    return ()
+}
+
+function made() -> capability Key effects { pure } {
+    return mint()
+}
+
+function from_call() -> () effects { pure } {
+    let key = mint()
+    return ()
+}
+
+function passed_on() -> Int64 effects { pure } {
+    return peek(mint())
+}
+
+function in_a_record(pocket: Pocket) -> () effects { pure } {
+    return ()
+}
+
+function in_a_tuple(pair: (Int64, capability Key)) -> () effects { pure } {
+    return ()
+}
+
+function bound(key: borrow capability Key) -> Int64 effects { pure } {
+    return apply(key.turn, 1)
+}
+
+function in_a_lambda() -> Int64 effects { pure } {
+    let f = function(x: Int64) -> Int64 { peek(mint()) + x }
+    return f(1)
+}
+
+function untouched(f: function(Int64) -> Int64 effects { pure }) -> Int64 effects { pure } {
+    return f(2)
+}
+
+test "a test holds too" peek(mint()) == 1
+
+function in_a_pattern(pockets: List<Int64>) -> Int64 effects { pure } {
+    let (count, _) = (length(pockets), mint())
+    return count
+}

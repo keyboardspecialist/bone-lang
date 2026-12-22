@@ -1,0 +1,11 @@
+module main
+
+trait Show {
+    function show(self: Self) -> Text effects { pure }
+}
+
+record Labeled<T: Show> {
+    value: T,
+}
+
+function main() -> Int64 effects { pure } { 0 }

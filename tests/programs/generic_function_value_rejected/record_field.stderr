@@ -1,0 +1,2 @@
+generic_function_value_rejected/record_field.bone:19:33: error[BONE-TYPE-013]: record field value has the wrong type
+generic_function_value_rejected/record_field.bone:19:33: error[BONE-TYPE-020]: generic functions cannot be coerced to callbacks

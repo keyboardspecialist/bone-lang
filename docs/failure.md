@@ -1,6 +1,6 @@
 # Failure
 
-**Status: implemented**, in the interpreter and the WebAssembly back end
+**Status: implemented**, in the WebAssembly back end
 (`docs/wasm-backend.md` describes the lowering). This replaced the built-in
 `Result` and `Option` types. Paragraphs marked *Settled* record rules the
 implementation fixed where the agreed design was silent.
@@ -189,7 +189,7 @@ return try reserve(sku, count) recover {
 
 - `name: Type => …` matches every error of that type not matched by an
   earlier arm and binds it. Re-raising the rest of an enum is one line, and
-  scalar errors are readable (`message: Text => …`, `code: Int64 => …`).
+  errors of a plain type are readable (`message: Text => …`, `code: Int64 => …`).
 - The bare type name without a binding (`InventoryError => …`) is a type
   test: it matches every error of the type and binds nothing.
 - Exhaustiveness per error type is unchanged; a typed binding completes it.
@@ -344,7 +344,7 @@ undone.
     error needs no pattern line, so a block with only guards forbids the body
     to fail.
 - The rule about the body's errors is checked at run time like `requires` and
-  `ensures`, in both back ends: a violated `fails` clause is a contract
+  `ensures`: a violated `fails` clause is a contract
   failure, not a `fail`.
 - The contract view shows the `fails` block, so a reader learns which errors a
   function produces and exactly when, without opening the body.
@@ -421,8 +421,7 @@ occur and no longer exist.
 *Settled.* The runtime error has code `BONE-RUNTIME-UNHANDLED-FAILURE`, the
 location of the `fail` statement that raised the error or of the guard line
 (the start of its error expression), and the message
-`unhandled failure: ` followed by the error value, rendered the same way by
-both back ends:
+`unhandled failure: ` followed by the error value, rendered this way:
 
 | Value | Rendering |
 |---|---|
@@ -451,7 +450,7 @@ copies like an `Int64`.
 
 *Settled.*
 
-- The prelude is a Bone source file (`src/prelude.bone`, module `bone.prelude`)
+- The prelude is a Bone source file (`prelude/prelude.bone`, module `bone.prelude`)
   compiled with every package. Its public declarations are visible in every
   module without `use`, after the module's own declarations and its imports,
   so a module that declares its own `Option` uses that one. The module name
@@ -530,8 +529,8 @@ in source order among themselves.
   both versions have are in a different order (shown as
   `fails order: guards reordered`), or a guard was removed from before a guard
   that stays, whose cases it took.
-- `bone inspect` shows the error of a guard as `"error"` on its obligation and
-  the written type of a typed pattern as `"type"`.
+- `bone inspect` shows `fails<E>` in the effect rows it lists, inferred ones
+  included.
 - `bone fmt`, `bone show`, `bone patch` and `bone merge` handle the new syntax
   like any other.
 

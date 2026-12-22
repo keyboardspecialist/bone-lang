@@ -1,0 +1,14 @@
+module programs.lexer_rejected.comment_utf8
+
+// A comment holds any character, Ã© and â‚¬, but its bytes are UTF-8: one error for
+// a comment, at the first byte that is not part of a sequence.
+function line() -> Int64 { return 1 } // café and ÿ
+
+function block() -> Int64 { return 2 }
+/* A block comment, /* nested */ too, left open: í €
+
+function closed() -> Int64 { return 3 } */
+
+function documented() -> Int64 { return 4 }
+/// So is documentation: Ã
+function cut() -> Int64 { return 5 } // â‚

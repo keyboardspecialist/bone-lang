@@ -1,0 +1,77 @@
+affected public function reach.main::bumped
+  behavior: differs on 102 generated inputs; no ensures to tell them apart
+    with: x = 0
+    was: returned 1
+    now: returned 2
+affected public function reach.main::capped
+  behavior: differs on 123 of 179 generated inputs; no ensures to tell them apart
+    with: x = 11
+    was: returned 10
+    now: returned 11
+affected public function reach.main::clocked
+  behavior: differs on 90 generated inputs; no ensures to tell them apart
+    with: x = 0
+    was: returned 1
+    now: returned 2
+affected public function reach.main::doubled
+  behavior: differs on 114 of 115 generated inputs; no ensures to tell them apart
+    with: x = 1
+    was: returned 2
+    now: returned 3
+affected public function reach.main::in_lambda
+  behavior: differs on 90 of 91 generated inputs; no ensures to tell them apart
+    with: x = 1
+    was: returned 2
+    now: returned 3
+affected public function reach.main::measured_square
+  behavior: differs on 91 generated inputs; no ensures to tell them apart
+    with: side = 0
+    was: returned 0
+    now: returned 1
+affected public function reach.main::rounded
+  behavior: differs on 57 of 120 generated inputs; no ensures to tell them apart
+    with: cents = 5
+    was: returned 0
+    now: returned 10
+affected public function reach.main::small
+  contract broken: on 185 of 200 generated inputs
+  behavior: differs on 5 of 200 generated inputs; 5 break a contract
+    with: x = 50
+    was: returned 50
+    now: stopped: refined type predicate was not satisfied
+affected public function reach.main::square_area
+  behavior: differs on 86 generated inputs; no ensures to tell them apart
+    with: side = 0
+    was: returned 0
+    now: returned 1
+affected public function reach.main::stepped
+  behavior: differs on 91 generated inputs; no ensures to tell them apart
+    with: x = 0
+    was: returned 1
+    now: returned 2
+changed public capability reach.shapes::Clock (body)
+changed implementation reach.shapes::Shape for Square (body)
+changed public type reach.shapes::Small
+  predicate was: self >= 0 && self < 100
+  predicate now: self >= 0 && self < 50
+changed public function reach.shapes::bump (body)
+  stopped on a defect: on 2 of 178 generated inputs
+  behavior: differs on 177 of 178 generated inputs; 1 stop on a defect, 176 allowed by the contract
+    with: n = 0
+    was: returned (); n = 1
+    now: returned (); n = 2
+changed public function reach.shapes::double (body)
+  stopped on a defect: on 4 of 167 generated inputs
+  behavior: differs on 162 of 167 generated inputs; no ensures to tell them apart
+    with: x = 1
+    was: returned 2
+    now: returned 3
+changed public function reach.shapes::limit (body)
+  behavior: differs (it takes no arguments); no ensures to tell them apart
+    was: returned 10
+    now: returned 11
+
+summary
+  public API: 0 added, 0 removed, 1 changed in signature or shape
+  honored: 0 functions honor their contracts, 1 breaks one, 10 state no ensures, 2 stop on a defect
+  behavior: 13 functions differ (11 only where the contract is silent), 4 same, 2 not compared

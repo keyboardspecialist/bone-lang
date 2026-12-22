@@ -1,0 +1,1660 @@
+@ examples/expense_policy/domain.bone ok 2e3e1ff1f58e5a59
+@ examples/expense_policy/main.bone ok b092956be4f84501
+@ examples/expense_policy/policy.bone ok f32f378932a040e9
+@ examples/expense_policy/visible_tests.bone ok 791357fceb61b600
+@ examples/game_of_life/main.bone ok 49c9ece667e66bef
+@ examples/json/main.bone ok 7bd6185cad174466
+@ examples/json/read.bone ok dbd326033cec7009
+@ examples/json/tests.bone ok 6ef694bb6aa092f1
+@ examples/json/value.bone ok e5eb733bf1422f1e
+@ examples/json/write.bone ok c07ec4f9e9ee1c99
+@ examples/ledger/book.bone ok a9dd73beb3ef9973
+@ examples/ledger/main.bone ok 1ffe530006fd28c7
+@ examples/ledger/tests.bone ok 22af434d3186307a
+@ examples/unit_price_recovery/main.bone ok 056f9767d9f6b6c5
+@ examples/unit_price_recovery/quantity.bone ok c68f27d25ebba1c1
+@ examples/wasm_account/main.bone ok 76fd88fdd3714965
+@ examples/word_count/count.bone ok b664f772a38e55e3
+@ examples/word_count/main.bone ok 4736d5d33d657080
+@ examples/word_count/tests.bone ok 73cf23c153960029
+@ prelude/prelude.bone ok 3160734848e60117
+@ tests/programs/arith_add/main.bone ok 89a2a6b2e01b3c1f
+@ tests/programs/arith_comparisons/main.bone ok 361393e84d1914c4
+@ tests/programs/arith_div/main.bone ok 3d964b1192e35da6
+@ tests/programs/arith_literal_int64_min/below.bone ok 61e57dbd444ccc73
+@ tests/programs/arith_literal_int64_min/main.bone ok 88d2bcaa4f05b802
+@ tests/programs/arith_literal_int64_min/parenthesized.bone ok a2224ecbed0ea505
+@ tests/programs/arith_literal_int64_min/positive.bone ok 27ffc34ffd2e1d42
+@ tests/programs/arith_mul/main.bone ok bd75026fd2c9ed8c
+@ tests/programs/arith_neg/main.bone ok 165e7da1f96c6244
+@ tests/programs/arith_neg_literal_min/main.bone ok 1f910b4ef0af964e
+@ tests/programs/arith_overflow_in_nested_expression/main.bone ok a5562b25a5cce178
+@ tests/programs/arith_precedence/main.bone ok 81fd9c1f40a81260
+@ tests/programs/arith_rem/main.bone ok f7a0e1f258ca22de
+@ tests/programs/arith_sub/main.bone ok ab53a8deea02288a
+@ tests/programs/assign_compound_add/main.bone ok f87cd9ef019e9de2
+@ tests/programs/assign_compound_div/main.bone ok 79d87890fd340378
+@ tests/programs/assign_compound_mul/main.bone ok deed60641e22f279
+@ tests/programs/assign_compound_rem/main.bone ok e82694f37943cd51
+@ tests/programs/assign_compound_sub/main.bone ok 1df437e15d0c092e
+@ tests/programs/authority_assignment/main.bone ok 24e7686e64a8e027
+@ tests/programs/authority_assignment_rejected/inout_capability.bone ok d98a04d0fcdf86cb
+@ tests/programs/authority_assignment_rejected/joined_sources.bone ok 4c75756dff47a50c
+@ tests/programs/authority_assignment_rejected/nested_field.bone ok 6ac22cdefda0163c
+@ tests/programs/authority_assignment_rejected/record_local.bone ok feff3d5dfc287008
+@ tests/programs/authority_assignment_rejected/tuple_element.bone ok b61f4eb684dc4c00
+@ tests/programs/authority_assignment_rejected/tuple_unknown.bone ok b98e0ff7d12ba697
+@ tests/programs/authority_rejected/main.bone ok 2f4fa3d18623b177
+@ tests/programs/binding_named_as_another_enums_variant/main.bone ok 13b008bd0aaa0baf
+@ tests/programs/bit_operations/main.bone ok a8feecd77246983f
+@ tests/programs/bit_operations_contract/main.bone ok 2b988b3fca20e454
+@ tests/programs/bool_and_evaluates_right_when_needed/main.bone ok d9d905bb46b5c45b
+@ tests/programs/bool_and_short_circuit/main.bone ok fdb51d8f6c5e0cff
+@ tests/programs/bool_equality/main.bone ok 23aa31ef7997d0d2
+@ tests/programs/bool_not/main.bone ok 6a7a13fe75d84936
+@ tests/programs/bool_or_evaluates_right_when_needed/main.bone ok a1be077c6ffb0e39
+@ tests/programs/bool_or_short_circuit/main.bone ok 5f6629cfb6605ab4
+@ tests/programs/bool_values_as_data/main.bone ok 645a6bbf598e9e0d
+@ tests/programs/borrow_element_argument/main.bone ok 1a54812360564431
+@ tests/programs/borrow_value_argument/main.bone ok a7c3468462a4dca5
+@ tests/programs/bound_operation_value/main.bone ok b6db0b26040766bb
+@ tests/programs/bound_operation_values/main.bone ok 4952a3bdf02c686d
+@ tests/programs/boundary_allowed/counting/tally.bone ok 4221e00678283cf2
+@ tests/programs/boundary_allowed/src/app.bone ok 4e325760cec55438
+@ tests/programs/boundary_allowed/src/ui.bone ok d1458391595c905c
+@ tests/programs/boundary_allowed/src/vault.bone ok 25bfe5c00b1b15a1
+@ tests/programs/boundary_holding_rejected/src/app.bone ok 6f06410262076d13
+@ tests/programs/boundary_holding_rejected/src/main.bone ok df6e8028b7b53f7a
+@ tests/programs/boundary_holding_rejected/src/ui.bone ok b719cf19a9869437
+@ tests/programs/boundary_holding_rejected/src/vault.bone ok 7c5364b9cfbe64b2
+@ tests/programs/boundary_manifest_rejected/lib/tools.bone ok b294b089a8ba4c91
+@ tests/programs/boundary_manifest_rejected/src/app.bone ok 83474e6f9167ad9e
+@ tests/programs/boundary_manifest_rejected/src/ui.bone ok b2e244e8289a4f82
+@ tests/programs/boundary_manifest_rejected/src/vault.bone ok 987f72d1cfec7381
+@ tests/programs/boundary_places_rejected/lib/io.bone ok 340a1bc27d7f7cee
+@ tests/programs/boundary_places_rejected/src/app.bone ok dd23b3f1406ff6aa
+@ tests/programs/boundary_places_rejected/src/log.bone ok bc3c3098e07109b8
+@ tests/programs/boundary_places_rejected/src/ui.bone ok 15142a4eef26285d
+@ tests/programs/boundary_places_rejected/src/vault.bone ok 71f17b44923db84e
+@ tests/programs/boundary_wildcard_rejected/src/app.bone ok 1e3cb9b5393d25ff
+@ tests/programs/boundary_wildcard_rejected/src/ui.bone ok 59bde9125fe55a0f
+@ tests/programs/boundary_wildcard_rejected/src/vault.bone ok 765f34190e5dd599
+@ tests/programs/bytes_append_value_semantics/main.bone ok f3053cf4788bde62
+@ tests/programs/bytes_entry_argument/main.bone ok 87826e4e7acb1d94
+@ tests/programs/bytes_equality_ordering/main.bone ok 07c2f8bb8021bb66
+@ tests/programs/bytes_leb128/main.bone ok a1b1d07c66bbd65a
+@ tests/programs/bytes_literals_and_index/main.bone ok ad8e5009da84d6c4
+@ tests/programs/bytes_utf8/main.bone ok 2b6bf5c4a944791e
+@ tests/programs/call_bool_parameters/main.bone ok 26a9cfaffaf17da2
+@ tests/programs/call_depth_limit/main.bone ok 46bcb8526c4baacf
+@ tests/programs/call_depth_limit_unbounded/main.bone ok 5cf1f91368bae0b2
+@ tests/programs/call_depth_limit_wide_frames/main.bone ok b4b7c736654d26ad
+@ tests/programs/call_depth_resets_after_return/main.bone ok a661e631011f7cad
+@ tests/programs/call_implicit_result/main.bone ok 66282ed58372e404
+@ tests/programs/call_mutual_recursion/main.bone ok c5d783fa8fdab8e2
+@ tests/programs/call_nested_arguments/main.bone ok f5f3677c8b93f53a
+@ tests/programs/call_recursion_factorial/main.bone ok 60686eaadbd9ed5c
+@ tests/programs/call_recursion_fibonacci/main.bone ok 68fbb85b768c55e3
+@ tests/programs/call_unit_function/main.bone ok b5aa84061d6802eb
+@ tests/programs/capability_console_control_flow/main.bone ok d728e4bb1bd5bcfb
+@ tests/programs/capability_depth_limit/main.bone ok bd53caa4324c5ffa
+@ tests/programs/capability_failure_after_output/main.bone ok c52803d5e1227057
+@ tests/programs/capability_host_text_values/main.bone ok d3617ef03738d64b
+@ tests/programs/capability_inputs/main.bone ok bfe4c6843f2c261e
+@ tests/programs/capability_interfaces/main.bone ok 11a912065adacf47
+@ tests/programs/capability_operation_contracts/main.bone ok 0c4d4bb892ca1299
+@ tests/programs/capability_wrapper/main.bone ok ff94f503d70ce49d
+@ tests/programs/capability_wrapper_recursion/main.bone ok ee2a968d7a6c8f17
+@ tests/programs/cli_arguments/arguments.bone ok 0a6eef521baa8968
+@ tests/programs/cli_arguments_count/arguments_count.bone ok 158f8469b086b3ec
+@ tests/programs/cli_compile_failure/compile_failure.bone ok 68e618c9d47a1a87
+@ tests/programs/cli_configuration/configuration.bone ok edb45c52a8a77230
+@ tests/programs/cli_console/console.bone ok 9c9b506264053dfe
+@ tests/programs/cli_console_one/console_one.bone ok 8ff6df7167fb795d
+@ tests/programs/cli_console_two/console_two.bone ok aede86dae2e1ccaa
+@ tests/programs/cli_contract_failure/contract_failure.bone ok 1274264f45f8f09f
+@ tests/programs/cli_deep_recursion/deep_recursion.bone ok d1f01d1cc74f3df9
+@ tests/programs/cli_exit_256/exit_256.bone ok 0e362e51c30e2494
+@ tests/programs/cli_exit_42/exit_42.bone ok 2b4db2f750e6b674
+@ tests/programs/cli_exit_negative/exit_negative.bone ok fd13e3541f20dca3
+@ tests/programs/cli_if_statement/if_statement.bone ok d3351c81f04e0aed
+@ tests/programs/cli_invoice_arguments/main.bone ok 6e84ae2d476f7517
+@ tests/programs/cli_long_loop/long_loop.bone ok 92ac85b622a32ae2
+@ tests/programs/cli_max_memory/main.bone ok 40b20abf8fa1d9e3
+@ tests/programs/cli_no_entry/no_entry.bone ok f1139a2e12491322
+@ tests/programs/cli_package/helper.bone ok 77e4b06fca68527f
+@ tests/programs/cli_package/main.bone ok 6a19a8e89a6eb171
+@ tests/programs/cli_panic/panic.bone ok da3ae19f61d27386
+@ tests/programs/cli_panic_arguments/main.bone ok 5c85b7ea2b66fc04
+@ tests/programs/cli_unit/unit.bone ok 86df2e937f80f0f4
+@ tests/programs/cli_unsupported/unsupported.bone ok a0ba021564e5f1eb
+@ tests/programs/collections_grade_statistics/main.bone ok fd9799d140df7a94
+@ tests/programs/collections_graph_reachability/main.bone ok 84067a55cf0bb311
+@ tests/programs/collections_group_words_by_length/main.bone ok 7c5c37560b9f51e4
+@ tests/programs/collections_inventory_restock/main.bone ok 51f5f960802f19b0
+@ tests/programs/collections_matrix_operations/main.bone ok 4028e49ee2063c8d
+@ tests/programs/collections_parse_and_summarize_arguments/main.bone ok 4367e751fc5bcd77
+@ tests/programs/conformance_e6/core.bone ok 20cc5fba0412f643
+@ tests/programs/conformance_e6/domain.bone ok 2c0ec87bd543f146
+@ tests/programs/conformance_e6/main.bone ok ed46ec317f76b056
+@ tests/programs/contract_ensures/main.bone ok b3db0a1d42220ae1
+@ tests/programs/contract_ensures_constructs_refined_value/main.bone ok 1edb19b30873b200
+@ tests/programs/contract_ensures_on_every_return/main.bone ok bf0f49c98adb4e89
+@ tests/programs/contract_ensures_predicate_failure/main.bone ok 1426d4cf5c75bb79
+@ tests/programs/contract_ensures_skipped_when_body_fails/main.bone ok 11509e18488c4757
+@ tests/programs/contract_ensures_stops_at_first_false/main.bone ok 24d2581574c7da6d
+@ tests/programs/contract_in_recursion/main.bone ok 07f8a7c699a50c72
+@ tests/programs/contract_nested_violation/main.bone ok c93690f6846712d9
+@ tests/programs/contract_old/main.bone ok 149ceef408506fa9
+@ tests/programs/contract_old_binds_its_own_names/main.bone ok 5aef0b2bd852d3c9
+@ tests/programs/contract_old_expression/main.bone ok 000ec93cc6d233a2
+@ tests/programs/contract_old_length/main.bone ok f709c12dab42628d
+@ tests/programs/contract_old_rejected/destructured_let.bone ok e46f20fe34e0eb9b
+@ tests/programs/contract_old_rejected/let_in_a_block.bone ok 9f1e423fd01292a1
+@ tests/programs/contract_old_rejected/match_arm_binding.bone ok ff545bec18871c17
+@ tests/programs/contract_old_two_snapshots/main.bone ok ad6d2d9d87ac9452
+@ tests/programs/contract_on_entry/main.bone ok 2ddb56150c871cf7
+@ tests/programs/contract_predicate_calls_checked_helper/main.bone ok d56f65e4a56c3271
+@ tests/programs/contract_predicate_calls_function/main.bone ok 10940f76e8ec497b
+@ tests/programs/contract_qualified_ensures_result_discarded/main.bone ok 7e8f701e54b951fc
+@ tests/programs/contract_requires/main.bone ok b0a74620353b9cd5
+@ tests/programs/contract_requires_before_body/main.bone ok be1f66eac4109211
+@ tests/programs/contract_requires_multiple/main.bone ok f761c8fd6d7b23ca
+@ tests/programs/contract_requires_predicate_failure/main.bone ok a3f119cbce8ab171
+@ tests/programs/contract_requires_then_snapshot/main.bone ok 88ad588b4afa8cfa
+@ tests/programs/contract_unit_function/main.bone ok f30a685e5c7a40e5
+@ tests/programs/contract_with_aggregates/main.bone ok 3482062a271605f6
+@ tests/programs/contracts_checked/accepted.bone ok 842fef8b81317051
+@ tests/programs/contracts_checked/parse.bone error
+11:26: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
+14:9: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
+16:12: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
+17:42: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
+18:53: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
+20:40: error[BONE-PARSE-011]: expected an expression; found var
+21:49: error[BONE-PARSE-011]: expected an expression; found var
+24:36: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
+27:45: error[BONE-PARSE-011]: expected an expression; found loop
+28:43: error[BONE-PARSE-011]: expected an expression; found loop
+@ tests/programs/contracts_checked/predicates.bone ok 66c10e4a7bba6a56
+@ tests/programs/contracts_checked/quantifiers.bone ok 8c1c6eaa65a2afbf
+@ tests/programs/contracts_checked/rejected.bone ok 907b24043a3db270
+@ tests/programs/contracts_checked/scope.bone ok 2e56818605f08297
+@ tests/programs/contracts_rejected/guards.bone ok 164611be03c64d93
+@ tests/programs/contracts_rejected/lambdas.bone ok f464793714b6b939
+@ tests/programs/contracts_rejected/let_else.bone ok 67d880b705a9a2d2
+@ tests/programs/contracts_rejected/loops.bone ok 90a9b4719efb8009
+@ tests/programs/contracts_rejected/nested.bone ok b43839afef6b9f3e
+@ tests/programs/contracts_rejected/predicates.bone ok 3933c2ec11ec191e
+@ tests/programs/control_block_updates_outer_var/main.bone ok b6a4cdf099be066f
+@ tests/programs/control_block_value/main.bone ok 82b37cb38a992568
+@ tests/programs/control_block_value_trailing_statement/main.bone ok fbc970f3feea6ad7
+@ tests/programs/control_break_inner_only/main.bone ok b69700b66fa7eab2
+@ tests/programs/control_diverge_loops/main.bone ok f165b5002cbfc287
+@ tests/programs/control_early_return_in_if/main.bone ok b76c41d4b3b438bd
+@ tests/programs/control_early_return_in_while/main.bone ok 32a2bc727e2a1908
+@ tests/programs/control_early_return_nested/main.bone ok bbee856d03334ea7
+@ tests/programs/control_if_else_chain/main.bone ok 3eec13a63a62741e
+@ tests/programs/control_if_unit_branches/main.bone ok 5f67b4d324b6b48d
+@ tests/programs/control_if_value/main.bone ok b7e2bb58800fa33a
+@ tests/programs/control_if_without_else/main.bone ok 62ef2a73e2355a1e
+@ tests/programs/control_loop_break/main.bone ok 19226a4920223c8f
+@ tests/programs/control_loop_continue/main.bone ok 49baf424e3c4114e
+@ tests/programs/control_nested_loops/main.bone ok ece26005b14d5503
+@ tests/programs/control_never_branch/main.bone ok 4621a61af13e461f
+@ tests/programs/control_shadowing/main.bone ok 8f05f2dd7f265818
+@ tests/programs/control_var_reassignment/main.bone ok 76b4b899e9df0bfc
+@ tests/programs/control_while_condition_failure/main.bone ok 2356b56601d7a4a8
+@ tests/programs/control_while_sum/main.bone ok 700284da2f4278b9
+@ tests/programs/declaration_forms_rejected/tuple_pattern.bone error
+5:9: error[BONE-PARSE-016]: tuple patterns cannot contain more than 16 elements; found (
+@ tests/programs/declaration_forms_rejected/using.bone error
+3:45: error[BONE-PARSE-001]: 'using' is not part of Bone; a refined type states its predicate after 'where'; found identifier
+@ tests/programs/declaration_forms_rejected/wildcard_argument.bone ok 42acced0bc1fd723
+@ tests/programs/declaration_forms_rejected/wildcard_type.bone ok a6084336df09e0be
+@ tests/programs/declarations_tests/duplicates.bone ok c5bc3501b39181ac
+@ tests/programs/declarations_tests/recovery.bone error
+2:1: error[BONE-PARSE-021]: test declarations do not accept annotations or modifiers
+3:6: error[BONE-PARSE-001]: expected a text literal as the test label; found integer
+@ tests/programs/declarations_tests/tests.bone ok c1d6c340134e07cc
+@ tests/programs/distinct_types/main.bone ok 48913be4939519a6
+@ tests/programs/dropped_values/main.bone ok 0fcb6760f2ec7e3b
+@ tests/programs/effects_rejected/main.bone ok fbae8432001975d6
+@ tests/programs/effects_rows/accepted.bone ok 72d81c5b9f8bc8ef
+@ tests/programs/effects_rows/callback_authority.bone ok ecfee8413ac61716
+@ tests/programs/effects_rows/rejected.bone ok 0b06b258abcaca71
+@ tests/programs/entry_arguments/main.bone ok d7c2f4a36a1e5e58
+@ tests/programs/entry_arguments/number.bone ok fdc0df54f18d9420
+@ tests/programs/entry_calls_itself/main.bone ok db0daa74d4d4be27
+@ tests/programs/entry_diverge_loop/main.bone ok d4c2c1c41a32aa19
+@ tests/programs/entry_one_parameter/main.bone ok 6c6ed631dd7facca
+@ tests/programs/entry_parameter_modes_rejected/borrowed_data.bone ok 00533a2ae2478c09
+@ tests/programs/entry_parameter_modes_rejected/inout_capability.bone ok a3246ac9d769487f
+@ tests/programs/entry_parameter_modes_rejected/inout_data.bone ok 699e6605ab5c3ecb
+@ tests/programs/entry_refined_arguments/main.bone ok 2d629cf7f3da2e09
+@ tests/programs/entry_status_from_computation/main.bone ok e54b1603a1887c16
+@ tests/programs/entry_unit_with_failure/main.bone ok 7bea1e8fcc2a4c1a
+@ tests/programs/enum_equality/main.bone ok f9e84d583535da63
+@ tests/programs/enum_fieldless_match/main.bone ok c8b000205cc9f80a
+@ tests/programs/enum_nested_data/main.bone ok 130579e7af6006ff
+@ tests/programs/enum_payload_match/main.bone ok 407ffbf03d2682e4
+@ tests/programs/enum_variant_order_and_tags/main.bone ok 66c62dd89d50848b
+@ tests/programs/equality_nested_sums/main.bone ok 840007ee7c2e44ad
+@ tests/programs/error_console_then_panic/main.bone ok 7c938cdb98609bbf
+@ tests/programs/error_console_write/main.bone ok 998429bfe15498a0
+@ tests/programs/example_expense_policy/domain.bone ok 2e3e1ff1f58e5a59
+@ tests/programs/example_expense_policy/main.bone ok b092956be4f84501
+@ tests/programs/example_expense_policy/policy.bone ok f32f378932a040e9
+@ tests/programs/example_expense_policy/visible_tests.bone ok 791357fceb61b600
+@ tests/programs/example_game_of_life/main.bone ok bcbe243eb6111265
+@ tests/programs/example_unit_price_recovery/main.bone ok 056f9767d9f6b6c5
+@ tests/programs/example_unit_price_recovery/quantity.bone ok c68f27d25ebba1c1
+@ tests/programs/example_wasm_account/main.bone ok 2697b9b037d414ec
+@ tests/programs/exit_status_tool/main.bone ok fc8eeaa8256b2c75
+@ tests/programs/fail_first_failure_wins/main.bone ok d0812f9ff7aecad6
+@ tests/programs/fail_in_loop_iteration/main.bone ok b4991f34950bef17
+@ tests/programs/fail_panic/main.bone ok b041a946592a62aa
+@ tests/programs/fail_panic_in_callee/main.bone ok 5409fe75bc2fae94
+@ tests/programs/fail_panic_message_from_variable/main.bone ok da084841de411bf8
+@ tests/programs/fail_panic_message_whole/main.bone ok 212e6158e4006cab
+@ tests/programs/fail_panic_messages/main.bone ok fdadf7f5e6f952f7
+@ tests/programs/fail_require_condition_failure/main.bone ok ecf79debf7dd39a7
+@ tests/programs/fail_require_else_panic/main.bone ok 296a382f59a2565f
+@ tests/programs/fail_require_else_return/main.bone ok 04720a9772106693
+@ tests/programs/fail_require_else_unreachable/main.bone ok 98582e58c8e66487
+@ tests/programs/fail_unreachable/main.bone ok b067afb856ba531f
+@ tests/programs/failure_call_depth/main.bone ok 134dbe71c0495524
+@ tests/programs/failure_callbacks/main.bone ok 8bad649a74929a86
+@ tests/programs/failure_capability_operations/main.bone ok eebad40790ae8bb1
+@ tests/programs/failure_contracts/main.bone ok e257f1ec58380998
+@ tests/programs/failure_fails_clause/main.bone ok 8ae617e59dc33d42
+@ tests/programs/failure_fails_clause_patterns/main.bone ok 733bb0b1a8243090
+@ tests/programs/failure_function_types/main.bone ok 0ec25bab43faa0d7
+@ tests/programs/failure_guard_body_patterns/main.bone ok 9ad9b0b059f8a3ce
+@ tests/programs/failure_guard_callbacks_traits_generics/main.bone ok 69f35923338c0d55
+@ tests/programs/failure_guard_capability_operations/main.bone ok fd458d39a497356f
+@ tests/programs/failure_guard_inout/main.bone ok 17b85a7ed7ddc59a
+@ tests/programs/failure_guard_order/main.bone ok 5514ffef04f913b8
+@ tests/programs/failure_guard_payload/main.bone ok c2905fce16a460ac
+@ tests/programs/failure_guard_unhandled_entry/main.bone ok b33f1896eee234af
+@ tests/programs/failure_inferred_recursion/main.bone ok a82c586b2ea24957
+@ tests/programs/failure_inferred_recursion/recover_in_cycle.bone ok ab3e5ca06ca57388
+@ tests/programs/failure_inout_rollback/main.bone ok 7f270969de28b2e6
+@ tests/programs/failure_loops/main.bone ok f42adeede2d70b3d
+@ tests/programs/failure_operands_and_blocks/main.bone ok d89f651c49ffc076
+@ tests/programs/failure_package/inventory.bone ok 791b37809a2eae1d
+@ tests/programs/failure_package/main.bone ok d8eebef7109e3046
+@ tests/programs/failure_partial_recovery/main.bone ok 4530fe80e763be73
+@ tests/programs/failure_partial_recovery/missing_variant.bone ok a4299d1771f46929
+@ tests/programs/failure_propagation_frames/main.bone ok caa2c28395de2c78
+@ tests/programs/failure_recover_patterns/main.bone ok dcf0a64a27bf52fb
+@ tests/programs/failure_recover_success_arm/main.bone ok 6a87726b80090dea
+@ tests/programs/failure_recover_success_partial/main.bone ok a2fb5e27414f5e8b
+@ tests/programs/failure_recover_whole_error/main.bone ok 9c0d69e84bf9f469
+@ tests/programs/failure_rejected_error_patterns/main.bone ok 9b2a5c41d6ce7a06
+@ tests/programs/failure_rejected_error_types/main.bone ok 03e94ffe463c6d19
+@ tests/programs/failure_rejected_guards/condition_not_bool.bone ok a70352bdd4d07e29
+@ tests/programs/failure_rejected_guards/error_type_not_declared.bone ok f89f6b1ed7eeba3b
+@ tests/programs/failure_rejected_guards/failing_call.bone ok 946cf2f518d236d0
+@ tests/programs/failure_rejected_guards/impure_error_expression.bone ok 5dc8f9bf6e81b7eb
+@ tests/programs/failure_rejected_guards/missing_when.bone error
+10:32: error[BONE-PARSE-001]: expected 'when' and a condition after the error of a fails line; found }
+@ tests/programs/failure_rejected_guards/no_fails_effect.bone ok b9aad32031053b1a
+@ tests/programs/failure_rejected_guards/not_an_error_type.bone ok 19fb69b6665b2a78
+@ tests/programs/failure_rejected_guards/old_and_result.bone error
+9:21: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
+16:21: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
+23:33: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
+30:33: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
+@ tests/programs/failure_rejected_guards/old_pattern_form.bone ok d2e90a621e79e801
+@ tests/programs/failure_rejected_impure_contexts/main.bone ok 3f453f439e89a06b
+@ tests/programs/failure_rejected_missing_try/main.bone ok b7c18eb4e0df3bbf
+@ tests/programs/failure_rejected_recover_arms/main.bone ok 2ee6909cb1fa0f11
+@ tests/programs/failure_rejected_recover_typed/arm_after_typed_binding.bone ok ecc526d3817c2291
+@ tests/programs/failure_rejected_recover_typed/arm_type_without_success_arm.bone ok 7c3bb1de1b842358
+@ tests/programs/failure_rejected_recover_typed/arm_types_differ_with_success_arm.bone ok 0d250d82877ee355
+@ tests/programs/failure_rejected_recover_typed/guarded_binding_not_exhaustive.bone ok d7261045ec068671
+@ tests/programs/failure_rejected_recover_typed/guarded_success_arm.bone ok 260aead3d6573ba9
+@ tests/programs/failure_rejected_recover_typed/result_is_error_type.bone ok fc477a994dab1d77
+@ tests/programs/failure_rejected_recover_typed/result_name_ambiguous.bone ok e4b934d7399e13b6
+@ tests/programs/failure_rejected_recover_typed/second_success_arm.bone ok d357de007e6e8b37
+@ tests/programs/failure_rejected_recover_typed/type_not_of_the_call.bone ok 34be928036abb394
+@ tests/programs/failure_rejected_recover_typed/typed_binding_in_match.bone error
+6:15: error[BONE-PARSE-001]: expected '=>' after match pattern; found :
+@ tests/programs/failure_rejected_recursive_recover/main.bone ok 77352f95138715bc
+@ tests/programs/failure_rejected_removed/ok_err.bone ok bea52ce44a5c252d
+@ tests/programs/failure_rejected_removed/outcome_qualifiers.bone error
+9:13: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>
+@ tests/programs/failure_rejected_removed/question_operator.bone error
+13:24: error[BONE-LEX-001]: invalid source byte 0x3f
+@ tests/programs/failure_rejected_removed/reserved_words.bone error
+3:20: error[BONE-PARSE-001]: expected a parameter name; found fail
+7:19: error[BONE-PARSE-001]: expected a parameter name; found try
+11:23: error[BONE-PARSE-001]: expected a parameter name; found recover
+15:21: error[BONE-PARSE-001]: expected a parameter name; found fails
+19:20: error[BONE-PARSE-001]: expected a parameter name; found when
+@ tests/programs/failure_rejected_removed/result_type.bone ok d68d07fe34435039
+@ tests/programs/failure_rejected_syntax/clause_order.bone error
+9:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+16:1: error[BONE-PARSE-008]: duplicate function clause
+@ tests/programs/failure_rejected_syntax/fail_in_predicate.bone error
+7:65: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
+10:41: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
+@ tests/programs/failure_rejected_syntax/fails_condition.bone error
+8:26: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
+15:26: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
+22:9: error[BONE-PARSE-017]: a fails clause needs at least one line; found }
+@ tests/programs/failure_rejected_syntax/recover_without_arms.bone error
+14:35: error[BONE-PARSE-027]: a recover block needs at least one arm; found }
+@ tests/programs/failure_rejected_syntax/try_not_call.bone error
+13:12: error[BONE-PARSE-027]: 'try' must be written directly before a call or a record update
+17:12: error[BONE-PARSE-027]: 'try' must be written directly before a call or a record update
+21:12: error[BONE-PARSE-027]: 'try' must be written directly before a call or a record update
+@ tests/programs/failure_rejected_syntax/unreachable_arm.bone ok db5862e0f4227cb1
+@ tests/programs/failure_rejected_undeclared_fail/main.bone ok 5f3fce86881b8176
+@ tests/programs/failure_rejected_undeclared_propagation/main.bone ok 5a6d5847f9999954
+@ tests/programs/failure_rejected_unneeded_try/main.bone ok 846b96ec559a70b4
+@ tests/programs/failure_test_declarations/main.bone ok ff33931d44eeeafa
+@ tests/programs/failure_traits_generics/main.bone ok 54c5e6a0fe33f719
+@ tests/programs/failure_unhandled_hosted/main.bone ok 076ae9494cd39c4d
+@ tests/programs/failure_unhandled_scalar/main.bone ok 52a40c739d66e699
+@ tests/programs/files_bytes_round_trip/main.bone ok 5625fdc84cdc6ea1
+@ tests/programs/files_create_directory/main.bone ok ed79a6fd9d24492f
+@ tests/programs/files_entries_sorted/main.bone ok d7092e985134cff0
+@ tests/programs/files_invalid_path/main.bone ok ede9ffd1c1d19244
+@ tests/programs/files_kind_exists/main.bone ok a509fcdffe73909c
+@ tests/programs/files_read_only_root/lines.bone ok 7775d3c25c51d1cc
+@ tests/programs/files_read_only_root/main.bone ok 8ca4019d707da455
+@ tests/programs/files_read_only_view/lines.bone ok 66ca2f31d579ed70
+@ tests/programs/files_read_only_view/main.bone ok 8f42a9df38ad265c
+@ tests/programs/files_read_text/main.bone ok 10bacf695fb538bb
+@ tests/programs/files_subdirectory/main.bone ok 9a263cc684598683
+@ tests/programs/files_symbolic_link_refused/main.bone ok 30ea2c54009a5338
+@ tests/programs/files_text_not_validated/main.bone ok 1ba41a4766cd4034
+@ tests/programs/files_two_roots_by_name/main.bone ok 8ac6be229f359a1d
+@ tests/programs/files_unhandled_not_found/main.bone ok add5c4cb3dd829e6
+@ tests/programs/files_valid_path_table/main.bone ok 61d197cd61e5b27e
+@ tests/programs/files_wrapper_propagates/main.bone ok 1364241fcb5df00d
+@ tests/programs/files_write_read_back/main.bone ok 085cd99675712b11
+@corpus tests/programs/follow_on_errors_rejected/ambiguous_methods.bone ok aa31c83ce5f1755c
+@corpus tests/programs/follow_on_errors_rejected/calls.bone ok 51792126cde264b6
+@corpus tests/programs/follow_on_errors_rejected/main.bone ok aefc377f212b44a3
+@corpus tests/programs/follow_on_errors_rejected/types.bone ok 13b566ba0e8763f9
+@ tests/programs/for_break_continue/main.bone ok 7d64d02e76ea8d74
+@ tests/programs/for_bytes/main.bone ok 70a636b5993336b1
+@ tests/programs/for_diverge_and_step_limit/main.bone ok a70905f867008392
+@ tests/programs/for_generic_functions/main.bone ok 30c0296ade62ad59
+@ tests/programs/for_list_basic/main.bone ok 7fe9852d48b2d9b1
+@ tests/programs/for_map_entries/main.bone ok f8d40653324ecdb4
+@ tests/programs/for_nested_and_underscore/main.bone ok c72304d7d5236135
+@ tests/programs/for_pure_without_decreases/main.bone ok c4d3a57823b164a0
+@ tests/programs/for_range_basic/main.bone ok 0bef8d3c59730986
+@ tests/programs/for_range_bounds_once/main.bone ok dbe3d2e2fd7c671b
+@ tests/programs/for_range_int64_limits/main.bone ok a09c4ff05817d2cf
+@ tests/programs/for_rejected/append_to_the_variable.bone ok 4e9e2fb31c589f61
+@ tests/programs/for_rejected/assign_into_the_variable.bone ok 9ee0dc5fe164d07c
+@ tests/programs/for_rejected/assign_the_variable.bone ok 240e1683f0d87958
+@ tests/programs/for_rejected/body_with_a_value.bone ok a356d8924320f2ae
+@ tests/programs/for_rejected/bool_upper_bound.bone ok 3e27a527eab45df8
+@ tests/programs/for_rejected/break_not_last.bone error
+7:9: error[BONE-PARSE-001]: 'break' must be the final statement in its block; found let
+@ tests/programs/for_rejected/c_style_header.bone error
+5:10: error[BONE-PARSE-016]: expected a match pattern; found var
+@ tests/programs/for_rejected/continue_not_last.bone error
+8:13: error[BONE-PARSE-001]: 'continue' must be the final statement in its block; found let
+@ tests/programs/for_rejected/for_as_a_value.bone error
+5:13: error[BONE-PARSE-011]: expected an expression; found for
+@ tests/programs/for_rejected/for_in_a_refinement.bone error
+4:5: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found for
+@ tests/programs/for_rejected/for_in_a_requires_block.bone error
+5:5: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found for
+@ tests/programs/for_rejected/for_in_requires.bone error
+4:12: error[BONE-PARSE-011]: expected an expression; found for
+@ tests/programs/for_rejected/literal_as_name.bone error
+5:9: error[BONE-PARSE-030]: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
+@ tests/programs/for_rejected/missing_body.bone error
+6:5: error[BONE-PARSE-001]: expected a block; found return
+@ tests/programs/for_rejected/missing_in.bone error
+5:11: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found [
+@ tests/programs/for_rejected/one_name_over_a_map.bone ok 2952efaf40d8e7ea
+@ tests/programs/for_rejected/over_a_capability.bone ok 552d82feb3f012a5
+@ tests/programs/for_rejected/over_a_function.bone ok b96961ffb5d4aadf
+@ tests/programs/for_rejected/over_a_tuple.bone ok f288cba2bb28e045
+@ tests/programs/for_rejected/over_an_integer.bone ok 4f3aba68be6e946c
+@ tests/programs/for_rejected/over_an_option.bone ok 706558b545abb8f6
+@ tests/programs/for_rejected/over_text.bone ok 4b76ad0a15e83edd
+@ tests/programs/for_rejected/pair_over_a_list.bone ok 7aaccb7392ed9b3b
+@ tests/programs/for_rejected/pair_over_a_range.bone ok da7469e76a5cd21b
+@ tests/programs/for_rejected/pair_over_bytes.bone ok 6c85d86e127bc58a
+@ tests/programs/for_rejected/range_as_a_value.bone error
+5:15: error[BONE-PARSE-011]: expected an expression; found ..
+@ tests/programs/for_rejected/range_as_an_argument.bone error
+7:20: error[BONE-PARSE-001]: expected ',' between arguments; found ..
+@ tests/programs/for_rejected/record_pattern_header.bone error
+10:9: error[BONE-PARSE-030]: a record pattern does not name the elements of a loop; write a name and destructure it with 'let' in the body; found identifier
+@ tests/programs/for_rejected/refutable_tuple_header.bone ok 04ec8b077e4db820
+@ tests/programs/for_rejected/refutable_variant_header.bone ok 71da19081f486e19
+@ tests/programs/for_rejected/text_bounds.bone ok 9463c452bcdb08b4
+@ tests/programs/for_rejected/three_dots.bone error
+5:18: error[BONE-PARSE-011]: expected an expression; found .
+@ tests/programs/for_rejected/three_names_over_a_map.bone ok bb139e91273daeeb
+@ tests/programs/for_rejected/underscore_is_not_a_value.bone ok efe3ce966383fe51
+@ tests/programs/for_rejected/variable_after_the_loop.bone ok 93362e108ccf80f4
+@ tests/programs/for_rejected/variant_over_a_map.bone ok e64c4c6dbcdb3f48
+@ tests/programs/for_rejected/while_without_decreases_inside_for.bone ok 0cf54d9531952bc3
+@ tests/programs/for_rejected/wildcard_over_a_map.bone ok 2fb04d3267e027e5
+@ tests/programs/for_return_fail_try/main.bone ok 28680ad73a61b013
+@ tests/programs/for_source_changed_in_body/main.bone ok 6f412b63438865ae
+@ tests/programs/for_tuple_patterns/main.bone ok 6915c66ecfa73e4b
+@ tests/programs/for_while_mix/main.bone ok 9c5b18b41f6415b6
+@ tests/programs/formatting_commas/commas.bone ok b8a254533e8e1d60
+@ tests/programs/formatting_commas/formatted.bone ok 39230beba15804cf
+@ tests/programs/formatting_commas/imports.bone ok 87a2992372682522
+@ tests/programs/formatting_layout/blank_lines.bone ok 942c9cf5dd8f416b
+@ tests/programs/formatting_layout/final_comment.bone ok 20feb10502d6217e
+@ tests/programs/formatting_layout/formatted.bone ok 4f5e186b1d50e5a3
+@ tests/programs/formatting_layout/indentation.bone ok 337ff10cd9a6a908
+@ tests/programs/formatting_layout/line_ends.bone ok fee5f8a99cfeb0ce
+@ tests/programs/formatting_refused/unclosed_record.bone error
+3:1: error[BONE-PARSE-001]: expected ',' between entries; found end of file
+@ tests/programs/formatting_spacing/formatted.bone ok 689d86f4faf6cc74
+@ tests/programs/formatting_spacing/spaced_angles.bone ok 41f9cb2250c97486
+@ tests/programs/formatting_spacing/spacing.bone ok 92134a8b6c03557f
+@ tests/programs/function_value_inout_and_depth/main.bone ok b6cd1c782409d47b
+@ tests/programs/function_values/main.bone ok 8f000744ef98e08b
+@ tests/programs/function_values_as_data/main.bone ok 0612d8bcb141385c
+@ tests/programs/function_values_rejected/box_of_function.bone ok 5dd10a83e84bed1f
+@ tests/programs/function_values_rejected/called_with_wrong_arity.bone ok 875f227b8d7a9821
+@ tests/programs/function_values_rejected/compared_equal.bone ok b52c79afa391e641
+@ tests/programs/function_values_rejected/compared_not_equal.bone ok ffde33a6252c8b73
+@ tests/programs/function_values_rejected/generic_argument.bone ok f6c90594be6e78d2
+@ tests/programs/function_values_rejected/generic_record_holding_function.bone ok dd18dbf81b6657fc
+@ tests/programs/function_values_rejected/list_of_lambdas.bone ok 7653601e3c65c380
+@ tests/programs/function_values_rejected/option_of_function.bone ok cb94a25773195ae1
+@ tests/programs/function_values_rejected/ordered.bone ok 98fd22343e93a463
+@ tests/programs/function_values_rejected/records_holding_functions_compared.bone ok f3aa8a6ded351e6e
+@ tests/programs/function_values_rejected/tuples_holding_functions_compared.bone ok b3827b94af2cfa84
+@ tests/programs/function_values_rejected/wrong_signature_assigned.bone ok 7959ad8302b8a1f7
+@ tests/programs/generic_function_value_rejected/callback_argument.bone ok ef3f448b78bacdb4
+@ tests/programs/generic_function_value_rejected/let_binding.bone ok b50b4c38dd8be871
+@ tests/programs/generic_function_value_rejected/nested_tuple.bone ok c6cb4556dd7292ed
+@ tests/programs/generic_function_value_rejected/record_field.bone ok 16f2edc044c664e0
+@ tests/programs/generic_function_value_rejected/tuple_element.bone ok a578a910c5b0b274
+@ tests/programs/generic_functions/main.bone ok 554bc5e24839734c
+@ tests/programs/generic_inference_rejected/main.bone ok e5f3fe2048a0408c
+@ tests/programs/generic_option_result/main.bone ok ba904e02ba24f01c
+@ tests/programs/generic_parameters_rejected/capability.bone error
+3:17: error[BONE-PARSE-018]: a capability is not generic; found <
+@ tests/programs/generic_parameters_rejected/default.bone error
+3:14: error[BONE-PARSE-018]: a generic parameter has no default; found =
+@ tests/programs/generic_parameters_rejected/effect_bound.bone error
+7:25: error[BONE-PARSE-018]: an effect-row parameter has no trait bound; found identifier
+@ tests/programs/generic_parameters_rejected/implementation_method.bone error
+8:18: error[BONE-PARSE-018]: an implementation method has no type parameters and no effect-row parameter; found <
+@ tests/programs/generic_parameters_rejected/method_bound.bone error
+8:18: error[BONE-PARSE-018]: a trait method has no type parameters and no effect-row parameter; found <
+@ tests/programs/generic_parameters_rejected/operation.bone error
+4:18: error[BONE-PARSE-018]: a capability operation has no type parameters and no effect-row parameter; found <
+@ tests/programs/generic_parameters_rejected/operation_effect_parameter.bone error
+4:19: error[BONE-PARSE-018]: a capability operation has no type parameters and no effect-row parameter; found <
+@ tests/programs/generic_parameters_rejected/record_bound.bone error
+7:19: error[BONE-PARSE-018]: only a function's type parameter may carry a trait bound; found identifier
+@ tests/programs/generic_parameters_rejected/record_effect_parameter.bone error
+3:20: error[BONE-PARSE-018]: only a function may take an effect-row parameter; found identifier
+@ tests/programs/generic_parameters_rejected/trait.bone error
+3:11: error[BONE-PARSE-018]: a trait is not generic; found <
+@ tests/programs/generic_parameters_rejected/trait_method.bone error
+4:18: error[BONE-PARSE-018]: a trait method has no type parameters and no effect-row parameter; found <
+@ tests/programs/generic_parameters_rejected/two_effect_parameters.bone error
+3:34: error[BONE-PARSE-018]: a function takes at most one effect-row parameter; found identifier
+@ tests/programs/generic_recursion_rejected/effect_polymorphic.bone ok a306ce2795110c29
+@ tests/programs/generic_recursion_rejected/generic.bone ok 7c12f2651f1b43a8
+@ tests/programs/generic_recursion_rejected/mutual.bone ok b91ddcce8145b052
+@ tests/programs/generic_type_inference/main.bone ok e94564e7288491ba
+@ tests/programs/generic_types/main.bone ok de67749035096c1f
+@ tests/programs/generic_values_copy/main.bone ok 723bf9be10c4c029
+@ tests/programs/header_source_in_parentheses/main.bone ok 47b4df9570c3674c
+@ tests/programs/hex_literals/main.bone ok 85eeaf4b14c8a61f
+@corpus tests/programs/independent_errors_rejected/main.bone ok c26131c4a9c33a8b
+@ tests/programs/index_bracket_on_new_line/main.bone ok 17a14e53ce435ae8
+@ tests/programs/index_evaluation_order/main.bone ok 0629d497e02a05ad
+@ tests/programs/index_int64_arithmetic/main.bone ok 397fbed1c84d5133
+@ tests/programs/index_out_of_range/main.bone ok a5501a2781392991
+@ tests/programs/index_places/main.bone ok aaceabdec1918495
+@ tests/programs/index_rejected/append_to_let.bone ok c75fa73075727264
+@ tests/programs/index_rejected/assign_into_call_result.bone ok c7d6d3bfb7aa310e
+@ tests/programs/index_rejected/assign_into_let_record.bone ok ecb41c1160725263
+@ tests/programs/index_rejected/assign_into_literal.bone ok ce310134fe39bf36
+@ tests/programs/index_rejected/assign_through_let.bone ok e2247912fe894307
+@ tests/programs/index_rejected/assign_wrong_element_type.bone ok 4306f876c371125a
+@ tests/programs/index_rejected/bool_index.bone ok 9224c8e61459b4a8
+@ tests/programs/index_rejected/compound_through_parameter.bone ok 9d02a4ed9d0a79bf
+@ tests/programs/index_rejected/element_as_inout.bone ok fc3b63defd349d18
+@ tests/programs/index_rejected/element_field_as_inout.bone ok eeae08fa3386613b
+@ tests/programs/index_rejected/empty_index.bone error
+6:15: error[BONE-PARSE-011]: expected an expression; found ]
+@ tests/programs/index_rejected/index_int.bone ok f23f1c0ab96c565d
+@ tests/programs/index_rejected/index_option.bone ok 3a3aa1ceb43eb02a
+@ tests/programs/index_rejected/index_text.bone ok 471713fb0283894f
+@ tests/programs/index_rejected/index_tuple.bone ok a86372d607c13cb1
+@ tests/programs/index_rejected/nested_element_as_inout.bone ok f3cdf1960f580be2
+@ tests/programs/index_rejected/text_index.bone ok dcc4bb8e84bb5cd2
+@ tests/programs/index_rejected/tuple_index_on_a_list.bone ok 421affd839427c56
+@ tests/programs/index_rejected/two_indexes.bone error
+6:16: error[BONE-PARSE-001]: expected ']' after the index; found ,
+@ tests/programs/index_rhs_changes_the_list/main.bone ok 07faf4352a6e6675
+@ tests/programs/inout_call_marker/main.bone ok bb0ceba87ad8fe25
+@ tests/programs/inout_contracts/main.bone ok 3103a761d2951d14
+@ tests/programs/inout_field_place/main.bone ok 65b6bfbdb1ae8191
+@ tests/programs/inout_in_loop/main.bone ok 624b676abf4339d7
+@ tests/programs/inout_no_writeback_on_failure/main.bone ok f5025c209e756a28
+@ tests/programs/inout_record/main.bone ok 62e9b54e52657c49
+@ tests/programs/inout_scalar/main.bone ok f186c179f44a5999
+@ tests/programs/inout_sibling_reads/main.bone ok 13dcd0d4d45205b8
+@ tests/programs/intrinsic_outside_prelude/known_name.bone ok fbeeb07ce36122bd
+@ tests/programs/intrinsic_outside_prelude/public_in_library.bone ok ad64a3308acba627
+@ tests/programs/intrinsic_outside_prelude/unknown_name.bone ok a22a8e9f0ce3675b
+@ tests/programs/intrinsic_outside_prelude/with_body.bone ok f8bd3c14abcc532f
+@ tests/programs/is_binding/main.bone ok 4b66c757913fbc4b
+@ tests/programs/lambda_basic/main.bone ok 4c37ba9613bbe226
+@ tests/programs/lambda_capture_snapshot/main.bone ok a32683b495b5391f
+@ tests/programs/lambda_captured_callback/main.bone ok 3e2c18324a5adfd3
+@ tests/programs/lambda_cycle_diverge/main.bone ok 2450a2537f1ade41
+@ tests/programs/lambda_effects/main.bone ok a93e9aca2cb19cb1
+@ tests/programs/lambda_in_contract/main.bone ok c4892d3e7b1932fb
+@ tests/programs/lambda_in_member_bodies/main.bone ok 7516c510f4b13dca
+@ tests/programs/lambda_in_member_bodies_rejected/method_cycle.bone ok 130f69d155857a3c
+@ tests/programs/lambda_in_member_bodies_rejected/operation_cycle.bone ok 4f6826796917665f
+@ tests/programs/lambda_in_member_bodies_rejected/predicate_cycle.bone ok 9dd31afdf9682a6f
+@ tests/programs/lambda_in_member_bodies_rejected/requirement_cycle.bone ok 576eaf64fbb45046
+@ tests/programs/lambda_in_member_bodies_rejected/wrapper_capture.bone ok e1c305aee28545b9
+@ tests/programs/lambda_in_operation_measure/main.bone ok 53b80ae985f150ef
+@ tests/programs/lambda_measure_escaped/main.bone ok 2de3ef5086607286
+@ tests/programs/lambda_measure_nested/main.bone ok 1a326e574c280507
+@ tests/programs/lambda_measure_reentry/main.bone ok ca0d2be95b9ca8e2
+@ tests/programs/lambda_nested_and_generic/main.bone ok c6775b9061606529
+@ tests/programs/lambda_recursion_measure/main.bone ok 3ac8e447bfa98bc2
+@ tests/programs/lambda_recursion_nodes/main.bone ok 68b879fe096ad872
+@ tests/programs/lambda_sibling_entry/main.bone ok 75dcb217cf7573e3
+@ tests/programs/let_destructure_capability/main.bone ok 138437d5012ae488
+@ tests/programs/let_destructure_record/main.bone ok cfbe1597fe4d072d
+@ tests/programs/let_destructure_rejected/assign_to_a_tuple.bone ok e8d38e727b1b81aa
+@ tests/programs/let_destructure_rejected/binds_a_capability.bone ok 96095b3096515455
+@ tests/programs/let_destructure_rejected/capability_moved_by_destructuring.bone ok 1f3a2647fb77695c
+@ tests/programs/let_destructure_rejected/names_not_visible_in_the_value.bone ok 6fcde6aefe82c43d
+@ tests/programs/let_destructure_rejected/refutable_literal.bone ok ba905c464faf806a
+@ tests/programs/let_destructure_rejected/refutable_variant.bone ok 7aba86d899710c2a
+@ tests/programs/let_destructure_rejected/repeated_name.bone ok 5d829a4ceeafdd71
+@ tests/programs/let_destructure_rejected/var_with_a_pattern.bone error
+5:5: error[BONE-PARSE-032]: 'var' declares one name; destructure with 'let' and copy the parts into a 'var'
+@ tests/programs/let_destructure_rejected/wrong_arity.bone ok defd21025cb41879
+@ tests/programs/let_destructure_rejected/wrong_record_name.bone ok b8dd399a54dc080e
+@ tests/programs/let_destructure_tuple/main.bone ok 619937735eea17bf
+@ tests/programs/let_else/main.bone ok 71b240aa2244e366
+@ tests/programs/let_else_rejected/else_does_not_leave.bone ok a41ef2ca27ced2d5
+@ tests/programs/let_else_rejected/name_always_matches.bone ok de1ff302864de2a4
+@ tests/programs/let_else_rejected/names_not_visible_in_else.bone ok 30dad62c2c9edbef
+@ tests/programs/let_else_rejected/pattern_always_matches.bone ok 193706e40671a35d
+@ tests/programs/lexer_accepted/literals.bone ok 57c7461e6fcee8c4
+@ tests/programs/lexer_rejected/carriage_return.bone error
+2:1: error[BONE-PARSE-003]: expected a declaration; found }
+@ tests/programs/lexer_rejected/characters.bone error
+4:32: error[BONE-LEX-005]: a character literal holds one character; write a text in double quotes
+7:32: error[BONE-LEX-005]: a character literal holds one character; write a text in double quotes
+10:32: error[BONE-LEX-005]: a character literal holds one character; write a text in double quotes
+13:32: error[BONE-LEX-005]: unterminated character literal
+@ tests/programs/lexer_rejected/comment.bone error
+4:1: error[BONE-LEX-003]: unterminated block comment
+@corpus tests/programs/lexer_rejected/comment_utf8.bone error
+5:45: error[BONE-LEX-001]: invalid source byte 0xe9
+8:50: error[BONE-LEX-001]: invalid source byte 0xed
+13:26: error[BONE-LEX-001]: invalid source byte 0xc3
+14:41: error[BONE-LEX-001]: invalid source byte 0xe2
+@ tests/programs/lexer_rejected/hexadecimal.bone error
+4:32: error[BONE-LEX-004]: malformed hexadecimal literal
+7:32: error[BONE-LEX-004]: malformed hexadecimal literal
+10:32: error[BONE-LEX-004]: malformed hexadecimal literal
+13:32: error[BONE-LEX-004]: malformed hexadecimal literal
+16:32: error[BONE-LEX-004]: malformed hexadecimal literal
+19:32: error[BONE-LEX-004]: malformed hexadecimal literal
+@ tests/programs/lexer_rejected/raw_unterminated.bone error
+4:31: error[BONE-LEX-002]: unterminated raw text literal
+@ tests/programs/lexer_rejected/utf8.bone error
+4:33: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xff is not
+7:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0x80 is not
+10:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xc0 is not
+13:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xed is not
+16:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xe2 is not
+19:32: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xf4 is not
+22:35: error[BONE-LEX-007]: a literal must be well-formed UTF-8; byte 0xff is not
+@ tests/programs/limit_steps/main.bone ok a5e35d119c9abb65
+@ tests/programs/limits_nesting/binding_tests.bone ok db880bf29d55e32a
+@ tests/programs/limits_nesting/chains.bone ok 2c935a0dd99a66d5
+@ tests/programs/limits_nesting/parenthesized.bone ok b7e3a439052a1c75
+@ tests/programs/limits_nesting/within.bone ok 337f605ebd6208f3
+@ tests/programs/list_aliasing_inout/main.bone ok cb9ff5632ef910d6
+@ tests/programs/list_aliasing_loops/main.bone ok 6b463cc3235792a9
+@ tests/programs/list_aliasing_snapshots/main.bone ok 3ff0900c690585da
+@ tests/programs/list_concat_append/main.bone ok e7d88727cb5a3189
+@ tests/programs/list_contracts/main.bone ok dae9dbbf50e24610
+@ tests/programs/list_deep_nesting/main.bone ok 7fd7e2a055f58e56
+@ tests/programs/list_element_kinds/main.bone ok 6a733a5db8eae57c
+@ tests/programs/list_equality/main.bone ok 45f76360ba03fc7d
+@ tests/programs/list_generic_functions/main.bone ok 084d50e86aaa5f84
+@ tests/programs/list_inout_failure/main.bone ok 7c68f7021d0be01b
+@ tests/programs/list_large_build_and_update/main.bone ok c74083ef47aaf092
+@ tests/programs/list_length_get/main.bone ok b4c6b4d4c5747f30
+@ tests/programs/list_literal_inference/main.bone ok f13ee4b7dbf175c4
+@ tests/programs/list_literal_later_element_decides/main.bone ok 686aa2e7f53d0f24
+@ tests/programs/list_matrix/main.bone ok edaa556427207f6a
+@ tests/programs/list_recursion/main.bone ok b91f700e6bde1ecb
+@ tests/programs/list_refined_elements/main.bone ok 200bb6f3729c76d9
+@ tests/programs/list_rejected/append_an_element.bone ok d8383066de23dd04
+@ tests/programs/list_rejected/capability_element.bone ok 2b5084a088da83e2
+@ tests/programs/list_rejected/capability_element_type.bone ok 6603f7b835048c16
+@ tests/programs/list_rejected/compare_different_types.bone ok c053b73432483b80
+@ tests/programs/list_rejected/concat_different_types.bone ok c7e616d061f964c4
+@ tests/programs/list_rejected/element_against_declared_type.bone ok efc52213e163d7fd
+@ tests/programs/list_rejected/element_then_entry.bone error
+5:19: error[BONE-PARSE-029]: a list element cannot be followed by ':'; a map gives every entry as 'key: value'; found :
+@ tests/programs/list_rejected/empty_element.bone error
+5:18: error[BONE-PARSE-011]: expected an expression; found ,
+@ tests/programs/list_rejected/empty_first_element.bone ok 680b4ac11b53c37e
+@ tests/programs/list_rejected/empty_for_source.bone ok 120c9b5cc6991a19
+@ tests/programs/list_rejected/empty_list_for_map.bone ok 27542d8adf921920
+@ tests/programs/list_rejected/empty_map_for_list.bone ok 932a03256a9d3a19
+@ tests/programs/list_rejected/empty_without_type.bone ok a1c57f960257c9de
+@ tests/programs/list_rejected/entry_returns_a_list.bone ok 1491c78aab8e7407
+@ tests/programs/list_rejected/entry_then_element.bone error
+5:21: error[BONE-PARSE-029]: expected ':' and a value after the key of a map entry; found ]
+@ tests/programs/list_rejected/function_element.bone ok 9c31a29fafd343a2
+@ tests/programs/list_rejected/function_element_type.bone ok 6e7e03c10dd78bba
+@ tests/programs/list_rejected/get_as_a_value.bone ok 67a37dd27cac925a
+@ tests/programs/list_rejected/length_as_a_method.bone ok 210360d899e41328
+@ tests/programs/list_rejected/length_as_a_value.bone ok 24f0a193f0ace777
+@ tests/programs/list_rejected/list_as_record.bone ok 5f0eea7fe2f25dbd
+@ tests/programs/list_rejected/list_pattern.bone error
+6:9: error[BONE-PARSE-016]: expected a match pattern; found [
+@ tests/programs/list_rejected/list_record_pattern.bone ok b2310f94d72abb4b
+@ tests/programs/list_rejected/list_where_int_expected.bone ok 99409a1f706a9f63
+@ tests/programs/list_rejected/mixed_elements.bone ok b0686fd55ecafd6b
+@ tests/programs/list_rejected/none_first.bone ok e7974b4a8d221a14
+@ tests/programs/list_rejected/ordering.bone ok 425ff2ee645ee898
+@ tests/programs/list_rejected/record_holding_a_function.bone ok 3022d7f6684d4745
+@ tests/programs/list_rejected/unclosed_literal.bone error
+6:5: error[BONE-PARSE-001]: expected ',' or ']' after a list element; found return
+@ tests/programs/list_rejected/wrong_type_argument_count.bone ok c586b27f9b3400f7
+@ tests/programs/list_shadowed_names/keyword_like_locals.bone ok 430a6be5f45afb47
+@ tests/programs/list_shadowed_names/keyword_like_loop_names.bone ok 53b7be7e88a8b0eb
+@ tests/programs/list_shadowed_names/own_length.bone ok 2ff84b22b9a0169b
+@ tests/programs/list_shadowed_names/own_length_on_list.bone ok 3acb9cf4481026d6
+@ tests/programs/list_shadowed_names/own_list_type.bone ok e0af9e2a83eb197f
+@ tests/programs/list_slice/main.bone ok c440362fac96454d
+@ tests/programs/list_slice_contract/main.bone ok ce295bbc42284dbe
+@ tests/programs/list_sort_in_place/main.bone ok 47d1b1d56b66badc
+@ tests/programs/list_stack_calculator/main.bone ok fe704af7865b7bc4
+@ tests/programs/list_value_semantics_calls/main.bone ok 05e3cf12c2c3ea25
+@ tests/programs/list_value_semantics_locals/main.bone ok 7e4ddca1b877ddde
+@ tests/programs/list_value_semantics_nested/main.bone ok c19cde2486cd773b
+@ tests/programs/list_wrapped_in_types/main.bone ok c90a51d1c0fcd620
+@ tests/programs/literal_characters/main.bone ok d1934488e29c5cf8
+@ tests/programs/literal_characters_rejected/compared_with_text.bone ok 7930ec302fc49cbb
+@ tests/programs/literal_characters_rejected/empty.bone error
+4:17: error[BONE-LEX-005]: a character literal holds one character; write a text in double quotes
+@ tests/programs/literal_characters_rejected/matched_against_text.bone ok 5deecb29a69cb268
+@ tests/programs/literal_characters_rejected/non_ascii_byte.bone ok 74879938b58fec59
+@ tests/programs/literal_characters_rejected/nul_escape.bone error
+4:18: error[BONE-LEX-003]: unknown escape; the escapes are \n, \r, \t, \\, \", \' and \u{h}
+@ tests/programs/literal_characters_rejected/quote_unescaped.bone error
+4:17: error[BONE-LEX-005]: a character literal holds one character; write a text in double quotes
+@ tests/programs/literal_characters_rejected/surrogate.bone error
+4:18: error[BONE-LEX-006]: a \u escape is \u{h} with one to six hexadecimal digits naming a Unicode scalar value
+@ tests/programs/literal_characters_rejected/two_characters.bone error
+4:17: error[BONE-LEX-005]: a character literal holds one character; write a text in double quotes
+@ tests/programs/literal_characters_rejected/unterminated.bone error
+4:17: error[BONE-LEX-005]: unterminated character literal
+@ tests/programs/literal_patterns/main.bone ok 62f4efc93e884086
+@ tests/programs/literal_text_escapes/main.bone ok 6f32c6959baff9d0
+@ tests/programs/literal_text_escapes_rejected/above_unicode.bone error
+4:13: error[BONE-LEX-006]: a \u escape is \u{h} with one to six hexadecimal digits naming a Unicode scalar value
+@ tests/programs/literal_text_escapes_rejected/bad_escape.bone error
+4:14: error[BONE-LEX-003]: unknown escape; the escapes are \n, \r, \t, \\, \", \' and \u{h}
+@ tests/programs/literal_text_escapes_rejected/no_braces.bone error
+4:13: error[BONE-LEX-006]: a \u escape is \u{h} with one to six hexadecimal digits naming a Unicode scalar value
+@ tests/programs/literal_text_escapes_rejected/no_digits.bone error
+4:14: error[BONE-LEX-006]: a \u escape is \u{h} with one to six hexadecimal digits naming a Unicode scalar value
+@ tests/programs/literal_text_escapes_rejected/surrogate.bone error
+4:19: error[BONE-LEX-006]: a \u escape is \u{h} with one to six hexadecimal digits naming a Unicode scalar value
+@ tests/programs/literal_text_escapes_rejected/too_many_digits.bone error
+4:13: error[BONE-LEX-006]: a \u escape is \u{h} with one to six hexadecimal digits naming a Unicode scalar value
+@ tests/programs/literal_text_raw/crlf.bone ok d73d1c2997e402e5
+@ tests/programs/literal_text_raw/main.bone ok b728445a7efff61d
+@ tests/programs/literal_text_raw_rejected/annotation.bone error
+3:9: error[BONE-PARSE-001]: an annotation argument is a text in double quotes, not a raw text; found text
+@ tests/programs/literal_text_raw_rejected/long_delimiter.bone error
+4:12: error[BONE-LEX-002]: a raw text literal begins with R", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('
+@ tests/programs/literal_text_raw_rejected/no_parenthesis.bone error
+4:12: error[BONE-LEX-002]: a raw text literal begins with R", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('
+@ tests/programs/literal_text_raw_rejected/space_in_delimiter.bone error
+4:12: error[BONE-LEX-002]: a raw text literal begins with R", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('
+@ tests/programs/literal_text_raw_rejected/unterminated.bone error
+4:12: error[BONE-LEX-002]: unterminated raw text literal
+@ tests/programs/loop_clauses/main.bone ok 5336052c5db2a0f0
+@ tests/programs/lowering_accepted/main.bone ok 472d293bf8c6f852
+@ tests/programs/lowering_rejected/ambiguous.bone ok 720f567bc3ed9dd9
+@ tests/programs/lowering_rejected/branch_move.bone ok 1697aaca4915973d
+@ tests/programs/lowering_rejected/field_moves_parent.bone ok 38091ab1bb23f204
+@ tests/programs/lowering_rejected/field_moves_sibling.bone ok 6e2aaf65d4866ac3
+@ tests/programs/lowering_rejected/guard_move_false.bone ok 7cb18ada50dc488c
+@ tests/programs/lowering_rejected/guard_move_true.bone ok 2fd27eb4c36ed488
+@ tests/programs/lowering_rejected/loop_restore.bone ok c97784ff93049153
+@ tests/programs/lowering_rejected/match_move.bone ok c6f15f05d2c95d5b
+@ tests/programs/lowering_rejected/moved_not_reassigned.bone ok 4a7e102a5abf3207
+@ tests/programs/lowering_rejected/prefix_loan.bone ok 92ddbbb280dda2a5
+@ tests/programs/lowering_rejected/same_element.bone ok 0c40ce53bef52b8d
+@ tests/programs/lowering_rejected/short_move.bone ok 45562c741510e8aa
+@ tests/programs/lowering_rejected/tuple_partial.bone ok 230ac386a9cb4f8c
+@corpus tests/programs/manifest_utf8_rejected/cut_off/main.bone ok 2ba1a001910b393f
+@corpus tests/programs/manifest_utf8_rejected/dependency/main.bone ok 2ba1a001910b393f
+@corpus tests/programs/manifest_utf8_rejected/directory/main.bone ok 2ba1a001910b393f
+@corpus tests/programs/manifest_utf8_rejected/lib/lib.bone ok f04510c6a2b844ed
+@corpus tests/programs/manifest_utf8_rejected/main.bone ok e968d7f1c2ef73ef
+@corpus tests/programs/manifest_utf8_rejected/nul/main.bone ok 2ba1a001910b393f
+@corpus tests/programs/manifest_utf8_rejected/well_formed/main.bone ok 2ba1a001910b393f
+@corpus tests/programs/manifest_utf8_rejected/within/main.bone ok 2ba1a001910b393f
+@ tests/programs/map_assignment_evaluation_order/main.bone ok 086c0ba01ec58679
+@ tests/programs/map_duplicate_keys_in_literal/main.bone ok 6f2b87989ffbe79b
+@ tests/programs/map_equality/main.bone ok 670ba844af81894c
+@ tests/programs/map_for_loop/main.bone ok bdc41574054853b6
+@ tests/programs/map_generic_functions/main.bone ok d6165bafeb5ed9b7
+@ tests/programs/map_get_remove_length_keys/main.bone ok 8a9405b709576df7
+@ tests/programs/map_hashed_many_entries/main.bone ok 6870725449378c72
+@ tests/programs/map_in_contracts/main.bone ok 7f8ecca36739ac6d
+@ tests/programs/map_index_assign/main.bone ok 922f42d9aa25c0d1
+@ tests/programs/map_index_read/main.bone ok aa2f2af76db93d07
+@ tests/programs/map_insertion_order/main.bone ok 1a4c068e9b03f948
+@ tests/programs/map_key_types/main.bone ok 15e7617f89e634e3
+@ tests/programs/map_large_build_and_update/main.bone ok 22f9d42ade00b709
+@ tests/programs/map_literal_evaluation_order/main.bone ok aabedb2d13c71515
+@ tests/programs/map_literals_and_empty/main.bone ok db1425b8f3e265ff
+@ tests/programs/map_many_entries/main.bone ok 246219ef9a51c046
+@ tests/programs/map_nested_collections/main.bone ok 16282ffe7c03197b
+@ tests/programs/map_rejected/assign_to_let_map.bone ok 78e3e763ff352aea
+@ tests/programs/map_rejected/assign_to_loop_value.bone ok e0ce92ab0d0c5321
+@ tests/programs/map_rejected/assign_to_parameter_map.bone ok 2f16321eba0747a3
+@ tests/programs/map_rejected/capability_key.bone ok ffa88d01f7454185
+@ tests/programs/map_rejected/capability_value.bone ok a8951266cc7d9065
+@ tests/programs/map_rejected/compound_assign_to_let_map.bone ok 8899d6913c7fb708
+@ tests/programs/map_rejected/empty_as_generic_argument.bone ok cdcc30548908e6aa
+@ tests/programs/map_rejected/empty_list_where_map_expected.bone ok c8ad48beaf73975a
+@ tests/programs/map_rejected/empty_map_where_list_expected.bone ok b352f781cc5dcc5a
+@ tests/programs/map_rejected/empty_without_context.bone ok d8532aade29e7a14
+@ tests/programs/map_rejected/entry_as_inout_argument.bone ok 323bd8166c0936d5
+@ tests/programs/map_rejected/entry_then_list_element.bone error
+5:21: error[BONE-PARSE-029]: expected ':' and a value after the key of a map entry; found ]
+@ tests/programs/map_rejected/for_one_name_over_map.bone ok e01e35cbb57083d5
+@ tests/programs/map_rejected/for_pair_over_list.bone ok 55d51b0a489f8491
+@ tests/programs/map_rejected/function_key.bone ok 5ec24a3c9cc81463
+@ tests/programs/map_rejected/function_value.bone ok 980ac482d8bba42c
+@ tests/programs/map_rejected/indexing_a_record.bone ok a2703f9e9fb1106e
+@ tests/programs/map_rejected/list_element_then_entry.bone error
+5:18: error[BONE-PARSE-029]: a list element cannot be followed by ':'; a map gives every entry as 'key: value'; found :
+@ tests/programs/map_rejected/map_record_pattern.bone ok fbfdbb338a81893b
+@ tests/programs/map_rejected/map_written_as_record.bone ok c803c6b1eecbd9af
+@ tests/programs/map_rejected/maps_added.bone ok f7e3303b9ca03777
+@ tests/programs/map_rejected/maps_appended.bone ok a4a602fd15d86a57
+@ tests/programs/map_rejected/maps_ordered.bone ok 5d67ed205cb21ed4
+@ tests/programs/map_rejected/mixed_key_types.bone ok 893359ec9b156f51
+@ tests/programs/map_rejected/mixed_value_types.bone ok 580a537275b3fd3e
+@ tests/programs/map_rejected/quantifier_one_name_over_map.bone ok b77400363ce1b797
+@ tests/programs/map_rejected/wrong_key_type.bone ok 6b222bc3a1a11cb6
+@ tests/programs/map_value_semantics_calls/main.bone ok c37772c0f29a1e7b
+@ tests/programs/map_value_semantics_holders/main.bone ok 3cd1aa926adee507
+@ tests/programs/map_value_semantics_inout_and_old/main.bone ok b668ba5f0de0524b
+@ tests/programs/map_value_semantics_recursion_and_loops/main.bone ok f09c41e2393de810
+@ tests/programs/map_value_semantics_wrappers_and_function_values/main.bone ok 1d5e993df7319040
+@ tests/programs/map_word_count/main.bone ok a805f2144e74190e
+@ tests/programs/match_as_statement_with_control_flow/main.bone ok 1845fc5e3e80c090
+@ tests/programs/match_bool_and_tuple_patterns/main.bone ok 48033f816fb5cd20
+@ tests/programs/match_guard_evaluation_failure/main.bone ok 2ce3a95da013a5cd
+@ tests/programs/match_guards/main.bone ok 2e3c1ff2e9f0df8a
+@ tests/programs/match_record_patterns/main.bone ok e4245936d6479d81
+@ tests/programs/match_scrutinee_evaluated_once/main.bone ok ba6339cd5f293788
+@ tests/programs/match_wildcard_and_binding/main.bone ok de8a0cca3df7c402
+@ tests/programs/memory_binding_tests/main.bone ok d3094f64cff7c332
+@corpus tests/programs/memory_borrowed_names/main.bone ok 5d29b6422739239b
+@ tests/programs/memory_deep_release/main.bone ok 1ce35607f41fedbd
+@ tests/programs/memory_growth/main.bone ok 719e7ad4b1f51ce4
+@ tests/programs/memory_inout_append/main.bone ok f4de8357c50c1802
+@ tests/programs/memory_last_use/main.bone ok ec4698601d880ab5
+@ tests/programs/memory_list_churn/main.bone ok ba7f595d20c7d972
+@ tests/programs/memory_loop_rebinding/main.bone ok 5967314752d0d138
+@ tests/programs/memory_map_remove_churn/main.bone ok 810a28ab15f67356
+@corpus tests/programs/memory_record_order/main.bone ok fc2d09472868b7ac
+@ tests/programs/memory_recover_churn/main.bone ok 16fdf1c931f62291
+@ tests/programs/memory_shared_survives/main.bone ok bff0a9360c8d2b76
+@ tests/programs/memory_text_churn/main.bone ok 654127d32b6fc921
+@ tests/programs/method_contracts/main.bone ok 8b18bfb842bd96dd
+@ tests/programs/module_grouped_imports/account.bone ok 6d2a997786c10e8f
+@ tests/programs/module_grouped_imports/main.bone ok d45222858ea93a68
+@ tests/programs/module_grouped_imports/teller.bone ok 7da81bc26774c5b2
+@ tests/programs/module_unimported_names/bounds/main.bone ok eab99c7d5291d9c3
+@ tests/programs/module_unimported_names/bounds/shapes.bone ok 8e93a31ecfcd1756
+@ tests/programs/module_unimported_names/declared/main.bone ok 1cfe64badffdbdb9
+@ tests/programs/module_unimported_names/declared/shapes.bone ok 692d6a92e8d9f486
+@ tests/programs/module_unimported_names/expression/main.bone ok 2357393163eb22f8
+@ tests/programs/module_unimported_names/expression/shapes.bone ok a0e4a1843cffefa8
+@ tests/programs/module_unimported_names/hidden/main.bone ok 7dc16e04a9994504
+@ tests/programs/module_unimported_names/hidden/shapes.bone ok 7e9cb9a103355f47
+@ tests/programs/names_imports/accepted/main.bone ok 0d4b1f850c1a07a0
+@ tests/programs/names_imports/accepted/types.bone ok 51c870953ab9ce71
+@ tests/programs/names_rejected/bindings.bone ok 85558880599e4445
+@ tests/programs/names_rejected/depth.bone ok bdfd0ecfeb3eb35c
+@ tests/programs/names_rejected/exact_module/alpha.bone ok ac624aa99d2472eb
+@ tests/programs/names_rejected/exact_module/main.bone ok 40f5d245ce78fb4f
+@ tests/programs/names_rejected/main.bone ok 59c4c739edd84660
+@ tests/programs/names_rejected/primitive_names.bone ok 0849a3ccc15de0eb
+@ tests/programs/newline_before_paren_and_brace/main.bone ok 0a18e2efc34c55cc
+@ tests/programs/option_builtins_removed/main.bone ok f294ea4fbff231ee
+@ tests/programs/option_match/main.bone ok 23b719589cc6164d
+@ tests/programs/option_propagation/main.bone ok 5bfd9172307d5899
+@ tests/programs/option_values/main.bone ok 7f89bcd58245a496
+@ tests/programs/or_patterns/main.bone ok fcef1fd00b99b2eb
+@ tests/programs/or_patterns_recursive_enum/main.bone ok dfeec3f4a2ffd58e
+@ tests/programs/or_patterns_rejected/alternatives_in_a_fails_line.bone error
+10:12: error[BONE-PARSE-016]: a fails line is one pattern without alternatives; write one line for each alternative; found |
+@ tests/programs/or_patterns_rejected/different_names.bone ok 88088f0b91afa3ce
+@ tests/programs/or_patterns_rejected/different_types.bone ok 8331db9bfd152aae
+@ tests/programs/or_patterns_rejected/double_bar.bone error
+11:13: error[BONE-PARSE-016]: '||' is not a pattern; separate alternatives with '|'; found ||
+@ tests/programs/or_patterns_rejected/not_exhaustive.bone ok 1540ec1346be4b60
+@ tests/programs/or_patterns_rejected/recover_across_error_types.bone ok b67b43025ec99c45
+@ tests/programs/or_patterns_rejected/recover_type_name_alternative.bone ok 96721e8bb8d156e5
+@ tests/programs/or_patterns_rejected/recursive_not_exhaustive.bone ok 6355e04580f2e3f4
+@ tests/programs/or_patterns_rejected/recursive_unreachable.bone ok 975f6eb76204771d
+@ tests/programs/or_patterns_rejected/unreachable_alternative.bone ok c179ae9ccd49abe8
+@ tests/programs/or_patterns_rejected/unreachable_nested_alternative.bone ok 816874c232b5365a
+@ tests/programs/order_aggregate_construction/main.bone ok f41dc33e9c9142c2
+@ tests/programs/order_arguments_before_callee_contract/main.bone ok 6125f6f1ee028303
+@ tests/programs/order_binary_failure_kinds/main.bone ok 2fd561f348132ce2
+@ tests/programs/order_binary_left_before_right/main.bone ok d00fc81bccc399c3
+@ tests/programs/order_call_arguments/main.bone ok 4a568adb0897afa8
+@ tests/programs/order_compound_reads_target_first/main.bone ok 3c3f2e6554e1d14c
+@ tests/programs/order_condition_before_branches/main.bone ok 8e6074e6781f2caf
+@ tests/programs/order_named_arguments/main.bone ok 52a90350d75d9db7
+@ tests/programs/order_named_arguments/reordered.bone ok c83f0b7998cd5a88
+@ tests/programs/ownership_deep_tuple/main.bone ok 4177742b9ccb307b
+@ tests/programs/ownership_rejected/argument_assigns_loaned.bone ok 4ee5a1f785e13516
+@ tests/programs/ownership_rejected/borrow_as_inout.bone ok df6bc9fb1be81075
+@ tests/programs/ownership_rejected/capture_as_inout.bone ok ec5675e91eb2385d
+@ tests/programs/ownership_rejected/dropped_values.bone ok 52df128bc14a7bef
+@corpus tests/programs/ownership_rejected/each_error.bone ok a962a60bddd70789
+@ tests/programs/ownership_rejected/holder_moved.bone ok b5b3f8a36afa5b93
+@ tests/programs/ownership_rejected/inout_and_borrow.bone ok a0cda273cabc81f1
+@ tests/programs/ownership_rejected/inout_receiver_temporary.bone ok 4f900a2d3b59dfc6
+@ tests/programs/ownership_rejected/inout_temporary.bone ok 1e9f902f8ef929bb
+@ tests/programs/ownership_rejected/let_as_inout.bone ok dd161ef1c6b8614b
+@ tests/programs/ownership_rejected/moved_before_break.bone ok 020483b4216d7569
+@ tests/programs/ownership_rejected/moved_from_inout.bone ok 873019f8ea1edc05
+@ tests/programs/ownership_rejected/moved_in_arm.bone ok 495eafe1a1b698d3
+@ tests/programs/ownership_rejected/moved_in_binding_test.bone ok f08518b4bb96f6cd
+@ tests/programs/ownership_rejected/moved_in_condition.bone ok d6a25781d80714ce
+@ tests/programs/ownership_rejected/moved_in_guard.bone ok fd6502ffc47fce77
+@ tests/programs/ownership_rejected/moved_in_one_branch.bone ok dcbf958288af36c9
+@ tests/programs/ownership_rejected/moved_in_recover.bone ok 385070b7ff54fdd9
+@ tests/programs/ownership_rejected/moved_in_while.bone ok d10bf96bbfb4cb87
+@ tests/programs/ownership_rejected/moved_while_borrowed.bone ok e3b8617387318d9f
+@ tests/programs/ownership_rejected/overlapping_inout.bone ok 64f4854ab319ff0b
+@ tests/programs/ownership_rejected/parameter_as_inout.bone ok fbb1397d8959a4ae
+@ tests/programs/ownership_rejected/pattern_as_inout.bone ok 2100d47594c75c45
+@ tests/programs/package_dependencies/coin.bone ok bbea3a5bf89c62e3
+@ tests/programs/package_dependencies/ledger/book.bone ok 78a9472d01e49697
+@ tests/programs/package_dependencies/main.bone ok 349535f261b5b4ae
+@ tests/programs/package_dependencies/money/coin.bone ok 3cf09ba8a60b6dfc
+@ tests/programs/packages_directory/interfaces/display.bone ok b5d9b7f356b3b579
+@ tests/programs/packages_directory/main.bone ok 58fbc358accdd865
+@ tests/programs/packages_directory/models/core.bone ok fa407bedd8a25886
+@ tests/programs/packages_directory/models/create.bone ok 86d9c68247682e30
+@ tests/programs/packages_directory/models/display.bone ok cc4884cda6eeaaf6
+@ tests/programs/packages_directory/rules/numbers.bone ok 7ce576b0daaff744
+@ tests/programs/packages_directory/services/read.bone ok 9d4a6636b708ce8f
+@ tests/programs/parameter_contract_sees_entry_value/main.bone ok 33500a0fad70b184
+@ tests/programs/parenthesized_references/main.bone ok 736eb9396eb139fb
+@ tests/programs/parenthesized_references_rejected/arm.bone ok d88a562aa1f57185
+@ tests/programs/parenthesized_references_rejected/unresolved.bone ok 73921d54e447b388
+@ tests/programs/parenthesized_spans/main.bone ok 34c6dff03e9eb4c8
+@ tests/programs/predicate_statements/checked_in_a_contract.bone ok 349118f01544ede7
+@ tests/programs/predicate_statements/in_a_contract.bone error
+10:29: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found return
+46:21: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found for
+52:18: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found loop
+61:21: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found while
+@ tests/programs/predicate_statements/in_a_guard.bone error
+17:28: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found return
+@ tests/programs/predicate_statements/in_a_loop.bone error
+10:20: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found return
+@ tests/programs/predicate_statements/in_a_quantifier.bone error
+11:24: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found return
+@ tests/programs/predicate_statements/lambdas_accepted.bone ok 587e40b13e66546b
+@ tests/programs/prelude_functions_not_values/length_assigned.bone ok a7f1ee9a02596be8
+@ tests/programs/prelude_functions_not_values/length_bound.bone ok 10e4cff9d152ea2a
+@ tests/programs/prelude_functions_not_values/length_passed.bone ok a3c6ad7d79df6219
+@ tests/programs/prelude_functions_not_values/length_stored.bone ok 4b86de0fee444e82
+@ tests/programs/prelude_functions_not_values/to_int_bound.bone ok 6d719350d261b88f
+@ tests/programs/prelude_functions_not_values/to_text_bound.bone ok 9a670ac92fea949e
+@ tests/programs/prelude_functions_not_values/wrapped_is_a_value.bone ok ea3d00ac89a5083e
+@ tests/programs/prelude_functions_on_each_type/main.bone ok 8fa539d568e93096
+@ tests/programs/prelude_functions_rejected_arguments/get_from_integer.bone ok 89c5eba41adbb6a7
+@ tests/programs/prelude_functions_rejected_arguments/get_from_record.bone ok ad501b8c88c65d7c
+@ tests/programs/prelude_functions_rejected_arguments/get_from_text.bone ok dfa645b8838c8896
+@ tests/programs/prelude_functions_rejected_arguments/get_value_passed.bone ok e438c0269d4ecb67
+@ tests/programs/prelude_functions_rejected_arguments/keys_of_list.bone ok fca98ca445a26819
+@ tests/programs/prelude_functions_rejected_arguments/length_as_typed_value.bone ok 63809d933b19b4f2
+@ tests/programs/prelude_functions_rejected_arguments/length_of_function.bone ok ef810f61a1c204eb
+@ tests/programs/prelude_functions_rejected_arguments/length_of_integer.bone ok 4904fb65bad3b50f
+@ tests/programs/prelude_functions_rejected_arguments/length_of_option.bone ok e580dd3957178f80
+@ tests/programs/prelude_functions_rejected_arguments/length_of_record.bone ok 8ab1819e14528851
+@ tests/programs/prelude_functions_rejected_arguments/length_of_tuple.bone ok 5209a3464fafd6b8
+@ tests/programs/prelude_functions_rejected_arguments/length_value_bound.bone ok b29049307d16ea2c
+@ tests/programs/prelude_functions_rejected_arguments/length_with_two_arguments.bone ok 8d32c9b5bb4585c8
+@ tests/programs/prelude_functions_rejected_arguments/remove_from_list.bone ok 0e26fc74748204e7
+@ tests/programs/prelude_functions_rejected_arguments/remove_value_bound.bone ok 6b6a02177410aa05
+@ tests/programs/prelude_int_helpers/main.bone ok dcb30baab8a61c09
+@ tests/programs/prelude_int_helpers/shadow.bone ok 11c97fb93ff90e46
+@ tests/programs/prelude_list_functions/main.bone ok d2345e0760b5d74d
+@ tests/programs/prelude_local_names_shadow/call_before_variable_named_length.bone ok c122d2e3c4465500
+@ tests/programs/prelude_local_names_shadow/list_variable_named_length_indexed.bone ok 07e66efde4ad15e1
+@ tests/programs/prelude_local_names_shadow/loop_variable_named_keys.bone ok c835caeaae2d2d87
+@ tests/programs/prelude_local_names_shadow/loop_variable_named_keys_then_called.bone ok e68de969382fda31
+@ tests/programs/prelude_local_names_shadow/parameter_named_get.bone ok 81c411f3d2fa73ae
+@ tests/programs/prelude_local_names_shadow/parameter_named_get_then_called.bone ok 5e33ab5ed633da1a
+@ tests/programs/prelude_local_names_shadow/shadow_ends_with_its_block.bone ok bbec8bb000c90216
+@ tests/programs/prelude_local_names_shadow/shadow_only_inside_block.bone ok 7387590ecdfef94e
+@ tests/programs/prelude_local_names_shadow/variable_named_length.bone ok a373a88e2eef19b9
+@ tests/programs/prelude_local_names_shadow/variable_named_length_then_called.bone ok a2168d0fc6672a60
+@ tests/programs/prelude_module_reserved/main.bone ok 888006184248e0e9
+@ tests/programs/prelude_option_shadowed/main.bone ok 4b1e6c87c19051e6
+@ tests/programs/prelude_own_declarations_win/own_console.bone ok fac5e31463a0895d
+@ tests/programs/prelude_own_declarations_win/own_generic_length.bone ok 5fbd7d962b3147d6
+@ tests/programs/prelude_own_declarations_win/own_get.bone ok 77877ea1f674ca5e
+@ tests/programs/prelude_own_declarations_win/own_keys.bone ok 8471f3883123cdaa
+@ tests/programs/prelude_own_declarations_win/own_length.bone ok 8c8062d25db705be
+@ tests/programs/prelude_own_declarations_win/own_length_hides_prelude_overloads.bone ok f094211f930c8a04
+@ tests/programs/prelude_own_declarations_win/own_list_type.bone ok be1566b386173bfa
+@ tests/programs/prelude_own_declarations_win/own_list_type_in_annotation.bone ok f1bbd567be5c2349
+@ tests/programs/prelude_own_declarations_win/own_map_type.bone ok e3f6a1456425cc32
+@ tests/programs/prelude_own_declarations_win/own_option_record.bone ok 43a1bbe44a3999e3
+@ tests/programs/prelude_own_declarations_win/own_remove.bone ok 48aa515eba4ceedf
+@ tests/programs/prelude_runtime_error_location/main.bone ok 48e97aa843938ec8
+@ tests/programs/projection_of_temporaries/main.bone ok 6441ae75f11c277a
+@ tests/programs/propagation_inside_expressions/main.bone ok e9cb3b2e7f403ca7
+@ tests/programs/quantifier_bytes/main.bone ok 16d47cfc74f5c71a
+@ tests/programs/quantifier_empty_sources/main.bone ok 506e7ec7aa9c968a
+@ tests/programs/quantifier_ensures_with_old/main.bone ok 4af5fb06e5d24ba4
+@ tests/programs/quantifier_in_conditions_and_values/main.bone ok 1852de1f08749568
+@ tests/programs/quantifier_in_fails_guards/main.bone ok ac349dafc2febcd6
+@ tests/programs/quantifier_in_refinement/main.bone ok a920dd2ac21ae811
+@ tests/programs/quantifier_in_requires_and_ensures/main.bone ok 848531317f44b44a
+@ tests/programs/quantifier_lambda_body/main.bone ok eb811946035b746f
+@ tests/programs/quantifier_nested/main.bone ok 155e6824bf471f7f
+@ tests/programs/quantifier_over_lists_maps_ranges/main.bone ok aa912187e00c04da
+@ tests/programs/quantifier_reads_enclosing_names/main.bone ok d267ec3b22f06f7d
+@ tests/programs/quantifier_rejected/all_body_not_bool.bone ok 73845ed1a3d384bc
+@ tests/programs/quantifier_rejected/assignment.bone ok 7f2aa5159738b982
+@ tests/programs/quantifier_rejected/break_inside.bone error
+8:39: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found break
+@ tests/programs/quantifier_rejected/compound_assignment.bone ok 8f54b352b2495b3f
+@ tests/programs/quantifier_rejected/count_body_not_bool.bone ok 0ca385fa75acc014
+@ tests/programs/quantifier_rejected/effectful_call.bone ok c6e79bf2bebdbb4a
+@ tests/programs/quantifier_rejected/fail_inside.bone error
+9:37: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found fail
+@ tests/programs/quantifier_rejected/failing_call.bone ok 948fd66cd204b16d
+@ tests/programs/quantifier_rejected/failing_call_recovered_inside.bone ok 6be0c74702cf0919
+@ tests/programs/quantifier_rejected/failing_call_with_try.bone ok 7b9bac0f13e22335
+@ tests/programs/quantifier_rejected/for_inside.bone error
+7:9: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found for
+@ tests/programs/quantifier_rejected/header_missing_body.bone error
+7:1: error[BONE-PARSE-001]: expected a block; found }
+@ tests/programs/quantifier_rejected/header_missing_in.bone error
+6:18: error[BONE-PARSE-001]: expected a newline between statements; found identifier
+@ tests/programs/quantifier_rejected/header_pair_without_comma.bone error
+5:21: error[BONE-PARSE-001]: expected ',' between tuple pattern elements; found identifier
+@ tests/programs/quantifier_rejected/inout_argument_call.bone ok 3bef1cae1b7c4348
+@ tests/programs/quantifier_rejected/list_named_as_pair.bone ok 2683a3379133ce1e
+@ tests/programs/quantifier_rejected/map_named_once.bone ok e52a4c3b6a682596
+@ tests/programs/quantifier_rejected/nested_statements.bone error
+9:24: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found return
+@ tests/programs/quantifier_rejected/old_of_bound_map_value.bone ok 8bca52b61901c4ad
+@ tests/programs/quantifier_rejected/old_of_bound_name.bone ok 5f7d8fc9922c7e1e
+@ tests/programs/quantifier_rejected/panic_inside.bone error
+6:37: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found panic
+@ tests/programs/quantifier_rejected/range_bound_not_int.bone ok 3bf6d51e55857c08
+@ tests/programs/quantifier_rejected/range_named_as_pair.bone ok e2119cf0cddebb77
+@ tests/programs/quantifier_rejected/range_outside_quantifier.bone error
+5:15: error[BONE-PARSE-011]: expected an expression; found ..
+@ tests/programs/quantifier_rejected/return_inside.bone error
+6:37: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found return
+@ tests/programs/quantifier_rejected/source_is_a_function.bone ok 1250549c931d7baa
+@ tests/programs/quantifier_rejected/source_is_a_tuple.bone ok b6a8e5995d9982d2
+@ tests/programs/quantifier_rejected/source_is_an_integer.bone ok c5c2452545533fd6
+@ tests/programs/quantifier_rejected/source_is_an_option.bone ok f69c7b855160cf81
+@ tests/programs/quantifier_rejected/source_is_text.bone ok 67d6454c55e99f52
+@ tests/programs/quantifier_rejected/sum_body_not_int.bone ok 19af9118df930e1f
+@ tests/programs/quantifier_rejected/sum_body_text.bone ok 926eae50d3984b41
+@ tests/programs/quantifier_rejected/var_binding.bone ok c0e45fb90456e884
+@ tests/programs/quantifier_rejected/while_inside.bone error
+7:9: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found while
+@ tests/programs/quantifier_short_circuit/main.bone ok 753b32f95bda05c4
+@ tests/programs/quantifier_sorted_insert/main.bone ok 7f2e5d022c68c25d
+@ tests/programs/quantifier_sum_overflow/main.bone ok 3563da62c16afbeb
+@ tests/programs/quantifier_visit_order/main.bone ok 4d2009832de9963a
+@ tests/programs/quantifier_words_are_ordinary_names/main.bone ok 47f075c5861c6d59
+@ tests/programs/range_patterns/main.bone ok abcf6af863b9e243
+@ tests/programs/range_patterns_closed/main.bone ok 41d0a8ab67a2201e
+@ tests/programs/range_patterns_rejected/bound_not_a_literal.bone error
+5:14: error[BONE-PARSE-016]: a range bound is an Int64 literal; found identifier
+@ tests/programs/range_patterns_rejected/bound_out_of_range.bone ok 2fea318aa6a5d4d8
+@ tests/programs/range_patterns_rejected/character_half_open.bone error
+5:13: error[BONE-PARSE-016]: a range written with '..' leaves out its high bound; write '..=' to include a character bound
+@ tests/programs/range_patterns_rejected/closed_for.bone error
+5:16: error[BONE-PARSE-030]: a range to go through is written 'low .. high'; '..=' only closes a range pattern; found ..=
+@ tests/programs/range_patterns_rejected/closed_quantifier.bone error
+4:23: error[BONE-PARSE-030]: a range to go through is written 'low .. high'; '..=' only closes a range pattern; found ..=
+@ tests/programs/range_patterns_rejected/covered_closed.bone ok f4ce24bfeff267fa
+@ tests/programs/range_patterns_rejected/covered_range.bone ok 30bdc30d3922d853
+@ tests/programs/range_patterns_rejected/empty_range.bone ok 80722bdc456484b4
+@ tests/programs/range_patterns_rejected/low_bound_not_a_literal.bone error
+5:14: error[BONE-PARSE-016]: a range bound is an Int64 literal; found ..
+@ tests/programs/range_patterns_rejected/not_int64.bone ok c55b6b2c946de46b
+@ tests/programs/range_patterns_rejected/ranges_are_not_exhaustive.bone ok 9f65caec9ad77a55
+@ tests/programs/range_patterns_rejected/reversed_closed.bone ok 66ec64c9d5f54bf3
+@ tests/programs/range_patterns_rejected/reversed_range.bone ok 2d3111117877de5e
+@ tests/programs/record_assignment/main.bone ok 63e90260d2bf89bc
+@ tests/programs/record_copies_are_independent/main.bone ok 23b7688258a70371
+@ tests/programs/record_equality/main.bone ok 379c5d8818bc524a
+@ tests/programs/record_field_order/main.bone ok 91b32adefe4dbd6c
+@ tests/programs/record_fields/main.bone ok 2c0d7664a4555d12
+@ tests/programs/record_update/main.bone ok ccdd3e7e472c6276
+@ tests/programs/record_update_generic_wrapped/main.bone ok b3ff371a6150c0d6
+@ tests/programs/record_update_try/main.bone ok 99350b76eeef9be0
+@corpus tests/programs/record_written_order/main.bone ok 2946bd642f1fb602
+@corpus tests/programs/record_written_order/moved_by_update.bone ok 2b70a69cfcd42f0c
+@corpus tests/programs/record_written_order/used_after_move.bone ok 2e6faae4eccc6937
+@ tests/programs/recursion_deep_nesting/main.bone ok 764c99cfdc476e51
+@ tests/programs/recursion_function_values/main.bone ok 3e94f90eba6fc5ef
+@ tests/programs/recursion_graph_rejected/contract_calls_back.bone ok 26d303bf8086c9ed
+@ tests/programs/recursion_graph_rejected/function_values.bone ok 850f66bbdbd76b95
+@ tests/programs/recursion_graph_rejected/helpers.bone ok 849473691ed73ec1
+@ tests/programs/recursion_graph_rejected/known_lambda.bone ok 895cc2c64d6e332f
+@ tests/programs/recursion_graph_rejected/lambda_values.bone ok 60f0b392a496e6a3
+@corpus tests/programs/recursion_graph_rejected/methods.bone ok 3a47644888198bd6
+@ tests/programs/recursion_graph_rejected/search_limit.bone ok d4c28db0afd834a1
+@ tests/programs/recursion_graph_rejected/separate_cycles.bone ok 5d32306255efd779
+@ tests/programs/recursion_graph_rejected/trait_clauses.bone ok 1066e50b3b08d247
+@corpus tests/programs/recursion_graph_rejected/uncalled_methods.bone ok 02bda2bfd1c86740
+@ tests/programs/recursion_helper_part/main.bone ok be6cf00d616de9d6
+@ tests/programs/recursion_helper_wide/main.bone ok 80318b65f0df7f1a
+@ tests/programs/recursion_lambda_nodes_rejected/bound_callback.bone ok c060dc885279230d
+@ tests/programs/recursion_lambda_nodes_rejected/bound_interface.bone ok 514af84dd806117f
+@ tests/programs/recursion_lambda_nodes_rejected/bound_value.bone ok 0c24b5b65d6967c8
+@ tests/programs/recursion_lambda_nodes_rejected/escaped.bone ok 8af6b14170ca4d01
+@ tests/programs/recursion_lambda_nodes_rejected/open_row_lambda.bone ok 5c6fea89219e7ae7
+@ tests/programs/recursion_lambda_nodes_rejected/self_call.bone ok 710ca2138698043b
+@ tests/programs/recursion_lambda_nodes_rejected/wrapper_value.bone ok a4d2038581bd9d2f
+@ tests/programs/recursion_let_parts/main.bone ok e62669b92c096025
+@ tests/programs/recursion_measure/main.bone ok 69f9ef641e8f72af
+@ tests/programs/recursion_predicate_rejected/lambda.bone ok 3e05f02e8cd32bea
+@ tests/programs/recursion_predicate_rejected/own_type.bone ok c8553f242d817692
+@ tests/programs/recursion_predicate_rejected/through_function.bone ok 17e0f55cce62394d
+@ tests/programs/recursion_predicate_rejected/two_types.bone ok e3c9a61e8dfdb7f5
+@ tests/programs/recursion_predicate_rejected/update.bone ok 3f03d0cdbb32fbca
+@ tests/programs/recursion_rejected/part_cycle.bone ok d8625554ee297775
+@ tests/programs/recursion_rejected/wrapped_part.bone ok 3c71f0226b2f0542
+@ tests/programs/recursion_same_value/main.bone ok a993434e9497dd53
+@ tests/programs/recursion_wrapped_part/main.bone ok 063e922018cc0e01
+@ tests/programs/recursive_enum/main.bone ok cf828be2fdcc14bc
+@ tests/programs/refined_argument_before_check/main.bone ok eeda12a39827757f
+@ tests/programs/refined_error_purity/main.bone ok 13228c74f94675b3
+@ tests/programs/refined_fails_error_expressions/main.bone ok e19874d3237a66b5
+@ tests/programs/refined_fails_guards/main.bone ok 88266cdc59594a18
+@ tests/programs/refined_fails_propagation/main.bone ok b7144d27c7876d86
+@ tests/programs/refined_fails_recover/main.bone ok 15d0e5c624440458
+@ tests/programs/refined_fails_rejected/error_call_without_try.bone ok 535a89864becc681
+@ tests/programs/refined_fails_rejected/error_calls_impure.bone ok 477f41fc4bda4bdc
+@ tests/programs/refined_fails_rejected/error_can_fail.bone ok e6d725fef32d2a35
+@ tests/programs/refined_fails_rejected/error_holds_a_function.bone ok 988935bf65ac3635
+@ tests/programs/refined_fails_rejected/error_is_a_type_name.bone ok a37cc276b1cc7417
+@ tests/programs/refined_fails_rejected/error_unknown_variant.bone ok 5d3a8f577193d8f6
+@ tests/programs/refined_fails_rejected/error_uses_old.bone error
+12:68: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
+@ tests/programs/refined_fails_rejected/error_uses_result.bone error
+12:68: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
+@ tests/programs/refined_fails_rejected/fails_on_distinct.bone error
+12:27: error[BONE-PARSE-003]: expected a declaration; found fails
+@ tests/programs/refined_fails_rejected/fails_without_error.bone error
+14:1: error[BONE-PARSE-011]: expected the error a failed refinement fails with; found @
+@ tests/programs/refined_fails_rejected/other_error_declared.bone ok 553d1d64bb2012c0
+@ tests/programs/refined_fails_rejected/recover_not_exhaustive.bone ok 0450ee0584f06ad5
+@ tests/programs/refined_fails_rejected/recover_wrong_variant.bone ok b93a156214ea1abe
+@ tests/programs/refined_fails_rejected/try_in_predicate.bone ok 9c5a4705822b89d1
+@ tests/programs/refined_fails_rejected/try_in_requires.bone ok ff2e2314d7efed13
+@ tests/programs/refined_fails_rejected/try_on_distinct.bone ok 59cfb98b592df298
+@ tests/programs/refined_fails_rejected/try_without_fails.bone ok b09ac217d297cbf3
+@ tests/programs/refined_fails_rejected/two_fails.bone error
+12:67: error[BONE-PARSE-003]: expected a declaration; found fails
+@ tests/programs/refined_fails_rejected/undeclared_error.bone ok 0180746884833a90
+@ tests/programs/refined_fails_validated_input/main.bone ok f0ea8fc49c787dfa
+@ tests/programs/refined_over_record/main.bone ok 1a123d49d0f1b45e
+@ tests/programs/refined_predicate_failure/main.bone ok 4f5a716c4f059323
+@ tests/programs/refined_types/main.bone ok b1611a775d30060a
+@ tests/programs/refinement_predicate_calls/main.bone ok ad255d7bdc967348
+@ tests/programs/refinement_predicate_lambdas/main.bone ok e4c18affb2676c36
+@ tests/programs/resolution_errors/bodies/main.bone ok ff489ee4ebc4eca1
+@ tests/programs/resolution_errors/dependency/main.bone ok d177c85891a995dd
+@ tests/programs/resolution_errors/generics/main.bone ok 948ff6778d2ba1b4
+@ tests/programs/resolution_errors/identity/main.bone ok 9ae143a203e809bb
+@ tests/programs/resolution_errors/imports/main.bone ok 54590787fd4641d7
+@ tests/programs/resolution_errors/imports/shapes.bone ok 3c9ed97af6b8f972
+@ tests/programs/result_ensures_outcomes/main.bone ok b78bd5ef85d075fb
+@ tests/programs/result_propagation/main.bone ok 4fa527bc4c42903f
+@ tests/programs/result_values/main.bone ok 6db47faf8ba0a8b5
+@ tests/programs/return_bare/main.bone ok 75625f33219985b4
+@ tests/programs/return_bare_rejected/main.bone ok d0c438dfcf8a94b1
+@ tests/programs/runtime_blocks_and_loops/main.bone ok 35828a666384aa46
+@ tests/programs/runtime_contracts_and_guards/generic_refined.bone ok 0bcf83b32a73b836
+@ tests/programs/runtime_contracts_and_guards/generic_refined_fails.bone ok 2a31ce3b1c2ea789
+@ tests/programs/runtime_contracts_and_guards/main.bone ok e974573f70d50cfb
+@ tests/programs/runtime_data_and_dispatch/guard_moves.bone ok 03540e221410df49
+@ tests/programs/runtime_data_and_dispatch/main.bone ok 8751e7ca7d6a40a0
+@ tests/programs/runtime_inout_and_projections/main.bone ok b88a5381ea3833ef
+@ tests/programs/runtime_package_location/main.bone ok 43e8a0e3f7296890
+@ tests/programs/runtime_package_location/rules/numbers.bone ok 138cd1df9b773a5d
+@ tests/programs/runtime_primitives_and_places/main.bone ok 926eb122fdbe3866
+@ tests/programs/session_capability_interfaces/effect_errors.bone ok 6580b1678a0c1db6
+@ tests/programs/session_capability_interfaces/handle.bone error
+9:41: error[BONE-PARSE-011]: expected an expression; found with
+@ tests/programs/session_capability_interfaces/parse_errors.bone error
+9:59: error[BONE-PARSE-019]: an operation of a capability that implements an interface cannot declare requires; state the precondition on the interface's operation; found requires
+17:1: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found }
+20:12: error[BONE-PARSE-019]: a capability's operations either all have bodies or none has one; found identifier
+@ tests/programs/session_capability_interfaces/type_errors.bone ok f3b7e5d6e4c302f9
+@ tests/programs/session_capability_interfaces/unresolved_interface.bone ok 65a05e1bda7ed271
+@ tests/programs/session_collections/defects.bone ok 9e1421801e7a9254
+@ tests/programs/session_collections/lists.bone ok 051077e29f7b90de
+@ tests/programs/session_collections/maps.bone ok 8d9549a91563825e
+@ tests/programs/session_data_layer/accepted.bone ok 8df532299905e2f1
+@ tests/programs/session_data_layer/own_declarations.bone ok 6210eccc0c46eb1c
+@ tests/programs/session_dropped_values/accepted.bone ok c2c8bded890a4e79
+@ tests/programs/session_dropped_values/rejected.bone ok 8bedeb8374ed188a
+@ tests/programs/session_front_end_regressions/accepted.bone ok 717a952dc7b6aabe
+@ tests/programs/session_front_end_regressions/dropped_value.bone ok 89eb0fd0baebcab6
+@ tests/programs/session_front_end_regressions/entry_borrowed_data.bone ok 47166960fdd66584
+@ tests/programs/session_front_end_regressions/entry_parameters.bone ok c606e5ad3ef97a55
+@ tests/programs/session_front_end_regressions/loop_measure_type.bone ok aec4833aa97ebe15
+@ tests/programs/session_front_end_regressions/loop_measures.bone ok ad85e5c6ca75571d
+@ tests/programs/session_front_end_regressions/parse_errors.bone error
+6:5: error[BONE-PARSE-012]: an expression-valued 'if' requires an 'else' branch; found return
+10:1: error[BONE-PARSE-012]: an expression-valued 'if' requires an 'else' branch; found }
+@ tests/programs/session_front_end_regressions/type_errors.bone ok 8b57fa1dee9c8dc1
+@ tests/programs/session_grouped_imports/empty_group/account.bone ok e61a7926a155138b
+@ tests/programs/session_grouped_imports/empty_group/main.bone error
+3:19: error[BONE-PARSE-001]: an import group must name at least one declaration; found }
+@ tests/programs/session_grouped_imports/members/account.bone ok e61a7926a155138b
+@ tests/programs/session_grouped_imports/members/main.bone ok 625a5ccfb2eda32a
+@ tests/programs/session_host_entry/host.bone ok 239eb4115ac1d002
+@ tests/programs/session_host_entry/roots.bone ok 19b88cdab3aa0401
+@ tests/programs/session_lambdas/accepted.bone ok d51b17cf89da5df9
+@ tests/programs/session_lambdas/effect_errors.bone ok 191576f9467f2b88
+@ tests/programs/session_lambdas/ownership_error.bone ok 5a0b4f0deb348df1
+@ tests/programs/session_lambdas/parse_errors.bone error
+5:22: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+9:22: error[BONE-PARSE-033]: every parameter of a lambda has a type: write 'name: Type'; found identifier
+13:32: error[BONE-PARSE-033]: a lambda writes its result type: 'function(...) -> Type { ... }'; found {
+17:41: error[BONE-PARSE-033]: a lambda has no contract, authority or decreases clause: declare a named function for one; found requires
+@ tests/programs/session_lambdas/recursion.bone ok db4d56cc6195db30
+@ tests/programs/session_lambdas/result_in_contract.bone error
+5:50: error[BONE-CONTRACT-003]: 'result' is not available inside a lambda, even one written in a contract
+@ tests/programs/session_lambdas/type_errors.bone ok 52b026bfb5536918
+@ tests/programs/session_method_contracts/accepted.bone ok 72386885b998c338
+@ tests/programs/session_method_contracts/clause_types.bone ok 7cdefcd54635328e
+@ tests/programs/session_method_contracts/parse_errors.bone error
+9:58: error[BONE-PARSE-019]: an implementation method cannot declare requires; state the precondition on the trait method; found requires
+17:68: error[BONE-PARSE-019]: only a declaration with a body can declare decreases; found decreases
+@ tests/programs/session_method_contracts/unknown_method.bone ok a2c279fa9d2c1467
+@ tests/programs/session_places_a_call_takes/accepted.bone ok 3108fd7b3dee43df
+@ tests/programs/session_places_a_call_takes/assigned_in_argument.bone ok 1de52833a63a576d
+@ tests/programs/session_places_a_call_takes/borrowed_beside.bone ok c04d4cb6003a4360
+@ tests/programs/session_places_a_call_takes/changed_after.bone ok 4003fc4e7cd4e4ad
+@ tests/programs/session_places_a_call_takes/changed_before.bone ok cd3b6708b8b24152
+@ tests/programs/session_places_a_call_takes/moved_in_argument.bone ok cdaddd45b07d1d7f
+@ tests/programs/session_places_a_call_takes/overlapping.bone ok 0c0783b154e16909
+@ tests/programs/session_recursion_measures/accepted.bone ok ac1def99721b3bb9
+@ tests/programs/session_recursion_measures/measure_type.bone ok 9a75f40237fb302b
+@ tests/programs/session_recursion_measures/operation_measure.bone error
+5:5: error[BONE-PARSE-019]: only a declaration with a body can declare decreases; found function
+@ tests/programs/session_recursion_measures/parts_rejected.bone ok 47a397f47c820b82
+@ tests/programs/session_recursion_measures/rejected.bone ok 2d46bf6a75929306
+@ tests/programs/session_rejections/annotations.bone error
+3:7: error[BONE-PARSE-025]: @entry does not accept arguments
+4:9: error[BONE-PARSE-026]: a declaration may have only one @entry annotation
+@ tests/programs/session_rejections/effect_error.bone ok b05e99978c89a779
+@ tests/programs/session_rejections/entries.bone ok f65e36746e73b7c7
+@ tests/programs/session_rejections/entry_bool_result.bone ok a3717883c3c0df1d
+@ tests/programs/session_rejections/entry_borrowed_parameter.bone ok 68ee1d277335c911
+@ tests/programs/session_rejections/entry_derived_parameter.bone ok 26ac8ca67b186b03
+@ tests/programs/session_rejections/entry_function_parameter.bone ok ea5e808fb5405d56
+@ tests/programs/session_rejections/missing_module.bone error
+1:1: error[BONE-PARSE-004]: a Bone source file must begin with a module declaration; found record
+@ tests/programs/session_rejections/ownership_error.bone ok 1cea4a4d059246f2
+@ tests/programs/session_rejections/truncated.bone error
+2:9: error[BONE-PARSE-001]: expected a function name; found end of file
+@ tests/programs/session_rejections/type_error.bone ok 550dda9db5f165c4
+@ tests/programs/shadowing_in_match_arms/main.bone ok 7c0580491c47fbd8
+@ tests/programs/stage1_function_payload_called_twice/main.bone ok bfede4c92ce24c1d
+@ tests/programs/stage1_function_var_reassigned/main.bone ok 0ec94a2433f8a19e
+@ tests/programs/stage1_less_than_parses/main.bone ok e4a5db48bd63695f
+@ tests/programs/stage1_rejected/assign_through_value.bone ok 97c17ac9a5590c8d
+@ tests/programs/stage1_rejected/field_of_a_type_name.bone ok c3e350505e1d3b23
+@ tests/programs/stage1_rejected/refined_value_as_inout.bone ok dcf58ab27dbbc02b
+@ tests/programs/stage1_rejected/value_as_inout.bone ok 32f9d230cf6d4433
+@ tests/programs/stage1_rejected/value_of_a_type_name.bone ok d101e4d7df8eb4c5
+@ tests/programs/state_threading/main.bone ok a71f038c4b05641f
+@ tests/programs/syntax_contracts/accepted.bone ok 2f027015787c8904
+@ tests/programs/syntax_contracts/refinement_fails_at_end.bone error
+5:1: error[BONE-PARSE-011]: expected the error a failed refinement fails with; found end of file
+@ tests/programs/syntax_contracts/rejected.bone error
+6:5: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
+17:1: error[BONE-PARSE-001]: expected a function body; found function
+21:49: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+26:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+30:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+35:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+38:20: error[BONE-PARSE-001]: expected 'function'; found identifier
+40:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+43:20: error[BONE-PARSE-001]: expected 'function'; found identifier
+49:17: error[BONE-PARSE-008]: duplicate function clause
+52:56: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found when
+55:53: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>
+59:41: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
+63:1: error[BONE-PARSE-011]: expected the error a failed refinement fails with; found function
+67:1: error[BONE-PARSE-011]: expected the error a failed refinement fails with; found type
+@ tests/programs/syntax_declarations/accepted.bone ok 88b6ed9a356be309
+@ tests/programs/syntax_declarations/imports.bone ok 105c5ea0fcea5694
+@ tests/programs/syntax_declarations/missing_module.bone error
+2:1: error[BONE-PARSE-004]: a Bone source file must begin with a module declaration; found record
+@ tests/programs/syntax_declarations/rejected.bone error
+4:5: error[BONE-PARSE-001]: an import path must include a module and symbol; found identifier
+11:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+15:1: error[BONE-PARSE-001]: expected ',' between entries; found function
+18:534: error[BONE-PARSE-010]: type nesting exceeds the compiler limit of 256
+22:1: error[BONE-PARSE-001]: expected a type name; found function
+25:50: error[BONE-PARSE-001]: expected 'effects' after function return type; found )
+30:11: error[BONE-PARSE-001]: expected ':' after the parameter name; found identifier
+39:1: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found }
+44:33: error[BONE-PARSE-001]: expected a type name; found effects
+51:35: error[BONE-PARSE-019]: trait and implementation methods cannot declare authority clauses; found identifier
+55:35: error[BONE-PARSE-019]: trait and implementation methods cannot declare authority clauses; found identifier
+61:12: error[BONE-PARSE-028]: @intrinsic applies only to a function or to a type the compiler provides
+64:12: error[BONE-PARSE-028]: @intrinsic applies only to a function or to a type the compiler provides
+67:34: error[BONE-PARSE-003]: expected a declaration; found =
+70:17: error[BONE-PARSE-018]: only a function's type parameter may carry a trait bound; found identifier
+71:24: error[BONE-PARSE-018]: only a function may take an effect-row parameter; found identifier
+72:18: error[BONE-PARSE-018]: a generic parameter has no default; found =
+73:24: error[BONE-PARSE-001]: expected a type name; found refined
+74:29: error[BONE-PARSE-001]: 'using' is not part of Bone; a refined type states its predicate after 'where'; found identifier
+75:37: error[BONE-PARSE-001]: distinct type declarations cannot have refinement predicates; found where
+77:1: error[BONE-PARSE-011]: expected a refinement predicate; found type
+81:21: error[BONE-PARSE-021]: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+82:28: error[BONE-PARSE-021]: borrow and inout are allowed only as callable parameter qualifiers; found inout
+83:26: error[BONE-PARSE-021]: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+84:35: error[BONE-PARSE-021]: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+86:31: error[BONE-PARSE-021]: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+87:51: error[BONE-PARSE-021]: borrow and inout are allowed only as callable parameter qualifiers; found borrow
+@ tests/programs/syntax_expressions/accepted.bone ok c5a671d51f612cbd
+@ tests/programs/syntax_expressions/rejected.bone error
+4:41: error[BONE-PARSE-011]: expected an expression; found }
+7:5149: error[BONE-PARSE-013]: expression nesting exceeds the compiler limit of 256
+10:45: error[BONE-PARSE-011]: expected an expression; found }
+13:54: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
+17:17: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
+21:54: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
+27:37: error[BONE-PARSE-011]: expected an expression; found with
+31:49: error[BONE-PARSE-001]: expected a newline between statements; found identifier
+34:67: error[BONE-PARSE-001]: expected a record field name; found integer
+37:63: error[BONE-PARSE-011]: expected an expression; found with
+40:54: error[BONE-PARSE-024]: single-element tuple expressions are reserved; found )
+41:39: error[BONE-PARSE-024]: single-element tuple types are reserved; found )
+42:24: error[BONE-PARSE-024]: tuple type elements cannot be named; found identifier
+43:81: error[BONE-PARSE-024]: tuple expressions cannot contain more than 16 elements; found )
+44:134: error[BONE-PARSE-024]: tuple types cannot contain more than 16 elements; found )
+45:70: error[BONE-PARSE-024]: tuple projection indices cannot contain leading zeros; found integer
+46:45: error[BONE-PARSE-001]: expected ',' between tuple expression elements; found ]
+50:37: error[BONE-PARSE-029]: a list element cannot be followed by ':'; a map gives every entry as 'key: value'; found :
+53:40: error[BONE-PARSE-029]: expected ':' and a value after the key of a map entry; found ]
+58:5: error[BONE-PARSE-001]: expected ',' between arguments; found (
+65:9: error[BONE-PARSE-001]: expected '=>' after match pattern; found (
+@ tests/programs/syntax_failures/accepted.bone ok b56d62727b76d3ea
+@ tests/programs/syntax_failures/rejected.bone error
+4:55: error[BONE-PARSE-001]: expected '=>' after match pattern; found :
+8:13: error[BONE-PARSE-027]: 'try' must be written directly before a call or a record update
+17:68: error[BONE-PARSE-011]: expected an expression; found }
+21:16: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
+25:9: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
+29:26: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
+33:16: error[BONE-PARSE-011]: expected an expression; found }
+37:19: error[BONE-PARSE-001]: expected 'when' and a condition after the error of a fails line; found }
+42:13: error[BONE-PARSE-001]: expected 'when' and a condition after the error of a fails line; found }
+46:15: error[BONE-PARSE-001]: expected 'when' and a condition after the error of a fails line; found identifier
+49:39: error[BONE-PARSE-001]: expected '<' and an error type after 'fails'; found }
+52:39: error[BONE-PARSE-001]: expected a type name; found >
+55:30: error[BONE-PARSE-011]: expected an expression; found }
+58:40: error[BONE-PARSE-011]: expected an expression; found }
+59:46: error[BONE-PARSE-001]: expected 'else' after require condition; found {
+60:56: error[BONE-PARSE-001]: expected a block; found panic
+61:47: error[BONE-PARSE-011]: expected an expression; found panic
+@ tests/programs/syntax_failures/reserved.bone error
+4:10: error[BONE-PARSE-001]: expected a function name; found fail
+7:12: error[BONE-PARSE-001]: expected a parameter name; found fail
+10:12: error[BONE-PARSE-001]: expected a name; found fail
+13:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found fail
+17:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found fail
+20:10: error[BONE-PARSE-001]: expected a function name; found try
+23:12: error[BONE-PARSE-001]: expected a parameter name; found try
+26:12: error[BONE-PARSE-001]: expected a name; found try
+29:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found try
+33:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found try
+36:10: error[BONE-PARSE-001]: expected a function name; found recover
+39:12: error[BONE-PARSE-001]: expected a parameter name; found recover
+42:12: error[BONE-PARSE-001]: expected a name; found recover
+45:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found recover
+49:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found recover
+52:10: error[BONE-PARSE-001]: expected a function name; found fails
+55:12: error[BONE-PARSE-001]: expected a parameter name; found fails
+58:12: error[BONE-PARSE-001]: expected a name; found fails
+61:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found fails
+65:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found fails
+68:10: error[BONE-PARSE-001]: expected a function name; found when
+71:12: error[BONE-PARSE-001]: expected a parameter name; found when
+74:12: error[BONE-PARSE-001]: expected a name; found when
+77:29: error[BONE-PARSE-001]: expected a binding name after 'let'; found when
+81:42: error[BONE-PARSE-001]: expected a field name or tuple index after '.'; found when
+@ tests/programs/syntax_generics/accepted.bone ok 0262561b16860356
+@ tests/programs/syntax_generics/rejected.bone error
+4:19: error[BONE-PARSE-018]: only a function's type parameter may carry a trait bound; found identifier
+5:22: error[BONE-PARSE-018]: a generic parameter has no default; found =
+6:19: error[BONE-PARSE-018]: a capability is not generic; found <
+9:20: error[BONE-PARSE-018]: only a function may take an effect-row parameter; found identifier
+10:27: error[BONE-PARSE-018]: type parameters must precede the effect parameter; found identifier
+11:34: error[BONE-PARSE-018]: a function takes at most one effect-row parameter; found identifier
+14:19: error[BONE-PARSE-018]: only a function's type parameter may carry a trait bound; found identifier
+@ tests/programs/syntax_patterns/accepted.bone ok bb35ee8811d1b587
+@ tests/programs/syntax_patterns/rejected.bone error
+4:27: error[BONE-PARSE-016]: unit is not a pattern; found )
+5:31: error[BONE-PARSE-016]: singleton tuple patterns are reserved; found (
+6:27: error[BONE-PARSE-016]: tuple patterns cannot contain more than 16 elements; found (
+7:37: error[BONE-PARSE-001]: expected ',' between tuple pattern elements; found identifier
+11:39: error[BONE-PARSE-032]: 'var' declares one name; destructure with 'let' and copy the parts into a 'var'
+14:30: error[BONE-PARSE-032]: 'var' declares one name; destructure with 'let' and copy the parts into a 'var'
+18:9: error[BONE-PARSE-030]: a record pattern does not name the elements of a loop; write a name and destructure it with 'let' in the body; found identifier
+23:26: error[BONE-PARSE-016]: '||' is not a pattern; separate alternatives with '|'; found ||
+29:27: error[BONE-PARSE-016]: a range bound is an Int64 literal; found identifier
+36:7: error[BONE-PARSE-016]: a fails line is one pattern without alternatives; write one line for each alternative; found |
+43:20: error[BONE-PARSE-016]: 'name: Type' and '()' name a whole type and are not alternatives; write one arm for each; found |
+@ tests/programs/syntax_predicates/accepted.bone ok 5774d643634ce14b
+@ tests/programs/syntax_predicates/lambdas.bone ok e6a2107b355207af
+@ tests/programs/syntax_predicates/rejected.bone error
+4:60: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found return
+8:88: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found return
+12:60: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found return
+16:85: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found return
+20:96: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found return
+24:72: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found return
+28:72: error[BONE-PARSE-022]: this statement is not allowed in a loop's decreases clause; found return
+32:60: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found break
+36:88: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found break
+40:60: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found break
+44:85: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found break
+48:96: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found break
+52:72: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found break
+56:72: error[BONE-PARSE-022]: this statement is not allowed in a loop's decreases clause; found break
+60:60: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found continue
+64:88: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found continue
+68:60: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found continue
+72:85: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found continue
+76:96: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found continue
+80:72: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found continue
+84:72: error[BONE-PARSE-022]: this statement is not allowed in a loop's decreases clause; found continue
+88:60: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found while
+92:88: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found while
+96:60: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found while
+100:85: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found while
+104:96: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found while
+108:72: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found while
+112:72: error[BONE-PARSE-022]: this statement is not allowed in a loop's decreases clause; found while
+116:60: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found loop
+120:88: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found loop
+124:60: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found loop
+128:85: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found loop
+132:96: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found loop
+136:72: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found loop
+140:72: error[BONE-PARSE-022]: this statement is not allowed in a loop's decreases clause; found loop
+144:60: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found for
+148:88: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found for
+152:60: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found for
+156:85: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found for
+160:96: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found for
+164:72: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found for
+168:72: error[BONE-PARSE-022]: this statement is not allowed in a loop's decreases clause; found for
+172:60: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found panic
+176:88: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found panic
+180:60: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found panic
+184:85: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found panic
+188:96: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found panic
+192:72: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found panic
+196:72: error[BONE-PARSE-022]: this statement is not allowed in a loop's decreases clause; found panic
+200:60: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found fail
+204:88: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found fail
+208:60: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
+212:85: error[BONE-PARSE-022]: this statement is not allowed in a match guard; found fail
+216:96: error[BONE-PARSE-022]: this statement is not allowed in a recover guard; found fail
+220:72: error[BONE-PARSE-022]: this statement is not allowed in a loop invariant; found fail
+224:72: error[BONE-PARSE-022]: this statement is not allowed in a loop's decreases clause; found fail
+228:73: error[BONE-PARSE-022]: this statement is not allowed in the body of a quantifier; found break
+@ tests/programs/syntax_statements/accepted.bone ok 5483c801129ed27f
+@ tests/programs/syntax_statements/rejected.bone error
+4:37: error[BONE-PARSE-001]: expected a record field name; found let
+7:58: error[BONE-PARSE-001]: expected ',' between record fields; found +=
+11:1: error[BONE-PARSE-001]: a var binding must be initialized; found identifier
+15:39: error[BONE-PARSE-001]: a var binding must be initialized; found }
+19:38: error[BONE-PARSE-001]: a var binding must be initialized; found }
+22:28: error[BONE-PARSE-001]: 'break' is only valid inside a loop; found break
+23:41: error[BONE-PARSE-001]: 'break' must be the final statement in its block; found integer
+24:45: error[BONE-PARSE-001]: 'continue' must be the final statement in its block; found let
+25:56: error[BONE-PARSE-001]: expected a block; found }
+26:52: error[BONE-PARSE-020]: an invariant block requires at least one expression; found }
+27:52: error[BONE-PARSE-020]: a decreases block requires exactly one expression; found }
+28:53: error[BONE-PARSE-020]: a decreases block contains exactly one expression; found ,
+29:54: error[BONE-PARSE-020]: a loop may have at most one invariant clause; found invariant
+30:47: error[BONE-PARSE-020]: invariant must precede decreases; found invariant
+31:52: error[BONE-PARSE-020]: expected a newline or ',' between invariant expressions; found false
+32:52: error[BONE-PARSE-020]: expected an invariant expression after ','; found }
+35:35: error[BONE-PARSE-001]: expected a newline between statements; found return
+38:50: error[BONE-PARSE-001]: expected a newline between statements; found integer
+41:45: error[BONE-PARSE-001]: expected a newline between statements; found identifier
+44:55: error[BONE-PARSE-001]: expected a newline or ',' between arms; found false
+49:50: error[BONE-PARSE-001]: expected a newline or ',' between arms; found identifier
+52:36: error[BONE-PARSE-001]: expected a newline or ',' between effects; found identifier
+55:48: error[BONE-PARSE-001]: expected a newline or ',' between effects; found identifier
+58:34: error[BONE-PARSE-011]: expected an expression; found ,
+61:32: error[BONE-PARSE-011]: expected an expression; found ..
+64:43: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
+67:44: error[BONE-PARSE-030]: expected 'in' and the list, map or range to go through; found identifier
+70:41: error[BONE-PARSE-030]: expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called; found integer
+@ tests/programs/test_declarations/main.bone ok d0eb5ee40a85b1b2
+@ tests/programs/test_declarations_independent/main.bone ok ad5670d252efa573
+@ tests/programs/test_declarations_none/main.bone ok 04325bad9f1a0270
+@ tests/programs/test_declarations_package/helper.bone ok 6ef914723637c89b
+@ tests/programs/test_declarations_package/main.bone ok faf8fce05fe5cc40
+@ tests/programs/test_explanations/main.bone ok 39a61b743a720b83
+@ tests/programs/test_reports/main.bone ok 333d7d69e87aaca3
+@ tests/programs/text_append_in_field/main.bone ok 65806c78f99b286d
+@ tests/programs/text_append_places/main.bone ok 88c4085805cf894a
+@ tests/programs/text_append_value_semantics/main.bone ok 0bf7eb5746d6f468
+@ tests/programs/text_argument_summary/main.bone ok e0ddd4fcf4f70da5
+@ tests/programs/text_base_conversion/main.bone ok c7e11a490e80700d
+@ tests/programs/text_borrowed_parameter/main.bone ok 4cbd9548df29e868
+@ tests/programs/text_built_in_loop/main.bone ok 93643163021c5883
+@ tests/programs/text_byte_offsets/main.bone ok 1ab743b1e8b4dc61
+@ tests/programs/text_code_points/main.bone ok 601ed5486ceb704b
+@ tests/programs/text_concat/main.bone ok 45a39a6c3d52f1fd
+@ tests/programs/text_equality/main.bone ok 42ac24256e688754
+@ tests/programs/text_escapes_joined/main.bone ok a2bd8f99685b59b3
+@ tests/programs/text_find/main.bone ok 537f65679bdaaff7
+@ tests/programs/text_from_int/digits.bone ok 2bdbbc7353c7725f
+@ tests/programs/text_from_int/main.bone ok 709d977e47b268d7
+@ tests/programs/text_in_contracts/main.bone ok 9f2064f4b1b907df
+@ tests/programs/text_in_data/main.bone ok 87f1af61f96820ff
+@ tests/programs/text_int_round_trip/main.bone ok 1f7f99d59033cbfd
+@ tests/programs/text_invalid_utf8_host/main.bone ok 8403a22d5c92298f
+@ tests/programs/text_large_build/main.bone ok 465ddc022da9b24c
+@ tests/programs/text_length_unicode/main.bone ok b961a0b0ad39d741
+@ tests/programs/text_long_values/main.bone ok 00e95894e5817f6d
+@ tests/programs/text_ordering/main.bone ok d07343935b682a9c
+@ tests/programs/text_ordering_unicode/main.bone ok fd6273555c230b1b
+@ tests/programs/text_pad_upper/main.bone ok 0c541b20e6039e38
+@ tests/programs/text_prelude_functions_shadowed/entry.bone ok f61ce9507da7e488
+@ tests/programs/text_prelude_functions_shadowed/main.bone ok 8e65f8aa4ccdb59c
+@ tests/programs/text_rejected_operands/int_append_text.bone ok c42e095aed191cbc
+@ tests/programs/text_rejected_operands/int_at_least_text.bone ok 484d4c2ef172764a
+@ tests/programs/text_rejected_operands/int_plus_text.bone ok f016f4cf5770664e
+@ tests/programs/text_rejected_operands/length_no_arguments.bone ok 12af1f4975b7f72f
+@ tests/programs/text_rejected_operands/length_of_int.bone ok 70570dbdb1ba7cb5
+@ tests/programs/text_rejected_operands/length_two_arguments.bone ok 803725ed140cd276
+@ tests/programs/text_rejected_operands/text_append_int.bone ok 0a95bdf02b3d8c43
+@ tests/programs/text_rejected_operands/text_equals_int.bone ok 56898ff51ff93cb2
+@ tests/programs/text_rejected_operands/text_less_int.bone ok d25813380fc32b46
+@ tests/programs/text_rejected_operands/text_minus_text.bone ok 58ae1638f75b35ec
+@ tests/programs/text_rejected_operands/text_negated.bone ok 34cec88019a97dcc
+@ tests/programs/text_rejected_operands/text_ordered_with_bool.bone ok 083a3e88eb86c7b9
+@ tests/programs/text_rejected_operands/text_plus_int.bone ok bb5307092fb7c97b
+@ tests/programs/text_rejected_operands/text_subtract_assign.bone ok c0220dec7fbcf1d0
+@ tests/programs/text_rejected_operands/text_times_int.bone ok af5511e6e8664198
+@ tests/programs/text_rejected_operands/to_int_of_int.bone ok a3da43f05659c4e1
+@ tests/programs/text_rejected_operands/to_int_used_as_int.bone ok 9a1ec91b3996b47a
+@ tests/programs/text_rejected_operands/to_text_of_text.bone ok 7086392ad3bbb8b4
+@ tests/programs/text_rejected_operands/to_text_used_as_int.bone ok 02a2f7f50d06ec89
+@ tests/programs/text_rendered_controls/main.bone ok 97e1a6ec5310747a
+@ tests/programs/text_slice/main.bone ok 484288ccab3ab04d
+@ tests/programs/text_split_join/main.bone ok df6eecd55924da76
+@ tests/programs/text_to_int/main.bone ok 975311089a648c18
+@ tests/programs/text_to_int_beside_lambda/main.bone ok 739a54ef28236289
+@ tests/programs/text_trim_replace/main.bone ok a180d0ebf00e64cb
+@ tests/programs/text_unicode_and_escapes/main.bone ok 7bbecf32ed3330db
+@ tests/programs/trait_contracts/main.bone ok c4f29b0cb0cf7f89
+@ tests/programs/trait_generic_bounds/main.bone ok b846d19f317d7d39
+@ tests/programs/trait_implementation_fewer_effects/main.bone ok de8ac14eaaa6fb87
+@ tests/programs/trait_inout_receiver/main.bone ok eec5974991e6aa63
+@ tests/programs/trait_method_from_other_module/pkg/definitions.bone ok b559f1f8843040ae
+@ tests/programs/trait_method_from_other_module/pkg/main.bone ok b4209a99db6e3207
+@ tests/programs/trait_method_recursion/main.bone ok 94aa325888e3c1cf
+@corpus tests/programs/trait_self_generic/main.bone ok a809f2b8e867df00
+@corpus tests/programs/trait_self_generic/ordering/ordered.bone ok 2e84c2faa210f513
+@corpus tests/programs/trait_self_generic_rejected/bounds.bone ok c37a3b3936118029
+@corpus tests/programs/trait_self_generic_rejected/called_back.bone ok 3bb09532822ee14c
+@corpus tests/programs/trait_self_generic_rejected/impure.bone ok da9bfdcb27372228
+@corpus tests/programs/trait_self_generic_rejected/not_data.bone ok f2275866a69a967c
+@corpus tests/programs/trait_self_generic_rejected/not_data_collections.bone ok 3aafa9d3e413138b
+@corpus tests/programs/trait_self_generic_rejected/not_data_written.bone ok 96a6a0553df24fd4
+@ tests/programs/trait_self_result/main.bone ok a1143ae535106e85
+@corpus tests/programs/trait_self_type/main.bone ok e5c3936efba4cadc
+@corpus tests/programs/trait_self_type/shapes/shape.bone ok 3a6e757dac5ffc58
+@corpus tests/programs/trait_self_type_rejected/failure.bone ok 460243cf4f0940f3
+@corpus tests/programs/trait_self_type_rejected/failure_in_trait.bone ok 26949df21868f242
+@corpus tests/programs/trait_self_type_rejected/holder.bone ok 6ced47ba396fa0c3
+@corpus tests/programs/trait_self_type_rejected/not_named.bone ok 0ab24103e8875633
+@corpus tests/programs/trait_self_type_rejected/other_types.bone ok 4ade70bb0bc476f6
+@ tests/programs/trait_static_dispatch/main.bone ok d9f7acdb0dd220f8
+@ tests/programs/trait_tuple_targets/main.bone ok e7332f0dd42d057b
+@ tests/programs/trait_tuple_targets_rejected/describing/again.bone ok 4fa2e891cbaa5ffd
+@ tests/programs/trait_tuple_targets_rejected/describing/describe.bone ok 32e512682439adee
+@ tests/programs/trait_tuple_targets_rejected/main.bone ok a61a0dd5bf8314b7
+@ tests/programs/tuple_assignment/main.bone ok def5d3503f854fb1
+@ tests/programs/tuple_equality/main.bone ok 4f23985e48881958
+@ tests/programs/tuple_fields/main.bone ok ed458b2ee93bd452
+@ tests/programs/type_recursive_values/main.bone ok 71938270502f384f
+@ tests/programs/type_recursive_values/rejected.bone ok 209d3eef758d5bb3
+@ tests/programs/types_accepted/basics.bone ok 5e7769b34a06ae3b
+@ tests/programs/types_accepted/capabilities.bone ok 869b2467c8561163
+@ tests/programs/types_accepted/collections.bone ok 0e9b78977457f4e7
+@ tests/programs/types_accepted/data.bone ok 1ac7691980e303ce
+@ tests/programs/types_accepted/declared.bone ok 7c8dcae7ab889cce
+@ tests/programs/types_accepted/failures.bone ok f31a1a7d21cd6304
+@ tests/programs/types_accepted/generics.bone ok 9b8041cc6f57dd96
+@ tests/programs/types_accepted/patterns.bone ok 2aee7106417bc57a
+@ tests/programs/types_accepted/traits.bone ok ac5fe9ad3c039850
+@ tests/programs/types_basic_rejected/main.bone ok e31f8b44bc02a758
+@ tests/programs/types_calls_rejected/main.bone ok f7a6c478bd33a3fa
+@ tests/programs/types_calls_rejected/traits.bone ok 431db00fed556d7f
+@ tests/programs/types_capabilities_rejected/main.bone ok 1f0dc126cde5994f
+@ tests/programs/types_collections_rejected/bytes.bone ok 322d170f956024eb
+@ tests/programs/types_collections_rejected/main.bone ok 175f63807efb0f07
+@ tests/programs/types_failures_rejected/arms.bone ok 83642f740558d028
+@ tests/programs/types_failures_rejected/main.bone ok 3b66eb06aa1df2b7
+@ tests/programs/types_generics_rejected/data_arguments.bone ok a87ebb6cb0b661cf
+@ tests/programs/types_generics_rejected/main.bone ok a22a1c5eee83f8a2
+@ tests/programs/types_generics_rejected/representation_safety.bone ok fb30e8edbc31d5b4
+@ tests/programs/types_match_rejected/main.bone ok 5653e751737e649c
+@ tests/programs/types_parse_rejected/main.bone error
+9:22: error[BONE-PARSE-001]: a record update names at least one field
+24:15: error[BONE-PARSE-001]: expected a record field name; found true
+32:15: error[BONE-PARSE-001]: expected '(' after the function name; found .
+42:27: error[BONE-PARSE-001]: 'is' does not chain with another comparison; add parentheses; found is
+46:23: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
+50:21: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
+54:22: error[BONE-PARSE-034]: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
+59:13: error[BONE-PARSE-031]: 'inout' must be written before a call argument or a method call
+70:29: error[BONE-PARSE-031]: 'inout' must be written before a whole argument
+@ tests/programs/types_records_rejected/main.bone ok d9a600699904c7d9
+@ tests/programs/types_records_rejected/representations.bone ok 50f59baa2a5c56bf
+@ tests/programs/types_statements_rejected/main.bone ok d095719c37db6eda
+@ tests/programs/types_statements_rejected/markers.bone ok 75f267ed30a61d58
+@ tests/programs/unit_equality/main.bone ok bc286b44088f88ba
+@ tests/programs/value_deep_map_keys/main.bone ok 4a303ccc4c3efdca
+@ tests/programs/value_deep_nesting/main.bone ok 92e6d00bac987bc3
+@ tests/programs/value_deep_walks/main.bone ok 659ee265eb9846c3
+@ tests/programs/value_in_contracts/main.bone ok b036aee2b30a5df2
+@ tests/programs/value_of_distinct/main.bone ok a7b0b858f9bac983
+@ tests/programs/value_rejected/assign_distinct.bone ok cd2486a4f954634d
+@ tests/programs/value_rejected/assign_field_through_value.bone ok e86a80295fff2ef2
+@ tests/programs/value_rejected/assign_refined.bone ok d347b9f6a4b822f1
+@ tests/programs/value_rejected/called.bone ok 8bce8dc6679345a4
+@ tests/programs/value_rejected/compound_assign_inout.bone ok 816cfcb5bf5c2f9e
+@ tests/programs/value_rejected/on_enum.bone ok aaa502c2f9d522ad
+@ tests/programs/value_rejected/on_int64.bone ok 35b16379fd38a116
+@ tests/programs/value_rejected/on_option.bone ok 9c8ac0cee6e5d050
+@ tests/programs/value_rejected/on_record.bone ok 93e3857b385dc7b2
+@ tests/programs/value_rejected/on_text_literal.bone ok c0787441e2ebd78e
+@ tests/programs/value_rejected/text_append_through_value.bone ok 863a5e0593ec6941
+@ tests/programs/value_rejected/wrong_type_used.bone ok 53a0aea2664b6349
+@ tests/programs/value_semantics_moves/bound_called_twice.bone ok 6ba65c53ebf21679
+@ tests/programs/value_semantics_moves/bound_copied.bone ok e053ab6b5b41df82
+@ tests/programs/value_semantics_moves/bound_in_loop.bone ok d00639d7cce38606
+@ tests/programs/value_semantics_moves/capability_after_bound.bone ok e89ebd80c9b02b7d
+@ tests/programs/value_semantics_moves/capability_type_argument.bone ok 4e112bc5a9499816
+@ tests/programs/value_semantics_moves/field_moved_out.bone ok 2f41295fdb34da42
+@ tests/programs/value_semantics_moves/function_called_twice.bone ok 776bbfc0ec26826f
+@ tests/programs/value_semantics_moves/generic_data.bone ok 1010b59038f34d12
+@ tests/programs/value_semantics_moves/main.bone ok 1774ec3c760f7a42
+@ tests/programs/value_semantics_moves/moved_capability.bone ok b91c335370b62cbf
+@ tests/programs/value_semantics_moves/moved_from_borrow.bone ok 973e5db71a4bb280
+@ tests/programs/value_semantics_moves/moved_in_loop.bone ok cab63c1c9fcc3a2a
+@ tests/programs/value_sharing/main.bone ok 0895572b739b56cf
+@ tests/programs/value_trait_method_precedence/main.bone ok 87e8dc859610a83e
+@ tests/programs/value_trait_method_precedence/not_a_field.bone ok 15f3c93d7f1a3ef7
+@ tests/programs/variant_test/main.bone ok ce65e0ce2e95a664
+@ tests/programs/variant_value_rejected/generic.bone ok 5c4972706b841fb2
+@ tests/programs/variant_value_rejected/plain.bone ok 62bbc11803979c9e
+@ tests/programs/variant_value_rejected/wrapped.bone ok 78312a79f528bafb
+@ tests/programs/wildcard_names_rejected/let_underscore_is_not_a_value.bone ok 2be1ecae39725c3b
+@ tests/programs/wildcard_names_rejected/parameter_underscore_is_not_a_value.bone ok e543e336dcec59d6
+@ tests/programs/wildcard_names_repeat/main.bone ok 13124cc99dab4093

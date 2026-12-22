@@ -11,13 +11,15 @@
       "name": "outcome_qualifiers",
       "program": "outcome_qualifiers.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "failure_rejected_removed/outcome_qualifiers.bone:9:13: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>\n"
     },
     {
       "name": "question_operator",
       "program": "question_operator.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "failure_rejected_removed/question_operator.bone:13:24: error[BONE-LEX-001]: invalid source byte 0x3f\n"
     },
     {
       "name": "reserved_words",
@@ -30,7 +32,7 @@
       "program": "result_type.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "failure_rejected_removed/result_type.bone:7:34: error[BONE-TYPE-009]: generic type application has incorrect arity or constructor\n"
+      "stderr": "failure_rejected_removed/result_type.bone:7:34: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type\n"
     }
   ]
 }

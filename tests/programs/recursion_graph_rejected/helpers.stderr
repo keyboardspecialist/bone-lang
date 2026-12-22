@@ -1,0 +1,3 @@
+recursion_graph_rejected/helpers.bone:14:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
+recursion_graph_rejected/helpers.bone:20:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
+recursion_graph_rejected/helpers.bone:27:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect

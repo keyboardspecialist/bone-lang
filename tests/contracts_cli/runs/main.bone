@@ -1,0 +1,261 @@
+module runs.main
+
+// Each function gets another line from `bone contracts --evidence`; the report
+// is recorded in ../expected/runs.txt.
+
+public enum Light { red, amber, green }
+
+public record Missing { key: Text }
+
+trait Named {
+    function name(self: borrow Self) -> Text effects { pure }
+}
+
+/// No Int64 satisfies it.
+public type Never = refined Int64 where self > 10 && self < 5
+
+/// Bounds of fields, which only values at both of them make a large product.
+public type Item = refined Entry where self.price >= 0 && self.price <= 1000000 && self.quantity >= 1 && self.quantity <= 1000
+
+public record Entry { price: Int64, quantity: Int64 }
+
+/// A checksum that no value put together at random has.
+public type Sealed = refined Parcel where self.seal == self.weight * 7919 + 1000003
+
+public record Parcel { weight: Int64, seal: Int64 }
+
+public type NonEmpty<T> = refined List<T> where length(self) > 0
+
+public capability Bell {
+    function ring() -> ()
+    effects { bell.ring<Self> }
+}
+
+// Held.
+
+/// Run on as many inputs as there are, 6.
+public function next(light: Light, faulty: Bool) -> Light
+effects { pure }
+ensures { faulty == (result == Light.amber) }
+{
+    if faulty { return Light.amber }
+    return if light == Light.red { Light.green } else { Light.red }
+}
+
+/// Runs of `Bytes`, with no ensures.
+public function first_byte(input: Bytes) -> Int64
+effects { pure }
+requires { length(input) > 0 }
+{
+    return input[0]
+}
+
+/// Fails on every key that is not there.
+public function look(entries: Map<Text, Int64>, key: Text) -> Int64
+effects { fails<Missing> }
+ensures { get(entries, key) == Option.some(result) }
+fails { Missing { key = key } when get(entries, key) is none }
+{
+    let some(value) = get(entries, key) else { fail Missing { key } }
+    return value
+}
+
+/// Values the tests built are the well-formed ones there are.
+public function weigh(parcel: Sealed) -> Int64
+effects { pure }
+ensures { result == parcel.value.weight }
+{
+    return parcel.value.weight
+}
+
+/// Takes no arguments.
+public function answer() -> Int64
+effects { pure }
+ensures { result == 42 }
+{
+    return 42
+}
+
+/// Takes no arguments, and fails.
+public function lost() -> Int64
+effects { fails<Missing> }
+fails { Missing { key = "answer" } when true }
+{
+    fail Missing { key = "answer" }
+}
+
+/// Changes its argument.
+public function append(row: inout List<Int64>, item: Int64) -> ()
+effects { pure }
+ensures { length(row) == length(old(row)) + 1 }
+{
+    row += [item]
+}
+
+/// Has a lambda that captures its parameter: a lambda is no function to run.
+public function shifted(x: Int64, by: Int64) -> Int64
+effects { pure }
+requires { x > -1000 && x < 1000 && by > -1000 && by < 1000 }
+ensures { result - by == x }
+{
+    let shift = function(value: Int64) -> Int64 effects { pure } { value + by }
+    return shift(x)
+}
+
+// Broken.
+
+/// Broken at the greatest price and quantity alone.
+public function total(item: Item) -> Int64
+effects { pure }
+ensures { result < 1000000000 }
+{
+    return item.value.price * item.value.quantity
+}
+
+/// Broken on a call a test makes, which is as small as can be.
+public function negated(x: Int64) -> Int64
+effects { pure }
+requires { x > -9223372036854775807 }
+ensures { result != 0 }
+{
+    return -x
+}
+
+/// Takes no arguments, and breaks its contract.
+public function wrong() -> Int64
+effects { pure }
+ensures { result == 42 }
+{
+    return 41
+}
+
+/// Breaks the requires of a function it calls.
+public function halved(x: Int64) -> Int64
+effects { pure }
+requires { x >= 0 }
+{
+    return half(x)
+}
+
+function half(even: Int64) -> Int64
+effects { pure }
+requires { even % 2 == 0 }
+{
+    return even / 2
+}
+
+/// Breaks the requires of a function of the prelude.
+public function head(text: Text, end: Int64) -> Text
+effects { pure }
+requires { end >= 0 }
+{
+    return slice(text, 0, end)
+}
+
+/// A generic refined type, written as a diagnostic writes it.
+public function last<T>(items: NonEmpty<T>, at: Int64) -> T
+effects { pure }
+requires { at >= 0 }
+ensures { at < length(items.value) - 1 }
+{
+    return items.value[length(items.value) - 1]
+}
+
+/// The input shown is long, and cut.
+public function short(text: Text) -> Int64
+effects { pure }
+requires { length(text) == 0 || starts_with(text, "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789") }
+ensures { result < 250 }
+{
+    return length(text)
+}
+
+// Stopped on a defect.
+
+/// The requires itself overflows.
+public function doubled(x: Int64) -> Int64
+effects { pure }
+requires { x * 2 >= 0 }
+{
+    return x
+}
+
+// Not finished.
+
+/// Does not finish on a large count.
+public function count_up(count: Int64) -> Int64
+effects { pure }
+requires { count >= 0 }
+ensures { result == count }
+{
+    var total = 0
+    for _ in 0 .. count { total += 1 }
+    return total
+}
+
+// Not run.
+
+/// Never finishes within the limit of a call.
+public function slow(count: Int64) -> Int64
+effects { pure }
+requires { count >= 0 }
+{
+    return count_up(1000000000)
+}
+
+public function rings(bell: borrow capability Bell) -> ()
+effects { bell.ring<bell> }
+requires { 1 == 1 }
+{
+    bell.ring()
+}
+
+public function applied(change: function(Int64) -> Int64 effects { pure }, x: Int64) -> Int64
+effects { pure }
+requires { x > 0 }
+{
+    return change(x)
+}
+
+public function called<T: Named>(value: T, times: Int64) -> Text
+effects { pure }
+requires { times > 0 }
+{
+    return value.name()
+}
+
+public function never(value: Never) -> Int64
+effects { pure }
+ensures { result > 10 }
+{
+    return value.value
+}
+
+/// No value of it is found by trying, and no test builds one.
+public type Odd = refined Int64 where self * self == 2
+
+public function odd(value: Odd) -> Int64
+effects { pure }
+ensures { result == 2 }
+{
+    return value.value
+}
+
+public function refused(x: Int64) -> Int64
+effects { pure }
+requires { x > 10 && x < 5 }
+{
+    return x
+}
+
+/// No contract, no line.
+public function plain(x: Int64) -> Int64 effects { pure } {
+    return x
+}
+
+test "a sealed parcel" weigh(Sealed(Parcel { weight = 3, seal = 1023760 })) == 3
+test "a sealed parcel of nothing" weigh(Sealed(Parcel { weight = 0, seal = 1000003 })) == 0
+test "a call that breaks a contract" negated(0) == 0
+test "a call that keeps it" negated(4) == -4
+test "a call requires refuses" refused(4) == 4
+test "a call of a lambda, which is not recorded" shifted(2, 3) == 5

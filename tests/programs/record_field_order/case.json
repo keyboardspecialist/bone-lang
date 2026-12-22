@@ -2,11 +2,11 @@
   "program": "main.bone",
   "runs": [
     {
-      "name": "declaration_order_evaluation",
+      "name": "written_order_evaluation",
       "args": ["0", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] record_field_order/main.bone:10:49: checked Int64 arithmetic overflow\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] record_field_order/main.bone:10:32: integer division by zero\n"
     },
     {
       "name": "second_field_fails",

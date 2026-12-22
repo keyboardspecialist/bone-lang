@@ -1,0 +1,37 @@
+module programs.trait_self_generic_rejected.not_data
+
+// A clause of the trait passes `Self` to a generic function, whose type
+// arguments are data, so the trait cannot be implemented for a type that
+// holds a capability. The other trait can.
+trait Named {
+    function name(self: Self) -> Text effects { pure }
+    ensures { same_text(self, result) }
+}
+
+trait Sized {
+    function size(self: Self) -> Int64 effects { pure }
+    ensures { result == self.size_again() }
+
+    function size_again(self: Self) -> Int64 effects { pure }
+}
+
+function same_text<T: Named>(value: T, text: Text) -> Bool effects { pure } { return length(text) >= 0 }
+
+record Holder {
+    console: capability Console,
+    count: Int64,
+}
+
+implementation Named for Holder {
+    function name(self: Self) -> Text effects { pure } { return "holder" }
+}
+
+implementation Named for Int64 {
+    function name(self: Self) -> Text effects { pure } { return "number" }
+}
+
+implementation Sized for Holder {
+    function size(self: Self) -> Int64 effects { pure } { return self.count }
+
+    function size_again(self: Self) -> Int64 effects { pure } { return self.count }
+}

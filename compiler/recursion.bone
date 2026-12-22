@@ -3,35 +3,33 @@ module typecheck
 use lexer.Diagnostic
 use load.Located
 use resolved.{DeclarationKind, LocalKind, Target}
-use syntax.{Argument, Arm, Block, Clause, Expr, FailsLine, Function, LoopClauses, Mode, Parameter, Pattern, Statement}
+use syntax.{Argument, Arm, Block, Clause, Expr, FailsLine, Function, LoopClauses, Mode, Parameter, Pattern, Span, Statement}
 use types.{Ty, nominal_declaration}
 
-// The recursion check of `src/ir_recursion.c`, run once the dropped values
-// and ownership check. The call graph has a node for each callable, each
-// lambda included, as the C compiler numbers them, and an edge from a
-// callable to each callable its body, its contracts or its loop clauses may
-// call: a direct call, a method whose implementation is known, every
-// implementation of a method called through a type parameter, a capability
-// operation with a body and every operation that implements an interface's,
-// a function named as a value, a capability operation taken as a value (and
-// every operation with a body that implements it), the lambda a name known
-// to hold one holds, the lambda passed as an open callback, the lambda whose
-// row is the effect-row parameter where it is created, and, from a call
-// through a function value that is neither a name known to hold a lambda
-// nor an open callback, every function named as a value, operation taken
-// as a value and lambda anywhere whose type matches the type of the value
-// called; and from a construction or a record update of a refined type,
-// and from an entry point for each refined type, not generic, that its
-// data parameters can hold, an edge to the node of that type's predicate,
-// one after the callables for each refined type, whose own edges are those
-// of its predicate and its error. A cycle through a predicate is an error
-// at its type, and nothing else on it is reported. A cycle of lambdas
-// alone is an error at the function that contains them unless it declares
-// `diverge`. Every other callable on a
-// cycle needs `decreases` or the `diverge` effect, unless the cycle
-// recurses only on parts of one parameter of each callable, which a cycle
-// through a lambda never does, or a contract calls into the cycle: then a
-// measure does not do.
+// The recursion check, run once the dropped values and ownership check. The
+// call graph has a node for each callable, each lambda included, and an edge
+// from a callable to each callable its body, its contracts or its loop
+// clauses may call: a direct call, a method whose implementation is known,
+// every implementation of a method called through a type parameter, a
+// capability operation with a body and every operation that implements an
+// interface's, a function named as a value, a capability operation taken as a
+// value (and every operation with a body that implements it), the lambda a
+// name known to hold one holds, the lambda passed as an open callback, the
+// lambda whose row is the effect-row parameter where it is created, and, from
+// a call through a function value that is neither a name known to hold a
+// lambda nor an open callback, every function named as a value, operation
+// taken as a value and lambda anywhere whose type matches the type of the
+// value called; and from a construction or a record update of a refined type,
+// and from an entry point for each refined type, not generic, that its data
+// parameters can hold, an edge to the node of that type's predicate, one
+// after the callables for each refined type, whose own edges are those of its
+// predicate and its error. A cycle through a predicate is an error at its
+// type, and nothing else on it is reported. A cycle of lambdas alone is an
+// error at the function that contains them unless it declares `diverge`.
+// Every other callable on a cycle needs `decreases` or the `diverge` effect,
+// unless the cycle recurses only on parts of one parameter of each callable,
+// which a cycle through a lambda never does, or a contract calls into the
+// cycle: then a measure does not do.
 
 /// What a value is to the chosen input of a callable: not a part, a part,
 /// or a strict part. The least of the branches is what a choice is.
@@ -43,10 +41,9 @@ function strict_part() -> Int64 effects { pure } { return 2 }
 /// body, which no name refers to.
 function self_receiver() -> Int64 effects { pure } { return -2 }
 
-/// A callable of the C compiler (`BoneIrCallable`): a function or a test
-/// (kind 0, 1), a lambda (2), a capability operation (3), a trait method (4)
-/// or an implementation method (5). Its inputs are the locals of its
-/// parameters, then its receiver's.
+/// A callable: a function or a test (kind 0, 1), a lambda (2), a capability
+/// operation (3), a trait method (4) or an implementation method (5). Its
+/// inputs are the locals of its parameters, then its receiver's.
 record Callable {
     kind: Int64,
     declaration: Int64,
@@ -57,7 +54,9 @@ record Callable {
     signature: Ty,
     member: Int64,
     source: Int64,
-    start: Int64,
+    /// Where it is reported: the declaration with its annotations, or the
+    /// member.
+    whole: Span,
     body: Option<Expr>,
     /// The clauses walked as contracts, each with its source: a method's
     /// trait method's, or an operation's interface operation's, then its own.
@@ -92,10 +91,8 @@ record Graph {
     callables: List<Callable>,
     items: Map<Int64, Int64>,
     members: Map<(Int64, Int64), Int64>,
-    /// By trait method: the implementation methods that some call of a
-    /// known implementation, or some generic call's type argument, selects.
-    evidence: Map<Int64, List<Int64>>,
-    /// By operation: the capability operations with a body that implement it.
+    /// By trait method: every implementation of it. By operation: the
+    /// capability operations with a body that implement it.
     implementers: Map<Int64, List<Int64>>,
     /// Per local: the expression an immutable `let` binds it to.
     initializers: Map<Int64, Expr>,
@@ -297,7 +294,7 @@ function reach_guard(c: Checker, rows: Rows, r: inout Reach, line: FailsLine) ->
     }
 }
 
-// Writes (`src/ir_writes.c`).
+// Writes.
 
 /// Whether the expression is a place in the local.
 function rooted_in(c: Checker, expression: Expr, local: Int64) -> Bool effects { pure } {
@@ -476,9 +473,9 @@ function callable_body(declared: Function) -> Option<Expr> effects { pure } {
     }
 }
 
-/// The callables in the order the C compiler makes them: functions, tests
-/// and lambdas, each lambda after the declaration that contains it, then
-/// capability operations, then trait and implementation methods.
+/// The callables in order: functions, tests and lambdas, each lambda after
+/// the declaration that contains it, then capability operations, then trait
+/// and implementation methods.
 function callables_of(c: Checker, rows: Rows) -> (List<Callable>, Map<Int64, Int64>, Map<(Int64, Int64), Int64>)
 effects { pure }
 {
@@ -494,7 +491,7 @@ effects { pure }
             let declared = function_of(c, index)
             callables += [Callable {
                 kind = 2, declaration = index, owner = entry.owner, signature = Ty.unknown, member = -1, source,
-                start = entry.declared.whole.start, body = callable_body(declared), clauses = [],
+                whole = entry.declared.whole, body = callable_body(declared), clauses = [],
                 inputs = locals_of(c, source, declared.parameters), parameter_count = length(declared.parameters),
                 receiver_mode = Mode.owned, capability_source = -1, row = rows.functions[index], requirement = -1,
             }]
@@ -506,7 +503,7 @@ effects { pure }
                 _ => Option.none
             }
             callables += [Callable {
-                kind = 1, declaration = index, owner = index, signature = Ty.unknown, member = -1, source, start = entry.declared.whole.start, body, clauses = [],
+                kind = 1, declaration = index, owner = index, signature = Ty.unknown, member = -1, source, whole = entry.declared.whole, body, clauses = [],
                 inputs = [], parameter_count = 0, receiver_mode = Mode.owned, capability_source = -1,
                 row = rows.functions[index], requirement = -1,
             }]
@@ -514,7 +511,7 @@ effects { pure }
         }
         let declared = function_of(c, index)
         callables += [Callable {
-            kind = 0, declaration = index, owner = index, signature = Ty.unknown, member = -1, source, start = entry.declared.whole.start, body = callable_body(declared),
+            kind = 0, declaration = index, owner = index, signature = Ty.unknown, member = -1, source, whole = entry.declared.whole, body = callable_body(declared),
             clauses = [(source, declared.clauses)], inputs = locals_of(c, source, declared.parameters),
             parameter_count = length(declared.parameters), receiver_mode = Mode.owned, capability_source = -1,
             row = rows.functions[index], requirement = -1,
@@ -545,7 +542,7 @@ effects { pure }
                 }
                 let parameters = locals_of(c, source, member.parameters)
                 var callable = Callable {
-                    kind = 3, declaration = index, owner = index, signature = Ty.unknown, member = at, source, start = member.span.start, body = callable_body(member),
+                    kind = 3, declaration = index, owner = index, signature = Ty.unknown, member = at, source, whole = member.span, body = callable_body(member),
                     clauses = [(source, member.clauses)], inputs = parameters, parameter_count = length(parameters),
                     receiver_mode = Mode.shared, capability_source = wrapped, row, requirement = -1,
                 }
@@ -581,55 +578,6 @@ effects { pure }
         callables[index].clauses = callables[requirement].clauses + callable.clauses
     }
     return (callables, items, members)
-}
-
-/// The implementation methods that calls select: those of method calls on
-/// a type that implements the trait, and those a generic call's type
-/// argument selects for its bound (`bone_ir_append_bound_evidence`).
-function evidence_of(c: Checker, members: Map<(Int64, Int64), Int64>) -> Map<Int64, List<Int64>> effects { pure } {
-    var evidence: Map<Int64, List<Int64>> = [:]
-    for (key, (target, method)) in c.method_targets {
-        if target < 0 || kind_of(c, target) != DeclarationKind.implementation_ { continue }
-        let some((trait_id, requirement)) = get(c.method_calls, key) else { continue }
-        let some(required) = get(members, (trait_id, requirement)) else { continue }
-        let some(selected) = get(members, (target, method)) else { continue }
-        evidence[required] = match get(evidence, required) {
-            some(list) => list + [selected]
-            none => [selected]
-        }
-    }
-    for (_, (function_id, arguments)) in c.call_arguments {
-        for ordinal in 0 .. length(arguments) {
-            let bound = bound_of(c, function_id, ordinal)
-            if bound < 0 || arguments[ordinal] is parameter(_, _) { continue }
-            var requirement = 0
-            for required in members_of(c, bound) {
-                let name = declared_text(c, bound, required.name)
-                var selected = -1
-                for index in 0 .. length(c.entries) {
-                    if c.entries[index].declared.lambda || kind_of(c, index) != DeclarationKind.implementation_
-                        || trait_of(c, index) != bound || c.targets[index] != arguments[ordinal] {
-                            continue
-                        }
-                    let method = member_named(c, index, name)
-                    if method >= 0 {
-                        if get(members, (index, method)) is some(found) { selected = found }
-                        break
-                    }
-                }
-                if selected >= 0 {
-                    if get(members, (bound, requirement)) is some(node) {
-                        evidence[node] = match get(evidence, node) {
-                            some(list) => list + [selected]
-                            none => [selected]
-                        }
-                    }
-                }
-                requirement += 1
-            }
-        }
-    }
-    return evidence
 }
 
 /// The callable whose body or contracts contain a lambda, through any
@@ -804,7 +752,8 @@ function signature_parts(c: Checker, ty: Ty) -> Option<(List<Ty>, List<Mode>, Ty
     }
 }
 
-/// Whether a type matches any type: a type parameter, `Self` or `Never`.
+/// Whether a type matches any type: a type parameter, a trait's `Self` or
+/// `Never`.
 function matches_any(ty: Ty) -> Bool effects { pure } {
     return match ty {
         parameter(_, _) | self_type(_) | never | unknown | error => true
@@ -813,11 +762,11 @@ function matches_any(ty: Ty) -> Bool effects { pure } {
 }
 
 /// Whether a value of one type may hold a function of the other
-/// (`types_match`, specification, Recursion): a type parameter, `Self` and
-/// `Never` match any type; two function types match when they have as many
-/// parameters, with the same modes, and their parameter and result types
-/// match; other types match when they have the same constructor and their
-/// arguments match. Effect rows are not compared.
+/// (`types_match`, specification, Recursion): a type parameter, a trait's
+/// `Self` and `Never` match any type; two function types match when they
+/// have as many parameters, with the same modes, and their parameter and
+/// result types match; other types match when they have the same constructor
+/// and their arguments match. Effect rows are not compared.
 function types_match(left: Ty, right: Ty) -> Bool effects { pure } {
     if left == right || matches_any(left) || matches_any(right) { return true }
     match left {
@@ -872,8 +821,8 @@ function called_function(c: Checker, g: Graph, callee: Expr) -> Int64 effects { 
     }
 }
 
-/// The method of the implementation a method method call is checked
-/// against when its receiver is `Self` (`bone_ir_self_method`).
+/// The method of the implementation a method that a method call is checked against
+/// when its receiver is `Self`.
 function self_method(g: Graph, requirement: Int64) -> Int64 effects { pure } {
     if g.from >= length(g.callables) { return -1 }
     let from = g.callables[g.from]
@@ -958,8 +907,8 @@ function collect(c: Checker, g: inout Graph, expression: Expr) -> () effects { p
             add_call_edge(inout g, self_method(g, requirement), Option.some(expression), c.source)
             return
         }
-        // Through a type parameter: any implementation may run.
-        if get(g.evidence, requirement) is some(methods) {
+        // Through a type parameter: every implementation of the method.
+        if get(g.implementers, requirement) is some(methods) {
             for method in methods { add_call_edge(inout g, method, Option.some(expression), c.source) }
         }
     }
@@ -1398,6 +1347,8 @@ effects { pure }
 {
     var summary: List<List<Bool>> = []
     for _ in g.callables { summary += [[]] }
+    // The marking alone holds the summaries, so each is written in place.
+    var m = Marking { component, summary, own = 0, assume = true, marks = [:] }
     var grouped: List<List<Int64>> = []
     for _ in 0 .. count + 1 { grouped += [[]] }
     for index in 0 .. length(g.callables) { grouped[component[index]] += [index] }
@@ -1412,14 +1363,15 @@ effects { pure }
             for input in 0 .. length(callable.inputs) {
                 bits += [choosable(c, g.rows, callable, input)]
             }
-            summary[index] = bits
+            m.summary[index] = bits
             any_helper = any_helper || any bit in bits { bit }
         }
         if !any_helper { continue }
-        var m = Marking { component, summary, own = number, assume = true, marks = [:] }
+        m.own = number
+        m.marks = [:]
         // Each pass that changes anything drops an input.
         var inputs = 0
-        for index in members { inputs += length(summary[index]) }
+        for index in members { inputs += length(m.summary[index]) }
         var changed = true
         for _ in 0 .. inputs + 2 {
             if !changed { break }
@@ -1427,19 +1379,18 @@ effects { pure }
             for index in members {
                 let callable = g.callables[index]
                 c.source = callable.source
-                for input in 0 .. length(summary[index]) {
-                    if !summary[index][input] { continue }
-                    m.summary = summary
+                for input in 0 .. length(m.summary[index]) {
+                    if !m.summary[index][input] { continue }
                     find_parts(c, g, inout m, callable, input, reached[index])
                     if !returns_part(c, g, m, callable, reached[index]) {
-                        summary[index][input] = false
+                        m.summary[index][input] = false
                         changed = true
                     }
                 }
             }
         }
     }
-    return summary
+    return m.summary
 }
 
 /// The search for a choice of an input of each member of a cycle.
@@ -1643,9 +1594,59 @@ function lambda_cycles(g: Graph) -> List<Bool> effects { pure } {
     return found
 }
 
-/// The recursion errors (`bone_ir_check_recursion`), by cycle in the order
-/// the components are numbered, and by callable in order inside one.
-function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects { pure } {
+/// What the IR keeps of the recursion check: the callables as it made
+/// them, and per callable its cycle (0 when it is not recursive), the
+/// lambdas of its cycle it may be entered on top of, in increasing order,
+/// and whether it lies on a cycle of lambdas alone (`lambda_predecessors`).
+record Recursion {
+    callables: List<Callable>,
+    items: Map<Int64, Int64>,
+    members: Map<(Int64, Int64), Int64>,
+    cycles: List<Int64>,
+    predecessors: List<List<Int64>>,
+    reenters: List<Bool>,
+}
+
+/// For each lambda on a cycle, the lambdas of its cycle from which a path of
+/// edges from a lambda to a lambda reaches it, found by a walk back.
+function predecessors_of(g: Graph, cycles: List<Int64>) -> List<List<Int64>> effects { pure } {
+    let nodes = length(g.callables)
+    var incoming: List<List<Int64>> = []
+    for _ in 0 .. nodes { incoming += [[]] }
+    for edge in g.edges {
+        if edge.from >= nodes || edge.to >= nodes { continue }
+        if g.callables[edge.from].kind == 2 && g.callables[edge.to].kind == 2 && cycles[edge.from] != 0
+            && cycles[edge.from] == cycles[edge.to] {
+                incoming[edge.to] += [edge.from]
+            }
+    }
+    var found: List<List<Int64>> = []
+    for lambda in 0 .. nodes {
+        if g.callables[lambda].kind != 2 || cycles[lambda] == 0 {
+            found += [[]]
+            continue
+        }
+        var seen: Map<Int64, ()> = [:]
+        var queue = [lambda]
+        var head = 0
+        var reached: List<Int64> = []
+        while head < length(queue) decreases { 2 * nodes + 2 - head - length(queue) } {
+            let node = queue[head]
+            head += 1
+            for from in incoming[node] {
+                if get(seen, from) is some(_) { continue }
+                seen[from] = ()
+                if from != lambda { queue += [from] }
+                reached += [from]
+            }
+        }
+        found += [sort_by(reached, function(a: Int64, b: Int64) -> Bool effects { pure } { a < b })]
+    }
+    return found
+}
+
+/// The recursion errors and what the IR keeps of the check.
+function recursion_of(c: inout Checker, rows: Rows) -> (List<Located>, Recursion) effects { pure } {
     let (made, items, members) = callables_of(c, rows)
     var callables = made
     // A capability operation's type as a value.
@@ -1664,7 +1665,7 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
     var implementers: Map<Int64, List<Int64>> = [:]
     for index in 0 .. length(callables) {
         let callable = callables[index]
-        if callable.kind != 3 || callable.requirement < 0 || callable.body is none { continue }
+        if callable.requirement < 0 || callable.body is none { continue }
         implementers[callable.requirement] = match get(implementers, callable.requirement) {
             some(list) => list + [index]
             none => [index]
@@ -1681,7 +1682,7 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
         refinements += [(index, predicate, failure)]
     }
     var g = Graph {
-        callables, items, members, evidence = evidence_of(c, members), implementers, initializers = [:], rows,
+        callables, items, members, implementers, initializers = [:], rows,
         edges = [], holders = [], value_calls = [], predicates, from = 0, contract = false,
     }
     // What the bodies and the contracts reach, each lambda's in its own.
@@ -1784,6 +1785,13 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
         if component[edge.from] == component[edge.to] { cyclic[component[edge.from]] = true }
     }
     let lambda_only = lambda_cycles(g)
+    var cycles: List<Int64> = []
+    for node in 0 .. length(callables) { cycles += [if cyclic[component[node]] { component[node] } else { 0 }] }
+    var reenters: List<Bool> = []
+    for node in 0 .. length(callables) { reenters += [callables[node].kind == 2 && cycles[node] != 0 && lambda_only[node]] }
+    let recursion = Recursion {
+        callables, items, members, cycles, predecessors = predecessors_of(g, cycles), reenters,
+    }
     var reported: Map<Int64, ()> = [:]
     var reported_types: Map<Int64, ()> = [:]
     var found: List<Located> = []
@@ -1815,7 +1823,7 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
                 found += [Located {
                     source = callables[node].source,
                     diagnostic = Diagnostic {
-                        code = "BONE-CONTRACT-006", start = item_span(c, owner).start,
+                        code = "BONE-CONTRACT-006", start = item_span(c, owner).start, end = item_span(c, owner).end,
                         message = "lambdas that call each other in a cycle with no function on it "
                             + "cannot be written in a refined type's predicate, which cannot "
                             + "declare the 'diverge' effect",
@@ -1828,7 +1836,7 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
             found += [Located {
                 source = callables[outer].source,
                 diagnostic = Diagnostic {
-                    code = "BONE-CONTRACT-006", start = callables[outer].start,
+                    code = "BONE-CONTRACT-006", start = callables[outer].whole.start, end = callables[outer].whole.end,
                     message = "lambdas that call each other in a cycle with no function on it need "
                         + "the 'diverge' effect on the function that contains them",
                 },
@@ -1847,7 +1855,7 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
             found += [Located {
                 source = c.entries[declaration].declared.source,
                 diagnostic = Diagnostic {
-                    code = "BONE-CONTRACT-006", start = item_span(c, declaration).start,
+                    code = "BONE-CONTRACT-006", start = item_span(c, declaration).start, end = item_span(c, declaration).end,
                     message = "a refined type's predicate cannot lie on a cycle of calls: it has no measure "
                         + "and cannot declare the 'diverge' effect",
                 },
@@ -1892,9 +1900,9 @@ function check_recursion(c: inout Checker, rows: Rows) -> List<Located> effects 
             }
             found += [Located {
                 source = callable.source,
-                diagnostic = Diagnostic { code, start = callable.start, message },
+                diagnostic = Diagnostic { code, start = callable.whole.start, end = callable.whole.end, message },
             }]
         }
     }
-    return found
+    return (found, recursion)
 }

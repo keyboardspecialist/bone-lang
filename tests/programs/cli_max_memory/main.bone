@@ -1,0 +1,26 @@
+module programs.cli_max_memory
+
+// Keeps `count` texts of 1 KiB each. Run with --max-memory=16: a thousand of
+// them fit, and twenty thousand (20 MiB) exceed the limit in both back ends.
+
+function keep(count: Int64) -> Int64 effects { pure } {
+    var chunk = "x"
+    for doubling in 0 .. 10 {
+        chunk = chunk + chunk
+    }
+    var kept: List<Text> = []
+    for index in 0 .. count {
+        kept += [chunk + to_text(index)]
+    }
+    return length(kept)
+}
+
+@entry
+public function main(console: capability Console, count: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(keep(count)) + "\n")
+    return 0
+}
+
+test "a thousand fit" keep(1000) == 1000
+test "twenty thousand exceed" keep(20000) == 20000

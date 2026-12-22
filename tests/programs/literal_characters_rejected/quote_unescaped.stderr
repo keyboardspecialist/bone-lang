@@ -1,3 +1,0 @@
-literal_characters_rejected/quote_unescaped.bone:4:17: error[BONE-LEX-005]: a character literal holds one character; write a text in double quotes
-literal_characters_rejected/quote_unescaped.bone:4:19: error[BONE-LEX-005]: unterminated character literal
-literal_characters_rejected/quote_unescaped.bone:4:19: error[BONE-PARSE-001]: expected a newline between statements; found character

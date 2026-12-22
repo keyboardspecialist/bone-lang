@@ -1,0 +1,7 @@
+ours     boundaries     narrowed for Console (shop.catalog)  (by ours; ours' manifest is kept)
+theirs   boundaries     narrowed for Console (shop.catalog)  (by theirs; ours' manifest is kept)
+wrote <work>/boundary_shared/merged/catalog.bone
+wrote <work>/boundary_shared/merged/extra.bone
+wrote <work>/boundary_shared/merged/main.bone
+
+no declaration changes

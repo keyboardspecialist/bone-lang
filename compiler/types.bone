@@ -2,9 +2,7 @@ module types
 
 use syntax.Mode
 
-/// A checked type, as `include/bone/type.h` has them. The C compiler interns
-/// applications and signatures and compares their indices; here a type is a
-/// value, and two types are the same exactly when they are equal.
+/// A checked type. Two types are the same exactly when they are equal.
 public enum Ty {
     /// Not known yet: nothing was expected, or an expression had no type.
     unknown,
@@ -36,7 +34,7 @@ public enum Ty {
     /// A type parameter: of the declaration, at its place among the type
     /// parameters (not the effect parameters).
     parameter(declaration: Int64, index: Int64),
-    /// `Self` in a trait or an implementation.
+    /// `Self` in a trait. In an implementation `Self` is its type.
     self_type(declaration: Int64),
     /// A method of a trait or an implementation, by its declaration and its
     /// place among the methods.
@@ -52,7 +50,7 @@ public enum Atom {
 }
 
 /// Whether two types may stand for each other where one is expected: an
-/// unknown, an error and Never fit anything (`bone_type_equal`).
+/// unknown, an error and Never fit anything.
 public function loosely_equal(left: Ty, right: Ty) -> Bool effects { pure } {
     if left is unknown | error | never || right is unknown | error | never { return true }
     return left == right
@@ -87,7 +85,7 @@ public function type_arguments(ty: Ty) -> List<Ty> effects { pure } {
 }
 
 /// The type with the type parameters of owner replaced by arguments, in
-/// order (`bone_type_substitute`).
+/// order.
 public function substitute(ty: Ty, owner: Int64, arguments: List<Ty>) -> Ty effects { pure } {
     return match ty {
         parameter(declaration, index) => {
@@ -112,7 +110,7 @@ public function substitute(ty: Ty, owner: Int64, arguments: List<Ty>) -> Ty effe
     }
 }
 
-/// The type with `Self` replaced by target (`bone_type_replace_self`).
+/// The type with a trait's `Self` replaced by target.
 public function replace_self(ty: Ty, target: Ty) -> Ty effects { pure } {
     return match ty {
         self_type(_) => target
@@ -129,7 +127,12 @@ public function replace_self(ty: Ty, target: Ty) -> Ty effects { pure } {
         signature(parameters, modes, result, row, tail) => {
             var replaced: List<Ty> = []
             for item in parameters { replaced += [replace_self(item, target)] }
-            Ty.signature(replaced, modes, replace_self(result, target), row, tail)
+            let replaced_result = replace_self(result, target)
+            if any item in replaced + [replaced_result] { item == Ty.error } {
+                Ty.error
+            } else {
+                Ty.signature(replaced, modes, replaced_result, row, tail)
+            }
         }
         _ => ty
     }
@@ -214,27 +217,7 @@ public function atoms_within(actual: List<Atom>, expected: List<Atom>) -> Bool e
     return all atom in actual { any other in expected { other == atom } }
 }
 
-/// The name C diagnostics give a kind of type (`bone_type_name`).
-public function kind_name(ty: Ty) -> Text effects { pure } {
-    return match ty {
-        int64 => "Int64"
-        boolean => "Bool"
-        text => "Text"
-        unit => "Unit"
-        nominal(_) => "nominal type"
-        applied(_, _) | tuple(_) => "generic type"
-        function_value(_) => "function"
-        signature(_, _, _, _, _) => "function type"
-        operation(_, _) => "capability operation"
-        constructor(_, _, _) => "enum constructor"
-        never => "Never"
-        parameter(_, _) => "type parameter"
-        error => "error"
-        _ => "unknown type"
-    }
-}
-
-/// The kind of a type, as the C checker numbers them.
+/// The kind of a type, as a number.
 public function kind_code(ty: Ty) -> Int64 effects { pure } {
     return match ty {
         unknown => 0

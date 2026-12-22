@@ -1,0 +1,14 @@
+refined_error_purity/main.bone:44:49: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+refined_error_purity/main.bone:46:53: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+refined_error_purity/main.bone:50:51: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+refined_error_purity/main.bone:55:5: error[BONE-CONTRACT-002]: mutable bindings are not allowed in contract or refinement predicates
+refined_error_purity/main.bone:56:5: error[BONE-CONTRACT-002]: contract predicates cannot call a function or operation that takes an inout argument
+refined_error_purity/main.bone:60:5: error[BONE-CONTRACT-002]: mutable bindings are not allowed in contract or refinement predicates
+refined_error_purity/main.bone:61:5: error[BONE-CONTRACT-002]: assignment is not allowed in contract or refinement predicates
+refined_error_purity/main.bone:66:5: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+refined_error_purity/main.bone:66:44: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+refined_error_purity/main.bone:71:22: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+refined_error_purity/main.bone:76:5: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+refined_error_purity/main.bone:76:32: error[BONE-CONTRACT-002]: termination statements are not allowed in contract, refinement, or proof predicates
+refined_error_purity/main.bone:81:26: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+refined_error_purity/main.bone:85:10: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations

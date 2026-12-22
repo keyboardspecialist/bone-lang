@@ -1,0 +1,96 @@
+module types_statements_rejected.markers
+
+record Account {
+    balance: Int64,
+}
+
+trait Counter {
+    function bump(self: inout Self) -> () effects { pure }
+    function read(self: borrow Self) -> Int64 effects { pure }
+}
+
+implementation Counter for Int64 {
+    function bump(self: inout Self) -> () effects { pure } {
+        self += 1
+    }
+
+    function read(self: borrow Self) -> Int64 effects { pure } {
+        return self
+    }
+}
+
+function withdraw(account: inout Account, amount: Int64) -> () effects { pure } {
+    account.balance -= amount
+}
+
+function peek(account: borrow Account) -> Int64 effects { pure } {
+    return account.balance
+}
+
+function apply(change: function(inout Account, Int64) -> () effects { pure }, account: inout Account) -> () effects { pure } {
+    change(inout account, 1)
+}
+
+function missing_positional() -> Int64 effects { pure } {
+    var account = Account { balance = 10 }
+    var count = 0
+    withdraw(account, 2)
+    return account.balance + count
+}
+
+function missing_named() -> Int64 effects { pure } {
+    var account = Account { balance = 10 }
+    var count = 0
+    withdraw(account = account, amount = 2)
+    return account.balance + count
+}
+
+function missing_value_argument() -> Int64 effects { pure } {
+    var account = Account { balance = 10 }
+    var count = 0
+    apply(withdraw, account)
+    return account.balance + count
+}
+
+function missing_receiver() -> Int64 effects { pure } {
+    var account = Account { balance = 10 }
+    var count = 0
+    count.bump()
+    return account.balance + count
+}
+
+function missing_function_value() -> Int64 effects { pure } {
+    var account = Account { balance = 10 }
+    var count = 0
+    let change = withdraw
+    change(account, 1)
+    return account.balance + count
+}
+
+function by_value_parameter() -> Int64 effects { pure } {
+    var account = Account { balance = 10 }
+    var count = 0
+    withdraw(inout account, inout count)
+    return account.balance + count
+}
+
+function borrow_parameter() -> Int64 effects { pure } {
+    var account = Account { balance = 10 }
+    var count = 0
+    count = peek(inout account)
+    return account.balance + count
+}
+
+function borrow_receiver() -> Int64 effects { pure } {
+    var account = Account { balance = 10 }
+    var count = 0
+    count = inout count.read()
+    return account.balance + count
+}
+
+function constructor() -> Int64 effects { pure } {
+    var account = Account { balance = 10 }
+    var count = 0
+    let wrapped = Option.some(inout count)
+    return account.balance + count
+}

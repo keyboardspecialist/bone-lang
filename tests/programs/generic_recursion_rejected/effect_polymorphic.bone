@@ -1,0 +1,15 @@
+module main
+
+function repeat<effects E>(f: function(Int64) -> Int64 effects E, n: Int64, x: Int64) -> Int64
+effects { E }
+decreases { n }
+{
+    if n <= 0 { return x }
+    return repeat(f, n - 1, f(x))
+}
+
+function double(x: Int64) -> Int64 effects { pure } { x * 2 }
+
+function main() -> Int64 effects { pure } {
+    return repeat(double, 3, 1)
+}

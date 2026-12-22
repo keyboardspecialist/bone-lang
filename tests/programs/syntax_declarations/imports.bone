@@ -1,0 +1,6 @@
+module programs.syntax_declarations.imports
+
+// test_retained_imports: imports are kept in order
+use core.Text
+use application.models.User
+function value() -> Int64 { return 1 }

@@ -1,0 +1,63 @@
+module programs.parenthesized_spans
+
+// Expressions in parentheses, whose spans take in the parentheses: the
+// types the checkers give them, their places and the spans of their runtime
+// errors.
+
+record Point {
+    x: Int64,
+    y: Int64,
+}
+
+enum Reading {
+    known(value: Int64),
+    unknown,
+}
+
+type Percent = refined Int64 where self >= 0 && self <= 100 fails PercentError.out_of_range(self)
+
+enum PercentError {
+    out_of_range(value: Int64),
+}
+
+function percent(value: Int64) -> Int64 effects { fails<PercentError> } {
+    return (try Percent(value)).value
+}
+
+function read(at: Int64) -> Reading effects { pure } {
+    if (at > 0) { return Reading.known((at)) }
+    return Reading.unknown
+}
+
+function shift(point: inout Point, by: Int64) -> () effects { pure } {
+    (point).x = ((point.x) + (by))
+}
+
+function classify(at: Int64) -> Int64 effects { pure } {
+    if ((read(at) is known(_)) && !((at) == 2)) && (at < 10) { return 1 }
+    if (read(at) is known(value)) && value > 5 { return value }
+    return (-(at))
+}
+
+function scaled(values: List<Int64>, factor: Int64) -> Int64 effects { pure } {
+    var total = 0
+    for value in values {
+        total += ((value) * (factor))
+    }
+    return (total)
+}
+
+/// The value main prints.
+public function launch(a: Int64, b: Int64) -> Int64 effects { fails<PercentError> } {
+    var point = Point { x = (a), y = (b) }
+    shift(inout point, (1))
+    let share = try percent(((b)))
+    return (point.x + share) * (classify(a) + scaled([(a), b], 2))
+}
+
+@entry
+public function main(console: capability Console, a: Int64, b: Int64) -> Int64
+effects { console.write<console>, fails<PercentError> } {
+    console.write(to_text(try launch(a, b)) + "\n")
+    return 0
+}

@@ -1,0 +1,9 @@
+// A field moved in one branch of an if moves the local.
+module programs.lowering_rejected.branch_move
+
+capability Token {}
+record Pair { left: capability Token, right: capability Token }
+function bad(flag: Bool, value: Pair, other: capability Token)
+-> capability Token {
+let choice = if flag { value.left } else { other }
+return value.right }

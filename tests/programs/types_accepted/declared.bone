@@ -1,0 +1,105 @@
+module types_accepted.declared
+
+type UserId = distinct Int64
+
+type Count = distinct Int64
+
+type Wrapped<T> = distinct Option<T>
+
+trait Tag {
+    function tag(self: Self) -> Int64 effects { pure }
+}
+
+implementation Tag for UserId {
+    function tag(self: Self) -> Int64 effects { pure } {
+        return 1
+    }
+}
+
+implementation Tag for Wrapped<Int64> {
+    function tag(self: Self) -> Int64 effects { pure } {
+        return 2
+    }
+}
+
+function user() -> UserId {
+    return UserId(1)
+}
+
+function count() -> Count {
+    return Count(1)
+}
+
+function wrapped(value: Option<Int64>) -> Wrapped<Int64> {
+    return Wrapped<Int64>(value)
+}
+
+type Positive = refined Int64 where self > 0
+
+type Identity<T> = refined T where true
+
+function retain(value: Identity<Int64>) -> Identity<Int64> {
+    return value
+}
+
+function positive() -> Positive {
+    return Positive(1)
+}
+
+type Cents = refined Int64 where self >= 0
+
+function raw(id: UserId) -> Int64 effects { pure } {
+    return id.value
+}
+
+function amount(cents: Cents) -> Int64 effects { pure } {
+    return cents.value + 1
+}
+
+function unwrap(wrapped: Wrapped<Int64>) -> Option<Int64> effects { pure } {
+    return wrapped.value
+}
+
+function generic<T>(wrapped: Wrapped<T>) -> Option<T> effects { pure } {
+    return wrapped.value
+}
+
+record Box {
+    value: Int64,
+}
+
+function field_value(box: Box) -> Int64 effects { pure } {
+    return box.value
+}
+
+function join(a: Text, b: Text) -> Text effects { pure } {
+    return a + b + "!"
+}
+
+function ordered(a: Text, b: Text) -> Bool effects { pure } {
+    return a < b || a <= b || a > b || a >= b
+}
+
+function grow(a: Text) -> Text effects { pure } {
+    var text = a
+    text += "?"
+    return text
+}
+
+function sample(value: Int64) -> Int64
+requires { value > 0 }
+ensures { result == old(value) }
+{
+    return value
+}
+
+function same(value: Int64) -> Bool effects { pure } {
+    return value == value
+}
+
+function resolved(value: Int64) -> Int64
+requires { same(value) }
+ensures { result == old(value) }
+{
+    return value
+}

@@ -1,0 +1,4 @@
+session_lambdas/type_errors.bone:7:9: error[BONE-TYPE-025]: a lambda cannot assign to a name it captures: it holds a copy
+session_lambdas/type_errors.bone:16:9: error[BONE-TYPE-042]: a lambda cannot capture a capability or a value that holds one, but this name has type Console
+session_lambdas/type_errors.bone:22:22: error[BONE-TYPE-042]: a lambda cannot take a capability or a value that holds one, but this parameter has type Console
+session_lambdas/type_errors.bone:28:14: error[BONE-TYPE-032]: a type argument must be data, but function value is or holds a capability or a function

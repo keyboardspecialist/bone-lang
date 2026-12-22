@@ -1,0 +1,2 @@
+recursion_graph_rejected/known_lambda.bone:6:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
+recursion_graph_rejected/known_lambda.bone:18:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect

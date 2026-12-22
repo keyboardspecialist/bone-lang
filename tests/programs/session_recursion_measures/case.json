@@ -1,0 +1,42 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "accepted",
+      "command": "test",
+      "program": "accepted.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "rejected",
+      "command": "check",
+      "program": "rejected.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "parts_rejected",
+      "command": "check",
+      "program": "parts_rejected.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "operation_measure",
+      "command": "check",
+      "program": "operation_measure.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_recursion_measures/operation_measure.bone:5:5: error[BONE-PARSE-019]: only a declaration with a body can declare decreases; found function\n"
+    },
+    {
+      "name": "measure_type",
+      "command": "check",
+      "program": "measure_type.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_recursion_measures/measure_type.bone:3:64: error[BONE-CONTRACT-001]: decreases expression must have type Int64\n"
+    }
+  ]
+}

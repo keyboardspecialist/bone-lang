@@ -2,13 +2,12 @@
 """Checks examples/json, a JSON reader and formatter written in Bone, on a
 large generated input.
 
-    json_example.py --bone build/bone [--megabytes 4] [--wasm]
+    json_example.py --bone build/bone [--megabytes 4]
 
 A deterministic document of about the given size, with irregular whitespace,
 escapes of every kind, surrogate pairs, non-ASCII text, deep nesting, large
-integers and decimals, is formatted by the example in the interpreter, or
-with --wasm by its module built once, while the interpreter formats a
-document of a 16th of the size. Its output must be exactly what
+integers and decimals, is formatted by the example's module, built once. Its
+output must be exactly what
 Python's `json.dumps(json.loads(input), indent=2, ensure_ascii=False)` writes,
 plus a line feed. The generator avoids what the two treat differently:
 duplicate keys, and numbers whose Python float spelling differs from the
@@ -24,6 +23,8 @@ import subprocess
 import sys
 import tempfile
 import time
+
+import bone_runs
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLE = os.path.join(ROOT, "examples", "json")
@@ -139,19 +140,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bone", required=True)
     parser.add_argument("--megabytes", type=float, default=4)
-    parser.add_argument("--wasm", action="store_true")
     options = parser.parse_args()
     bone = os.path.abspath(options.bone)
 
     size = int(options.megabytes * (1 << 20))
     failures = []
     with tempfile.TemporaryDirectory() as directory, concurrent.futures.ThreadPoolExecutor(2) as pool:
-        if options.wasm:
-            module = os.path.join(directory, "json.wasm")
-            subprocess.run([bone, "build", EXAMPLE, "-o", module], check=True)
-            runs = [("interpreter", EXAMPLE, generate(size // 16)), ("wasm", module, generate(size))]
-        else:
-            runs = [("interpreter", EXAMPLE, generate(size))]
+        module = bone_runs.built(bone, EXAMPLE, os.path.join(directory, "json.wasm"))
+        runs = [("wasm", module, generate(size))]
         work = [pool.submit(check, bone, mode, target, directory, mode + ".json", data)
                 for mode, target, data in runs]
         for future in work:

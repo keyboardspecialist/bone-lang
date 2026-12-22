@@ -1,0 +1,7 @@
+module main
+
+record Box<T = Int64> {
+    value: T,
+}
+
+function main() -> Int64 effects { pure } { 0 }

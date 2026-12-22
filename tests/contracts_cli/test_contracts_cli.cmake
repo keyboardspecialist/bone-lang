@@ -77,7 +77,7 @@ endif()
 
 # --evidence puts one line above each function that states a contract, saying
 # whether running it, with its contract checked, broke the contract; the rest
-# of the view is what it is without the flag.
+# of the view is what it is without the flag. --seed alone changes nothing.
 set(evidence "${FIXTURE_DIR}/evidence")
 run_bone(evidence contracts --evidence --stats "${evidence}")
 run_bone(plain contracts "${evidence}")
@@ -89,6 +89,10 @@ if(NOT evidence_result EQUAL 0 OR NOT evidence_stripped STREQUAL plain_output
     OR NOT evidence_error MATCHES "\ncontracts: 2 functions with a contract: 1 held \\(0 without ensures\\), 1 broken, 0 stopped on a defect, 0 not run; 1 not called by a test\n$")
     message(FATAL_ERROR "evidence mismatch: ${evidence_result}\n${evidence_output}${evidence_error}")
 endif()
+run_bone(seeded contracts --seed 7 "${evidence}")
+if(NOT seeded_result EQUAL 0 OR NOT seeded_output STREQUAL plain_output)
+    message(FATAL_ERROR "seed changed the view: ${seeded_result}\n${seeded_output}${seeded_error}")
+endif()
 
 # Generated inputs start with boundary values, among them those at and next
 # to the bounds a refinement states, and the input shown for a broken
@@ -96,7 +100,7 @@ endif()
 set(generated "${FIXTURE_DIR}/generated")
 run_bone(generated contracts --evidence "${generated}")
 if(NOT generated_result EQUAL 0
-    OR NOT generated_output MATCHES "// evidence: runtime-checked; broken on 1 input, tried on [0-9]+ generated inputs; no test calls it; with name = Name\\(\"aaaaaaaaaaaa\"\\): stopped: ensures contract was not satisfied\n/// Claims"
+    OR NOT generated_output MATCHES "// evidence: runtime-checked; broken on [0-9]+ inputs?, tried on [0-9]+ generated inputs; no test calls it; with name = Name\\(\"aaaaaaaaaaaa\"\\): stopped: ensures contract was not satisfied\n/// Claims"
     OR NOT generated_output MATCHES "; with x = 500: stopped: ensures contract was not satisfied\n/// Breaks"
     OR generated_output MATCHES "seed")
     message(FATAL_ERROR "generated inputs mismatch: ${generated_result}\n${generated_output}${generated_error}")
@@ -121,6 +125,31 @@ run_bone(bad_seed contracts --evidence --seed -1 "${generated}")
 if(NOT bad_seed_result EQUAL 2
     OR NOT bad_seed_error STREQUAL "bone: --seed takes a whole number from 0 to 18446744073709551615\n")
     message(FATAL_ERROR "bad seed mismatch: ${bad_seed_result} ${bad_seed_error}")
+endif()
+
+# Two reports, recorded byte for byte: every machine must print them, and the
+# Linux and the macOS job of CI both run this test. runs/ has a function for
+# each thing a line can say; examples/json has functions of many types, none
+# of which is not run. After a change to what is generated, record them again,
+# from the root of the repository, and read the difference:
+#   bone contracts --evidence tests/contracts_cli/runs > tests/contracts_cli/expected/runs.txt
+#   bone contracts --evidence --all examples/json > tests/contracts_cli/expected/json_evidence.txt
+expect_view(runs runs.txt --evidence "${FIXTURE_DIR}/runs")
+expect_view(json_evidence json_evidence.txt --evidence --all "${REPO_DIR}/examples/json")
+if(view_output MATCHES "not run")
+    message(FATAL_ERROR "a function of examples/json is not run:\n${view_output}")
+endif()
+
+# A function whose inputs take too many steps together is left with those it
+# has, and a test that does not finish while its calls are recorded is told of
+# on standard error, without blaming the test. Steps depend on the code the
+# compiler emits, so the counts are left open.
+run_bone(limits contracts --evidence "${FIXTURE_DIR}/limits")
+if(NOT limits_result EQUAL 0
+    OR NOT limits_output MATCHES "held on 1 test call and [0-9]+ generated inputs \\(stopped at its step limit\\)\n/// Each call"
+    OR NOT limits_output MATCHES "held on [0-9]+ generated inputs; did not finish on [0-9]+ more inputs; no test calls it\n/// Finishes"
+    OR NOT limits_error STREQUAL "bone: recording the calls of 1 test did not finish; calls it would have made are not among the inputs\n")
+    message(FATAL_ERROR "limits mismatch: ${limits_result}\n${limits_output}${limits_error}")
 endif()
 
 # A package that does not check prints exactly what `bone check` prints, and no view.
@@ -181,15 +210,65 @@ if(NOT both_result EQUAL 0 OR NOT both_output MATCHES "public function withdraw"
     message(FATAL_ERROR "two targets mismatch: ${both_result}\n${both_output}${both_error}")
 endif()
 
-# --evidence and --stats describe the selected view.
-run_bone(selected_evidence contracts --evidence --stats "${selection}" selection.main::withdraw)
+# --stats describes the declarations shown, those --calls adds too, and
+# measures them against the whole package's source.
+set(selection_source 0)
+foreach(file main types)
+    file(SIZE "${selection}/${file}.bone" file_bytes)
+    math(EXPR selection_source "${selection_source} + ${file_bytes}")
+endforeach()
+function(expect_selected_stats name expected)
+    run_bone(selected contracts --stats ${ARGN})
+    run_bone(plain contracts ${ARGN})
+    string(LENGTH "${selected_output}" selected_bytes)
+    string(REGEX REPLACE "^contracts: source ${selection_source} bytes, view ${selected_bytes} bytes \\([0-9]+\\.[0-9]%\\)\n" ""
+        counts "${selected_error}")
+    if(NOT selected_result EQUAL 0 OR NOT selected_output STREQUAL plain_output OR NOT counts STREQUAL expected)
+        message(FATAL_ERROR "${name}: stats mismatch: ${selected_result}\n${selected_output}${selected_error}")
+    endif()
+endfunction()
+expect_selected_stats(stats_withdraw
+    "contracts: 1 public function, 1 with requires, 1 with ensures, 0 with fails\n"
+    "${selection}" selection.main::withdraw)
+expect_selected_stats(stats_double
+    "contracts: 1 public function, 0 with requires, 0 with ensures, 0 with fails\ncontracts: no postcondition: selection.main::double\n"
+    "${selection}" selection.main::double)
+expect_selected_stats(stats_type
+    "contracts: 0 public functions, 0 with requires, 0 with ensures, 0 with fails\n"
+    "${selection}" selection.types::Account)
+set(clamp_says_nothing
+    "contracts: says nothing: selection.main::clamp ensures result.value >= 0: the type Cents states it\n")
+expect_selected_stats(stats_calls
+    "contracts: 2 public functions, 1 with requires, 2 with ensures, 0 with fails\n${clamp_says_nothing}"
+    --calls "${selection}" selection.main::withdraw)
+expect_selected_stats(stats_all
+    "contracts: 4 public functions, 1 with requires, 2 with ensures, 0 with fails\ncontracts: no postcondition: selection.main::double, selection.main::count\n${clamp_says_nothing}"
+    --all "${selection}")
+
+# --evidence and --stats describe the selected view; a line of evidence
+# follows the target line --targets writes.
+run_bone(selected_evidence contracts --evidence --stats --targets "${selection}" selection.main::withdraw)
 string(LENGTH "${selected_evidence_output}" selected_bytes)
 if(NOT selected_evidence_result EQUAL 0
-    OR NOT selected_evidence_output MATCHES "// evidence: runtime-checked; held on [0-9]+ generated inputs; no test calls it\n/// Takes"
+    OR NOT selected_evidence_output MATCHES "\n// function selection.main::withdraw  sem:1:[0-9a-f]+[^\n]*\n// evidence: runtime-checked; held on [0-9]+ generated inputs; no test calls it\n/// Takes"
     OR NOT selected_evidence_error MATCHES "view ${selected_bytes} bytes"
-    OR NOT selected_evidence_error MATCHES "\ncontracts: 1 function with a contract: 1 held")
+    OR NOT selected_evidence_error MATCHES "\ncontracts: 1 function with a contract: 1 held [^\n]*; 1 not called by a test\n$")
     message(FATAL_ERROR "selected evidence mismatch: ${selected_evidence_result}\n"
         "${selected_evidence_output}${selected_evidence_error}")
+endif()
+# With --calls, the function that withdraw calls is shown, run and counted too.
+run_bone(calls_evidence contracts --evidence --stats --calls "${selection}" selection.main::withdraw)
+if(NOT calls_evidence_result EQUAL 0
+    OR NOT calls_evidence_error MATCHES "\ncontracts: 2 functions with a contract: ")
+    message(FATAL_ERROR "--calls evidence mismatch: ${calls_evidence_result}\n"
+        "${calls_evidence_output}${calls_evidence_error}")
+endif()
+# A view without a contract runs nothing.
+run_bone(none_evidence contracts --evidence --stats "${selection}" selection.types::Account)
+if(NOT none_evidence_result EQUAL 0 OR none_evidence_output MATCHES "evidence"
+    OR NOT none_evidence_error MATCHES "\ncontracts: 0 functions with a contract: 0 held ")
+    message(FATAL_ERROR "evidence of no function mismatch: ${none_evidence_result}\n"
+        "${none_evidence_output}${none_evidence_error}")
 endif()
 
 # The default view follows the same rule from the public declarations, so it

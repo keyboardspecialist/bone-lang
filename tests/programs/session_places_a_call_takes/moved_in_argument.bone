@@ -1,0 +1,9 @@
+module programs.session_places_a_call_takes.moved_in_argument
+
+capability Token { function read() -> Int64 effects { pure } }
+record Holder { token: capability Token, count: Int64 }
+function keep(h: inout Holder, token: capability Token) -> () effects { pure } {}
+function moved_in_argument(h: Holder) -> () effects { pure } {
+    var held = h
+    keep(inout held, held.token)
+}

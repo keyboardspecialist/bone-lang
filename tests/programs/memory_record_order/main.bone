@@ -1,0 +1,126 @@
+module programs.memory_record_order
+
+// The values of a record's fields are held in the order they are written
+// until the record is made: one that a later field leaves behind is
+// released, a local's last use in a field gives its value away, and a value
+// a field borrows or changes stays as it was read. Every text is made at run
+// time, and `churn` reuses the memory freed, so a value released too early
+// is read as something else, and one never released fills the memory.
+
+enum Problem { refused }
+
+record State {
+    title: Text,
+    items: List<Text>,
+    note: Option<Text>,
+}
+
+function made(name: Text, round: Int64) -> State effects { pure } {
+    return State {
+        note = Option.some("note " + name + to_text(round)),
+        items = [name + to_text(round), name + "-" + to_text(round)],
+        title = "title " + name + to_text(round),
+    }
+}
+
+function churn(round: Int64) -> Int64 effects { pure } {
+    var kept: List<Text> = []
+    for at in 0 .. 8 { kept += ["overwritten " + to_text(round * at)] }
+    return length(kept)
+}
+
+/// Its parameter's last use changes the list in place when it holds it
+/// alone.
+function grown(items: List<Text>, round: Int64) -> List<Text> effects { pure } {
+    var next = items
+    next[0] = "grown " + to_text(round + churn(round))
+    return next
+}
+
+function taken(items: inout List<Text>, round: Int64) -> Text effects { pure } {
+    let first = items[0]
+    items = ["taken " + to_text(round)]
+    let _ = churn(round)
+    return first
+}
+
+function limited(text: Text, round: Int64) -> Text effects { fails<Problem> } {
+    if round % 2 == 1 { fail Problem.refused }
+    return text + "!"
+}
+
+function shown(state: State) -> Text effects { pure } {
+    var out = state.title + "/"
+    for item in state.items { out += item + "/" }
+    return out + match state.note {
+        some(note) => note
+        none => "none"
+    }
+}
+
+/// The last uses of `items` and `state` are in fields the record declares
+/// before the fields written before them.
+function given_away(round: Int64) -> Text effects { pure } {
+    let state = made("given", round)
+    let title = state.title
+    let items = ["one " + to_text(round), "two " + to_text(round)]
+    let next = State { note = Option.some(items[1]), items = grown(items, round), title }
+    let last = State { note = next.note, items = grown(state.items, round), title = shown(state) }
+    return shown(next) + ";" + shown(last)
+}
+
+/// The base and the values read from it stay as they were while a field
+/// written later assigns the variable they come from.
+function base_assigned(round: Int64) -> Text effects { pure } {
+    var state = made("base", round)
+    let updated = state with {
+        note = Option.some(state.items[1]),
+        items = {
+            state = made("replaced", round)
+            let _ = churn(round)
+            state.items
+        },
+        title = taken(inout state.items, round),
+    }
+    state = state with { note = Option.some(state.title), items = grown(state.items, round) }
+    return shown(updated) + ";" + shown(state)
+}
+
+/// What the fields written first hold is released when a later one fails,
+/// returns or goes on.
+function left_behind(round: Int64) -> Text effects { pure } {
+    let state = made("left", round)
+    var out = ""
+    for item in state.items {
+        let tried = State {
+            note = Option.some(item + " noted"),
+            title = try limited(item, round) recover { refused => { continue } },
+            items = [item],
+        }
+        out += shown(tried) + ";"
+    }
+    let tried = try rewritten(state, round) recover { refused => state }
+    let last = tried with {
+        note = Option.some("kept " + to_text(round)),
+        title = if round % 3 == 0 { return out + shown(tried) } else { "not returned" },
+    }
+    return out + shown(last)
+}
+
+function rewritten(state: State, round: Int64) -> State effects { fails<Problem> } {
+    return state with { note = Option.some("new " + to_text(round)), items = [state.title], title = try limited(state.title, round) }
+}
+
+@entry
+public function main(console: capability Console, rounds: Int64) -> Int64
+effects { console.write<console> } {
+    var total = 0
+    for round in 0 .. rounds {
+        for line in [given_away(round), base_assigned(round), left_behind(round)] {
+            total += byte_length(line)
+            if round < 2 { console.write(line + "\n") }
+        }
+    }
+    console.write(to_text(total) + "\n")
+    return 0
+}

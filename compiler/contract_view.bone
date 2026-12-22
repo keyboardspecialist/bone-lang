@@ -1,0 +1,573 @@
+module contract_view
+
+use declarations.{Index, Indexed, ViewFile, boundary_line_text, declaration_of, header_of, index_build, is_doc_comment, path_of,
+    resolve_target, token_at, unresolved}
+use evidence.{Evidence, evidence_of}
+use host.{PackagePaths, ProbeModules, Refused}
+use ir.Ir
+use lexer.{Kind, Token}
+use load.{Build, Naming}
+use report.{check_program, human, json, json_string}
+use resolved.DeclarationKind
+use syntax.{Clause, Declaration, Item, Mode, Span, Type, Visibility}
+use tools.{Operand, err, exit, operand_at, out}
+
+/// What `bone contracts` is asked for: every declaration rather than the
+/// public ones (`--all`), what the targets' bodies call too (`--calls`),
+/// each declaration's target line above it (`--targets`), the `--stats`
+/// lines, errors in JSON (`--diagnostic-format=json`), the seed of the inputs
+/// functions are run on (`--evidence`, `--seed`), and the targets.
+public record Request { all: Bool, calls: Bool, headers: Bool, stats: Bool, json: Bool, evidence: Option<Text>, targets: List<Text> }
+
+/// `bone contracts`, for the arguments after `--contracts`: `--all`,
+/// `--calls`, `--targets`, `--stats`, `--json` and `--evidence SEED` as asked,
+/// then the operand (two arguments, see operand_at), then the targets. What
+/// the host is to do, as records (see tool_main).
+public function contracts_command(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    package_paths: borrow capability PackagePaths, probe_modules: borrow capability ProbeModules, arguments: List<Text>) -> Text
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    package_paths.resolve<package_paths>,
+    probe_modules.load<probe_modules>,
+    probe_modules.call<probe_modules>,
+}
+{
+    var request = Request { all = false, calls = false, headers = false, stats = false, json = false, evidence = Option.none, targets = [] }
+    var at = 1
+    while at < length(arguments) && starts_with(arguments[at], "--") decreases { length(arguments) - at } {
+        let option = arguments[at]
+        if option == "--all" {
+            request.all = true
+        } else if option == "--calls" {
+            request.calls = true
+        } else if option == "--targets" {
+            request.headers = true
+        } else if option == "--stats" {
+            request.stats = true
+        } else if option == "--json" {
+            request.json = true
+        } else if option == "--evidence" && at + 1 < length(arguments) {
+            at += 1
+            request.evidence = Option.some(arguments[at])
+        } else {
+            return err("compiler: " + option + ": not an option of --contracts\n") + exit(2)
+        }
+        at += 1
+    }
+    if at + 1 >= length(arguments) { return err("compiler: --contracts needs a package or file\n") + exit(2) }
+    request.targets = slice(arguments, at + 2, length(arguments))
+    return contracts(source, prelude, package_paths, probe_modules, operand_at(arguments, at), request)
+}
+
+/// The contract view of the package or file of an operand, as `bone
+/// contracts` prints it, or why it cannot be shown: the load error or the
+/// diagnostics, as `bone check` prints them, or the targets that do not
+/// name exactly one declaration.
+public function contracts(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    package_paths: borrow capability PackagePaths, probe_modules: borrow capability ProbeModules, operand: Operand,
+    request: Request) -> Text
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    package_paths.resolve<package_paths>,
+    probe_modules.load<probe_modules>,
+    probe_modules.call<probe_modules>,
+}
+{
+    let some(path) = operand.path else { return load_failure(operand.shown, operand.failure, request.json) }
+    let naming = Naming { shown = operand.shown, rooted = true }
+    let (build, ir) = match check_program(source, prelude, package_paths, path, naming, request.evidence is some(_)) {
+        unloadable(message) => { return load_failure(operand.shown, message, request.json) }
+        rejected(diagnostics) => {
+            if request.json { return out(json(diagnostics) + "\n") + exit(1) }
+            return err(join(human(diagnostics), "\n") + "\n") + exit(1)
+        }
+        accepted(build, ir, _, _) => (build, ir)
+    }
+    let index = index_build(build)
+    var selection = unselected(length(index.declarations))
+    var message = ""
+    for target in request.targets {
+        let matches = resolve_target(index, target)
+        if length(matches) == 1 {
+            show(inout selection, matches[0])
+            if request.calls { selection.calls[matches[0]] = true }
+        } else {
+            message += unresolved(index, target, matches)
+        }
+    }
+    if message != "" { return err(message) + exit(1) }
+    select(index, inout selection, request)
+    let evidence = try evidence_shown(probe_modules, build, ir, index, selection, request) recover {
+        Refused { reason } => { return err("bone: the functions cannot be run: " + reason + "\n") + exit(1) }
+    }
+    let view = assemble(index, selection, request, evidence)
+    let text = seed_line(request) + boundary_header(build) + view.text
+    var records = out(text)
+    if request.stats {
+        var source_bytes = 0
+        for file in index.files { source_bytes += length(file.source.bytes) }
+        let functions = view.public_functions
+        records += err("contracts: source " + to_text(source_bytes) + " bytes, view " + to_text(byte_length(text))
+            + " bytes (" + percent(byte_length(text), source_bytes) + "%)\ncontracts: " + to_text(functions)
+            + " public function" + (if functions == 1 { "" } else { "s" }) + ", " + to_text(view.with_requires)
+            + " with requires, " + to_text(view.with_ensures) + " with ensures, " + to_text(view.with_fails)
+            + " with fails\n" + view.findings
+            + (if request.evidence is some(_) { "contracts: " + evidence.counts + "\n" } else { "" }))
+    }
+    if evidence.recording != "" { records += err("bone: " + evidence.recording + "\n") }
+    return records + exit(0)
+}
+
+/// Runs the functions shown that state a `requires`, `ensures` or `fails`
+/// clause, when it is asked for.
+function evidence_shown(probe_modules: borrow capability ProbeModules, build: Build, ir: Option<Ir>, index: Index, selection: Selection,
+    request: Request) -> Evidence
+effects { probe_modules.load<probe_modules>, probe_modules.call<probe_modules>, fails<Refused> }
+{
+    let none = Evidence { lines = [:], counts = "", recording = "" }
+    let some(seed) = request.evidence else { return none }
+    let some(lowered) = ir else { return none }
+    var places: List<Int64> = []
+    for position in 0 .. length(index.declarations) {
+        let function_item(declared) = declaration_of(index, index.declarations[position]).item else { continue }
+        if selection.shown[position] && (any clause in declared.clauses {
+            clause is precondition(_, _) | postcondition(_, _) | failure(_, _)
+        }) {
+            places += [position]
+        }
+    }
+    return try evidence_of(probe_modules, lowered, build, index, places, seed)
+}
+
+/// The line that names the seed of the inputs when it is not 0, and a blank
+/// line.
+function seed_line(request: Request) -> Text effects { pure } {
+    let some(seed) = request.evidence else { return "" }
+    return if seed == "0" { "" } else { "// evidence: generated inputs from seed " + seed + "\n\n" }
+}
+
+/// Why the program cannot be loaded, as `bone contracts` prints it: on
+/// standard error for people, or as a `bone.cli-error/1` object of kind
+/// `load` on standard output.
+function load_failure(shown: Text, message: Text, json: Bool) -> Text effects { pure } {
+    if json {
+        return out("{\"schema\":\"bone.cli-error/1\",\"kind\":\"load\",\"message\":" + json_string(message) + ",\"path\":"
+            + json_string(shown) + "}\n") + exit(1)
+    }
+    return err("bone: " + message + "\n") + exit(1)
+}
+
+/// `100 * view / source` with one decimal, as C's `printf("%.1f")` prints
+/// the double nearest to it: rounded to the nearest tenth, and a value
+/// halfway between two tenths as its double is, below, above, or, when the
+/// double is the halfway value itself, to the even tenth. 0.0 when source
+/// is 0.
+public function percent(view: Int64, source: Int64) -> Text effects { pure } {
+    if source == 0 { return "0.0" }
+    let scaled = 1000 * view
+    var tenths = scaled / source
+    let twice = 2 * (scaled % source)
+    if twice > source || (twice == source && halfway_rounds_up(tenths)) { tenths += 1 }
+    return to_text(tenths / 10) + "." + to_text(tenths % 10)
+}
+
+/// Whether the double nearest to `(2 * tenths + 1) / 20`, halfway between
+/// tenths and the next tenth, prints as the next tenth with one decimal.
+/// The value is a double itself when 5 divides `2 * tenths + 1` (it is a
+/// multiple of 1/4), and then prints as the even tenth. Otherwise it lies
+/// strictly between two doubles of 53 bits: scaled by a power of two so
+/// that the quotient by 20 has 53 bits, the remainder says which is
+/// nearer (it is never 10, as 5 does not divide the numerator).
+function halfway_rounds_up(tenths: Int64) -> Bool effects { pure } {
+    let odd = 2 * tenths + 1
+    if odd % 5 == 0 { return tenths % 2 == 1 }
+    let low = 20 * shift_left(1, 52)
+    var scaled = odd
+    while scaled < low decreases { low - scaled } { scaled *= 2 }
+    return scaled % 20 > 10
+}
+
+/// The root manifest's boundary lines as comments, and a blank line after
+/// them; empty when it has none.
+function boundary_header(build: Build) -> Text effects { pure } {
+    if length(build.packages) == 0 { return "" }
+    let some(manifest) = build.packages[0].manifest else { return "" }
+    if length(manifest.boundaries) == 0 { return "" }
+    var header = ""
+    for line in manifest.boundaries { header += "// " + boundary_line_text(manifest, line) + "\n" }
+    return header + "\n"
+}
+
+/// The declarations a view shows; of those, the ones already scanned for
+/// what they name, and the targets whose bodies count too (`--calls`); and
+/// in pending, each declaration in the order it was shown.
+record Selection { shown: List<Bool>, scanned: List<Bool>, calls: List<Bool>, pending: List<Int64> }
+
+function unselected(count: Int64) -> Selection effects { pure } {
+    var none: List<Bool> = []
+    for _ in 0 .. count { none += [false] }
+    return Selection { shown = none, scanned = none, calls = none, pending = [] }
+}
+
+/// Shows a declaration; whether it was not shown before.
+function show(selection: inout Selection, position: Int64) -> Bool effects { pure } {
+    if selection.shown[position] { return false }
+    selection.shown[position] = true
+    selection.pending += [position]
+    return true
+}
+
+/// Whether a declaration declares a type: a record, an enum, a type, a
+/// capability or a trait.
+function declares_type(kind: DeclarationKind) -> Bool effects { pure } {
+    return kind is record_ | enum_ | type_ | capability_ | trait_
+}
+
+/// The type declarations and functions of the index by name.
+function names_of(index: Index) -> Map<Text, List<Int64>> effects { pure } {
+    var names: Map<Text, List<Int64>> = [:]
+    var position = 0
+    for entry in index.declarations {
+        if declares_type(entry.kind) || entry.kind == DeclarationKind.function_ {
+            names[entry.name] = (match get(names, entry.name) {
+                some(found) => found
+                none => []
+            }) + [position]
+        }
+        position += 1
+    }
+    return names
+}
+
+/// Shows, when mark is set, every type declaration named name, and every
+/// function too when the name is called. Whether one was newly shown, and
+/// whether a declaration so named is shown or none exists (as for the
+/// types of the prelude).
+function show_named(index: Index, names: Map<Text, List<Int64>>, selection: inout Selection, name: Text, call: Bool,
+    mark: Bool) -> (Bool, Bool) effects { pure }
+{
+    var changed = false
+    var found = false
+    var shown = false
+    let some(positions) = get(names, name) else { return (false, true) }
+    for position in positions {
+        let kind = index.declarations[position].kind
+        if !(declares_type(kind) || (call && kind == DeclarationKind.function_)) { continue }
+        found = true
+        if mark && show(inout selection, position) { changed = true }
+        if selection.shown[position] { shown = true }
+    }
+    return (changed, !found || shown)
+}
+
+/// Where the text a declaration shows ends: a test's at its label.
+function shown_end(index: Index, entry: Indexed) -> Int64 effects { pure } {
+    if declaration_of(index, entry).item is test_item(label, _) { return label.end }
+    return entry.end
+}
+
+/// Whether the token after position that is not layout or a comment is
+/// `(`.
+function called(tokens: List<Token>, position: Int64) -> Bool effects { pure } {
+    var at = position + 1
+    while at < length(tokens) && tokens[at].kind is whitespace | newline | line_comment | block_comment
+    decreases { length(tokens) - at } {
+        at += 1
+    }
+    return at < length(tokens) && tokens[at].kind == Kind.left_paren
+}
+
+/// The body of a declaration that holds offset, from the hole at or after
+/// first (holes are in source order); with the hole to look from next.
+function hole_at(entry: Indexed, first: Int64, offset: Int64) -> (Option<Span>, Int64) effects { pure } {
+    var hole = first
+    while hole < length(entry.holes) && entry.holes[hole].end <= offset decreases { length(entry.holes) - hole } { hole += 1 }
+    if hole < length(entry.holes) && entry.holes[hole].start <= offset { return (Option.some(entry.holes[hole]), hole) }
+    return (Option.none, hole)
+}
+
+/// Shows what the declaration's shown text names, and with calls what its
+/// bodies name too; whether anything was newly shown.
+function scan(index: Index, names: Map<Text, List<Int64>>, selection: inout Selection, position: Int64) -> Bool effects { pure } {
+    let entry = index.declarations[position]
+    let file = index.files[entry.file]
+    let bodies = selection.calls[position]
+    let end = if bodies { entry.end } else { shown_end(index, entry) }
+    var changed = false
+    var at = token_at(file.tokens, entry.start)
+    var hole = 0
+    while at < length(file.tokens) decreases { length(file.tokens) - at } {
+        let token = file.tokens[at]
+        if token.kind == Kind.eof || token.start >= end { break }
+        if !bodies {
+            let (body, next) = hole_at(entry, hole, token.start)
+            hole = next
+            if body is some(span) {
+                at = max(at + 1, token_at(file.tokens, span.end))
+                continue
+            }
+        }
+        if token.kind == Kind.identifier {
+            let name = text_of(file.bytes, token.start, token.end)
+            let (newly, _) = show_named(index, names, inout selection, name, called(file.tokens, at), true)
+            if newly { changed = true }
+        }
+        at += 1
+    }
+    return changed
+}
+
+/// The name a type is declared by: the last name of a named type, else
+/// none.
+function type_name(file: ViewFile, written: Type) -> Text effects { pure } {
+    return match bare_type(written) {
+        named(_, _, path, _) => {
+            if length(path) == 0 { return "" }
+            let last = path[length(path) - 1]
+            text_of(file.bytes, last.start, last.end)
+        }
+        _ => ""
+    }
+}
+
+/// A type without the parentheses around it.
+public function bare_type(written: Type) -> Type effects { pure } {
+    return match written {
+        parenthesized(_, inner) => bare_type(inner)
+        _ => written
+    }
+}
+
+/// Whether an implementation's trait and type are both shown, or are not
+/// declared in the package.
+function implementation_visible(index: Index, names: Map<Text, List<Int64>>, selection: inout Selection, position: Int64) -> Bool effects { pure } {
+    let entry = index.declarations[position]
+    let file = index.files[entry.file]
+    let implementation_item(trait_name, target, _) = declaration_of(index, entry).item else { return false }
+    let (_, trait_visible) = show_named(index, names, inout selection, text_of(file.bytes, trait_name.start, trait_name.end),
+        false, false)
+    let (_, target_visible) = show_named(index, names, inout selection, type_name(file, target), false, false)
+    return trait_visible && target_visible
+}
+
+/// Completes the selection: from the targets when there are any, else every
+/// declaration with all, else the public ones, it adds until nothing
+/// changes every type declaration named in the text shown of a declaration
+/// in it, every function called there, and every implementation whose
+/// trait and type are both shown; for a target with calls, its bodies count
+/// as shown text.
+function select(index: Index, selection: inout Selection, request: Request) -> () effects { pure } {
+    let count = length(index.declarations)
+    if length(request.targets) == 0 {
+        var position = 0
+        for entry in index.declarations {
+            if request.all || is_public(declaration_of(index, entry)) { let _ = show(inout selection, position) }
+            position += 1
+        }
+        if request.all { return }
+    }
+    let names = names_of(index)
+    var next = 0
+    var added = true
+    while added decreases { count - length(selection.pending) } {
+        while next < length(selection.pending) decreases { count - next } {
+            let position = selection.pending[next]
+            next += 1
+            if selection.scanned[position] { continue }
+            selection.scanned[position] = true
+            let _ = scan(index, names, inout selection, position)
+        }
+        added = false
+        var position = 0
+        for entry in index.declarations {
+            if !selection.shown[position] && entry.kind == DeclarationKind.implementation_
+                && implementation_visible(index, names, inout selection, position) {
+                    let _ = show(inout selection, position)
+                    added = true
+                }
+            position += 1
+        }
+    }
+}
+
+/// Whether a declaration is written `public`.
+function is_public(declaration: Declaration) -> Bool effects { pure } {
+    return declaration.visibility == Visibility.exported && !(declaration.item is test_item(_, _))
+}
+
+function text_of(bytes: Bytes, start: Int64, end: Int64) -> Text effects { pure } {
+    let some(text) = to_text(slice(bytes, start, end)) else { return "" }
+    return text
+}
+
+/// Whether a byte is a space, a tab or a carriage return.
+function is_space(byte: Int64) -> Bool effects { pure } {
+    return byte is ' ' | '\t' | '\r'
+}
+
+/// The bytes with the spaces, tabs, carriage returns and line feeds at
+/// their end removed.
+function trim_end(bytes: Bytes) -> Bytes effects { pure } {
+    var end = length(bytes)
+    while end > 0 && (is_space(bytes[end - 1]) || bytes[end - 1] == '\n') decreases { end } { end -= 1 }
+    return slice(bytes, 0, end)
+}
+
+/// The declaration's tokens the view keeps: none of its bodies and none of
+/// its ordinary comments, a comment alone on its line with that line.
+function raw_text(index: Index, entry: Indexed) -> Bytes effects { pure } {
+    let file = index.files[entry.file]
+    let end = shown_end(index, entry)
+    var raw: Bytes = []
+    var at = token_at(file.tokens, entry.start)
+    var hole = 0
+    var skipped = false
+    var drop_line_end = false
+    while at < length(file.tokens) decreases { length(file.tokens) - at } {
+        let token = file.tokens[at]
+        if token.kind == Kind.eof || token.start >= end { break }
+        let (body, next) = hole_at(entry, hole, token.start)
+        hole = next
+        if body is some(span) {
+            at = max(at + 1, token_at(file.tokens, span.end))
+            skipped = true
+            continue
+        }
+        at += 1
+        if skipped { raw = trim_end(raw) }
+        skipped = false
+        if drop_line_end {
+            if token.kind == Kind.whitespace { continue }
+            drop_line_end = false
+            if token.kind == Kind.newline { continue }
+        }
+        if token.kind is line_comment | block_comment && !is_doc_comment(file.bytes, token) {
+            if line_is_blank(raw) {
+                var cut = length(raw)
+                while cut > 0 && is_space(raw[cut - 1]) decreases { cut } { cut -= 1 }
+                raw = slice(raw, 0, cut)
+                drop_line_end = true
+            }
+            continue
+        }
+        if token.kind == Kind.newline {
+            raw += ['\n']
+        } else {
+            raw += slice(file.bytes, token.start, token.end)
+        }
+    }
+    return raw
+}
+
+/// Whether the last line of bytes holds nothing but spaces, tabs and
+/// carriage returns.
+function line_is_blank(bytes: Bytes) -> Bool effects { pure } {
+    var at = length(bytes)
+    while at > 0 decreases { at } {
+        let byte = bytes[at - 1]
+        if byte == '\n' { return true }
+        if !is_space(byte) { return false }
+        at -= 1
+    }
+    return true
+}
+
+/// The lines of raw with the spaces at their ends removed, the blank lines
+/// at the start and the end dropped and each run of them between made one,
+/// each line ending in a line feed.
+function normalized(raw: Bytes) -> Bytes effects { pure } {
+    var kept: Bytes = []
+    var cursor = 0
+    var started = false
+    var pending_blank = false
+    while cursor < length(raw) decreases { length(raw) - cursor } {
+        var end = cursor
+        while end < length(raw) && raw[end] != '\n' decreases { length(raw) - end } { end += 1 }
+        var trimmed = end
+        while trimmed > cursor && is_space(raw[trimmed - 1]) decreases { trimmed } { trimmed -= 1 }
+        if trimmed == cursor {
+            if started { pending_blank = true }
+        } else {
+            if pending_blank { kept += ['\n'] }
+            pending_blank = false
+            started = true
+            kept += slice(raw, cursor, trimmed) + ['\n']
+        }
+        cursor = if end < length(raw) { end + 1 } else { end }
+    }
+    return kept
+}
+
+/// The view's text, the counts of `--stats`, and its findings: the public
+/// functions shown with no postcondition and the conditions shown that say
+/// nothing.
+record View { text: Text, public_functions: Int64, with_requires: Int64, with_ensures: Int64, with_fails: Int64, findings: Text }
+
+/// The view: for each file with a declaration shown, `module NAME` and
+/// each declaration shown, in source order, after a blank line and, with
+/// headers, its target line, and its line of evidence when it has one.
+function assemble(index: Index, selection: Selection, request: Request, evidence: Evidence) -> View effects { pure } {
+    var view = View { text = "", public_functions = 0, with_requires = 0, with_ensures = 0, with_fails = 0, findings = "" }
+    var parts: List<Text> = []
+    var lacking: List<Text> = []
+    var vacuous = ""
+    let types = refined_types(index)
+    var written_file = -1
+    var position = 0
+    for entry in index.declarations {
+        let declaration = declaration_of(index, entry)
+        if !selection.shown[position] {
+            position += 1
+            continue
+        }
+        count_function(inout view, declaration)
+        if lacks_postcondition(declaration) { lacking += [path_of(entry)] }
+        vacuous += says_nothing(index, types, entry)
+        let file = index.files[entry.file]
+        if written_file != entry.file {
+            if length(parts) != 0 { parts += ["\n"] }
+            parts += ["module " + module_text(file) + "\n"]
+            written_file = entry.file
+        }
+        parts += ["\n"]
+        if request.headers { parts += [header_of(entry)] }
+        if get(evidence.lines, position) is some(line) { parts += ["// evidence: runtime-checked; " + line + "\n"] }
+        let some(shown) = to_text(normalized(raw_text(index, entry))) else { unreachable }
+        parts += [shown]
+        position += 1
+    }
+    view.text = join(parts, "")
+    view.findings = (if length(lacking) == 0 { "" } else { "contracts: no postcondition: " + join(lacking, ", ") + "\n" })
+        + vacuous
+    return view
+}
+
+/// A file's module path as written.
+function module_text(file: ViewFile) -> Text effects { pure } {
+    let path = file.tree.module_path
+    if length(path) == 0 { return "" }
+    return text_of(file.bytes, path[0].start, path[length(path) - 1].end)
+}
+
+/// Counts a public function, and whether it states `requires`, `ensures`
+/// and `fails`.
+function count_function(view: inout View, declaration: Declaration) -> () effects { pure } {
+    let function_item(declared) = declaration.item else { return }
+    if declaration.visibility != Visibility.exported { return }
+    view.public_functions += 1
+    if any clause in declared.clauses { clause is precondition(_, _) } { view.with_requires += 1 }
+    if any clause in declared.clauses { clause is postcondition(_, _) } { view.with_ensures += 1 }
+    if any clause in declared.clauses { clause is failure(_, _) } { view.with_fails += 1 }
+}
+
+/// Whether a public function states no postcondition though it returns
+/// something other than `()` or changes an argument.
+function lacks_postcondition(declaration: Declaration) -> Bool effects { pure } {
+    let function_item(declared) = declaration.item else { return false }
+    if declaration.visibility != Visibility.exported { return false }
+    if any clause in declared.clauses { clause is postcondition(_, _) } { return false }
+    if !(bare_type(declared.result) is unit(_)) { return true }
+    return any parameter in declared.parameters { parameter.mode == Mode.exclusive }
+}

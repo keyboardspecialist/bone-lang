@@ -1,0 +1,7 @@
+// Option.none where nothing gives it a type.
+module programs.lowering_rejected.ambiguous
+
+function equality() -> Bool
+{ return Option.some(Option.none) == Option.some(Option.none) }
+function choose<T>(first: Option<T>, second: T) -> T { return second }
+function generic() -> Int64 { return choose(Option.none, 1) }

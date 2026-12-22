@@ -1,0 +1,55 @@
+FAIL "lists differ" (test_explanations/main.bone): 21:5 is false: [1, 2, 3] == [1, 2]
+  left:  [1, 2, 3]
+  right: [1, 2]
+FAIL "maps differ" (test_explanations/main.bone): 26:5 is false: scores == ["a": 1, "b": 3]
+  left:  ["a": 1, "b": 2]
+  right: ["a": 1, "b": 3]
+FAIL "empty map" (test_explanations/main.bone): 31:5 is false: none != [:]
+  left:  [:]
+  right: [:]
+FAIL "enums differ" (test_explanations/main.bone): 35:5 is false: Shape.circle(2) == Shape.square(2)
+  left:  Shape.circle(2)
+  right: Shape.square(2)
+FAIL "payload-free variant" (test_explanations/main.bone): 39:5 is false: Shape.empty != Shape.empty
+  left:  Shape.empty
+  right: Shape.empty
+FAIL "text with escapes" (test_explanations/main.bone): 43:5 is false: "tab\tquote\"back\\slash" == "line\nbreak"
+  left:  "tab\tquote\"back\\slash"
+  right: "line\nbreak"
+FAIL "nested aggregates" (test_explanations/main.bone): 48:5 is false: pair == Pair { name = "q", shapes = [] }
+  left:  Pair { name = "p", shapes = [Shape.circle(1), Shape.empty] }
+  right: Pair { name = "q", shapes = [] }
+FAIL "tuples and distinct values" (test_explanations/main.bone): 52:5 is false: (1, true, "x") != (1, true, "x") || Meters(3) == Meters(4)
+FAIL "distinct values" (test_explanations/main.bone): 56:5 is false: Meters(3) == Meters(4)
+  left:  Meters(3)
+  right: Meters(4)
+FAIL "bytes" (test_explanations/main.bone): 61:5 is false: raw == [0, 98]
+  left:  [0x00, 0x61, 0xff]
+  right: [0x00, 0x62]
+FAIL "units and bools" (test_explanations/main.bone): 66:5 is false: flag == true
+  left:  false
+  right: true
+FAIL "negation" (test_explanations/main.bone): 71:5 is false: !flag
+FAIL "a later conjunct is false" (test_explanations/main.bone): 75:37 is false: ready(4)
+FAIL "a block's last expression" (test_explanations/main.bone): 84:22 is false: c == 6
+  left:  5
+  right: 6
+FAIL "a binding test fails before its conjuncts" (test_explanations/main.bone): 91:15 is false: get(items, 0) is some(first)
+FAIL "a conjunct after a passing binding test" (test_explanations/main.bone): 97:12 is false: first == second
+  left:  7
+  right: 8
+FAIL "literal false" (test_explanations/main.bone): 102:5 is false: false
+FAIL "or is one conjunct" (test_explanations/main.bone): 106:5 is false: 1 == 2 || 3 == 4
+FAIL "if as a conjunct" (test_explanations/main.bone): 110:5 is false: if 1 < 2 { 3 == 4 } else { true }
+FAIL "parenthesized operands" (test_explanations/main.bone): 114:5 is false: (1 < 2) == (3 < 2)
+  left:  true
+  right: false
+FAIL "a parenthesized conjunct" (test_explanations/main.bone): 119:15 is false: (a > 3)
+  left:  2
+  right: 3
+FAIL "nested parentheses" (test_explanations/main.bone): 123:5 is false: ((a_number() + 1)) == 4
+  left:  3
+  right: 4
+FAIL "runtime error" (test_explanations/main.bone): runtime at test_explanations/main.bone:128:5: index 3 is out of range for a list of length 0
+PASS "passes" (test_explanations/main.bone)
+24 tests, 1 passed, 23 failed

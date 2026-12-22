@@ -1,0 +1,12 @@
+dependency lib = "lib"
+confine Nope to app
+confine nowhere::Key to app
+confine vault::Lock to app
+confine vault::mint to app
+confine lib.tools::Saw, vault::Key to app, lib.*
+confine vault::Key to nowhere
+confine vault::Key to nothere.*
+confine vault::Key to "src/none"
+deny vault::Key in vault
+deny vault::Key in "src"
+deny Console in lib.tools, ui

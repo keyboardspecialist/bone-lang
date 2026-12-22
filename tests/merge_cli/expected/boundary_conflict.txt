@@ -1,0 +1,6 @@
+conflict  boundaries of bone.package  (changed by theirs; the manifest is not merged)
+  ours:   unchanged
+  theirs: narrowed for Console (shop.main)
+
+1 conflict: 1 boundary change
+nothing was written

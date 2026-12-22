@@ -1,0 +1,29 @@
+conflict  function shop.catalog::discount  (changed differently on both sides)
+  ours changed it (in catalog.bone):
+      signature was: (amount: Int64) -> Int64
+      signature now: (console: borrow capability Console, amount: Int64) -> Int64
+      effects added: console.write<console>
+      effects removed: pure
+      authority added: console: borrow capability Console
+      holds added: Console
+      changed: body
+  theirs changed it (in catalog.bone):
+      changed: body
+
+conflict  function shop.catalog::report  (added on both sides with different text)
+  ours added it (in catalog.bone)
+      holds: Console
+  theirs added it (in catalog.bone); compared with ours' version:
+      holds: ErrorConsole
+      signature was: (console: borrow capability Console) -> ()
+      signature now: (errors: borrow capability ErrorConsole) -> ()
+      effects added: error_console.write<errors>
+      effects removed: console.write<console>
+      authority added: errors: borrow capability ErrorConsole
+      authority removed: console: borrow capability Console
+      holds added: ErrorConsole
+      holds removed: Console
+      changed: body
+
+2 conflicts: 1 changed differently on both sides, 1 added on both sides with different text
+nothing was written

@@ -1,8 +1,7 @@
 module lexer
 
-/// What a token is: the kinds of the C lexer (`include/bone/token.h`), in its
-/// order. A keyword's kind is the keyword with `_` after it, since a variant
-/// cannot be named with a keyword.
+/// What a token is. A keyword's kind is the keyword with `_` after it, since
+/// a variant cannot be named with a keyword.
 public enum Kind {
     eof,
     invalid,
@@ -101,11 +100,29 @@ public enum Kind {
 public record Token { kind: Kind, start: Int64, end: Int64 }
 
 /// An error found in a source: its code, the byte offset it is reported at,
-/// and its message, as the C compiler reports them.
-public record Diagnostic { code: Text, start: Int64, message: Text }
+/// and its message.
+public record Diagnostic { code: Text, start: Int64, end: Int64, message: Text }
+
+/// Whether diagnostic first comes before second in one file: by the offset
+/// it is reported at, then by code, then by message.
+public function comes_before(first: Diagnostic, second: Diagnostic) -> Bool effects { pure } {
+    if first.start != second.start { return first.start < second.start }
+    if first.code != second.code { return first.code < second.code }
+    return first.message < second.message
+}
+
+/// The diagnostics of one file in source order (comes_before), of those
+/// with the same code, offset and message only the first.
+public function in_source_order(diagnostics: List<Diagnostic>) -> List<Diagnostic> effects { pure } {
+    var kept: List<Diagnostic> = []
+    for diagnostic in sort_by(diagnostics, comes_before) {
+        if length(kept) == 0 || comes_before(kept[length(kept) - 1], diagnostic) { kept += [diagnostic] }
+    }
+    return kept
+}
 
 /// The tokens of a source, layout and comments included, and the errors in
-/// it. Lexing goes on after an error, as the C lexer does.
+/// it. Lexing goes on after an error.
 public record Lexed { tokens: List<Token>, errors: List<Diagnostic> }
 
 function is_letter(byte: Int64) -> Bool effects { pure } {
@@ -199,7 +216,7 @@ public function is_trivia(kind: Kind) -> Bool effects { pure } {
     return kind is whitespace | newline | line_comment | block_comment
 }
 
-/// How diagnostics name a kind, as the C compiler names it.
+/// How diagnostics name a kind.
 public function kind_name(kind: Kind) -> Text effects { pure } {
     return match kind {
         eof => "end of file"
@@ -210,7 +227,7 @@ public function kind_name(kind: Kind) -> Text effects { pure } {
         block_comment => "block comment"
         identifier => "identifier"
         integer => "integer"
-        text => "string"
+        text => "text"
         character => "character"
         module_ => "module"
         use_ => "use"
@@ -387,6 +404,7 @@ requires { start >= 0 && start + 2 <= end && end <= length(source) }
         return [Diagnostic {
             code = "BONE-LEX-002",
             start = start,
+            end = open,
             message = "a raw text literal begins with R\", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('",
         }]
     }
@@ -396,11 +414,12 @@ requires { start >= 0 && start + 2 <= end && end <= length(source) }
     let body_end = if close < 0 { end } else { close }
     while at < body_end decreases { body_end - at } {
         let size = utf8_length(source, at, body_end)
-        if size == 0 { errors += [not_utf8(source, at)] }
+        // One error for a literal, at its first such byte.
+        if size == 0 && length(errors) == 0 { errors += [not_utf8(source, at)] }
         at += max(size, 1)
     }
     if close >= 0 { return errors }
-    return errors + [Diagnostic { code = "BONE-LEX-002", start = start, message = "unterminated raw text literal" }]
+    return errors + [Diagnostic { code = "BONE-LEX-002", start = start, end = length(source), message = "unterminated raw text literal" }]
 }
 
 /// The error for a byte of a literal that is not part of a UTF-8 sequence.
@@ -410,6 +429,7 @@ requires { at >= 0 && at < length(source) }
     return Diagnostic {
         code = "BONE-LEX-007",
         start = at,
+        end = at + 1,
         message = "a literal must be well-formed UTF-8; byte 0x" + hex_byte(source[at]) + " is not",
     }
 }
@@ -545,24 +565,44 @@ ensures { result.start == offset && result.end > offset && result.end <= length(
 }
 
 /// Two lowercase hexadecimal digits for a byte.
-function hex_byte(byte: Int64) -> Text effects { pure }
+public function hex_byte(byte: Int64) -> Text effects { pure }
 requires { byte >= 0 && byte <= 0xFF }
 {
     let digits = to_text_base(byte, 16)
     return if byte < 0x10 { "0" + digits } else { digits }
 }
 
-/// The errors in a token, as the C lexer reports them.
+/// The error for a byte that begins no token, or that a literal or a
+/// comment cannot hold.
+function invalid_byte(source: Bytes, at: Int64) -> Diagnostic effects { pure }
+requires { at >= 0 && at < length(source) }
+{
+    return Diagnostic {
+        code = "BONE-LEX-001",
+        start = at,
+        end = at + 1,
+        message = "invalid source byte 0x" + hex_byte(source[at]),
+    }
+}
+
+/// The errors in a token.
 function token_errors(source: Bytes, token: Token) -> List<Diagnostic> effects { pure }
 requires { token.start >= 0 && token.start < token.end && token.end <= length(source) }
 {
     let Token { kind, start, end } = token
+    // A NUL byte is an error in a literal or a comment as well, and the
+    // only one reported in its token; so is a byte of a comment that is not
+    // part of a UTF-8 sequence.
+    if kind is text | character | line_comment | block_comment {
+        for at in start .. end {
+            if source[at] == 0 { return [invalid_byte(source, at)] }
+        }
+    }
+    if kind is line_comment | block_comment && ill_formed_byte(source, start, end) is some(at) {
+        return [invalid_byte(source, at)]
+    }
     return match kind {
-        invalid => [Diagnostic {
-            code = "BONE-LEX-001",
-            start = start,
-            message = "invalid source byte 0x" + hex_byte(source[start]),
-        }]
+        invalid => [invalid_byte(source, start)]
         text => if source[start] == 'R' { raw_errors(source, start, end) } else { text_errors(source, start, end) }
         character => character_errors(source, start, end)
         block_comment => {
@@ -570,7 +610,7 @@ requires { token.start >= 0 && token.start < token.end && token.end <= length(so
             if open == 0 {
                 []
             } else {
-                [Diagnostic { code = "BONE-LEX-003", start = start, message = "unterminated block comment" }]
+                [Diagnostic { code = "BONE-LEX-003", start = start, end, message = "unterminated block comment" }]
             }
         }
         integer => {
@@ -590,7 +630,7 @@ requires { token.start >= 0 && token.start < token.end && token.end <= length(so
             if valid && after_digit {
                 []
             } else {
-                [Diagnostic { code = "BONE-LEX-004", start = start, message = "malformed hexadecimal literal" }]
+                [Diagnostic { code = "BONE-LEX-004", start = start, end, message = "malformed hexadecimal literal" }]
             }
         }
         _ => []
@@ -605,7 +645,7 @@ requires { start >= 0 && start < end && end <= length(source) }
     let terminated = end - start >= 2 && source[end - 1] == '"' && !escaped_quote(source, start, end)
     let (errors, _) = literal_body(source, start + 1, if terminated { end - 1 } else { end })
     if terminated { return errors }
-    return errors + [Diagnostic { code = "BONE-LEX-002", start = start, message = "unterminated string literal" }]
+    return errors + [Diagnostic { code = "BONE-LEX-002", start = start, end, message = "unterminated text literal" }]
 }
 
 /// The errors in the character literal from start to end: those in its
@@ -618,12 +658,13 @@ requires { start >= 0 && start < end && end <= length(source) }
     let terminated = end - start >= 2 && source[end - 1] == '\'' && !escaped_quote(source, start, end)
     let (errors, characters) = literal_body(source, start + 1, if terminated { end - 1 } else { end })
     if !terminated {
-        return errors + [Diagnostic { code = "BONE-LEX-005", start = start, message = "unterminated character literal" }]
+        return errors + [Diagnostic { code = "BONE-LEX-005", start = start, end, message = "unterminated character literal" }]
     }
     if characters == 1 || length(errors) > 0 { return errors }
     return [Diagnostic {
         code = "BONE-LEX-005",
         start = start,
+        end,
         message = "a character literal holds one character; write a text in double quotes",
     }]
 }
@@ -667,7 +708,7 @@ ensures { result.0 > at }
 
 /// The length of the well-formed UTF-8 sequence at offset at, before end, or
 /// 0 when the bytes there are not one.
-function utf8_length(source: Bytes, at: Int64, end: Int64) -> Int64 effects { pure }
+public function utf8_length(source: Bytes, at: Int64, end: Int64) -> Int64 effects { pure }
 requires { at >= 0 && at < end && end <= length(source) }
 {
     let first = source[at]
@@ -692,6 +733,20 @@ requires { at >= 0 && at < end && end <= length(source) }
     return size
 }
 
+/// The offset of the first byte from start up to end that is not part of a
+/// well-formed UTF-8 sequence.
+public function ill_formed_byte(source: Bytes, start: Int64, end: Int64) -> Option<Int64> effects { pure }
+requires { start >= 0 && end <= length(source) }
+{
+    var at = start
+    while at < end decreases { end - at } {
+        let size = if source[at] < 0x80 { 1 } else { utf8_length(source, at, end) }
+        if size == 0 { return Option.some(at) }
+        at += size
+    }
+    return Option.none
+}
+
 /// The errors among the characters of a quoted literal from start up to
 /// end, its quotes excluded, and how many characters it has: an escape, a
 /// UTF-8 sequence and a byte that is not part of one are one each.
@@ -706,18 +761,25 @@ requires { start >= 0 && start <= end && end <= length(source) }
         if source[at] == '\\' && at + 1 < end {
             let (next, code) = escape(source, at, end)
             if code == "BONE-LEX-003" {
-                errors += [Diagnostic { code = code, start = at, message = "unsupported escape" }]
+                errors += [Diagnostic {
+                    code = code,
+                    start = at,
+                    end = at + 2,
+                    message = "unknown escape; the escapes are \\n, \\r, \\t, \\\\, \\\", \\\' and \\u{h}",
+                }]
             } else if code == "BONE-LEX-006" {
                 errors += [Diagnostic {
                     code = code,
                     start = at,
+                    end = at + 2,
                     message = "a \\u escape is \\u{h} with one to six hexadecimal digits naming a Unicode scalar value",
                 }]
             }
             at = next
         } else {
             let size = utf8_length(source, at, end)
-            if size == 0 { errors += [not_utf8(source, at)] }
+            // One error for a literal, at its first such byte.
+            if size == 0 && !(any error in errors { error.code == "BONE-LEX-007" }) { errors += [not_utf8(source, at)] }
             at += max(size, 1)
         }
         count += 1

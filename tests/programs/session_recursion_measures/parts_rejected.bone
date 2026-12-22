@@ -1,0 +1,78 @@
+module programs.session_recursion_measures.parts_rejected
+
+// What the rule for recursion without a measure still rejects.
+enum Tree { leaf, node(left: Tree, right: Tree) }
+enum Wrap { leaf, one(inner: Wrap) }
+
+// Calls itself with its parameter unchanged.
+function same(t: Tree) -> Int64 effects { pure } {
+    if t is leaf { return 0 }
+    return same(t)
+}
+
+// A `var` is never a part, even when bound to one.
+function through_var(t: Tree) -> Int64 effects { pure } {
+    let node(l, _) = t else { return 0 }
+    var next = l
+    return through_var(next)
+}
+
+// A tuple built from parts is not a part.
+function tuple_of_parts(pair: (Tree, Tree)) -> Int64 effects { pure } {
+    let node(l, r) = pair.0 else { return 0 }
+    return 1 + tuple_of_parts((l, pair.1))
+}
+
+// A variant with two fields built from parts is not a part.
+function rebuilt(t: Tree) -> Int64 effects { pure } {
+    let node(l, _) = t else { return 0 }
+    return 1 + rebuilt(Tree.node(l, Tree.leaf))
+}
+
+// A one-field variant around a one-field variant around a strict part may be
+// larger than the parameter.
+function wrapped(w: Wrap) -> Int64 effects { pure } {
+    let one(inner) = w else { return 0 }
+    return 1 + wrapped(Wrap.one(Wrap.one(inner)))
+}
+
+// A function that may panic is not a helper.
+function first_or_panic(t: Tree) -> Tree effects { panic } {
+    if t is leaf { panic "empty" }
+    return t
+}
+function after_panicking_helper(t: Tree) -> Int64 effects { panic } {
+    let node(l, _) = first_or_panic(t) else { return 0 }
+    return 1 + after_panicking_helper(l)
+}
+
+// A function that may return a value it builds is not a helper.
+function first_or_built(t: Tree) -> Tree effects { pure } {
+    return match t {
+        leaf => Tree.node(Tree.leaf, Tree.leaf)
+        _ => t
+    }
+}
+function after_building_helper(t: Tree) -> Int64 effects { pure } {
+    let node(l, _) = first_or_built(t) else { return 0 }
+    return 1 + after_building_helper(l)
+}
+
+// A `let`-bound `match` with an arm that completes with something other than
+// a part.
+function other_arm(t: Tree, other: Tree) -> Int64 effects { pure } {
+    let next = match t {
+        node(l, _) => l
+        leaf => other
+    }
+    if t is leaf { return 0 }
+    return 1 + other_arm(next, other)
+}
+
+// A function on the caller's own cycle is not a helper there.
+function walk_twice(t: Tree) -> Tree effects { pure } {
+    return match t {
+        leaf => t
+        node(l, _) => walk_twice(walk_twice(l))
+    }
+}

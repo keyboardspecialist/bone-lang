@@ -1,0 +1,5 @@
+trait_self_type_rejected/not_named.bone:12:1: error[BONE-TYPE-023]: implementation target must be one concrete type: Int64, Bool, Text, (), a tuple of concrete types, or a record, enum, distinct or refined type whose type arguments are concrete
+trait_self_type_rejected/not_named.bone:16:1: error[BONE-TYPE-023]: implementation target must be one concrete type: Int64, Bool, Text, (), a tuple of concrete types, or a record, enum, distinct or refined type whose type arguments are concrete
+trait_self_type_rejected/not_named.bone:27:20: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
+trait_self_type_rejected/not_named.bone:28:20: error[BONE-TYPE-009]: capability qualifies only a direct capability declaration
+trait_self_type_rejected/not_named.bone:34:25: error[BONE-TYPE-009]: unresolved declared type

@@ -57,6 +57,11 @@ decreases { {
     return measured(n - 1)
 }
 
+type Checked = refined Int64 where self < 10 fails {
+    if self > 100 { while true { } }
+    "too big"
+}
+
 @entry
 public function launch(a: Int64) -> Int64 effects { pure } {
     return Small(a).value + measured(a)

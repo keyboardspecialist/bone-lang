@@ -1,0 +1,46 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "values",
+      "args": ["0"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "unhandled_failure",
+      "args": ["1"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_data_and_dispatch/main.bone:29:64: unhandled failure: Failure.bad\n"
+    },
+    {
+      "name": "unhandled_failure_through_a_frame",
+      "args": ["2"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_data_and_dispatch/main.bone:29:64: unhandled failure: Failure.bad\n"
+    },
+    {
+      "name": "unhandled_failure_in_an_operand",
+      "args": ["3"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_data_and_dispatch/main.bone:29:64: unhandled failure: Failure.bad\n"
+    },
+    {
+      "name": "guard_fails",
+      "args": ["4"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-DIVISION-BY-ZERO] runtime_data_and_dispatch/main.bone:96:71: integer division by zero\n"
+    },
+    {
+      "name": "guard_moves",
+      "command": "check",
+      "program": "guard_moves.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

@@ -6,7 +6,7 @@
       "program": "bad_escape.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "literal_text_escapes_rejected/bad_escape.bone:4:14: error[BONE-LEX-003]: unsupported escape\n"
+      "stderr": "literal_text_escapes_rejected/bad_escape.bone:4:14: error[BONE-LEX-003]: unknown escape; the escapes are \\n, \\r, \\t, \\\\, \\\", \\' and \\u{h}\n"
     },
     {
       "name": "no_digits",

@@ -1,0 +1,5 @@
+dependency counting = "counting"
+confine Console to app, tools.*
+confine Console to counting.tally
+deny Console in "src/tools/quiet"
+confine vault::Key to app

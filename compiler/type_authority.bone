@@ -1,16 +1,15 @@
 module typecheck
 
 use resolved.{DeclarationKind, Target}
-use syntax.{Argument, Arm, Block, Clause, Expr, Function, Statement}
+use syntax.{Argument, Arm, Block, Clause, Expr, Function, Span, Statement}
 use types.Ty
 
-// The authority of capability values (`bone_type_expression_origin` and
-// its callers): the capability parameters of its function that a
-// capability value, or an operation bound to one, derives from. An origin
-// is a sorted list of roots, a root being a parameter by its source and the
-// start of its name; none when it is not known, and an empty list for a
-// capability built on no source, which holds no authority. A value of a
-// tuple type has the origins of its elements joined.
+// The authority of capability values: the capability parameters of its
+// function that a capability value, or an operation bound to one, derives
+// from. An origin is a sorted list of roots, a root being a parameter by its
+// source and the start of its name; none when it is not known, and an empty
+// list for a capability built on no source, which holds no authority. A value
+// of a tuple type has the origins of its elements joined.
 
 /// The origin of the expression at key: of its capability, or with
 /// capability false of the operation it is.
@@ -150,7 +149,12 @@ effects { pure }
         tuple(_, elements) => {
             var origin: Option<List<(Int64, Int64)>> = Option.none
             for element in elements {
-                let element_origin = origin_at(c, key_of(c, element), of_capability)
+                let element_key = key_of(c, element)
+                // An element that holds authority from an unknown source makes
+                // the whole tuple's sources unknown.
+                let unknown = origin_at(c, element_key, true) is none && origin_at(c, element_key, false) is none
+                if unknown && assignment_has_authority(c, type_at(c, element_key)) { return Option.none }
+                let element_origin = origin_at(c, element_key, of_capability)
                 if element_origin is some(_) {
                     origin = if origin is none { element_origin } else { union_origin(origin, element_origin) }
                 }
@@ -296,15 +300,15 @@ function block_origin(c: Checker, block: Block, of_capability: Bool) -> Option<L
 }
 
 /// Whether a value of the type may carry authority that an assignment
-/// replaces (`bone_type_projected_assignment_has_authority`).
+/// replaces.
 function assignment_has_authority(c: Checker, ty: Ty) -> Bool effects { pure } {
     if ty is self_type(_) | operation(_, _) { return true }
     if ty is function_value(_) | signature(_, _, _, _, _) { return false }
-    return has_capability(c, ty, 0, [], false, true)
+    return has_capability(c, ty, false, true)
 }
 
 /// An assignment that fits may not replace authority it cannot track.
-function assignment_authority(c: inout Checker, start: Int64, target: Expr, target_type: Ty, value_expression: Expr,
+function assignment_authority(c: inout Checker, at: Span, target: Expr, target_type: Ty, value_expression: Expr,
     value: Ty, root: Option<(Int64, Bool)>) -> ()
 effects { pure }
 {
@@ -314,22 +318,22 @@ effects { pure }
     let carries = assignment_has_authority(c, target_type) || assignment_has_authority(c, value)
     if !projected && carries && origin_at(c, target_key, true) is none && origin_at(c, target_key, false) is none
         && origin_at(c, value_key, true) is none && origin_at(c, value_key, false) is none {
-            report(inout c, start, "BONE-AUTHORITY-001", "whole assignment cannot replace untracked nested authority")
+            report(inout c, at, "BONE-AUTHORITY-001", "an assignment cannot replace a capability whose sources are not known, as one held in a record or enum")
         } else if projected && (carries || origin_at(c, target_key, true) is some(_)
         || origin_at(c, value_key, true) is some(_)) {
-        report(inout c, start, "BONE-AUTHORITY-001", "projected assignment of authority-bearing values is unsupported")
+        report(inout c, at, "BONE-AUTHORITY-001", "a field or tuple element that holds a capability or a bound operation cannot be assigned")
     } else if !projected && (origin_at(c, value_key, true) != local_origin(c, local, true)
         || origin_at(c, value_key, false) != local_origin(c, local, false)) {
-        report(inout c, start, "BONE-AUTHORITY-001", "assignment changes the mutable local's authority provenance")
+        report(inout c, at, "BONE-AUTHORITY-001", "an assignment must give a place a value whose capabilities derive from the same sources as before")
     }
 }
 
 /// What a function's or an operation's body produces must derive from
 /// the root its authority clause names.
-function body_authority(c: inout Checker, body: Block, body_type: Ty, start: Int64, message: Text) -> () effects { pure } {
+function body_authority(c: inout Checker, body: Block, body_type: Ty, at: Span, message: Text) -> () effects { pure } {
     let some(root) = expected_authority(c) else { return }
-    if body_type == Ty.never { return }
+    if body_type is never | error { return }
     if origin_at(c, (c.source, body.span.start, body.span.end), true) != Option.some([root]) {
-        report(inout c, start, "BONE-AUTHORITY-001", message)
+        report(inout c, at, "BONE-AUTHORITY-001", message)
     }
 }

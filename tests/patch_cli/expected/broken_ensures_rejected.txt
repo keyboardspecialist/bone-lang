@@ -1,0 +1,15 @@
+replaced function shop.catalog::discount  base fp:e3980008241588ac  new fp:753ec4328460972c
+
+changed public function shop.catalog::discount
+  ensures added: result * 10 == amount
+  contract: guarantees more / demands less (compatible for callers)
+  contract broken: on 92 of 103 generated inputs
+  behavior: differs on 92 of 103 generated inputs; 92 break a contract
+    with: amount = 1
+    was: returned 0
+    now: stopped: ensures contract was not satisfied
+
+summary
+  contracts: 1 compatible, 0 may break callers, 0 unknown
+  honored: 0 functions honor their contracts, 1 breaks one
+  behavior: 1 function differs, 4 same

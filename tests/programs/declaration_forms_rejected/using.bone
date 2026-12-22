@@ -1,0 +1,5 @@
+module main
+
+type Small = refined Int64 where value < 10 using small
+
+function main() -> Int64 effects { pure } { 0 }

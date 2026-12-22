@@ -7,7 +7,7 @@ trait Size {
 enum Tree { leaf, node(left: Tree, right: Tree) }
 
 /// A method call through a type parameter reaches every implementation
-/// that a call selects: here those of Tree and of Box.
+/// of the method: here those of Tree and of Box.
 implementation Size for Tree {
     function size(self: Self) -> Int64 effects { pure } {
         return match self {

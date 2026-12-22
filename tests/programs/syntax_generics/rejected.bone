@@ -1,0 +1,15 @@
+module programs.syntax_generics.rejected
+
+// test_unsupported_generic_syntax: bounds on a record, defaults, a generic capability
+record Bounded<T: Bound> {}
+function defaulted<T = Int64>(value: T) -> T { return value }
+capability Generic<T> {}
+
+// test_effect_row_generic_syntax: an effect parameter on a record, before a type parameter, twice
+record Bad<effects E> {}
+function order<effects E, T>(value: T) -> T { return value }
+function many<effects E, effects F>() -> Int64 { return 1 }
+
+// test_generic_lookahead_recovery_and_spans: a nested bound is one error; the function after it is parsed
+record Bounded<T: Option<Outcome<Int64, Text>>> {}
+function following() -> Int64 { return 1 }

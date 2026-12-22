@@ -1,0 +1,42 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "parse_errors",
+      "command": "check",
+      "program": "parse_errors.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "handle",
+      "command": "check",
+      "program": "handle.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_capability_interfaces/handle.bone:9:41: error[BONE-PARSE-011]: expected an expression; found with\n"
+    },
+    {
+      "name": "unresolved_interface",
+      "command": "check",
+      "program": "unresolved_interface.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "session_capability_interfaces/unresolved_interface.bone:9:19: error[BONE-RESOLVE-007]: unresolved capability interface\n"
+    },
+    {
+      "name": "type_errors",
+      "command": "check",
+      "program": "type_errors.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "effect_errors",
+      "command": "check",
+      "program": "effect_errors.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

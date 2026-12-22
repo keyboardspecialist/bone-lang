@@ -1,6 +1,0 @@
-failure_rejected_removed/outcome_qualifiers.bone:9:13: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>
-failure_rejected_removed/outcome_qualifiers.bone:9:13: error[BONE-PARSE-011]: expected an expression; found =>
-failure_rejected_removed/outcome_qualifiers.bone:9:16: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier
-failure_rejected_removed/outcome_qualifiers.bone:10:13: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>
-failure_rejected_removed/outcome_qualifiers.bone:10:13: error[BONE-PARSE-011]: expected an expression; found =>
-failure_rejected_removed/outcome_qualifiers.bone:10:16: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found identifier

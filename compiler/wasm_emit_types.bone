@@ -1,0 +1,1507 @@
+module wasm
+
+use ir.{DefinitionKind, Ir}
+use syntax.Span
+use wasm_encode.{
+    Code,
+    append,
+    block,
+    br,
+    br_if,
+    call,
+    code,
+    else_,
+    empty,
+    end,
+    global_get,
+    global_set,
+    i32,
+    i32_add,
+    i32_const,
+    i32_eqz,
+    i32_wrap_i64,
+    i64,
+    i64_add,
+    i64_and,
+    i64_const,
+    i64_eq,
+    i64_eqz,
+    i64_ge_u,
+    i64_load,
+    i64_load32_u,
+    i64_lt_s,
+    i64_lt_u,
+    i64_mul,
+    i64_ne,
+    i64_shl,
+    i64_shr_u,
+    i64_store,
+    i64_store32,
+    i64_sub,
+    i64_xor,
+    if_,
+    local_get,
+    local_set,
+    loop_,
+    memory_copy,
+    return_,
+    select,
+    unreachable_,
+}
+
+// The helpers the back end writes for each concrete type that needs one:
+// equality, hashing that agrees with it, the walks over values of recursive
+// types on the walk stack, the six helpers of each map type, and the checks
+// of the refined values inside an entry argument.
+//
+// Values carry no type at run time, so `==` is compiled from the operands'
+// static type: Int64, Bool and () compare inline, text and bytes with a
+// routine, and every other type gets one helper function, requested the
+// first time an equality on that type is lowered and written by
+// define_type_helpers. Hashing is the same.
+//
+// Walks. A recursive type is one whose values can hold values of the same
+// type, so that a value can be nested to any depth: a list of nodes inside a
+// node, the rest of a chain inside a link. Comparing or hashing such a value
+// would take one helper call per level of nesting, so the helpers of a
+// recursive type are steps of a walk instead. A walk is a loop over frames
+// on the walk stack (the routine walk_push), in linear memory: it pops a
+// frame, `[type][a][b][c]`, and runs the helper of that type on it, which
+// handles what it can itself and pushes a frame for each part of a recursive
+// type, and for itself to resume after such a part where it has more to do.
+// Every walk empties the stack down to where it found it, so a helper of
+// another type can start one in the middle of another. Helpers of types that
+// are not recursive call each other, as deep as the types are nested. There
+// is one walk per kind of helper (WalkKind); rendering values adds a kind.
+
+/// The helpers requested and written so far, by concrete type: the call
+/// target of each, the span of the first construct that asked for an
+/// equality or a hash, and which are written.
+public record TypeHelpers {
+    equality: Map<Int64, Int64>,
+    equality_spans: Map<Int64, Span>,
+    equality_defined: Map<Int64, ()>,
+    hash: Map<Int64, Int64>,
+    hash_spans: Map<Int64, Span>,
+    hash_defined: Map<Int64, ()>,
+    /// The six helpers of a map type, in the order of MapHelper.
+    maps: Map<Int64, List<Int64>>,
+    maps_defined: Map<Int64, ()>,
+    /// The checks of the refined values a value of the type holds.
+    refinements: Map<Int64, Int64>,
+    refinements_defined: Map<Int64, ()>,
+    /// Whether each type asked about is recursive.
+    recursive: Map<Int64, Bool>,
+    /// The walks, once called: equal (left, right, type) -> i32 and hash
+    /// (value, type) -> i64; -1 before.
+    equal_walk: Int64,
+    hash_walk: Int64,
+}
+
+public function no_type_helpers() -> TypeHelpers effects { pure } {
+    return TypeHelpers {
+        equality = [:],
+        equality_spans = [:],
+        equality_defined = [:],
+        hash = [:],
+        hash_spans = [:],
+        hash_defined = [:],
+        maps = [:],
+        maps_defined = [:],
+        refinements = [:],
+        refinements_defined = [:],
+        recursive = [:],
+        equal_walk = -1,
+        hash_walk = -1,
+    }
+}
+
+/// The helpers of a map type, each called with i64 operands and returning an
+/// i64:
+///   find   (map, key) -> the entry's position, or -1
+///   slot   (map, key, span start, span end) -> the address of the key's
+///          value; a key the map has no entry for is a failure at the span
+///   insert (map, key) -> the map, held alone, with an entry for the key
+///          (value 0), which is the map itself unless it had to grow
+///   remove (map, key) -> the map without the key's entry (a new reference)
+///   index  (map) -> the map's index, built from its entries
+///   probe  (map, key) -> the address of the index slot that holds the
+///          key's entry, or that an entry for it would take
+public enum MapHelper { find, slot, insert, remove, index, probe }
+
+function map_helper_position(helper: MapHelper) -> Int64 effects { pure } {
+    return match helper {
+        find => 0
+        slot => 1
+        insert => 2
+        remove => 3
+        index => 4
+        probe => 5
+    }
+}
+
+function map_helper_operands(helper: MapHelper) -> Int64 effects { pure } {
+    return match helper {
+        find | insert | remove | probe => 2
+        slot => 4
+        index => 1
+    }
+}
+
+// Concrete types.
+
+function nowhere() -> Span effects { pure } {
+    return Span { start = 0, end = 0 }
+}
+
+/// The most steps a search over the parts of types, or the writing of
+/// helpers, takes.
+function type_search_limit() -> Int64 effects { pure } { return 100000000 }
+
+/// The type whose helpers compare and hash values of the type: the
+/// representation of a distinct or refined type, all the way down; any
+/// other type, bytes among them, itself.
+function helper_type(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure } {
+    var current = ty
+    for _ in 0 .. type_depth() {
+        if is_bytes(ir, e, current) { return current }
+        let next = representation(ir, inout e, current)
+        if next < 0 { return current }
+        current = next
+    }
+    return current
+}
+
+/// A refined type whose values are checked: one that is not generic, since
+/// no argument can give a value of a generic one; in a module of probes any,
+/// since its input can.
+function checked_refined(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure } {
+    if e.types[ty] is nominal(definition, arguments) {
+        return (length(arguments) == 0 || e.probes.active) && ir.definitions[definition].kind == DefinitionKind.refined_
+    }
+    return false
+}
+
+/// The concrete types of the fields, in env.
+function field_types(ir: Ir, e: inout Emitter, env: Env, fields: List<Int64>) -> List<Int64> effects { pure } {
+    var found: List<Int64> = []
+    for field in fields { found += [concrete(ir, inout e, env, ir.fields[field].ty, nowhere())] }
+    return found
+}
+
+/// The types of the values a value of the type holds directly, in the order
+/// it holds them (an enum's are those of each variant in turn); the
+/// representation of a refined type only when it is checked, unless every.
+function type_parts(ir: Ir, e: inout Emitter, ty: Int64, every: Bool) -> List<Int64> effects { pure } {
+    let held = e.types[ty]
+    if held is tuple(elements) { return elements }
+    let nominal(definition, arguments) = held else { return [] }
+    if is_list(ir, e, ty) || is_map(ir, e, ty) { return arguments }
+    let declared = ir.definitions[definition]
+    let env = nominal_env(ir, e, ty)
+    if declared.kind == DefinitionKind.record_ { return field_types(ir, inout e, env, declared.fields) }
+    if declared.kind == DefinitionKind.enum_ {
+        var parts: List<Int64> = []
+        for variant in declared.variants { parts += field_types(ir, inout e, env, ir.variants[variant].fields) }
+        return parts
+    }
+    if declared.kind == DefinitionKind.distinct_ || (declared.kind == DefinitionKind.refined_ && (every || checked_refined(ir, e, ty))) {
+        return [concrete(ir, inout e, env, declared.representation, nowhere())]
+    }
+    return []
+}
+
+/// Whether the type is recursive: reachable from the types of its parts.
+function recursive(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } {
+    if get(e.helpers.recursive, ty) is some(known) { return known }
+    var seen: Map<Int64, ()> = [:]
+    var pending = type_parts(ir, inout e, ty, true)
+    var found = false
+    for _ in 0 .. type_search_limit() {
+        if found || length(pending) == 0 { break }
+        let next = pending[length(pending) - 1]
+        pending = slice(pending, 0, length(pending) - 1)
+        if get(seen, next) is some(_) { continue }
+        seen[next] = ()
+        found = next == ty
+        pending += type_parts(ir, inout e, next, true)
+    }
+    e.helpers.recursive[ty] = found
+    return found
+}
+
+/// Whether a value of the type can hold a refined value that is checked.
+function holds_refined(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } {
+    var seen: Map<Int64, ()> = [:]
+    var pending = [ty]
+    var holds = false
+    for _ in 0 .. type_search_limit() {
+        if holds || length(pending) == 0 { break }
+        let next = pending[length(pending) - 1]
+        pending = slice(pending, 0, length(pending) - 1)
+        if get(seen, next) is some(_) { continue }
+        seen[next] = ()
+        holds = checked_refined(ir, e, next)
+        pending += type_parts(ir, inout e, next, false)
+    }
+    return holds
+}
+
+// Pieces of code.
+
+/// Slot `slot` of the object in local `object`.
+function slot_of(object: Int64, slot: Int64) -> Code effects { pure } {
+    var c = code()
+    local_get(inout c, object)
+    i32_wrap_i64(inout c)
+    i64_load(inout c, 8 * slot)
+    return c
+}
+
+/// The element at the position in local `index` of the list in local `list`.
+function list_element(list: Int64, index: Int64) -> Code effects { pure } {
+    var c = code()
+    local_get(inout c, list)
+    local_get(inout c, index)
+    i64_const(inout c, 3)
+    i64_shl(inout c)
+    i64_add(inout c)
+    i32_wrap_i64(inout c)
+    i64_load(inout c, 8 * collection_header())
+    return c
+}
+
+/// The key (part 0) or value (part 1) of the entry at the position in local
+/// `index` of the map in local `map`.
+function map_entry_part(map: Int64, index: Int64, part: Int64) -> Code effects { pure } {
+    var c = code()
+    entry_at(inout c, map, index)
+    i64_load(inout c, 8 * (collection_header() + part))
+    return c
+}
+
+/// Pushes the i32 address of the entry at the position in local `index` of
+/// the map in local `map`, less the map's header: a load or store at offset
+/// 8 * collection_header() reaches its key, and 8 more its value.
+function entry_at(c: inout Code, map: Int64, index: Int64) -> () effects { pure } {
+    local_get(inout c, map)
+    local_get(inout c, index)
+    i64_const(inout c, 4)
+    i64_shl(inout c)
+    i64_add(inout c)
+    i32_wrap_i64(inout c)
+}
+
+function constant_code(value: Int64) -> Code effects { pure } {
+    var c = code()
+    i64_const(inout c, value)
+    return c
+}
+
+function local_code(local: Int64) -> Code effects { pure } {
+    var c = code()
+    local_get(inout c, local)
+    return c
+}
+
+/// Local `local` plus one.
+function next_code(local: Int64) -> Code effects { pure } {
+    var c = code()
+    local_plus(inout c, local, 1)
+    return c
+}
+
+/// Stores the value in slot `slot` of the object in local `object`.
+function store_slot(c: inout Code, object: Int64, slot: Int64, value: Code) -> () effects { pure } {
+    address_of(inout c, object)
+    append(inout c, value)
+    i64_store(inout c, 8 * slot)
+}
+
+/// Pushes the frame `[type][a][b][c]` on the walk stack.
+function push_frame(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64, a: Code, b: Code, third: Code) -> () effects { pure } {
+    i64_const(inout c, ty)
+    append(inout c, a)
+    append(inout c, b)
+    append(inout c, third)
+    call(inout c, routine(ir, inout e, Routine.walk_push))
+}
+
+/// Returns the i32 value from the function.
+function give_i32(c: inout Code, value: Int64) -> () effects { pure } {
+    i32_const(inout c, value)
+    return_(inout c)
+}
+
+// Equality.
+
+/// `left == right` for two values of the concrete type, both on the stack
+/// (i64), as a Wasm condition (i32).
+public function equal_values(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64, span: Span) -> () effects { pure } {
+    let held = helper_type(ir, inout e, ty)
+    if is_bytes(ir, e, held) {
+        call(inout c, routine(ir, inout e, Routine.text_equal))
+        return
+    }
+    match e.types[held] {
+        int64 | boolean | unit | never => i64_eq(inout c)
+        text => call(inout c, routine(ir, inout e, Routine.text_equal))
+        tuple(_) => compare_with_helper(ir, inout e, inout c, held, span)
+        nominal(definition, _) => {
+            let kind = ir.definitions[definition].kind
+            if is_list(ir, e, held) || is_map(ir, e, held) || kind == DefinitionKind.record_ || kind == DefinitionKind.enum_ {
+                compare_with_helper(ir, inout e, inout c, held, span)
+            } else {
+                unsupported(inout e, inout c, span, "equality on capabilities and function values")
+            }
+        }
+        _ => unsupported(inout e, inout c, span, "equality on capabilities and function values")
+    }
+}
+
+/// Calls the equality helper of the type, or for a recursive type the walk
+/// that runs it.
+function compare_with_helper(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64, span: Span) -> () effects { pure } {
+    let target = request_equality(ir, inout e, ty, span)
+    if recursive(ir, inout e, ty) {
+        i64_const(inout c, ty)
+        call(inout c, equal_walk(inout e))
+    } else {
+        call(inout c, target)
+    }
+}
+
+/// The equality helper of the type, requested on first use: (left, right)
+/// -> i32, or as a step of a walk (left, right, index) -> i32.
+function request_equality(ir: Ir, e: inout Emitter, ty: Int64, span: Span) -> Int64 effects { pure } {
+    if get(e.helpers.equality, ty) is some(target) { return target }
+    var parameters = [i64(), i64()]
+    if recursive(ir, inout e, ty) { parameters += [i64()] }
+    let type_index = function_type(inout e, parameters, [i32()])
+    let target = reserve_function(inout e, type_index)
+    e.helpers.equality[ty] = target
+    e.helpers.equality_spans[ty] = span
+    return target
+}
+
+function equal_walk(e: inout Emitter) -> Int64 effects { pure } {
+    if e.helpers.equal_walk < 0 {
+        let type_index = function_type(inout e, [i64(), i64(), i64()], [i32()])
+        e.helpers.equal_walk = reserve_function(inout e, type_index)
+    }
+    return e.helpers.equal_walk
+}
+
+// The parameters and locals of an equality helper. A step of a walk has a
+// third parameter, INDEX: where in its operands to resume.
+function eq_left() -> Int64 effects { pure } { return 0 }
+function eq_right() -> Int64 effects { pure } { return 1 }
+function eq_index() -> Int64 effects { pure } { return 2 }
+function eq_count() -> Int64 effects { pure } { return 3 }
+function eq_other() -> Int64 effects { pure } { return 4 }
+
+/// Compares two parts of the operands, returning 0 from the helper when they
+/// differ; in a walk, a part of a recursive type is pushed for the walk to
+/// compare instead.
+function equal_part(ir: Ir, e: inout Emitter, c: inout Code, walk: Bool, ty: Int64, left: Code, right: Code, span: Span) -> () effects { pure } {
+    let target = helper_type(ir, inout e, ty)
+    if walk && recursive(ir, inout e, target) {
+        let _ = request_equality(ir, inout e, target, span)
+        push_frame(ir, inout e, inout c, target, left, right, constant_code(0))
+        return
+    }
+    append(inout c, left)
+    append(inout c, right)
+    equal_values(ir, inout e, inout c, ty, span)
+    i32_eqz(inout c)
+    if_(inout c, empty())
+    give_i32(inout c, 0)
+    end(inout c)
+}
+
+/// Compares the fields, stored from slot first on.
+function fields_equal(ir: Ir, e: inout Emitter, c: inout Code, walk: Bool, env: Env, fields: List<Int64>, first: Int64, span: Span) -> () effects { pure } {
+    for index in 0 .. length(fields) {
+        let ty = concrete(ir, inout e, env, ir.fields[fields[index]].ty, span)
+        equal_part(ir, inout e, inout c, walk, ty, slot_of(eq_left(), first + index), slot_of(eq_right(), first + index), span)
+    }
+}
+
+/// A tuple, record or enum value is equal to another when it is the same
+/// object or every part is equal; in a walk, the parts of recursive types
+/// are pushed and compared later.
+function define_equality(ir: Ir, e: inout Emitter, ty: Int64, target: Int64) -> () effects { pure } {
+    let span = e.helpers.equality_spans[ty]
+    let walk = recursive(ir, inout e, ty)
+    if is_list(ir, e, ty) || is_map(ir, e, ty) {
+        define_items_equality(ir, inout e, ty, target, walk, span)
+        return
+    }
+    var c = code()
+    local_get(inout c, eq_left())
+    local_get(inout c, eq_right())
+    i64_eq(inout c)
+    if_(inout c, empty())
+    give_i32(inout c, 1)
+    end(inout c)
+    let held = e.types[ty]
+    if held is tuple(elements) {
+        for index in 0 .. length(elements) {
+            equal_part(ir, inout e, inout c, walk, elements[index], slot_of(eq_left(), index), slot_of(eq_right(), index), span)
+        }
+    } else if held is nominal(definition, _) {
+        let declared = ir.definitions[definition]
+        let env = nominal_env(ir, e, ty)
+        if declared.kind == DefinitionKind.record_ {
+            fields_equal(ir, inout e, inout c, walk, env, declared.fields, 0, span)
+        } else {
+            // An enum value: `[tag][payload...]`.
+            append(inout c, slot_of(eq_left(), 0))
+            append(inout c, slot_of(eq_right(), 0))
+            i64_ne(inout c)
+            if_(inout c, empty())
+            give_i32(inout c, 0)
+            end(inout c)
+            for tag in 0 .. length(declared.variants) {
+                let fields = ir.variants[declared.variants[tag]].fields
+                if length(fields) == 0 { continue }
+                append(inout c, slot_of(eq_left(), 0))
+                i64_const(inout c, tag)
+                i64_eq(inout c)
+                if_(inout c, empty())
+                fields_equal(ir, inout e, inout c, walk, env, fields, 1, span)
+                end(inout c)
+            }
+        }
+    }
+    i32_const(inout c, 1)
+    define_function(inout e, target, 0, c)
+}
+
+/// Two lists are equal when they have the same length and equal elements at
+/// every position. Two maps are equal when they hold the same keys with
+/// equal values, in whatever order: they have as many entries, and every
+/// entry of the left one has a key the right one holds an equal value for.
+/// In a walk, the helper resumes at item INDEX, and at an item of a
+/// recursive type it pushes itself, to resume at the next item, and then the
+/// item.
+function define_items_equality(ir: Ir, e: inout Emitter, ty: Int64, target: Int64, walk: Bool, span: Span) -> () effects { pure } {
+    let map = is_map(ir, e, ty)
+    let nominal(_, arguments) = e.types[ty] else { return }
+    let item = if map { arguments[1] } else { arguments[0] }
+    let item_helper = helper_type(ir, inout e, item)
+    let deferred = walk && recursive(ir, inout e, item_helper)
+    let left = eq_left()
+    let right = eq_right()
+    let index = eq_index()
+    let count = eq_count()
+    let other = eq_other()
+    var c = code()
+    append(inout c, slot_of(left, collection_count()))
+    local_set(inout c, count)
+    if walk {
+        local_get(inout c, index)
+        i64_eqz(inout c)
+        if_(inout c, empty())
+    }
+    local_get(inout c, left)
+    local_get(inout c, right)
+    i64_eq(inout c)
+    if_(inout c, empty())
+    give_i32(inout c, 1)
+    end(inout c)
+    local_get(inout c, count)
+    append(inout c, slot_of(right, collection_count()))
+    i64_ne(inout c)
+    if_(inout c, empty())
+    give_i32(inout c, 0)
+    end(inout c)
+    if walk { end(inout c) }
+    loop_(inout c, empty())
+    local_get(inout c, index)
+    local_get(inout c, count)
+    i64_ge_u(inout c)
+    if_(inout c, empty())
+    give_i32(inout c, 1)
+    end(inout c)
+    if map {
+        local_get(inout c, right)
+        append(inout c, map_entry_part(left, index, 0))
+        map_call(ir, inout e, inout c, ty, MapHelper.find)
+        local_set(inout c, other)
+        local_get(inout c, other)
+        i64_const(inout c, 0)
+        i64_lt_s(inout c)
+        if_(inout c, empty())
+        give_i32(inout c, 0)
+        end(inout c)
+    }
+    if deferred {
+        local_plus(inout c, index, 1)
+        local_get(inout c, count)
+        i64_lt_u(inout c)
+        if_(inout c, empty())
+        push_frame(ir, inout e, inout c, ty, local_code(left), local_code(right), next_code(index))
+        end(inout c)
+    }
+    let left_item = if map { map_entry_part(left, index, 1) } else { list_element(left, index) }
+    let right_item = if map { map_entry_part(right, other, 1) } else { list_element(right, index) }
+    equal_part(ir, inout e, inout c, walk, item, left_item, right_item, span)
+    if deferred {
+        give_i32(inout c, 1)
+    } else {
+        increment(inout c, index)
+        br(inout c, 0)
+    }
+    end(inout c)
+    unreachable_(inout c)
+    define_function(inout e, target, if walk { 2 } else { 3 }, c)
+}
+
+// Hashes.
+
+/// The hash of the value of the concrete type on the stack (i64), which
+/// agrees with `==`: an i64 in its place.
+public function hash_value(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64, span: Span) -> () effects { pure } {
+    let held = helper_type(ir, inout e, ty)
+    if is_bytes(ir, e, held) {
+        call(inout c, routine(ir, inout e, Routine.text_hash))
+        return
+    }
+    match e.types[held] {
+        // The value is its own hash.
+        int64 | boolean | unit | never => {}
+        text => call(inout c, routine(ir, inout e, Routine.text_hash))
+        tuple(_) => hash_with_helper(ir, inout e, inout c, held, span)
+        nominal(definition, _) => {
+            let kind = ir.definitions[definition].kind
+            if is_list(ir, e, held) || is_map(ir, e, held) || kind == DefinitionKind.record_ || kind == DefinitionKind.enum_ {
+                hash_with_helper(ir, inout e, inout c, held, span)
+            } else {
+                unsupported(inout e, inout c, span, "hashing capabilities and function values")
+            }
+        }
+        _ => unsupported(inout e, inout c, span, "hashing capabilities and function values")
+    }
+}
+
+/// Calls the hash helper of the type, or for a recursive type the walk that
+/// runs it.
+function hash_with_helper(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64, span: Span) -> () effects { pure } {
+    let target = request_hash(ir, inout e, ty, span)
+    if recursive(ir, inout e, ty) {
+        i64_const(inout c, ty)
+        call(inout c, hash_walk(inout e))
+    } else {
+        call(inout c, target)
+    }
+}
+
+/// The hash helper of the type, requested on first use: (value) -> i64, or
+/// as a step of a walk (value, hash so far, index) -> i64.
+function request_hash(ir: Ir, e: inout Emitter, ty: Int64, span: Span) -> Int64 effects { pure } {
+    if get(e.helpers.hash, ty) is some(target) { return target }
+    let operands = if recursive(ir, inout e, ty) { 3 } else { 1 }
+    let type_index = values_type(inout e, operands)
+    let target = reserve_function(inout e, type_index)
+    e.helpers.hash[ty] = target
+    e.helpers.hash_spans[ty] = span
+    return target
+}
+
+function hash_walk(e: inout Emitter) -> Int64 effects { pure } {
+    if e.helpers.hash_walk < 0 {
+        let type_index = values_type(inout e, 2)
+        e.helpers.hash_walk = reserve_function(inout e, type_index)
+    }
+    return e.helpers.hash_walk
+}
+
+// The parameters and locals of a hash helper. In a walk, the hash so far and
+// where to resume are parameters too, and the helper returns the hash with
+// its value's parts mixed in; the walk mixes in the parts it pushed after
+// that.
+function hashed() -> Int64 effects { pure } { return 0 }
+function hash_so_far() -> Int64 effects { pure } { return 1 }
+function hash_index() -> Int64 effects { pure } { return 2 }
+function hash_count() -> Int64 effects { pure } { return 3 }
+
+/// The odd constant hashes are mixed with, 0x9E3779B97F4A7C15 (2^64
+/// divided by the golden ratio), as an Int64.
+function hash_multiplier() -> Int64 effects { pure } { return -7046029254386353131 }
+
+/// hash = mix(hash, part).
+function hash_into(c: inout Code, part: Code) -> () effects { pure } {
+    let hash = hash_so_far()
+    local_get(inout c, hash)
+    append(inout c, part)
+    i64_xor(inout c)
+    i64_const(inout c, hash_multiplier())
+    i64_mul(inout c)
+    local_set(inout c, hash)
+    local_get(inout c, hash)
+    local_get(inout c, hash)
+    i64_const(inout c, 32)
+    i64_shr_u(inout c)
+    i64_xor(inout c)
+    local_set(inout c, hash)
+}
+
+/// Mixes in a part of the value, onto steps; in a walk, a part of a
+/// recursive type goes onto later instead, a push for the walk to mix it in.
+function hash_part(ir: Ir, e: inout Emitter, steps: inout Code, later: inout List<Code>, walk: Bool, ty: Int64, value: Code, span: Span) -> () effects { pure } {
+    let target = helper_type(ir, inout e, ty)
+    if walk && recursive(ir, inout e, target) {
+        let _ = request_hash(ir, inout e, target, span)
+        var push = code()
+        push_frame(ir, inout e, inout push, target, value, constant_code(0), constant_code(0))
+        later += [push]
+        return
+    }
+    var part = value
+    hash_value(ir, inout e, inout part, ty, span)
+    hash_into(inout steps, part)
+}
+
+/// Mixes in the fields, stored from slot first on.
+function hash_fields(ir: Ir, e: inout Emitter, steps: inout Code, later: inout List<Code>, walk: Bool, env: Env, fields: List<Int64>, first: Int64, span: Span) -> () effects { pure } {
+    for index in 0 .. length(fields) {
+        let ty = concrete(ir, inout e, env, ir.fields[fields[index]].ty, span)
+        hash_part(ir, inout e, inout steps, inout later, walk, ty, slot_of(hashed(), first + index), span)
+    }
+}
+
+/// Appends the pushes in later to steps, the last first, so that the walk
+/// mixes the parts in in order.
+function push_later(steps: inout Code, later: List<Code>) -> () effects { pure } {
+    var at = length(later)
+    while at > 0 decreases { at } {
+        at -= 1
+        append(inout steps, later[at])
+    }
+}
+
+/// A list mixes in its length and then its elements in order; in a walk, at
+/// an element of a recursive type it pushes itself, to resume at the next
+/// one, and then the element. A map adds up the hashes of its keys, which
+/// does not depend on their order, as equality does not; equal maps hold
+/// equal keys. So a key is hashed on its own, never pushed.
+function hash_items(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64, walk: Bool, span: Span) -> () effects { pure } {
+    let map = is_map(ir, e, ty)
+    let nominal(_, arguments) = e.types[ty] else { return }
+    let item = arguments[0]
+    let target = helper_type(ir, inout e, item)
+    let deferred = !map && walk && recursive(ir, inout e, target)
+    let index = hash_index()
+    let count = hash_count()
+    append(inout c, slot_of(hashed(), collection_count()))
+    local_set(inout c, count)
+    if !map {
+        if walk {
+            local_get(inout c, index)
+            i64_eqz(inout c)
+            if_(inout c, empty())
+        }
+        hash_into(inout c, local_code(count))
+        if walk { end(inout c) }
+    }
+    block(inout c, empty())
+    loop_(inout c, empty())
+    local_get(inout c, index)
+    local_get(inout c, count)
+    i64_ge_u(inout c)
+    br_if(inout c, 1)
+    if deferred {
+        let _ = request_hash(ir, inout e, target, span)
+        local_plus(inout c, index, 1)
+        local_get(inout c, count)
+        i64_lt_u(inout c)
+        if_(inout c, empty())
+        push_frame(ir, inout e, inout c, ty, local_code(hashed()), next_code(index), constant_code(0))
+        end(inout c)
+        push_frame(ir, inout e, inout c, target, list_element(hashed(), index), constant_code(0), constant_code(0))
+        local_get(inout c, hash_so_far())
+        return_(inout c)
+    } else {
+        var part = if map { map_entry_part(hashed(), index, 0) } else { list_element(hashed(), index) }
+        hash_value(ir, inout e, inout part, item, span)
+        if map {
+            local_get(inout c, hash_so_far())
+            append(inout c, part)
+            i64_add(inout c)
+            local_set(inout c, hash_so_far())
+        } else {
+            hash_into(inout c, part)
+        }
+        increment(inout c, index)
+        br(inout c, 0)
+    }
+    end(inout c)
+    end(inout c)
+    if map { hash_into(inout c, local_code(count)) }
+}
+
+function define_hash(ir: Ir, e: inout Emitter, ty: Int64, target: Int64) -> () effects { pure } {
+    let span = e.helpers.hash_spans[ty]
+    let walk = recursive(ir, inout e, ty)
+    var steps = code()
+    var later: List<Code> = []
+    let held = e.types[ty]
+    if is_list(ir, e, ty) || is_map(ir, e, ty) {
+        hash_items(ir, inout e, inout steps, ty, walk, span)
+    } else if held is tuple(elements) {
+        for index in 0 .. length(elements) {
+            hash_part(ir, inout e, inout steps, inout later, walk, elements[index], slot_of(hashed(), index), span)
+        }
+    } else if held is nominal(definition, _) {
+        let declared = ir.definitions[definition]
+        let env = nominal_env(ir, e, ty)
+        if declared.kind == DefinitionKind.record_ {
+            hash_fields(ir, inout e, inout steps, inout later, walk, env, declared.fields, 0, span)
+        } else {
+            // An enum value: its tag, then the payload of that tag.
+            hash_into(inout steps, slot_of(hashed(), 0))
+            for tag in 0 .. length(declared.variants) {
+                let fields = ir.variants[declared.variants[tag]].fields
+                if length(fields) == 0 { continue }
+                var payload = code()
+                var pushes: List<Code> = []
+                hash_fields(ir, inout e, inout payload, inout pushes, walk, env, fields, 1, span)
+                push_later(inout payload, pushes)
+                append(inout steps, slot_of(hashed(), 0))
+                i64_const(inout steps, tag)
+                i64_eq(inout steps)
+                if_(inout steps, empty())
+                append(inout steps, payload)
+                end(inout steps)
+            }
+        }
+    }
+    push_later(inout steps, later)
+    local_get(inout steps, hash_so_far())
+    define_function(inout e, target, if walk { 1 } else { 3 }, steps)
+}
+
+// Writing the helpers.
+
+/// Writes the helpers requested so far, and those they request; whether
+/// there were any. Writing one may request units.
+public function define_type_helpers(ir: Ir, e: inout Emitter) -> Bool effects { pure } {
+    var any = false
+    for _ in 0 .. type_search_limit() {
+        var defined = false
+        // A map type's helpers compare and hash its keys, so they feed each
+        // other.
+        for ty in 0 .. length(e.types) {
+            let some(targets) = get(e.helpers.maps, ty) else { continue }
+            if get(e.helpers.maps_defined, ty) is some(_) { continue }
+            e.helpers.maps_defined[ty] = ()
+            define_map_helpers(ir, inout e, ty, targets)
+            defined = true
+        }
+        for ty in 0 .. length(e.types) {
+            if get(e.helpers.equality, ty) is some(target) {
+                if get(e.helpers.equality_defined, ty) is none {
+                    e.helpers.equality_defined[ty] = ()
+                    define_equality(ir, inout e, ty, target)
+                    defined = true
+                }
+            }
+            if get(e.helpers.hash, ty) is some(target) {
+                if get(e.helpers.hash_defined, ty) is none {
+                    e.helpers.hash_defined[ty] = ()
+                    define_hash(ir, inout e, ty, target)
+                    defined = true
+                }
+            }
+        }
+        for ty in 0 .. length(e.types) {
+            let some(target) = get(e.helpers.refinements, ty) else { continue }
+            if get(e.helpers.refinements_defined, ty) is some(_) { continue }
+            e.helpers.refinements_defined[ty] = ()
+            define_refinements_check(ir, inout e, ty, target)
+            defined = true
+        }
+        if !defined { break }
+        any = true
+    }
+    return any
+}
+
+// Walks.
+
+/// The kinds of helper a walk runs.
+enum WalkKind { equal, hash }
+
+/// Writes the walks over values of recursive types, once every helper they
+/// run is written: equal (left, right, type) -> i32 and hash (value, type)
+/// -> i64. Each pushes the frame of its operands and runs the helper of the
+/// type on top until the stack is back where it was: equality stops at the
+/// first helper that finds a difference, hashing threads the hash through
+/// its helpers.
+public function define_walks(ir: Ir, e: inout Emitter) -> () effects { pure } {
+    define_walk(ir, inout e, WalkKind.equal)
+    define_walk(ir, inout e, WalkKind.hash)
+}
+
+/// The recursive types whose helpers of the kind are written, which are
+/// steps of the walk, each with its helper.
+function walk_steps(e: Emitter, kind: WalkKind) -> List<(Int64, Int64)> effects { pure } {
+    let helpers = if kind == WalkKind.equal { e.helpers.equality } else { e.helpers.hash }
+    let defined = if kind == WalkKind.equal { e.helpers.equality_defined } else { e.helpers.hash_defined }
+    var steps: List<(Int64, Int64)> = []
+    for ty in 0 .. length(e.types) {
+        let some(target) = get(helpers, ty) else { continue }
+        if get(defined, ty) is none { continue }
+        let some(walked) = get(e.helpers.recursive, ty) else { continue }
+        if walked { steps += [(ty, target)] }
+    }
+    return steps
+}
+
+function define_walk(ir: Ir, e: inout Emitter, kind: WalkKind) -> () effects { pure } {
+    let steps = walk_steps(e, kind)
+    if length(steps) == 0 { return }
+    let equal = kind == WalkKind.equal
+    let target = if equal { equal_walk(inout e) } else { hash_walk(inout e) }
+    let parameters = if equal { 3 } else { 2 }
+    let base = parameters
+    let at = parameters + 1
+    let frame_type = parameters + 2
+    let hash = parameters + 3
+    let walk = walk_global(inout e)
+    let top = walk_top_global(inout e)
+    var c = code()
+    global_get(inout c, top)
+    local_set(inout c, base)
+    if equal {
+        local_get(inout c, 2)
+        local_get(inout c, 0)
+        local_get(inout c, 1)
+        i64_const(inout c, 0)
+    } else {
+        local_get(inout c, 1)
+        local_get(inout c, 0)
+        i64_const(inout c, 0)
+        i64_const(inout c, 0)
+    }
+    call(inout c, routine(ir, inout e, Routine.walk_push))
+    loop_(inout c, empty())
+    global_get(inout c, top)
+    local_get(inout c, base)
+    i64_eq(inout c)
+    if_(inout c, empty())
+    if equal { i32_const(inout c, 1) } else { local_get(inout c, hash) }
+    return_(inout c)
+    end(inout c)
+    global_get(inout c, top)
+    i64_const(inout c, 1)
+    i64_sub(inout c)
+    global_set(inout c, top)
+    global_get(inout c, walk)
+    global_get(inout c, top)
+    i64_const(inout c, 5)
+    i64_shl(inout c)
+    i64_add(inout c)
+    local_set(inout c, at)
+    append(inout c, slot_of(at, 0))
+    local_set(inout c, frame_type)
+    // The helper of each type, on the words of the frame after its type.
+    for (ty, helper) in steps {
+        local_get(inout c, frame_type)
+        i64_const(inout c, ty)
+        i64_eq(inout c)
+        if_(inout c, empty())
+        if equal {
+            append(inout c, slot_of(at, 1))
+            append(inout c, slot_of(at, 2))
+            append(inout c, slot_of(at, 3))
+            call(inout c, helper)
+            i32_eqz(inout c)
+            if_(inout c, empty())
+            local_get(inout c, base)
+            global_set(inout c, top)
+            give_i32(inout c, 0)
+            end(inout c)
+        } else {
+            append(inout c, slot_of(at, 1))
+            local_get(inout c, hash)
+            append(inout c, slot_of(at, 2))
+            call(inout c, helper)
+            local_set(inout c, hash)
+        }
+        else_(inout c)
+    }
+    unreachable_(inout c)
+    for _ in steps { end(inout c) }
+    br(inout c, 0)
+    end(inout c)
+    unreachable_(inout c)
+    define_function(inout e, target, if equal { 3 } else { 4 }, c)
+}
+
+/// The failure code of a key a map has no entry for
+/// (`BONE_INTERPRETER_KEY_NOT_FOUND`).
+function code_key_not_found() -> Int64 effects { pure } { return 25 }
+
+// Maps.
+//
+// `[index][count][capacity][key, value, ...]`, entries in insertion order. A
+// map is written in place as a list is. The index finds the entry of a key
+// without looking at the others: `[mask][slot: i32...]`, mask + 1 slots (a
+// power of two), each 0 or one more than the position of an entry, the
+// entries placed by the hash of their keys with linear probing. It is built
+// on the first lookup in a map that has entries (a map someone else built, a
+// copy, a map `remove` returned) at most a quarter full; an insertion adds to
+// it, and frees it when it would be more than half full, so that the next
+// lookup builds it again twice as large. Only the map refers to its index,
+// which is a leaf object freed with the map (see the routine children); a
+// copy of the map has none.
+
+/// Calls a helper of the concrete map type, its operands on the stack (see
+/// MapHelper); leaves its i64 result.
+public function map_call(ir: Ir, e: inout Emitter, c: inout Code, map: Int64, helper: MapHelper) -> () effects { pure } {
+    let targets = map_helpers(inout e, map)
+    call(inout c, targets[map_helper_position(helper)])
+}
+
+/// The six helpers of the map type, requested on first use.
+function map_helpers(e: inout Emitter, map: Int64) -> List<Int64> effects { pure } {
+    if get(e.helpers.maps, map) is some(targets) { return targets }
+    var targets: List<Int64> = []
+    for helper in [MapHelper.find, MapHelper.slot, MapHelper.insert, MapHelper.remove, MapHelper.index, MapHelper.probe] {
+        let type_index = values_type(inout e, map_helper_operands(helper))
+        targets += [reserve_function(inout e, type_index)]
+    }
+    e.helpers.maps[map] = targets
+    return targets
+}
+
+/// Pushes the address of slot `position` (a local) of the index in local
+/// `index`, as an i64.
+function index_slot(c: inout Code, index: Int64, position: Int64) -> () effects { pure } {
+    local_get(inout c, index)
+    local_get(inout c, position)
+    i64_const(inout c, 2)
+    i64_shl(inout c)
+    i64_add(inout c)
+    i64_const(inout c, 8)
+    i64_add(inout c)
+}
+
+/// Sets local `at` to the first slot to look at for a key whose hash is on
+/// the stack: the hash, mixed so that its low bits depend on all of it, under
+/// the mask, which is local `mask`, or one less when less_one.
+function first_slot(c: inout Code, at: Int64, mask: Int64, less_one: Bool) -> () effects { pure } {
+    i64_const(inout c, hash_multiplier())
+    i64_mul(inout c)
+    local_set(inout c, at)
+    local_get(inout c, at)
+    local_get(inout c, at)
+    i64_const(inout c, 32)
+    i64_shr_u(inout c)
+    i64_xor(inout c)
+    local_get(inout c, mask)
+    if less_one {
+        i64_const(inout c, 1)
+        i64_sub(inout c)
+    }
+    i64_and(inout c)
+    local_set(inout c, at)
+}
+
+function define_map_helpers(ir: Ir, e: inout Emitter, map: Int64, targets: List<Int64>) -> () effects { pure } {
+    let nominal(_, arguments) = e.types[map] else { return }
+    let key_type = arguments[0]
+    define_map_index(ir, inout e, map, key_type, targets[4])
+    define_map_probe(ir, inout e, map, key_type, targets[5])
+    define_map_find(ir, inout e, map, targets[0])
+    define_map_slot(ir, inout e, map, targets[1])
+    define_map_insert(ir, inout e, map, key_type, targets[2])
+    define_map_remove(ir, inout e, map, targets[3])
+}
+
+/// (map) -> the map's index, built from its entries and stored in the map.
+function define_map_index(ir: Ir, e: inout Emitter, map: Int64, key_type: Int64, target: Int64) -> () effects { pure } {
+    let object = 0
+    let entries = 1
+    let size = 2
+    let index = 3
+    let at = 4
+    let entry = 5
+    var c = code()
+    append(inout c, slot_of(object, collection_count()))
+    local_set(inout c, entries)
+    i64_const(inout c, 8)
+    local_set(inout c, size)
+    // At least four slots to an entry.
+    loop_while(inout c)
+    local_get(inout c, size)
+    i64_const(inout c, 2)
+    i64_shr_u(inout c)
+    local_get(inout c, entries)
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    local_get(inout c, size)
+    i64_const(inout c, 1)
+    i64_shl(inout c)
+    local_set(inout c, size)
+    next_iteration(inout c)
+    local_get(inout c, size)
+    i64_const(inout c, 2)
+    i64_shl(inout c)
+    i64_const(inout c, 8)
+    i64_add(inout c)
+    i64_const(inout c, 0)
+    call(inout c, routine(ir, inout e, Routine.alloc))
+    local_set(inout c, index)
+    address_of(inout c, index)
+    local_get(inout c, size)
+    i64_const(inout c, 1)
+    i64_sub(inout c)
+    i64_store(inout c, 0)
+    // Every slot empty, eight bytes at a time.
+    loop_while(inout c)
+    local_get(inout c, at)
+    local_get(inout c, size)
+    i64_const(inout c, 2)
+    i64_shl(inout c)
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    local_get(inout c, index)
+    local_get(inout c, at)
+    i64_add(inout c)
+    i32_wrap_i64(inout c)
+    i64_const(inout c, 0)
+    i64_store(inout c, 8)
+    local_plus(inout c, at, 8)
+    local_set(inout c, at)
+    next_iteration(inout c)
+    // Each entry in the first empty slot from where its key's hash points.
+    loop_while(inout c)
+    local_get(inout c, entry)
+    local_get(inout c, entries)
+    i64_lt_u(inout c)
+    exit_unless(inout c)
+    entry_at(inout c, object, entry)
+    i64_load(inout c, 8 * collection_header())
+    hash_value(ir, inout e, inout c, key_type, nowhere())
+    first_slot(inout c, at, size, true)
+    loop_while(inout c)
+    index_slot(inout c, index, at)
+    i32_wrap_i64(inout c)
+    i64_load32_u(inout c, 0)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    exit_unless(inout c)
+    local_plus(inout c, at, 1)
+    local_get(inout c, size)
+    i64_const(inout c, 1)
+    i64_sub(inout c)
+    i64_and(inout c)
+    local_set(inout c, at)
+    next_iteration(inout c)
+    index_slot(inout c, index, at)
+    i32_wrap_i64(inout c)
+    local_plus(inout c, entry, 1)
+    i64_store32(inout c, 0)
+    increment(inout c, entry)
+    next_iteration(inout c)
+    store_slot(inout c, object, 0, local_code(index))
+    local_get(inout c, index)
+    define_function(inout e, target, 5, c)
+}
+
+/// (map, key) -> the address of the slot of the map's index that holds the
+/// entry of the key, or that is empty where an entry for it would go.
+function define_map_probe(ir: Ir, e: inout Emitter, map: Int64, key_type: Int64, target: Int64) -> () effects { pure } {
+    let object = 0
+    let key = 1
+    let index = 2
+    let mask = 3
+    let at = 4
+    let entry = 5
+    var c = code()
+    append(inout c, slot_of(object, 0))
+    local_set(inout c, index)
+    local_get(inout c, index)
+    i64_eqz(inout c)
+    if_(inout c, empty())
+    local_get(inout c, object)
+    map_call(ir, inout e, inout c, map, MapHelper.index)
+    local_set(inout c, index)
+    end(inout c)
+    append(inout c, slot_of(index, 0))
+    local_set(inout c, mask)
+    local_get(inout c, key)
+    hash_value(ir, inout e, inout c, key_type, nowhere())
+    first_slot(inout c, at, mask, false)
+    loop_(inout c, empty())
+    index_slot(inout c, index, at)
+    i32_wrap_i64(inout c)
+    i64_load32_u(inout c, 0)
+    local_set(inout c, entry)
+    local_get(inout c, entry)
+    i64_eqz(inout c)
+    if_(inout c, empty())
+    index_slot(inout c, index, at)
+    return_(inout c)
+    end(inout c)
+    local_get(inout c, object)
+    local_get(inout c, entry)
+    i64_const(inout c, 1)
+    i64_sub(inout c)
+    i64_const(inout c, 4)
+    i64_shl(inout c)
+    i64_add(inout c)
+    i32_wrap_i64(inout c)
+    i64_load(inout c, 8 * collection_header())
+    local_get(inout c, key)
+    equal_values(ir, inout e, inout c, key_type, nowhere())
+    if_(inout c, empty())
+    index_slot(inout c, index, at)
+    return_(inout c)
+    end(inout c)
+    local_plus(inout c, at, 1)
+    local_get(inout c, mask)
+    i64_and(inout c)
+    local_set(inout c, at)
+    br(inout c, 0)
+    end(inout c)
+    unreachable_(inout c)
+    define_function(inout e, target, 4, c)
+}
+
+/// (map, key) -> the position of the key's entry, or -1. A map without
+/// entries gets no index.
+function define_map_find(ir: Ir, e: inout Emitter, map: Int64, target: Int64) -> () effects { pure } {
+    var c = code()
+    append(inout c, slot_of(0, collection_count()))
+    i64_eqz(inout c)
+    if_(inout c, empty())
+    i64_const(inout c, -1)
+    return_(inout c)
+    end(inout c)
+    local_get(inout c, 0)
+    local_get(inout c, 1)
+    map_call(ir, inout e, inout c, map, MapHelper.probe)
+    i32_wrap_i64(inout c)
+    i64_load32_u(inout c, 0)
+    i64_const(inout c, 1)
+    i64_sub(inout c)
+    define_function(inout e, target, 0, c)
+}
+
+/// (map, key, span start, span end) -> the address of the key's value; a
+/// key the map has no entry for is a failure at the span.
+function define_map_slot(ir: Ir, e: inout Emitter, map: Int64, target: Int64) -> () effects { pure } {
+    let object = 0
+    let start = 2
+    let index = 4
+    var c = code()
+    local_get(inout c, object)
+    local_get(inout c, 1)
+    map_call(ir, inout e, inout c, map, MapHelper.find)
+    local_set(inout c, index)
+    local_get(inout c, index)
+    i64_const(inout c, 0)
+    i64_lt_s(inout c)
+    if_(inout c, empty())
+    i32_const(inout c, code_key_not_found())
+    local_get(inout c, start)
+    i32_wrap_i64(inout c)
+    local_get(inout c, start + 1)
+    i32_wrap_i64(inout c)
+    i64_const(inout c, static_text(inout e, "the map has no entry for this key"))
+    fail_with(ir, inout e, inout c)
+    end(inout c)
+    local_get(inout c, object)
+    local_get(inout c, index)
+    i64_const(inout c, 4)
+    i64_shl(inout c)
+    i64_add(inout c)
+    i64_const(inout c, 8 * collection_header() + 8)
+    i64_add(inout c)
+    define_function(inout e, target, 1, c)
+}
+
+/// (map, key) -> the map, held alone, with an entry for the key: the map
+/// itself unless it had to grow. The entry's value is 0 until the caller
+/// stores one; the key is only looked at.
+function define_map_insert(ir: Ir, e: inout Emitter, map: Int64, key_type: Int64, target: Int64) -> () effects { pure } {
+    let object = 0
+    let key = 1
+    let entries = 2
+    let room = 3
+    let copy = 4
+    let slot = 5
+    let index = 6
+    let map_shape = shape(ir, inout e, map)
+    var c = code()
+    local_get(inout c, object)
+    local_get(inout c, key)
+    map_call(ir, inout e, inout c, map, MapHelper.probe)
+    local_set(inout c, slot)
+    address_of(inout c, slot)
+    i64_load32_u(inout c, 0)
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    local_get(inout c, object)
+    return_(inout c)
+    end(inout c)
+    append(inout c, slot_of(object, collection_count()))
+    local_set(inout c, entries)
+    local_get(inout c, entries)
+    append(inout c, slot_of(object, collection_count() + 1))
+    i64_ge_u(inout c)
+    if_(inout c, empty())
+    // Room for twice as many entries, and at least four.
+    i64_const(inout c, 4)
+    local_get(inout c, entries)
+    i64_const(inout c, 1)
+    i64_shl(inout c)
+    local_get(inout c, entries)
+    i64_const(inout c, 2)
+    i64_lt_u(inout c)
+    select(inout c)
+    local_set(inout c, room)
+    local_get(inout c, room)
+    i64_const(inout c, 4)
+    i64_shl(inout c)
+    i64_const(inout c, 8 * collection_header())
+    i64_add(inout c)
+    i64_const(inout c, map_shape)
+    call(inout c, routine(ir, inout e, Routine.alloc))
+    local_set(inout c, copy)
+    store_slot(inout c, copy, 0, slot_of(object, 0))
+    store_slot(inout c, copy, collection_count(), local_code(entries))
+    store_slot(inout c, copy, collection_count() + 1, local_code(room))
+    local_plus(inout c, copy, 8 * collection_header())
+    i32_wrap_i64(inout c)
+    local_plus(inout c, object, 8 * collection_header())
+    i32_wrap_i64(inout c)
+    local_get(inout c, entries)
+    i64_const(inout c, 4)
+    i64_shl(inout c)
+    i32_wrap_i64(inout c)
+    memory_copy(inout c)
+    // The entries and the index moved: nothing else held the map.
+    local_get(inout c, object)
+    call(inout c, routine(ir, inout e, Routine.free_block))
+    local_get(inout c, copy)
+    local_set(inout c, object)
+    end(inout c)
+    entry_at(inout c, object, entries)
+    local_get(inout c, key)
+    if counted(ir, inout e, key_type) { call(inout c, routine(ir, inout e, Routine.retain)) }
+    i64_store(inout c, 8 * collection_header())
+    entry_at(inout c, object, entries)
+    i64_const(inout c, 0)
+    i64_store(inout c, 8 * collection_header() + 8)
+    store_slot(inout c, object, collection_count(), next_code(entries))
+    append(inout c, slot_of(object, 0))
+    local_set(inout c, index)
+    // The index has room for the entry, or is dropped.
+    local_get(inout c, entries)
+    i64_const(inout c, 1)
+    i64_shl(inout c)
+    append(inout c, slot_of(index, 0))
+    i64_lt_u(inout c)
+    if_(inout c, empty())
+    address_of(inout c, slot)
+    local_plus(inout c, entries, 1)
+    i64_store32(inout c, 0)
+    else_(inout c)
+    local_get(inout c, index)
+    call(inout c, routine(ir, inout e, Routine.free_block))
+    store_slot(inout c, object, 0, constant_code(0))
+    end(inout c)
+    local_get(inout c, object)
+    define_function(inout e, target, 5, c)
+}
+
+/// (map, key) -> the map without the key's entry: a new map, without an
+/// index, or the map itself, one more reference to it, when it has no such
+/// entry.
+function define_map_remove(ir: Ir, e: inout Emitter, map: Int64, target: Int64) -> () effects { pure } {
+    let object = 0
+    let index = 2
+    let rest = 3
+    let result = 4
+    let map_shape = shape(ir, inout e, map)
+    var c = code()
+    local_get(inout c, object)
+    local_get(inout c, 1)
+    map_call(ir, inout e, inout c, map, MapHelper.find)
+    local_set(inout c, index)
+    local_get(inout c, index)
+    i64_const(inout c, 0)
+    i64_lt_s(inout c)
+    if_(inout c, empty())
+    local_get(inout c, object)
+    call(inout c, routine(ir, inout e, Routine.retain))
+    return_(inout c)
+    end(inout c)
+    append(inout c, slot_of(object, collection_count()))
+    i64_const(inout c, 1)
+    i64_sub(inout c)
+    local_set(inout c, rest)
+    local_get(inout c, rest)
+    i64_const(inout c, 4)
+    i64_shl(inout c)
+    i64_const(inout c, 8 * collection_header())
+    i64_add(inout c)
+    i64_const(inout c, map_shape)
+    call(inout c, routine(ir, inout e, Routine.alloc))
+    local_set(inout c, result)
+    store_slot(inout c, result, 0, constant_code(0))
+    store_slot(inout c, result, collection_count(), local_code(rest))
+    store_slot(inout c, result, collection_count() + 1, local_code(rest))
+    // The entries before the key's, then those after it.
+    local_plus(inout c, result, 8 * collection_header())
+    i32_wrap_i64(inout c)
+    local_plus(inout c, object, 8 * collection_header())
+    i32_wrap_i64(inout c)
+    local_get(inout c, index)
+    i64_const(inout c, 4)
+    i64_shl(inout c)
+    i32_wrap_i64(inout c)
+    memory_copy(inout c)
+    entry_at(inout c, result, index)
+    i32_const(inout c, 8 * collection_header())
+    i32_add(inout c)
+    entry_at(inout c, object, index)
+    i32_const(inout c, 8 * collection_header() + 16)
+    i32_add(inout c)
+    local_get(inout c, rest)
+    local_get(inout c, index)
+    i64_sub(inout c)
+    i64_const(inout c, 4)
+    i64_shl(inout c)
+    i32_wrap_i64(inout c)
+    memory_copy(inout c)
+    local_get(inout c, result)
+    i64_const(inout c, 1)
+    i64_const(inout c, 0)
+    call(inout c, routine(ir, inout e, Routine.children))
+    local_get(inout c, result)
+    define_function(inout e, target, 3, c)
+}
+
+// The checks of the refined values in an entry argument.
+
+/// The check of the refined values a value of the type holds, requested on
+/// first use: (value) -> 0 when each holds, else the address of the text that
+/// says which type's predicate does not. It checks them depth first in the
+/// order the value holds them, a refined value's representation before the
+/// value itself. -1 when a value of the type holds none.
+public function refinements_check(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure } {
+    if get(e.helpers.refinements, ty) is some(target) { return target }
+    if !holds_refined(ir, inout e, ty) { return -1 }
+    let type_index = values_type(inout e, 1)
+    let target = reserve_function(inout e, type_index)
+    e.helpers.refinements[ty] = target
+    return target
+}
+
+// The parameter and locals of a check.
+function checked() -> Int64 effects { pure } { return 0 }
+function check_found() -> Int64 effects { pure } { return 1 }
+function check_item() -> Int64 effects { pure } { return 2 }
+function check_items() -> Int64 effects { pure } { return 3 }
+
+/// Checks the part, of the type, that value reads, if it can hold a refined
+/// value; the check returns what that found, if anything.
+function check_part(ir: Ir, e: inout Emitter, c: inout Code, part: Int64, value: Code) -> () effects { pure } {
+    let target = refinements_check(ir, inout e, part)
+    if target < 0 { return }
+    append(inout c, value)
+    call(inout c, target)
+    local_set(inout c, check_found())
+    local_get(inout c, check_found())
+    i64_const(inout c, 0)
+    i64_ne(inout c)
+    if_(inout c, empty())
+    local_get(inout c, check_found())
+    return_(inout c)
+    end(inout c)
+}
+
+/// Checks count parts from first on, stored from slot `slot`.
+function check_slots(ir: Ir, e: inout Emitter, c: inout Code, parts: List<Int64>, first: Int64, count: Int64, slot: Int64) -> () effects { pure } {
+    for index in 0 .. count {
+        check_part(ir, inout e, inout c, parts[first + index], slot_of(checked(), slot + index))
+    }
+}
+
+/// The check calls the checks of the value's parts. In a module of probes it
+/// counts toward the call depth, as the reader of the value did; a check that
+/// found something leaves the depth as it is, and the call ends.
+function define_refinements_check(ir: Ir, e: inout Emitter, ty: Int64, target: Int64) -> () effects { pure } {
+    let parts = type_parts(ir, inout e, ty, false)
+    var c = code()
+    if e.probes.active { enter_helper(ir, inout e, inout c) }
+    let held = e.types[ty]
+    if is_list(ir, e, ty) || is_map(ir, e, ty) {
+        // Each element of a list, or entry of a map, in order.
+        let map = is_map(ir, e, ty)
+        block(inout c, empty())
+        append(inout c, slot_of(checked(), collection_count()))
+        local_set(inout c, check_items())
+        loop_(inout c, empty())
+        local_get(inout c, check_item())
+        local_get(inout c, check_items())
+        i64_ge_u(inout c)
+        br_if(inout c, 1)
+        for part in 0 .. length(parts) {
+            let value = if map { map_entry_part(checked(), check_item(), part) } else { list_element(checked(), check_item()) }
+            check_part(ir, inout e, inout c, parts[part], value)
+        }
+        increment(inout c, check_item())
+        br(inout c, 0)
+        end(inout c)
+        end(inout c)
+    } else if held is nominal(definition, arguments) {
+        let declared = ir.definitions[definition]
+        if declared.kind == DefinitionKind.enum_ {
+            // `[tag][payload...]`: the payload of the value's variant.
+            var first = 0
+            for variant in 0 .. length(declared.variants) {
+                let count = length(ir.variants[declared.variants[variant]].fields)
+                var payload = code()
+                check_slots(ir, inout e, inout payload, parts, first, count, 1)
+                first += count
+                if length(payload.bytes) == 0 { continue }
+                append(inout c, slot_of(checked(), 0))
+                i64_const(inout c, variant)
+                i64_eq(inout c)
+                if_(inout c, empty())
+                append(inout c, payload)
+                end(inout c)
+            }
+        } else if declared.kind == DefinitionKind.distinct_ || checked_refined(ir, e, ty) {
+            // The same representation as the underlying value.
+            if length(parts) != 0 { check_part(ir, inout e, inout c, parts[0], local_code(checked())) }
+            if checked_refined(ir, e, ty) {
+                local_get(inout c, checked())
+                call(inout c, refinement_function(ir, inout e, definition, arguments))
+                i64_const(inout c, 0)
+                i64_ne(inout c)
+                if_(inout c, empty())
+                i64_const(inout c, static_text(inout e, "the predicate of " + declared.name + " does not hold"))
+                return_(inout c)
+                end(inout c)
+            }
+        } else {
+            // A record: one slot per field.
+            check_slots(ir, inout e, inout c, parts, 0, length(parts), 0)
+        }
+    } else {
+        // A tuple: one slot per element.
+        check_slots(ir, inout e, inout c, parts, 0, length(parts), 0)
+    }
+    if e.probes.active { leave_helper(inout e, inout c) }
+    i64_const(inout c, 0)
+    define_function(inout e, target, 3, c)
+}

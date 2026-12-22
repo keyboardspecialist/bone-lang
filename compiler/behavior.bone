@@ -1,0 +1,670 @@
+module behavior
+
+use contract_diff.{Finding, Findings, Pair, pairs_of, same_signature}
+use declarations.Index
+use digest.identity_target
+use evidence.{plural, states_ensures, unfinished_recordings}
+use host.{ProbeModule, ProbeModules, Refused}
+use ir.{Ir, IrType}
+use probe_inputs.{Material, both_literals, function_literals, material_of, with_literals}
+use probe_values.{Shape, Shapes, shapes_of}
+use probes.{TestCalls, held_in, not_run, recording_of}
+use reach.{Outline, distances, outline, widened_types}
+use trials.{Tally, Trial, Version, cut, cut_apart, probes_module, shown, stopped_alike, test_calls, tried}
+use wasm.Probed
+
+// Running two versions of a program (specification, The contract on test and
+// generated inputs, and Behavior on test and generated inputs): each changed or
+// added function against its contract, and each function that a change
+// reaches against its old version, on the same inputs; and what the report
+// says of it.
+
+/// How many functions are run in one comparison.
+function most_functions() -> Int64 effects { pure } { return 100 }
+
+/// Which functions are run: those a change reaches, at most most_functions(),
+/// or all, which a test uses to see that the first leaves out nothing.
+public enum Choice { reached, every }
+
+/// A function of the new version: its place in the new index and in the old
+/// one, or -1, its callables, and whether its text changed or it was added.
+record Compared {
+    now_at: Int64,
+    was_at: Int64,
+    now: Int64,
+    was: Int64,
+    changed: Bool,
+    /// How far a change is, or -1 when it reaches none.
+    distance: Int64,
+    /// Why the new version cannot be run and why the two cannot be compared,
+    /// or empty.
+    obstacle: Text,
+    uncompared: Text,
+    /// Whether the old version can be given an input the new one stops on.
+    answers: Bool,
+    /// Whether a type it takes accepts values in the new version that it did
+    /// not in the old one, for one whose text is the same.
+    widened: Bool,
+    chosen: Bool,
+}
+
+/// One version when its functions are run: what its inputs are made of and the
+/// calls its tests make.
+record Side { version: Version, material: Material, calls: TestCalls }
+
+// Types in two versions.
+
+/// The type of the first version that is not the same in the second one: some
+/// value of it is not written alike there. Empty when every value is, `?` for a
+/// type without a name. A variant that is added, and another predicate, leave
+/// the values as they were, but for the types of the first version in
+/// widened, whose predicates may admit more.
+function changed_type(first: Shapes, was: Int64, second: Shapes, now: Int64, widened: Map<Int64, ()>, known: inout Map<(Int64, Int64), ()>) -> Text
+effects { pure }
+decreases { length(first.list) * length(second.list) - length(known) }
+{
+    if get(known, (was, now)) is some(_) || length(known) >= length(first.list) * length(second.list) { return "" }
+    known[(was, now)] = ()
+    let (own, inner, others) = match first.list[was] {
+        integer => { return if second.list[now] is integer { "" } else { "?" } }
+        boolean => { return if second.list[now] is boolean { "" } else { "?" } }
+        text => { return if second.list[now] is text { "" } else { "?" } }
+        bytes => { return if second.list[now] is bytes { "" } else { "?" } }
+        unit => { return if second.list[now] is unit { "" } else { "?" } }
+        opaque => { return "?" }
+        list(item) => {
+            let list(other) = second.list[now] else { return "?" }
+            ("?", [item], [other])
+        }
+        map(key, value) => {
+            let map(other_key, other_value) = second.list[now] else { return "?" }
+            ("?", [key, value], [other_key, other_value])
+        }
+        tuple(elements) => {
+            let tuple(others) = second.list[now] else { return "?" }
+            ("?", elements, others)
+        }
+        record_(name, fields, types) => {
+            let record_(other_name, other_fields, others) = second.list[now] else { return name }
+            if name != other_name || fields != other_fields { return name }
+            (name, types, others)
+        }
+        wrapper(name, type_inside, definition, _, _) => {
+            let wrapper(other_name, other_inside, _, _, _) = second.list[now] else { return name }
+            if name != other_name || get(widened, definition) is some(_) { return name }
+            (name, [type_inside], [other_inside])
+        }
+        enum_(name, variants, fields) => {
+            let enum_(other_name, other_variants, other_fields) = second.list[now] else { return name }
+            if name != other_name { return name }
+            var types: List<Int64> = []
+            var others: List<Int64> = []
+            for index in 0 .. length(variants) {
+                var other = 0
+                while other < length(other_variants) && other_variants[other] != variants[index]
+                decreases { length(other_variants) - other } {
+                    other += 1
+                }
+                if other == length(other_variants) || length(other_fields[other]) != length(fields[index]) { return name }
+                types += fields[index]
+                others += other_fields[other]
+            }
+            (name, types, others)
+        }
+    }
+    if length(inner) != length(others) { return own }
+    for at in 0 .. length(inner) {
+        let found = changed_type(first, inner[at], second, others[at], widened, inout known)
+        if found != "" { return if found == "?" { own } else { found } }
+    }
+    return ""
+}
+
+/// The types of the parameters, the result and the errors of functions.
+function compared_types(ir: Ir, callables: List<Int64>) -> List<Int64> effects { pure } {
+    var types: List<Int64> = []
+    for callable in callables { types += parameter_types(ir, callable) + [ir.callables[callable].result] + error_types(ir, callable) }
+    return types
+}
+
+function parameter_types(ir: Ir, callable: Int64) -> List<Int64> effects { pure } {
+    var types: List<Int64> = []
+    for local in ir.callables[callable].parameters { types += [ir.locals[local].ty] }
+    return types
+}
+
+function error_types(ir: Ir, callable: Int64) -> List<Int64> effects { pure } {
+    var types: List<Int64> = []
+    for effect in ir.callables[callable].effects_ {
+        if effect.error >= 0 { types += [effect.error] }
+    }
+    return types
+}
+
+/// The types of two versions and what is known of them, with the types of the
+/// new version whose predicates may admit more (widened_types).
+record Types { old: Ir, new: Ir, old_shapes: Shapes, new_shapes: Shapes, widened: Map<Int64, ()> }
+
+function changed_between(t: Types, was: Int64, now: Int64) -> Text effects { pure } {
+    var known: Map<(Int64, Int64), ()> = [:]
+    return changed_type(t.old_shapes, t.old_shapes.positions[was], t.new_shapes, t.new_shapes.positions[now], [:], inout known)
+}
+
+/// Whether a type of the new version's parameters may accept a value that the
+/// old one's does not, while every value of the old one's is one of it: a
+/// variant was added, or a predicate may admit more.
+function accepts_more(t: Types, was: Int64, now: Int64) -> Bool effects { pure } {
+    let old_types = parameter_types(t.old, was)
+    let new_types = parameter_types(t.new, now)
+    var more = false
+    for at in 0 .. length(new_types) {
+        if changed_between(t, old_types[at], new_types[at]) != "" { return false }
+        var known: Map<(Int64, Int64), ()> = [:]
+        if changed_type(t.new_shapes, t.new_shapes.positions[new_types[at]], t.old_shapes, t.old_shapes.positions[old_types[at]],
+            t.widened, inout known) != "" { more = true }
+    }
+    return more
+}
+
+function type_note(name: Text) -> Text effects { pure } { return if name == "?" { "" } else { " (" + name + ")" } }
+
+/// Why what the two versions of a function do cannot be compared by their
+/// types, or empty.
+function types_obstacle(t: Types, was: Int64, now: Int64) -> Text effects { pure } {
+    let old_types = parameter_types(t.old, was)
+    let new_types = parameter_types(t.new, now)
+    for at in 0 .. length(old_types) {
+        let changed = changed_between(t, old_types[at], new_types[at])
+        if changed != "" { return "the types of its parameters changed" + type_note(changed) }
+    }
+    for (ir, callable) in [(t.old, was), (t.new, now)] {
+        if held_in(ir, [ir.callables[callable].result]) is some(held) { return "its result holds " + held }
+        if held_in(ir, error_types(ir, callable)) is some(held) { return "its error holds " + held }
+    }
+    let result = changed_between(t, t.old.callables[was].result, t.new.callables[now].result)
+    if result != "" { return "the type of its result changed" + type_note(result) }
+    for error in error_types(t.old, was) {
+        for other in error_types(t.new, now) {
+            if error_name(t.old, error) == "" || error_name(t.old, error) != error_name(t.new, other) { continue }
+            let changed = changed_between(t, error, other)
+            if changed != "" { return "the type of its error changed" + type_note(changed) }
+        }
+    }
+    return ""
+}
+
+/// The name of the type of an error, or empty when it is not a declared one.
+function error_name(ir: Ir, ty: Int64) -> Text effects { pure } {
+    let nominal(definition, _) = ir.types[ty] else { return "" }
+    return ir.definitions[definition].name
+}
+
+// What is run.
+
+/// The functions of the new version, in the order of the report, with what
+/// can be said of each before any is run, and whether any declaration changed.
+/// Whether the types of a function changed is only asked of those that may be
+/// run.
+function functions_of(old: Version, old_index: Index, new: Version, new_index: Index, choice: Choice) -> (List<Compared>, Bool)
+effects { pure }
+{
+    let old_outline = outline(old.ir, old.build)
+    let new_outline = outline(new.ir, new.build)
+    let far = distances(old_outline, old.build, new_outline, new.build)
+    var functions: List<Compared> = []
+    var old_callables: List<Int64> = []
+    var new_callables: List<Int64> = []
+    for pair in pairs_of(old_index, new_index) {
+        if pair.new_position < 0 { continue }
+        let now = new_outline.callables[pair.new_position]
+        if now < 0 { continue }
+        let was = if pair.old_position < 0 { -1 } else { old_outline.callables[pair.old_position] }
+        let changed = was < 0 || old_index.declarations[pair.old_position].text != new_index.declarations[pair.new_position].text
+        var one = Compared {
+            now_at = pair.new_position,
+            was_at = pair.old_position,
+            now,
+            was,
+            changed,
+            distance = far[pair.new_position],
+            obstacle = obstacle(new.ir, now),
+            uncompared = "",
+            answers = false,
+            widened = false,
+            chosen = false,
+        }
+        if was >= 0 {
+            one.uncompared = if changed && !same_signature(old_index, pair.old_position, new_index, pair.new_position) {
+                "its signature changed"
+            } else {
+                obstacle(old.ir, was)
+            }
+            if one.uncompared == "" && one.obstacle != "" { one.uncompared = one.obstacle }
+            if one.uncompared == "" {
+                one.answers = true
+                if changed || one.distance >= 0 || choice == Choice.every {
+                    old_callables += [was]
+                    new_callables += [now]
+                }
+            }
+        }
+        functions += [one]
+    }
+    let types = Types {
+        old = old.ir,
+        new = new.ir,
+        old_shapes = shapes_of(old.ir, compared_types(old.ir, old_callables)),
+        new_shapes = shapes_of(new.ir, compared_types(new.ir, new_callables)),
+        widened = widened_types(old_outline, (old.ir, old.build), new_outline, (new.ir, new.build)),
+    }
+    for at in 0 .. length(functions) {
+        let one = functions[at]
+        if one.answers && (one.changed || one.distance >= 0 || choice == Choice.every) {
+            functions[at].uncompared = types_obstacle(types, one.was, one.now)
+            // The text and so the types are the same, so this reaches the
+            // type that changed.
+            if !one.changed && one.distance >= 0 { functions[at].widened = accepts_more(types, one.was, one.now) }
+        }
+    }
+    return (functions, any at in far { at == 0 })
+}
+
+function obstacle(ir: Ir, callable: Int64) -> Text effects { pure } {
+    return match not_run(ir, callable) {
+        some(reason) => reason
+        none => ""
+    }
+}
+
+/// Whether there is something to run of a function.
+function runs(one: Compared, choice: Choice) -> Bool effects { pure } {
+    if one.changed { return one.obstacle == "" }
+    return (one.uncompared == "" || one.widened) && (one.distance >= 0 || choice == Choice.every)
+}
+
+/// Chooses the functions to run: the changed and the added ones, then those
+/// that take a type that accepts more values, then those nearest a change, in
+/// the order of the report.
+function choose(functions: inout List<Compared>, choice: Choice) -> () effects { pure } {
+    var order: List<(Int64, Int64)> = []
+    for at in 0 .. length(functions) {
+        if !runs(functions[at], choice) { continue }
+        let rank = if functions[at].changed { -2 } else if functions[at].widened { -1 } else { functions[at].distance }
+        order += [(rank, at)]
+    }
+    let sorted = sort_by(order, function(a: (Int64, Int64), b: (Int64, Int64)) -> Bool effects { pure } {
+        a.0 < b.0 || a.0 == b.0 && a.1 < b.1
+    })
+    var count = 0
+    for (_, at) in sorted {
+        if choice == Choice.reached && count == most_functions() { break }
+        functions[at].chosen = true
+        count += 1
+    }
+}
+
+/// The types with a predicate that the inputs of functions need checked, and
+/// what has to be exported for them.
+function probed_of(ir: Ir, functions: List<Int64>) -> Probed effects { pure } {
+    // The functions called for values are known before any call the tests make.
+    let (planned, makers) = material_of(ir, functions, TestCalls { calls = [:], unfinished = [] })
+    var predicated: Map<Int64, ()> = [:]
+    for shape in planned.shapes.list {
+        if shape is wrapper(_, _, _, _, checked) && checked >= 0 { predicated[checked] = () }
+    }
+    var run: Map<Int64, ()> = [:]
+    for callable in functions + makers { run[callable] = () }
+    let (tests, recorded) = recording_of(ir)
+    return Probed { functions = keys(run), predicated = keys(predicated), tests, recorded }
+}
+
+/// Runs the tests of a version in its module and gathers what its inputs are
+/// made of.
+function side_of(module_: borrow capability ProbeModule, version: Version, functions: List<Int64>, probed: Probed) -> Side
+effects { probe_modules.call<module_>, fails<Refused> }
+{
+    let calls = try test_calls(module_, probed.tests)
+    let (material, _) = material_of(version.ir, functions, calls)
+    return Side { version, material, calls }
+}
+
+/// The calls the tests of a version make to a function.
+function calls_to(side: Side, callable: Int64) -> Map<Text, ()> effects { pure } {
+    if length(side.version.ir.callables[callable].parameters) == 0 { return [:] }
+    return match get(side.calls.calls, callable) {
+        some(calls) => calls
+        none => [:]
+    }
+}
+
+/// What the report counts.
+record Counts {
+    honored: Int64,
+    broken: Int64,
+    broken_before: Int64,
+    unstated: Int64,
+    stopped: Int64,
+    unchecked: Int64,
+    differing: Int64,
+    silent: Int64,
+    same: Int64,
+    lost: Int64,
+    uncompared: Int64,
+    left_out: Int64,
+}
+
+/// Runs what changed and what a change reaches in the two versions of a
+/// program. Fails when the functions cannot be run at all.
+public function behavior_of(probe_modules: borrow capability ProbeModules, old: Version, old_index: Index, new: Version, new_index: Index,
+    seed: Text, choice: Choice) -> Findings
+effects { probe_modules.load<probe_modules>, probe_modules.call<probe_modules>, fails<Refused> }
+{
+    let (listed, any_changed) = functions_of(old, old_index, new, new_index, choice)
+    var functions = listed
+    choose(inout functions, choice)
+    var old_callables: List<Int64> = []
+    var new_callables: List<Int64> = []
+    for one in functions {
+        if !one.chosen { continue }
+        new_callables += [one.now]
+        if one.answers { old_callables += [one.was] }
+    }
+    var counts = Counts {
+        honored = 0,
+        broken = 0,
+        broken_before = 0,
+        unstated = 0,
+        stopped = 0,
+        unchecked = 0,
+        differing = 0,
+        silent = 0,
+        same = 0,
+        lost = 0,
+        uncompared = 0,
+        left_out = 0,
+    }
+    var findings = Findings { by_position = [:], counts = "", notes = "", changed = any_changed }
+    if length(new_callables) == 0 {
+        for one in functions {
+            if count_unrun(one, choice, inout counts) is some(found) { findings.by_position[one.now_at] = found }
+        }
+    } else {
+        let old_probed = probed_of(old.ir, old_callables)
+        let new_probed = probed_of(new.ir, new_callables)
+        let old_module = try probe_modules.load(try probes_module(old.ir, old.build, old_probed))
+        let new_module = try probe_modules.load(try probes_module(new.ir, new.build, new_probed))
+        var old_side = try side_of(old_module, old, old_callables, old_probed)
+        var new_side = try side_of(new_module, new, new_callables, new_probed)
+        let literals = both_literals(old_side.material.literals, new_side.material.literals)
+        old_side.material = with_literals(old_side.material, literals)
+        new_side.material = with_literals(new_side.material, literals)
+        for one in functions {
+            let found = if one.chosen {
+                try found_by_running(old_module, new_module, old_side, new_side, old_index, new_index, one, seed, inout counts)
+            } else {
+                count_unrun(one, choice, inout counts)
+            }
+            if found is some(finding) { findings.by_position[one.now_at] = finding }
+        }
+        // A test of both versions is counted once.
+        var unfinished: Map<Text, ()> = [:]
+        for side in [old_side, new_side] {
+            for test_ in side.calls.unfinished { unfinished[side.version.ir.callables[test_].name] = () }
+        }
+        findings.notes = unfinished_recordings(length(unfinished))
+        if findings.notes != "" { findings.notes = "  " + findings.notes + "\n" }
+    }
+    findings.counts = counted(counts)
+    if seed != "0" { findings.notes += "  seed: " + seed + "\n" }
+    return findings
+}
+
+/// What is said of a function that is not run.
+function count_unrun(one: Compared, choice: Choice, counts: inout Counts) -> Option<Finding> effects { pure } {
+    let left_out = runs(one, choice)
+    if !one.changed {
+        if one.distance < 0 { counts.same += 1 } else if left_out { counts.left_out += 1 } else { counts.uncompared += 1 }
+        return Option.none
+    }
+    counts.unchecked += 1
+    let reason = if left_out { "past the limit of " + to_text(most_functions()) + " functions" } else { one.obstacle }
+    var lines = line("not run:", reason)
+    if one.was >= 0 {
+        if one.uncompared == "" { counts.left_out += 1 } else {
+            counts.uncompared += 1
+            if one.uncompared != reason { lines += line("not compared:", one.uncompared) }
+        }
+    }
+    return Option.some(Finding { lines, settled = false, clean = false, breaks = false })
+}
+
+/// Runs a function and says what came of it; none when nothing is to be said of
+/// one whose text did not change.
+function found_by_running(old_module: borrow capability ProbeModule, new_module: borrow capability ProbeModule, old_side: Side, new_side: Side,
+    old_index: Index, new_index: Index, one: Compared, seed: Text, counts: inout Counts) -> Option<Finding>
+effects { probe_modules.call<old_module>, probe_modules.call<new_module>, fails<Refused> }
+{
+    let old = old_side.version
+    let new = new_side.version
+    let new_literals = function_literals(new.ir, one.now)
+    let literals = if one.was < 0 { new_literals } else { both_literals(function_literals(old.ir, one.was), new_literals) }
+    var comparison: Option<Tally> = Option.none
+    var uncompared = one.uncompared
+    if one.was >= 0 && uncompared == "" {
+        let t = Trial { version = old, callable = one.was, other = new, other_callable = one.now, comparing = true, loose = false }
+        let identity = identity_target(old_index.declarations[one.was_at].identity)
+        let (tally, reason) = try tried(old_module, new_module, t, old_side.material, literals, identity, seed,
+            calls_to(old_side, one.was))
+        comparison = Option.some(tally)
+        uncompared = reason
+        if !one.changed && !one.widened && tally.differing == 0 && tally.lost == 0 {
+            // The code of one that reaches no change is the same: that it
+            // could not be run says nothing.
+            if one.distance >= 0 && reason != "" { counts.uncompared += 1 } else { counts.same += 1 }
+            return Option.none
+        }
+    }
+    let other_callable = if one.answers { one.was } else { -1 }
+    let t = Trial { version = new, callable = one.now, other = old, other_callable, comparing = false, loose = true }
+    let identity = identity_target(new_index.declarations[one.now_at].identity)
+    let (check, unchecked) = try tried(new_module, old_module, t, new_side.material, literals, identity, seed, calls_to(new_side, one.now))
+    let tests = Calls { was = if one.was < 0 { [:] } else { calls_to(old_side, one.was) }, now = calls_to(new_side, one.now) }
+    let found = finding(t, one, check, unchecked, comparison, uncompared, tests, inout counts)
+    // One that takes a type that accepts more values is listed when it behaved
+    // differently, or broke a contract or stopped on a defect not as before.
+    let differed = match comparison {
+        some(tally) => tally.differing + tally.lost != 0
+        none => false
+    }
+    if !one.changed && one.widened && !differed && check.broken == check.broken_before && check.stopped == check.stopped_before {
+        return Option.none
+    }
+    return Option.some(found)
+}
+
+// What the report says.
+
+function line(label: Text, value: Text) -> Text effects { pure } { return "  " + label + " " + value + "\n" }
+
+function detail(label: Text, value: Text) -> Text effects { pure } { return "    " + label + " " + value + "\n" }
+
+/// The calls the tests of the two versions make to a function.
+record Calls { was: Map<Text, ()>, now: Map<Text, ()> }
+
+/// The line of an input shown.
+function with_line(input: Text, tests: Calls) -> Text effects { pure } {
+    let tested = get(tests.was, input) is some(_) || get(tests.now, input) is some(_)
+    return detail(if tested { "with (from a test):" } else { "with:" }, cut(input))
+}
+
+/// `on 3 of 200 generated inputs`, or `on 3 of 212 inputs (12 from the tests)`.
+function on_inputs(count: Int64, tally: Tally) -> Text effects { pure } {
+    return "on " + (if count == tally.inputs { "" } else { to_text(count) + " of " }) + to_text(tally.inputs) + " "
+        + (if tally.from_tests == 0 { "generated " } else { "" }) + (if tally.inputs == 1 { "input" } else { "inputs" })
+        + (if tally.from_tests == 0 { "" } else { " (" + to_text(tally.from_tests) + " from the tests)" })
+        + (if tally.exhausted { " (stopped at its step limit)" } else { "" })
+}
+
+/// How many inputs a function returned on, when it did not on all.
+function returned_on(tally: Tally, count: Int64) -> Text effects { pure } {
+    return if tally.returned == count { "" } else { ", " + to_text(tally.returned) + " of which returned" }
+}
+
+/// What the entry of a function that was run says, and what is counted.
+function finding(t: Trial, one: Compared, check: Tally, unchecked: Text, comparison: Option<Tally>, uncompared: Text, tests: Calls, counts: inout Counts) -> Finding effects { pure } {
+    let takes_none = length(t.version.ir.callables[one.now].parameters) == 0
+    let differs = comparison is some(tally) && tally.differing != 0
+    // Whether the comparison shows an input on which the new version stops as
+    // it does on the one of the check.
+    var shown_there = false
+    if check.example is some(example) && comparison is some(tally) {
+        if tally.example is some(difference) {
+            shown_there = difference.second is some(now) && stopped_alike(example.first, now)
+        }
+    }
+    let ensures_ = states_ensures(t.version.ir, one.now)
+    var lines = contract_lines(check, unchecked, takes_none, ensures_, tests, inout counts)
+    // An input for a contract the change broke, and for a defect it brought or
+    // that no comparison tells of.
+    let brought = check.broken > check.broken_before || check.broken == 0 && check.stopped > check.stopped_before
+    let untold = check.broken == 0 && comparison is none
+    if check.example is some(example) && !shown_there && (brought && (check.broken != 0 || !differs) || untold) {
+        if !takes_none { lines += with_line(example.input, tests) }
+        lines += detail("result:", cut(shown(t.version, t.callable, example.first)))
+    }
+    let kept = check.inputs != 0 && check.broken == check.broken_before && check.stopped == check.stopped_before
+    var finished = check.unfinished == 0 && !check.exhausted
+    if comparison is some(tally) {
+        lines += behavior_lines(t, tally, unchecked, uncompared, takes_none, ensures_, tests, inout counts)
+        if tally.unfinished + tally.lost != 0 || tally.exhausted || tally.inputs == 0 { finished = false }
+        if tally.unfinished == 0 && check.unfinished != 0 && tally.lost == 0 && check.inputs != 0 { lines += unfinished_line(check.unfinished) }
+    } else {
+        if check.unfinished != 0 && check.inputs != 0 { lines += unfinished_line(check.unfinished) }
+        if one.was >= 0 {
+            counts.uncompared += 1
+            if uncompared != unchecked { lines += line("not compared:", uncompared) }
+        }
+    }
+    let settled = comparison is some(_) && !differs && kept && finished
+    // Newly broken: in the check, on more inputs than as before the change, or
+    // in the comparison, where the old version did not stop in the same way.
+    var breaks = check.broken > check.broken_before
+    if comparison is some(tally) && tally.broken != 0 { breaks = true }
+    return Finding { lines, settled, clean = settled && check.broken == 0, breaks }
+}
+
+function unfinished_line(count: Int64) -> Text effects { pure } {
+    return line("did not finish:", "on " + plural(count, "more input"))
+}
+
+/// Whether a function honors its contract.
+function contract_lines(check: Tally, unchecked: Text, takes_none: Bool, ensures_: Bool, tests: Calls, counts: inout Counts) -> Text effects { pure } {
+    if unchecked != "" {
+        counts.unchecked += 1
+        return line("not run:", unchecked)
+    }
+    let once = "when run (it takes no arguments)"
+    if check.broken != 0 {
+        var text = if takes_none { once } else { on_inputs(check.broken, check) }
+        if check.broken == check.broken_before {
+            counts.broken_before += 1
+            text += ", as before the change"
+        } else {
+            counts.broken += 1
+            if check.broken_before != 0 { text += ", on " + to_text(check.broken_before) + " of them as before the change" }
+        }
+        if check.stopped != 0 { text += "; stopped on a defect on " + to_text(check.stopped) + " more" }
+        return line("contract broken:", text)
+    }
+    if check.stopped != 0 { counts.stopped += 1 } else if ensures_ { counts.honored += 1 } else { counts.unstated += 1 }
+    if !ensures_ {
+        if check.stopped == 0 { return "" }
+        return line("stopped on a defect:", if takes_none { once } else { on_inputs(check.stopped, check) })
+    }
+    if takes_none {
+        if check.stopped != 0 { return line("stopped on a defect:", once) }
+        return line("contract honored:", once + (if check.returned == 0 { ", but failed" } else { "" }))
+    }
+    let left = check.inputs - check.stopped
+    var text = on_inputs(left, check) + returned_on(check, left)
+    if check.stopped != 0 { text += "; stopped on a defect on the other " + to_text(check.stopped) }
+    return line("contract honored:", text)
+}
+
+/// What the comparison of the two versions says, and why there was nothing to
+/// compare. t runs the new version, the comparison the old one first.
+function behavior_lines(t: Trial, tally: Tally, unchecked: Text, uncompared: Text, takes_none: Bool, ensures_: Bool, tests: Calls, counts: inout Counts) -> Text effects { pure } {
+    var lines = ""
+    if tally.differing != 0 {
+        counts.differing += 1
+        lines = line("behavior:", (if takes_none { "differs (it takes no arguments)" } else {
+            "differs " + on_inputs(tally.differing, tally)
+        }) + allowed_text(tally, ensures_, inout counts))
+        let some(example) = tally.example else { unreachable }
+        let some(now) = example.second else { unreachable }
+        if !takes_none { lines += with_line(example.input, tests) }
+        let (was_text, now_text) = cut_apart(shown(t.other, t.other_callable, example.first), shown(t.version, t.callable, now))
+        lines += detail("was:", was_text) + detail("now:", now_text)
+    } else if tally.inputs == 0 {
+        counts.uncompared += 1
+        if uncompared != unchecked { lines = line("not compared:", uncompared) }
+    } else {
+        if tally.lost != 0 { counts.lost += 1 } else { counts.same += 1 }
+        lines = line("behavior:", if takes_none { "same (it takes no arguments)" } else {
+            "same " + on_inputs(tally.inputs, tally) + returned_on(tally, tally.inputs)
+        })
+    }
+    if tally.unfinished != 0 && tally.inputs != 0 { lines += unfinished_line(tally.unfinished) }
+    if tally.lost != 0 {
+        lines += line("did not finish:", if takes_none { "the new version, where the old one finished" } else {
+            "the new version on " + plural(tally.lost, "input") + " the old one finished on"
+        })
+        if !takes_none { lines += with_line(tally.lost_input, tests) }
+    }
+    return lines
+}
+
+/// What the contract makes of the differences: where the new version does
+/// something its contract allows, the contract does not tell the versions
+/// apart.
+function allowed_text(tally: Tally, ensures_: Bool, counts: inout Counts) -> Text effects { pure } {
+    let allowed = tally.differing - tally.broken - tally.refusing - tally.stopped
+    if allowed == tally.differing {
+        counts.silent += 1
+        return if !ensures_ { "; no ensures to tell them apart" } else if allowed == 1 { "; allowed by the contract" } else {
+            "; all allowed by the contract"
+        }
+    }
+    var parts: List<Text> = []
+    for (count, what) in [
+        (tally.broken, "break a contract"),
+        (tally.refusing, "refused by the new version"),
+        (tally.stopped, "stop on a defect"),
+        (allowed, "allowed by the contract"),
+    ] {
+        if count != 0 { parts += [to_text(count) + " " + what] }
+    }
+    return "; " + join(parts, ", ")
+}
+
+/// The two lines of the summary about the runs; a count of none is left out
+/// after the first.
+function counted(c: Counts) -> Text effects { pure } {
+    var honored = to_text(c.honored) + (if c.honored == 1 { " function honors its contract" } else { " functions honor their contracts" })
+    for (count, one, many) in [
+        (c.broken, "breaks one", "break one"),
+        (c.broken_before, "breaks one as before", "break one as before"),
+        (c.unstated, "states no ensures", "state no ensures"),
+        (c.stopped, "stops on a defect", "stop on a defect"),
+        (c.unchecked, "not checked", "not checked"),
+    ] {
+        if count != 0 { honored += ", " + to_text(count) + " " + (if count == 1 { one } else { many }) }
+    }
+    var behavior = to_text(c.differing) + (if c.differing == 1 { " function differs" } else { " functions differ" })
+    if c.silent != 0 { behavior += " (" + to_text(c.silent) + " only where the contract is silent)" }
+    behavior += ", " + to_text(c.same) + " same"
+    if c.lost != 0 { behavior += ", " + to_text(c.lost) + (if c.lost == 1 { " finishes" } else { " finish" }) + " on fewer inputs" }
+    if c.uncompared != 0 { behavior += ", " + to_text(c.uncompared) + " not compared" }
+    if c.left_out != 0 { behavior += ", " + to_text(c.left_out) + " not run" }
+    return line("honored:", honored) + line("behavior:", behavior)
+}

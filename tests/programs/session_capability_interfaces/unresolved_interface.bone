@@ -1,0 +1,11 @@
+module programs.session_capability_interfaces.unresolved_interface
+
+capability Clock {
+    function now(offset: Int64) -> Int64 effects { clock.now<Self> }
+}
+
+// Only a capability is an interface.
+record Plain { value: Int64 }
+capability Fixed: Plain {
+    function now(offset: Int64) -> Int64 effects { pure } { return offset }
+}

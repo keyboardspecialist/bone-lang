@@ -1,0 +1,119 @@
+module demo.main
+
+use core.Text
+
+record Box<T> {
+    value: T,
+}
+
+function compute<T>(value: T, limit: T, ready: Bool) -> T effects { pure } {
+    let combined = value + -value * 2
+    let chosen = identity<T>(combined)
+    return if !ready || chosen < limit {
+        identity<T>(chosen)
+    } else {
+        -chosen
+    }
+}
+
+record Empty {}
+
+function empty() -> Int64 { return 0 }
+// Standalone LINE:  two spaces  
+/* Standalone BLOCK:	A  B */
+function text() -> Text {
+    // nested line:	keep  bytes
+    return /* inline BLOCK:	MiX  */ "a  b\tC" // inline LINE:	Tail  
+}
+function choose(
+    left: Int64,
+    right: Int64,
+) -> Int64 effects { pure } {
+    return left
+}
+function map<T, U>(list: List<T>, transform: function(T) -> U effects { pure })
+    -> List<U>
+effects { pure }
+ensures { length(result) == length(list)
+    && true }
+{
+    return []
+}
+function f(a: Int64, b: Int64) -> Bool {
+    let total = a +
+        b
+    let sum = g(a + b
+        + total)
+    // a comment
+    let ok = total == 1
+        && g(
+            a,
+        )
+        || b > 0
+    if ok
+        && b < 0 {
+            return false
+        }
+    return match a {
+        -1 => false
+        _ => !ok
+    }
+}
+function f(x: Bool) -> Text effects { pure } {
+    if x {
+        return "a" +
+            R"--(
+  two  
+	three)--" + R"(\n)"
+    }
+    return R"()" + ['a']
+}
+function run(ready: Bool) -> () {
+    while ready invariant { ready,
+        ready == true } decreases { 1 } {
+        continue
+    }
+    loop invariant { ready } {
+        while ready { break }
+        break
+    }
+}
+function f(xs: List<Option<Int64>>) -> () {
+    if get(xs, 0) is some(some(x)) && x > 0 { return }
+    while get(xs, 1) is some(y) decreases { 1 } {
+        return
+    }
+}
+record Point {
+    x: Int64,
+}
+function total(points: List<Point>) -> Int64 effects { pure } { return 0 }
+function sample() -> Int64 effects { pure } {
+    return total([
+        Point { x = 1 },
+        Point {
+            x = 2,
+        },
+    ])
+}
+function total(values: List<Int64>) -> Int64 effects { pure } {
+    return fold(values, 0, function(sum: Int64, value: Int64) -> Int64 {
+        let doubled = value * 2
+        sum + doubled
+    })
+}
+function g(a: Int64) -> Int64 effects { pure } {
+    return h(if a > 0 {
+        1
+    } else {
+        2
+    })
+}
+function k(xs: List<Int64>) -> Int64 effects { pure } {
+    return both(function(x: Int64) -> Int64 {
+        x
+    }, function(x: Int64) -> Int64 {
+        x + 1
+    })
+}
+// exact trailing bytes   
