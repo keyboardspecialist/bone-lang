@@ -20,7 +20,9 @@ layer (attestations, evidence envelopes, `bone verify`; Appendix B).
 
 ## v0.1 is done when (owner, 2026-12-20)
 
-- Probes bring back the behavior checks of `diff` and `patch`.
+- Probes bring back the behavior checks of `diff` and `patch` (done).
+- `bone diff` and `bone patch` check an unchanged function against its
+  contract when a type it takes accepts more values (owner, 2026-12-21).
 
 ## Now: self-hosting
 
@@ -31,9 +33,6 @@ built with programs in `tests/programs`.
 1. **Language features the compiler needs**, as it finds them. Later:
    Swift's rule for `try`, so one `try` covers every failing call in its
    operand.
-2. **Probes** ([docs/design/probes.md](docs/design/probes.md)): functions run
-   as WebAssembly, in `--evidence`, `bone diff` and `bone patch`; next
-   comparing two compilers (stage 6), then methods after v0.1.
 
 ## Proposals waiting on the owner
 
@@ -67,6 +66,10 @@ address that). Open:
 
 ## After v0.1
 
+- **Probes:** comparing two compilers (stage 6), then methods
+  ([docs/design/probes.md](docs/design/probes.md)).
+- **Speed of `bone diff` on `compiler/`** (8.6 s, was 4.5 s): build the two
+  modules in parallel, run functions on several threads (owner, 2026-12-21).
 - **Limits** (owner, 2026-12-21): map keys whose type nests maps keyed by
   itself use stack per level; entry arguments nest at most 64 levels; Wasm
   memory never shrinks; `bone run` accepts at most 256 arguments.
