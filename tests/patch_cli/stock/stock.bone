@@ -1,0 +1,18 @@
+module stock.main
+
+/// A unit price.
+public type Price = refined Int64 where self >= 0 && self <= 100_000
+
+/// Up to 10,000 units.
+public type Quantity = refined Int64 where self > 0 && self <= 10_000
+
+/// What one line of an order may come to.
+public type Cents = refined Int64 where self >= 0 && self <= 1_000_000_000
+
+/// What quantity units at price come to.
+public function extended(price: Price, quantity: Quantity) -> Cents
+effects { pure }
+ensures { result.value == price.value * quantity.value }
+{
+    return Cents(price.value * quantity.value)
+}

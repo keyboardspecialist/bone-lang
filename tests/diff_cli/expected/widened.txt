@@ -1,0 +1,39 @@
+changed public enum widened.main::Coin
+  variant added: quarter
+changed public type widened.main::Percent
+  predicate was: self >= 0 && self <= 100
+  predicate now: self >= 0 && self <= 50
+changed public type widened.main::Quantity
+  predicate was: self > 0 && self <= 10_000
+  predicate now: self > 0 && self <= 100_000
+affected public function widened.main::cents
+  contract broken: on 1 of 4 generated inputs
+    with: coin = Coin.quarter
+    result: stopped: ensures contract was not satisfied
+  behavior: same on 3 generated inputs
+affected public function widened.main::extended
+  contract broken: on 14 of 200 generated inputs
+    with: price = Price(10001), quantity = Quantity(99991)
+    result: stopped: refined type predicate was not satisfied
+  behavior: same on 200 generated inputs
+affected public function widened.main::first_cost
+  contract broken: on 16 of 200 generated inputs
+    with: quantities = [Quantity(10887)], price = Price(91853)
+    result: stopped: refined type predicate was not satisfied
+  behavior: same on 200 generated inputs
+affected public function widened.main::line_cost
+  contract broken: on 15 of 200 generated inputs
+    with: line = Line { sku = "", quantity = Quantity(10001) }, price = Price(99991)
+    result: stopped: refined type predicate was not satisfied
+  behavior: same on 200 generated inputs
+affected public function widened.main::share
+  contract honored: on 200 generated inputs
+  behavior: differs on 94 of 200 generated inputs; 94 refused by the new version
+    with: percent = Percent(51), amount = Small(0)
+    was: returned 0
+    now: refused: 'percent': the predicate of Percent does not hold
+
+summary
+  public API: 0 added, 0 removed, 3 changed in signature or shape
+  honored: 2 functions honor their contracts, 4 break one
+  behavior: 1 function differs, 6 same

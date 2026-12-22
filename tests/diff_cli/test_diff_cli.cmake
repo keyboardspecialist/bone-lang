@@ -280,6 +280,38 @@ if(NOT every_result EQUAL 0 OR NOT every_output STREQUAL reach_output)
     message(FATAL_ERROR "the report with every function run differs:\n${every_output}${every_error}")
 endif()
 
+# An unchanged function that takes a type that accepts more values in the new
+# version is checked against its contract on inputs of the new types, and
+# listed when the check finds a contract broken: billing's change c02 in small
+# (a predicate that admits larger quantities, which overflow the result), an
+# enum with a variant added, and the wider type inside a record and a list.
+# One that keeps its contract is counted and not listed; one that takes a type
+# whose predicate was narrowed shows the old inputs the new type refuses, as
+# the comparison did before; one that takes a type that is the same is the
+# same without a run. Recorded, and the same with every function run.
+set(widened_old "${FIXTURE_DIR}/widened/old")
+set(widened_new "${FIXTURE_DIR}/widened/new")
+expect_report(widened widened.txt "${widened_old}" "${widened_new}" --no-source)
+set(widened_output "${last_report}")
+foreach(line
+    "\naffected public function widened.main::extended\n  contract broken: on [0-9]+ of [0-9]+ generated inputs\n    with: price = Price\\([0-9]+\\), quantity = Quantity\\([0-9]+\\)\n    result: stopped: refined type predicate was not satisfied\n  behavior: same on [0-9]+ generated inputs\n"
+    "\naffected public function widened.main::cents\n  contract broken: on 1 of 4 generated inputs\n    with: coin = Coin.quarter\n"
+    "\naffected public function widened.main::line_cost\n  contract broken: [^\n]*\n    with: line = Line { sku = \"\", quantity = Quantity\\([0-9]+\\) }"
+    "\naffected public function widened.main::first_cost\n  contract broken: [^\n]*\n    with: quantities = \\[Quantity\\([0-9]+\\)\\]"
+    "\naffected public function widened.main::share\n  contract honored: [^\n]*\n  behavior: differs on [0-9]+ of [0-9]+ generated inputs; [0-9]+ refused by the new version\n"
+    "\n  honored: 2 functions honor their contracts, 4 break one\n  behavior: 1 function differs, 6 same\n$")
+    if(NOT widened_output MATCHES "${line}")
+        message(FATAL_ERROR "widened report lacks: ${line}\n${widened_output}")
+    endif()
+endforeach()
+if(widened_output MATCHES "function widened.main::(units|doubled)")
+    message(FATAL_ERROR "a function with nothing to report has an entry:\n${widened_output}")
+endif()
+run_bone(widened_every diff --no-source --every-function "${widened_old}" "${widened_new}")
+if(NOT widened_every_result EQUAL 0 OR NOT widened_every_output STREQUAL widened_output)
+    message(FATAL_ERROR "the widened report with every function run differs:\n${widened_every_output}${widened_every_error}")
+endif()
+
 # Identical packages, and a package against itself.
 expect_report(identical identical.txt "${old}" "${old}")
 expect_report(example identical.txt

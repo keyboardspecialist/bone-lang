@@ -1,7 +1,7 @@
 module reach
 
 use declarations.kind_and_name
-use ir.{Ir, IrType, ObligationOwner}
+use ir.{DefinitionKind, Ir, IrType, ObligationOwner}
 use lexer.{Kind, lex}
 use load.{Build, Source}
 use mentions.{Mentioned, mention_callable, mention_obligation, nothing_mentioned}
@@ -269,4 +269,49 @@ function same_declaration(old: Outline, old_build: Build, was: Int64, new: Outli
     let old_text = text_at(old_build, old.placed[was])
     let new_text = text_at(new_build, new.placed[at])
     return old_text == new_text || code_of(old_text) == code_of(new_text)
+}
+
+/// The distinct and refined types of the new version whose predicate may admit
+/// a value that the old version's type of the same name does not, by their
+/// definitions: the old type has a predicate, and the code of the new one's,
+/// if it has one, is not the same.
+public function widened_types(old: Outline, old_version: (Ir, Build), new: Outline, new_version: (Ir, Build)) -> Map<Int64, ()>
+effects { pure }
+{
+    let (old_ir, old_build) = old_version
+    let (new_ir, new_build) = new_version
+    var before: Map<Text, Int64> = [:]
+    for id in 0 .. length(old_ir.definitions) {
+        if !(old_ir.definitions[id].kind is distinct_ | refined_) { continue }
+        let at = placed_at(old, old_ir.definitions[id].span.start)
+        if at >= 0 { before[old.placed[at].key] = id }
+    }
+    var widened: Map<Int64, ()> = [:]
+    for id in 0 .. length(new_ir.definitions) {
+        if !(new_ir.definitions[id].kind is distinct_ | refined_) { continue }
+        let at = placed_at(new, new_ir.definitions[id].span.start)
+        if at < 0 { continue }
+        let some(was) = get(before, new.placed[at].key) else { continue }
+        let code = predicate_code(new_ir, new_build, id)
+        let old_code = predicate_code(old_ir, old_build, was)
+        if code == old_code || old_code == "" { continue }
+        widened[id] = ()
+    }
+    return widened
+}
+
+/// The code of the predicate of a type, or empty when it has none.
+function predicate_code(ir: Ir, build: Build, definition: Int64) -> Text effects { pure } {
+    var code = ""
+    for obligation in ir.obligations {
+        let type_(owner) = obligation.owner else { continue }
+        if owner != definition { continue }
+        for at in 0 .. length(ir.files) {
+            let file = ir.files[at]
+            if obligation.span.start < file.start || obligation.span.end > file.end { continue }
+            code += code_of(slice(build.sources[at].bytes, obligation.span.start - file.start, obligation.span.end - file.start)) + "\n"
+            break
+        }
+    }
+    return code
 }

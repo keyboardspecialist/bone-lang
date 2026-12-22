@@ -299,6 +299,30 @@ expect_rejected(affected affected_rejected.txt
     "bone: patch rejected: it breaks the contract of shop.main::total (--accept-broken writes it anyway); nothing was written\n")
 expect_fixture_bytes(affected "${package}")
 
+# And so does an unchanged function that takes a type the patch widens, here
+# a refined type whose predicate admits larger quantities, which overflow the
+# function's result on inputs the old type refused. Its own package. Recorded.
+file(REMOVE_RECURSE "${WORK_DIR}/widened")
+file(MAKE_DIRECTORY "${WORK_DIR}/widened")
+file(COPY "${FIXTURE_DIR}/stock" DESTINATION "${WORK_DIR}/widened")
+run_bone(show_quantity show "${WORK_DIR}/widened/stock" stock.main::Quantity)
+if(NOT show_quantity_output MATCHES "^// [^\n]*  base fp:([0-9a-f]+)\n")
+    message(FATAL_ERROR "show Quantity: ${show_quantity_output}${show_quantity_error}")
+endif()
+set(QUANTITY_FP "${CMAKE_MATCH_1}")
+make_patch(widened)
+foreach(mode "" --dry-run)
+    set(package "${WORK_DIR}/widened/stock")
+    run_bone(widened patch ${mode} "${package}" "${WORK_DIR}/widened.patch")
+    expect_rejected(widened widened_rejected.txt
+        "bone: patch rejected: it breaks the contract of stock.main::extended (--accept-broken writes it anyway); nothing was written\n")
+    file(SHA256 "${FIXTURE_DIR}/stock/stock.bone" expected_stock)
+    file(SHA256 "${package}/stock.bone" actual_stock)
+    if(NOT expected_stock STREQUAL actual_stock)
+        message(FATAL_ERROR "widened: stock.bone was written")
+    endif()
+endforeach()
+
 # A defect, and a function that does not finish where the old one did, are
 # reported and do not reject the patch.
 foreach(case defect unfinished)
