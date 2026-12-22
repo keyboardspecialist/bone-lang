@@ -9,7 +9,8 @@ this design is corrected in place and listed in section 13. Stage 2 is built
 too (section 14), stage 3, with which `bone contracts --evidence` is back
 (section 15), stage 4, with which `bone diff` runs functions again
 (section 16), and stage 5, with which `bone patch` rejects again (section
-17). Probes are stage 7
+17); after it, unchanged functions that take a type that accepts more values
+are checked (section 18). Probes are stage 7
 of [retire-c-front-end.md](retire-c-front-end.md) (section 4.4).
 
 A _probe_ is one call of one function of a package, on an input nobody wrote
@@ -988,7 +989,8 @@ changes a report.
   --evidence` on the new version finds it (section 15). The report shows
   `billing.tests::line` returning `Quantity(10001)` where the old version
   stopped, which points at the widened type. Checking unchanged functions that
-  take a type whose values widened is a question for the owner.
+  take a type whose values widened is a question for the owner (answered on
+  2026-12-21; section 18).
 
 What stage 5 needed: `behavior_of` gave the lines and counts, not which
 functions newly broke a contract, and `bone patch` did not run. Section 17.
@@ -1049,3 +1051,79 @@ result by its text, and a stop by its code and the text it shows, as spans
 move between versions. Two compilers of the same source need more (section
 10: the span, the message and the call depth too), and an input on which
 either did not finish left out, where `bone diff` reports one.
+
+## 18. After stage 5: widened types
+
+The owner's decision of 2026-12-21, in the specification's "`bone diff`"
+(_Types that accept more values_): an unchanged function that takes a type
+that may accept more values in the new version is checked against its
+contract on inputs of the new types, as an added function is. Such a type is
+an enum with a variant added, a refined type whose predicate is written
+differently or removed, or a type that holds one, through fields, payloads,
+lists, maps, tuples and the type a distinct or refined type is made from.
+
+Section 16 had it slightly wrong: `extended_price` was not counted `same`
+without a run. It names `Quantity`, which changed, so it reached a change and
+was compared, but only on inputs of the old types, where it does the same.
+What was missing is the check, and that is all this adds: the comparison
+stays, as the specification requires of every function a change reaches, and
+the check is the one a changed function gets, with the old version asked
+about the inputs it stops on, so a contract broken on a value the old type
+refused is never `as before the change`. Such a function is listed only when
+its check breaks a contract or stops on a defect other than as before;
+otherwise the summary counts it in `honored:` and it has no entry. It is run
+after the changed and added functions and before the other reached ones.
+
+`behavior.bone` tells such a type by the walk that already tells a changed
+one (`changed_type`), run from the new version to the old: it finds an added
+variant, and a refined type of the new version is marked when the code of its
+predicate, from the IR's obligations with `reach.code_of`, differs from that
+of the old type of the same key (`reach.widened_types`). A type whose old
+values are written otherwise has changed, and a function that takes one is
+`not compared` and not checked, as before: this rule needs every old value to
+be a new one. A predicate given to a distinct type admits no more. A narrowed
+predicate counts, since text cannot tell; the comparison then shows the old
+inputs the new type refuses, which listed the function before as well.
+
+About 95 lines of Bone added and 22 removed; an unused `taken_back` became
+`accepts_more`.
+
+**By hand, on the third review experiment.** Of the twenty recorded changes,
+six report otherwise, and two of them gain an entry, both bad changes (K2)
+that `bone diff` did not find before:
+
+- `billing` c02: `extended_price` is `affected`, `contract broken: on 12 of
+  208 inputs (8 from the tests)`, with `list_cents = Cents(1000011)` and
+  `quantity = Quantity(99999)` stopping on the predicate of `Cents`; so is
+  `build_invoice`, which calls it, and `billing.tests::invoice`.
+- `dispatch` c09: `fill_percent` is `affected`, `contract broken: on 22 of 150
+  generated inputs`, a vehicle with `max_liters = 0`, which the widened
+  `Vehicle` admits, stopping on the `requires` of `round_div`: the fault the
+  experiment's ground truth names.
+
+`billing` c05, c07 and c09 and `dispatch` c06 only count more functions in
+`honored:`. `tests/diff_cli/selection.py` still finds every report the same
+with `--every-function`: the functions checked are among those a change
+reaches, so the limit of 100 is not reached sooner.
+
+**Tests.** `tests/diff_cli/widened` is c02 in small (`extended`), an enum with
+a variant added, the widened type in a record and in a list, a function that
+keeps its contract on the new values (counted, not listed), a narrowed
+predicate, and a function on a type that is the same, which is still `same`
+without a run; the report is recorded and equals the one with
+`--every-function`. `tests/patch_cli` rejects a patch that only widens a
+refined type, for the unchanged function that then overflows; recorded too.
+
+**Cost**, the least of 3 runs, before and after:
+
+| | Before | After |
+| --- | ---: | ---: |
+| `bone diff` `billing` c01 | 1.80 s | 1.81 s |
+| `bone diff` `billing` c02 | 3.95 s | 6.06 s |
+| `bone diff` `dispatch` c09 | 5.94 s | 8.09 s |
+| `bone diff` `compiler/`, one body | 7.91 s | 7.89 s |
+| `bone diff --no-behavior` `billing` c02 | 0.32 s | 0.32 s |
+| `bone diff --no-behavior` `compiler/` | 4.41 s | 4.43 s |
+| `bone check` `compiler/` | 1.76 s | 1.77 s |
+
+c02 checks 33 more functions and c09 23 more, each on up to 200 inputs.

@@ -9,7 +9,7 @@ use ir.{Ir, IrType}
 use probe_inputs.{Material, both_literals, function_literals, material_of, with_literals}
 use probe_values.{Shape, Shapes, shapes_of}
 use probes.{TestCalls, held_in, not_run, recording_of}
-use reach.{Outline, distances, outline}
+use reach.{Outline, distances, outline, widened_types}
 use trials.{Tally, Trial, Version, cut, cut_apart, probes_module, shown, stopped_alike, test_calls, tried}
 use wasm.Probed
 
@@ -42,6 +42,9 @@ record Compared {
     uncompared: Text,
     /// Whether the old version can be given an input the new one stops on.
     answers: Bool,
+    /// Whether a type it takes accepts values in the new version that it did
+    /// not in the old one, for one whose text is the same.
+    widened: Bool,
     chosen: Bool,
 }
 
@@ -51,11 +54,13 @@ record Side { version: Version, material: Material, calls: TestCalls }
 
 // Types in two versions.
 
-/// The type of the old version that is not the same in the new one: some value
-/// of it is not written alike there. Empty when every value is, `?` for a type
-/// without a name. A variant that is added, and another predicate, leave the
-/// values as they were.
-function changed_type(first: Shapes, was: Int64, second: Shapes, now: Int64, known: inout Map<(Int64, Int64), ()>) -> Text effects { pure }
+/// The type of the first version that is not the same in the second one: some
+/// value of it is not written alike there. Empty when every value is, `?` for a
+/// type without a name. A variant that is added, and another predicate, leave
+/// the values as they were, but for the types of the first version in
+/// widened, whose predicates may admit more.
+function changed_type(first: Shapes, was: Int64, second: Shapes, now: Int64, widened: Map<Int64, ()>, known: inout Map<(Int64, Int64), ()>) -> Text
+effects { pure }
 decreases { length(first.list) * length(second.list) - length(known) }
 {
     if get(known, (was, now)) is some(_) || length(known) >= length(first.list) * length(second.list) { return "" }
@@ -84,9 +89,9 @@ decreases { length(first.list) * length(second.list) - length(known) }
             if name != other_name || fields != other_fields { return name }
             (name, types, others)
         }
-        wrapper(name, type_inside, _, _, _) => {
+        wrapper(name, type_inside, definition, _, _) => {
             let wrapper(other_name, other_inside, _, _, _) = second.list[now] else { return name }
-            if name != other_name { return name }
+            if name != other_name || get(widened, definition) is some(_) { return name }
             (name, [type_inside], [other_inside])
         }
         enum_(name, variants, fields) => {
@@ -109,7 +114,7 @@ decreases { length(first.list) * length(second.list) - length(known) }
     }
     if length(inner) != length(others) { return own }
     for at in 0 .. length(inner) {
-        let found = changed_type(first, inner[at], second, others[at], inout known)
+        let found = changed_type(first, inner[at], second, others[at], widened, inout known)
         if found != "" { return if found == "?" { own } else { found } }
     }
     return ""
@@ -136,24 +141,29 @@ function error_types(ir: Ir, callable: Int64) -> List<Int64> effects { pure } {
     return types
 }
 
-/// The types of two versions and what is known of them.
-record Types { old: Ir, new: Ir, old_shapes: Shapes, new_shapes: Shapes }
+/// The types of two versions and what is known of them, with the types of the
+/// new version whose predicates may admit more (widened_types).
+record Types { old: Ir, new: Ir, old_shapes: Shapes, new_shapes: Shapes, widened: Map<Int64, ()> }
 
 function changed_between(t: Types, was: Int64, now: Int64) -> Text effects { pure } {
     var known: Map<(Int64, Int64), ()> = [:]
-    return changed_type(t.old_shapes, t.old_shapes.positions[was], t.new_shapes, t.new_shapes.positions[now], inout known)
+    return changed_type(t.old_shapes, t.old_shapes.positions[was], t.new_shapes, t.new_shapes.positions[now], [:], inout known)
 }
 
-/// Whether every value of the new version's parameters is one of the old one's.
-function taken_back(t: Types, was: Int64, now: Int64) -> Bool effects { pure } {
+/// Whether a type of the new version's parameters may accept a value that the
+/// old one's does not, while every value of the old one's is one of it: a
+/// variant was added, or a predicate may admit more.
+function accepts_more(t: Types, was: Int64, now: Int64) -> Bool effects { pure } {
     let old_types = parameter_types(t.old, was)
     let new_types = parameter_types(t.new, now)
+    var more = false
     for at in 0 .. length(new_types) {
+        if changed_between(t, old_types[at], new_types[at]) != "" { return false }
         var known: Map<(Int64, Int64), ()> = [:]
         if changed_type(t.new_shapes, t.new_shapes.positions[new_types[at]], t.old_shapes, t.old_shapes.positions[old_types[at]],
-            inout known) != "" { return false }
+            t.widened, inout known) != "" { more = true }
     }
-    return true
+    return more
 }
 
 function type_note(name: Text) -> Text effects { pure } { return if name == "?" { "" } else { " (" + name + ")" } }
@@ -220,6 +230,7 @@ effects { pure }
             obstacle = obstacle(new.ir, now),
             uncompared = "",
             answers = false,
+            widened = false,
             chosen = false,
         }
         if was >= 0 {
@@ -244,11 +255,15 @@ effects { pure }
         new = new.ir,
         old_shapes = shapes_of(old.ir, compared_types(old.ir, old_callables)),
         new_shapes = shapes_of(new.ir, compared_types(new.ir, new_callables)),
+        widened = widened_types(old_outline, (old.ir, old.build), new_outline, (new.ir, new.build)),
     }
     for at in 0 .. length(functions) {
         let one = functions[at]
         if one.answers && (one.changed || one.distance >= 0 || choice == Choice.every) {
             functions[at].uncompared = types_obstacle(types, one.was, one.now)
+            // The text and so the types are the same, so this reaches the
+            // type that changed.
+            if !one.changed && one.distance >= 0 { functions[at].widened = accepts_more(types, one.was, one.now) }
         }
     }
     return (functions, any at in far { at == 0 })
@@ -264,15 +279,18 @@ function obstacle(ir: Ir, callable: Int64) -> Text effects { pure } {
 /// Whether there is something to run of a function.
 function runs(one: Compared, choice: Choice) -> Bool effects { pure } {
     if one.changed { return one.obstacle == "" }
-    return one.uncompared == "" && (one.distance >= 0 || choice == Choice.every)
+    return (one.uncompared == "" || one.widened) && (one.distance >= 0 || choice == Choice.every)
 }
 
 /// Chooses the functions to run: the changed and the added ones, then those
-/// nearest a change, in the order of the report.
+/// that take a type that accepts more values, then those nearest a change, in
+/// the order of the report.
 function choose(functions: inout List<Compared>, choice: Choice) -> () effects { pure } {
     var order: List<(Int64, Int64)> = []
     for at in 0 .. length(functions) {
-        if runs(functions[at], choice) { order += [(if functions[at].changed { -1 } else { functions[at].distance }, at)] }
+        if !runs(functions[at], choice) { continue }
+        let rank = if functions[at].changed { -2 } else if functions[at].widened { -1 } else { functions[at].distance }
+        order += [(rank, at)]
     }
     let sorted = sort_by(order, function(a: (Int64, Int64), b: (Int64, Int64)) -> Bool effects { pure } {
         a.0 < b.0 || a.0 == b.0 && a.1 < b.1
@@ -439,7 +457,7 @@ effects { probe_modules.call<old_module>, probe_modules.call<new_module>, fails<
             calls_to(old_side, one.was))
         comparison = Option.some(tally)
         uncompared = reason
-        if !one.changed && tally.differing == 0 && tally.lost == 0 {
+        if !one.changed && !one.widened && tally.differing == 0 && tally.lost == 0 {
             // The code of one that reaches no change is the same: that it
             // could not be run says nothing.
             if one.distance >= 0 && reason != "" { counts.uncompared += 1 } else { counts.same += 1 }
@@ -451,7 +469,17 @@ effects { probe_modules.call<old_module>, probe_modules.call<new_module>, fails<
     let identity = identity_target(new_index.declarations[one.now_at].identity)
     let (check, unchecked) = try tried(new_module, old_module, t, new_side.material, literals, identity, seed, calls_to(new_side, one.now))
     let tests = Calls { was = if one.was < 0 { [:] } else { calls_to(old_side, one.was) }, now = calls_to(new_side, one.now) }
-    return Option.some(finding(t, one, check, unchecked, comparison, uncompared, tests, inout counts))
+    let found = finding(t, one, check, unchecked, comparison, uncompared, tests, inout counts)
+    // One that takes a type that accepts more values is listed when it behaved
+    // differently, or broke a contract or stopped on a defect not as before.
+    let differed = match comparison {
+        some(tally) => tally.differing + tally.lost != 0
+        none => false
+    }
+    if !one.changed && one.widened && !differed && check.broken == check.broken_before && check.stopped == check.stopped_before {
+        return Option.none
+    }
+    return Option.some(found)
 }
 
 // What the report says.

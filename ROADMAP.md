@@ -21,8 +21,6 @@ layer (attestations, evidence envelopes, `bone verify`; Appendix B).
 ## v0.1 is done when (owner, 2026-12-20)
 
 - Probes bring back the behavior checks of `diff` and `patch` (done).
-- `bone diff` and `bone patch` check an unchanged function against its
-  contract when a type it takes accepts more values (owner, 2026-12-21).
 
 ## Now: self-hosting
 
