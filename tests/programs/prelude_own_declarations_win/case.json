@@ -6,7 +6,7 @@
       "program": "own_console.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "bone: application error [BONE-RUN-003] prelude_own_declarations_win/own_console.bone: the host supplies only the capabilities Console, ErrorConsole, Configuration, ReadDirectory and Directory\n"
+      "stderr": "bone: application error [BONE-RUN-003] prelude_own_declarations_win/own_console.bone: the host supplies only the capabilities Console, ErrorConsole, Configuration, ReadDirectory, Directory and Authority\n"
     },
     {
       "name": "own_generic_length",

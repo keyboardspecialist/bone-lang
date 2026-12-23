@@ -1,0 +1,30 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "two_authority_parameters",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "tests_take_authority",
+      "command": "test",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "check",
+      "command": "check",
+      "status": 0,
+      "stderr": "",
+      "stdout": "checked authority_entry: 2 files, 8 declarations\n"
+    },
+    {
+      "name": "fmt_approval",
+      "command": "fmt",
+      "program": "src/approval.bone",
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

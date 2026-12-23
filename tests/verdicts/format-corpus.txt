@@ -17,7 +17,7 @@
 @ examples/word_count/count.bone ok b664f772a38e55e3
 @ examples/word_count/main.bone ok 4736d5d33d657080
 @ examples/word_count/tests.bone ok 73cf23c153960029
-@ prelude/prelude.bone ok 3160734848e60117
+@authority prelude/prelude.bone ok cd9bdb6ab9c62cff
 @ tests/programs/arith_add/main.bone ok 89a2a6b2e01b3c1f
 @ tests/programs/arith_comparisons/main.bone ok 361393e84d1914c4
 @ tests/programs/arith_div/main.bone ok 3d964b1192e35da6
@@ -44,6 +44,19 @@
 @ tests/programs/authority_assignment_rejected/record_local.bone ok feff3d5dfc287008
 @ tests/programs/authority_assignment_rejected/tuple_element.bone ok b61f4eb684dc4c00
 @ tests/programs/authority_assignment_rejected/tuple_unknown.bone ok b98e0ff7d12ba697
+@corpus tests/programs/authority_boundary_rejected/src/main.bone ok 86727d7ea1c9205d
+@corpus tests/programs/authority_boundary_rejected/src/ui.bone ok 8ed1d0590bd81ffd
+@corpus tests/programs/authority_capability_rejected/own_authority.bone ok 62f14debe31a567c
+@corpus tests/programs/authority_capability_rejected/own_entry.bone ok 208ff0012638eb19
+@corpus tests/programs/authority_capability_rejected/parameters.bone error
+3:24: error[BONE-PARSE-001]: a test's parameter is taken by value; found borrow
+5:21: error[BONE-PARSE-001]: a test's parameter is taken by value; found inout
+7:39: error[BONE-PARSE-001]: a test takes at most one parameter; found ,
+9:21: error[BONE-PARSE-001]: a test's parameter has the type capability Authority
+11:34: error[BONE-PARSE-001]: a test's parameter has the type capability Authority
+@corpus tests/programs/authority_capability_rejected/rejected.bone ok 42d6b168b92a74c6
+@corpus tests/programs/authority_entry/src/approval.bone ok 6bd58c750bc30e41
+@corpus tests/programs/authority_entry/src/main.bone ok 5ed64017cc196952
 @ tests/programs/authority_rejected/main.bone ok 2f4fa3d18623b177
 @ tests/programs/binding_named_as_another_enums_variant/main.bone ok 13b008bd0aaa0baf
 @ tests/programs/bit_operations/main.bone ok a8feecd77246983f

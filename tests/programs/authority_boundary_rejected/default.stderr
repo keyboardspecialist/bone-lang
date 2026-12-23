@@ -1,0 +1,2 @@
+authority_boundary_rejected/src/ui.bone:7:37: error[BONE-BOUNDARY-001]: test ui::"a test outside the boundary" holds capability Authority, which bone.package:1 confines to main
+authority_boundary_rejected/bone.package:1:1: note: the line this breaks

@@ -498,13 +498,15 @@ effects { pure }
             continue
         }
         if kind_of(c, index) == DeclarationKind.test_ {
-            let body = match entry.tree.item {
-                test_item(_, value) => Option.some(value)
-                _ => Option.none
+            var body: Option<Expr> = Option.none
+            var parameters: List<Parameter> = []
+            if entry.tree.item is test_item(_, written, value) {
+                body = Option.some(value)
+                if written is some(parameter) { parameters = [parameter] }
             }
             callables += [Callable {
                 kind = 1, declaration = index, owner = index, signature = Ty.unknown, member = -1, source, whole = entry.declared.whole, body, clauses = [],
-                inputs = [], parameter_count = 0, receiver_mode = Mode.owned, capability_source = -1,
+                inputs = locals_of(c, source, parameters), parameter_count = length(parameters), receiver_mode = Mode.owned, capability_source = -1,
                 row = rows.functions[index], requirement = -1,
             }]
             continue

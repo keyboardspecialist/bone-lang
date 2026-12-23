@@ -179,38 +179,38 @@
 90:19: BONE-RESOLVE-002: unresolved name
 93:12: BONE-RESOLVE-002: unresolved name
 93:29: BONE-RESOLVE-002: unresolved name
-@ prelude/prelude.bone errors
+@authority prelude/prelude.bone errors
 1:8: BONE-RESOLVE-013: module name is reserved for the standard prelude
-137:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-144:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-150:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-156:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-163:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-169:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-176:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+145:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+152:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+158:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+164:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+171:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+177:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
 184:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-321:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-326:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-331:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-336:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-342:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-349:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-355:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-492:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-498:17: BONE-RESOLVE-001: duplicate declaration in module
-515:17: BONE-RESOLVE-001: duplicate declaration in module
-607:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-613:17: BONE-RESOLVE-001: duplicate declaration in module
-619:17: BONE-RESOLVE-001: duplicate declaration in module
-629:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-639:17: BONE-RESOLVE-001: duplicate declaration in module
-645:17: BONE-RESOLVE-001: duplicate declaration in module
-654:17: BONE-RESOLVE-001: duplicate declaration in module
-660:17: BONE-RESOLVE-001: duplicate declaration in module
-766:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-772:17: BONE-RESOLVE-001: duplicate declaration in module
-779:17: BONE-RESOLVE-001: duplicate declaration in module
-783:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+192:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+329:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+334:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+339:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+344:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+350:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+357:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+363:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+500:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+506:17: BONE-RESOLVE-001: duplicate declaration in module
+523:17: BONE-RESOLVE-001: duplicate declaration in module
+615:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+621:17: BONE-RESOLVE-001: duplicate declaration in module
+627:17: BONE-RESOLVE-001: duplicate declaration in module
+637:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+647:17: BONE-RESOLVE-001: duplicate declaration in module
+653:17: BONE-RESOLVE-001: duplicate declaration in module
+662:17: BONE-RESOLVE-001: duplicate declaration in module
+668:17: BONE-RESOLVE-001: duplicate declaration in module
+774:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
+780:17: BONE-RESOLVE-001: duplicate declaration in module
+787:17: BONE-RESOLVE-001: duplicate declaration in module
+791:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
 <prelude>:3:13: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:9:19: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:15:19: BONE-IDENTITY-003: semantic declaration identity collides within the package
@@ -220,55 +220,56 @@
 <prelude>:42:15: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:48:19: BONE-IDENTITY-003: semantic declaration identity collides within the package
 <prelude>:82:19: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:136:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:143:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:151:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:157:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:164:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:168:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:177:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:183:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:190:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:198:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:205:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:212:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:221:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:242:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:257:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:277:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:286:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:308:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:322:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:327:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:332:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:337:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:343:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:350:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:356:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:361:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:370:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:379:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:388:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:398:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:421:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:435:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:452:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:476:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:493:13: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:503:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:528:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:541:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:557:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:572:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:608:13: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:630:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:669:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:694:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:729:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:742:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:767:13: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:784:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
-<prelude>:789:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:136:19: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:144:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:151:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:159:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:165:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:172:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:176:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:185:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:191:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:198:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:206:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:213:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:220:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:229:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:250:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:265:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:285:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:294:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:316:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:330:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:335:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:340:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:345:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:351:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:358:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:364:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:369:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:378:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:387:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:396:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:406:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:429:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:443:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:460:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:484:10: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:501:13: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:511:9: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:536:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:549:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:565:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:580:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:616:13: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:638:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:677:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:702:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:737:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:750:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:775:13: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:792:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
+<prelude>:797:17: BONE-IDENTITY-003: semantic declaration identity collides within the package
 @ tests/programs/arith_add ok
 @ tests/programs/arith_add/main.bone ok
 @ tests/programs/arith_comparisons ok
@@ -355,6 +356,40 @@ tuple_unknown.bone:22:10: BONE-RESOLVE-001: duplicate declaration in module
 18:5: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 @ tests/programs/authority_assignment_rejected/tuple_unknown.bone errors
 18:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
+@corpus tests/programs/authority_boundary_rejected errors
+src/ui.bone:7:37: BONE-BOUNDARY-001: test ui::"a test outside the boundary" holds capability Authority, which bone.package:1 confines to main
+  & bone.package:1:1
+@corpus tests/programs/authority_boundary_rejected/src ok
+@corpus tests/programs/authority_boundary_rejected/src/main.bone errors
+9:19: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_boundary_rejected/src/ui.bone ok
+@corpus tests/programs/authority_capability_rejected errors
+parameters.bone:3:24: BONE-PARSE-001: a test's parameter is taken by value; found borrow
+parameters.bone:5:21: BONE-PARSE-001: a test's parameter is taken by value; found inout
+parameters.bone:7:39: BONE-PARSE-001: a test takes at most one parameter; found ,
+parameters.bone:9:21: BONE-PARSE-001: a test's parameter has the type capability Authority
+parameters.bone:11:34: BONE-PARSE-001: a test's parameter has the type capability Authority
+@corpus tests/programs/authority_capability_rejected/own_authority.bone errors
+11:54: BONE-TYPE-044: a test takes only capability Authority, not capability Authority
+@corpus tests/programs/authority_capability_rejected/own_entry.bone ok
+@corpus tests/programs/authority_capability_rejected/parameters.bone errors
+3:24: BONE-PARSE-001: a test's parameter is taken by value; found borrow
+5:21: BONE-PARSE-001: a test's parameter is taken by value; found inout
+7:39: BONE-PARSE-001: a test takes at most one parameter; found ,
+9:21: BONE-PARSE-001: a test's parameter has the type capability Authority
+11:34: BONE-PARSE-001: a test's parameter has the type capability Authority
+@corpus tests/programs/authority_capability_rejected/rejected.bone errors
+3:20: BONE-AUTHORITY-003: no capability implements Authority; every Authority comes from the entry point or a test
+12:41: BONE-TYPE-044: a test takes only capability Authority, not capability Console
+14:42: BONE-TYPE-044: a test takes only capability Authority, not capability Directory
+@corpus tests/programs/authority_entry ok
+@corpus tests/programs/authority_entry/src ok
+@corpus tests/programs/authority_entry/src/approval.bone ok
+@corpus tests/programs/authority_entry/src/main.bone errors
+8:8: BONE-RESOLVE-002: unresolved name
+19:20: BONE-RESOLVE-002: unresolved name
+22:18: BONE-RESOLVE-002: unresolved name
+24:17: BONE-RESOLVE-002: unresolved name
 @ tests/programs/authority_rejected errors
 main.bone:20:5: BONE-AUTHORITY-001: capability member result does not derive from its source root
 main.bone:26:24: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source

@@ -1,7 +1,6 @@
 module wasm
 
 use ir.{
-    Authority,
     Call,
     CallKind,
     CallableKind,
@@ -12,6 +11,7 @@ use ir.{
     Intrinsic,
     Ir,
     IrArm,
+    IrAuthority,
     IrExpr,
     IrLocalKind,
     IrPattern,
@@ -2165,7 +2165,9 @@ function lower_operation(ir: Ir, e: inout Emitter, b: inout Body) -> () effects 
     // An operation with a body binds its own frame.
     bind_frame(ir, inout e, inout b)
     if callable.body is none {
-        if !e.probes.active && host_supplies(ir, callable.owner) {
+        if authority_capability(ir, callable.owner) {
+            lower_share(ir, inout e, inout b)
+        } else if !e.probes.active && host_supplies(ir, callable.owner) {
             lower_host_operation(ir, inout e, inout b)
         } else {
             unreachable_(inout b.code)
@@ -2180,6 +2182,19 @@ function lower_operation(ir: Ir, e: inout Emitter, b: inout Body) -> () effects 
     span_parameters(inout b)
     call(inout b.code, routine(ir, inout e, Routine.enter))
     call(inout b.code, body_function(ir, inout e, operation))
+}
+
+/// `Authority.share`, which the module implements and never imports:
+/// another `[definition][handle]` box holding the receiver's handle, the
+/// host's or 0, as box_minted makes for a capability a host operation mints.
+function lower_share(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
+    let handle = new_local(inout b)
+    read_local(inout b, 0)
+    i32_wrap_i64(inout b.code)
+    i64_load(inout b.code, 8)
+    write_local(inout b, handle)
+    box_minted(ir, inout e, inout b, ir.callables[b.unit.callable].owner, handle)
+    read_local(inout b, handle)
 }
 
 /// Whether the entry point takes a capability of this definition.

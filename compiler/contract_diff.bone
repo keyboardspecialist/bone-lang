@@ -329,7 +329,7 @@ function surface_of(index: Index, entry: Indexed) -> Surface effects { pure } {
             s.signature = function_signature(v, declared.name, declared.result, end)
             function_facets(v, inout s, declared, "")
         }
-        test_item(label, _) => { label_end = Option.some(label.end) }
+        test_item(label, _, _) => { label_end = Option.some(label.end) }
         type_item(_, _, _) => {
             var start = name.end
             if find_token(v, name.end, end, Kind.equal, true) is some(equal) {

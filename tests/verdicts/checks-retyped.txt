@@ -476,6 +476,68 @@ tuple_unknown.bone:22:10: BONE-RESOLVE-001: duplicate declaration in module
 18:5: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 @ tests/programs/authority_assignment_rejected/tuple_unknown.bone errors
 18:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
+@corpus tests/programs/authority_boundary_rejected errors
+src/main.bone:9:25: BONE-TYPE-005: function argument type does not match parameter type
+src/ui.bone:4:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+src/ui.bone:7:71: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/authority_boundary_rejected/src errors
+main.bone:9:25: BONE-TYPE-005: function argument type does not match parameter type
+ui.bone:4:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+ui.bone:7:71: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/authority_boundary_rejected/src/ui.bone errors
+4:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+7:71: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/authority_capability_rejected errors
+parameters.bone:3:24: BONE-PARSE-001: a test's parameter is taken by value; found borrow
+parameters.bone:5:21: BONE-PARSE-001: a test's parameter is taken by value; found inout
+parameters.bone:7:39: BONE-PARSE-001: a test takes at most one parameter; found ,
+parameters.bone:9:21: BONE-PARSE-001: a test's parameter has the type capability Authority
+parameters.bone:11:34: BONE-PARSE-001: a test's parameter has the type capability Authority
+@corpus tests/programs/authority_capability_rejected/parameters.bone errors
+3:24: BONE-PARSE-001: a test's parameter is taken by value; found borrow
+5:21: BONE-PARSE-001: a test's parameter is taken by value; found inout
+7:39: BONE-PARSE-001: a test takes at most one parameter; found ,
+9:21: BONE-PARSE-001: a test's parameter has the type capability Authority
+11:34: BONE-PARSE-001: a test's parameter has the type capability Authority
+@corpus tests/programs/authority_entry errors
+src/approval.bone:15:12: BONE-TYPE-002: invalid operand types for binary operator
+src/approval.bone:16:21: BONE-TYPE-002: invalid operand types for binary operator
+src/approval.bone:18:12: BONE-TYPE-002: invalid operand types for binary operator
+src/approval.bone:23:23: BONE-TYPE-005: function argument type does not match parameter type
+src/approval.bone:23:48: BONE-TYPE-005: function argument type does not match parameter type
+src/approval.bone:30:20: BONE-TYPE-005: function argument type does not match parameter type
+src/approval.bone:30:42: BONE-TYPE-005: function argument type does not match parameter type
+src/main.bone:9:37: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+src/main.bone:11:36: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+src/main.bone:20:31: BONE-TYPE-005: function argument type does not match parameter type
+src/main.bone:23:29: BONE-TYPE-005: function argument type does not match parameter type
+src/main.bone:25:28: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/authority_entry/src errors
+approval.bone:15:12: BONE-TYPE-002: invalid operand types for binary operator
+approval.bone:16:21: BONE-TYPE-002: invalid operand types for binary operator
+approval.bone:18:12: BONE-TYPE-002: invalid operand types for binary operator
+approval.bone:23:23: BONE-TYPE-005: function argument type does not match parameter type
+approval.bone:23:48: BONE-TYPE-005: function argument type does not match parameter type
+approval.bone:30:20: BONE-TYPE-005: function argument type does not match parameter type
+approval.bone:30:42: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:9:37: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:11:36: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:20:31: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:23:29: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:25:28: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/authority_entry/src/approval.bone errors
+15:12: BONE-TYPE-002: invalid operand types for binary operator
+16:21: BONE-TYPE-002: invalid operand types for binary operator
+18:12: BONE-TYPE-002: invalid operand types for binary operator
+23:23: BONE-TYPE-005: function argument type does not match parameter type
+23:48: BONE-TYPE-005: function argument type does not match parameter type
+30:20: BONE-TYPE-005: function argument type does not match parameter type
+30:42: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/authority_entry/src/main.bone errors
+8:8: BONE-RESOLVE-002: unresolved name
+19:20: BONE-RESOLVE-002: unresolved name
+22:18: BONE-RESOLVE-002: unresolved name
+24:17: BONE-RESOLVE-002: unresolved name
 @ tests/programs/authority_rejected errors
 main.bone:20:5: BONE-AUTHORITY-001: capability member result does not derive from its source root
 main.bone:26:24: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source

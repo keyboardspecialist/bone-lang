@@ -1,0 +1,5 @@
+authority_capability_rejected/parameters.bone:3:24: error[BONE-PARSE-001]: a test's parameter is taken by value; found borrow
+authority_capability_rejected/parameters.bone:5:21: error[BONE-PARSE-001]: a test's parameter is taken by value; found inout
+authority_capability_rejected/parameters.bone:7:39: error[BONE-PARSE-001]: a test takes at most one parameter; found ,
+authority_capability_rejected/parameters.bone:9:21: error[BONE-PARSE-001]: a test's parameter has the type capability Authority
+authority_capability_rejected/parameters.bone:11:34: error[BONE-PARSE-001]: a test's parameter has the type capability Authority

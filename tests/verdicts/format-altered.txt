@@ -60,9 +60,9 @@
 @ examples__word_count__tests.cut.bone error
 63:1: error[BONE-PARSE-001]: expected '}' after capability members; found end of file
 @ examples__word_count__tests.dropped.bone ok 0d613869ca3245b7
-@ prelude__prelude.cut.bone error
-532:2: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ prelude__prelude.dropped.bone ok 559a52f7c0ef7424
+@authority prelude__prelude.cut.bone error
+538:14: error[BONE-PARSE-001]: expected a function body; found end of file
+@authority prelude__prelude.dropped.bone ok 8a981b53bf9e1f76
 @ tests__programs__arith_add__main.cut.bone error
 9:79: error[BONE-PARSE-001]: expected a function body; found end of file
 @ tests__programs__arith_add__main.dropped.bone ok fa40666bff777b5a
@@ -137,6 +137,36 @@
 @ tests__programs__authority_assignment_rejected__tuple_element.dropped.bone ok 1dbefa220b8ada6b
 @ tests__programs__authority_assignment_rejected__tuple_unknown.cut.bone ok f96a01c6df03ea4b
 @ tests__programs__authority_assignment_rejected__tuple_unknown.dropped.bone ok 5e383ee7a5c1b694
+@corpus tests__programs__authority_boundary_rejected__src__main.cut.bone error
+7:35: error[BONE-PARSE-001]: expected a function body; found end of file
+@corpus tests__programs__authority_boundary_rejected__src__main.dropped.bone error
+6:1: error[BONE-PARSE-003]: expected a declaration; found effects
+@corpus tests__programs__authority_boundary_rejected__src__ui.cut.bone ok 44ee7ea2796db180
+@corpus tests__programs__authority_boundary_rejected__src__ui.dropped.bone error
+6:1: error[BONE-PARSE-011]: expected an expression; found test
+@corpus tests__programs__authority_capability_rejected__own_authority.cut.bone ok f0f3941113df9e56
+@corpus tests__programs__authority_capability_rejected__own_authority.dropped.bone error
+10:1: error[BONE-PARSE-001]: expected 'function'; found test
+@corpus tests__programs__authority_capability_rejected__own_entry.cut.bone ok 9c3022bcba272223
+@corpus tests__programs__authority_capability_rejected__own_entry.dropped.bone error
+8:1: error[BONE-PARSE-001]: expected 'function'; found @
+@corpus tests__programs__authority_capability_rejected__parameters.cut.bone error
+3:24: error[BONE-PARSE-001]: a test's parameter is taken by value; found borrow
+5:21: error[BONE-PARSE-001]: a test's parameter is taken by value; found inout
+7:39: error[BONE-PARSE-001]: a test takes at most one parameter; found ,
+@corpus tests__programs__authority_capability_rejected__parameters.dropped.bone error
+3:24: error[BONE-PARSE-001]: a test's parameter is taken by value; found borrow
+5:21: error[BONE-PARSE-001]: a test's parameter is taken by value; found inout
+8:21: error[BONE-PARSE-001]: a test's parameter has the type capability Authority
+10:34: error[BONE-PARSE-001]: a test's parameter has the type capability Authority
+@corpus tests__programs__authority_capability_rejected__rejected.cut.bone ok fd1001b9cd4f6051
+@corpus tests__programs__authority_capability_rejected__rejected.dropped.bone ok dde9e286cc925f00
+@corpus tests__programs__authority_entry__src__approval.cut.bone error
+22:33: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__authority_entry__src__approval.dropped.bone ok eef5a6f1db2578f0
+@corpus tests__programs__authority_entry__src__main.cut.bone error
+18:2: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__authority_entry__src__main.dropped.bone ok 84949d942a7e764b
 @ tests__programs__authority_rejected__main.cut.bone error
 59:22: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__authority_rejected__main.dropped.bone error

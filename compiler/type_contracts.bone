@@ -285,7 +285,7 @@ function gather(c: Checker) -> (Gathered, List<Condition>) effects { pure } {
         g.source = entry.declared.source
         match entry.tree.item {
             function_item(declared) => function_conditions(inout g, inout conditions, declared)
-            test_item(_, body) => gather_expression(inout g, body)
+            test_item(_, _, body) => gather_expression(inout g, body)
             type_item(_, _, definition) => {
                 if definition is refined_type(_, predicate, failure) {
                     if failure is some(written) { predicate_part(inout g, written) }

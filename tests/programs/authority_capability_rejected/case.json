@@ -1,0 +1,33 @@
+{
+  "program": "rejected.bone",
+  "runs": [
+    {
+      "name": "implements_or_other_capability",
+      "command": "check",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "parameter_forms",
+      "command": "check",
+      "program": "parameters.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "own_authority_in_test",
+      "command": "check",
+      "program": "own_authority.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "authority_capability_rejected/own_authority.bone:11:54: error[BONE-TYPE-044]: a test takes only capability Authority, not capability Authority\n"
+    },
+    {
+      "name": "own_authority_not_supplied",
+      "program": "own_entry.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: application error [BONE-RUN-003] authority_capability_rejected/own_entry.bone: the host supplies only the capabilities Console, ErrorConsole, Configuration, ReadDirectory, Directory and Authority\n"
+    }
+  ]
+}

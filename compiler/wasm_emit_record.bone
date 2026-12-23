@@ -405,10 +405,12 @@ public function render_bytes_at_once(ir: Ir, e: inout Emitter, c: inout Code) ->
 }
 
 /// Writes `test:N`: its call target. It has the running phase alone, takes no
-/// input, and its outcome is the log of the calls recorded.
+/// input, and its outcome is the log of the calls recorded. A test's
+/// Authority is made as `bone test` makes it, holding no handle.
 function define_recorded_test(ir: Ir, e: inout Emitter, begin: Int64, test_: Int64) -> Int64 effects { pure } {
     let callable = ir.callables[test_]
     let table = 0
+    let boxed = 1
     let bytes = entry_bytes() * length(e.probes.recorded)
     var c = code()
     call(inout c, begin)
@@ -433,12 +435,27 @@ function define_recorded_test(ir: Ir, e: inout Emitter, begin: Int64, test_: Int
     i32_const(inout c, offset(callable.span.start))
     i32_const(inout c, offset(callable.span.end))
     call(inout c, routine(ir, inout e, Routine.enter))
+    for local in callable.parameters {
+        i64_const(inout c, 16)
+        i64_const(inout c, 0)
+        call(inout c, routine(ir, inout e, Routine.alloc))
+        local_set(inout c, boxed)
+        local_get(inout c, boxed)
+        i32_wrap_i64(inout c)
+        i64_const(inout c, capability_of(ir, ir.locals[local].ty))
+        i64_store(inout c, 0)
+        local_get(inout c, boxed)
+        i32_wrap_i64(inout c)
+        i64_const(inout c, 0)
+        i64_store(inout c, 8)
+        local_get(inout c, boxed)
+    }
     // Whether it passes is for `bone test` to say.
     call(inout c, body_function(ir, inout e, test_))
     drop(inout c)
     i64_const(inout c, 0)
     let entry_type = values_type(inout e, 0)
     let target = reserve_function(inout e, entry_type)
-    define_function(inout e, target, 1, c)
+    define_function(inout e, target, 2, c)
     return target
 }

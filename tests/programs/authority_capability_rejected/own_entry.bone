@@ -1,0 +1,11 @@
+module own_entry
+
+capability Authority {
+    function share() -> capability Authority
+    authority { result derives_from Self }
+    effects { pure }
+}
+
+@entry
+public function main(root: capability Authority) -> () effects { pure } {
+}

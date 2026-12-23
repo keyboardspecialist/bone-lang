@@ -247,7 +247,9 @@ public enum Item {
     trait_item(name: Span, methods: List<Function>),
     implementation_item(trait_name: Span, target: Type, methods: List<Function>),
     function_item(declared: Function),
-    test_item(label: Span, body: Expr),
+    /// `test "label" expression`, or `test "label" (name: capability
+    /// Authority) expression`, which the checks hold to that type.
+    test_item(label: Span, parameter: Option<Parameter>, body: Expr),
 }
 
 /// `@entry`, `@stable("token")`, `@intrinsic("name")`.

@@ -40,6 +40,9 @@ record Facts {
     /// off from `in`, which is an identifier there and not a callee:
     /// `for x in (xs)`.
     header_source: List<Bool>,
+    /// The `(` of a test's parameter, set off from the label:
+    /// `test "label" (root: capability Authority)`.
+    test_parameter: List<Bool>,
     /// A `-` that negates, or that begins an integer pattern.
     negation: List<Bool>,
     /// A `!` that negates.
@@ -511,7 +514,13 @@ function walk_declaration(f: inout Facts, declaration: Declaration) -> () effect
             for method in methods { walk_function(inout f, method) }
         }
         function_item(declared) => walk_function(inout f, declared)
-        test_item(_, body) => walk_expr(inout f, body)
+        test_item(_, parameter, body) => {
+            if parameter is some(written) {
+                f.test_parameter[index_at(f, written.name.start) - 1] = true
+                walk_type(inout f, written.written)
+            }
+            walk_expr(inout f, body)
+        }
     }
 }
 
@@ -529,6 +538,7 @@ function facts(tokens: List<Token>, file: File) -> Facts effects { pure } {
         collection = falses(count),
         header_pattern = falses(count),
         header_source = falses(count),
+        test_parameter = falses(count),
         negation = falses(count),
         inversion = falses(count),
         comparison = falses(count),
@@ -777,7 +787,7 @@ function render(source: Bytes, tokens: List<Token>, f: Facts) -> Bytes effects {
                 || (is_word(previous) && counted && token.kind == Kind.left_bracket
                     && f.collection[index])
                 || (is_word(previous) && counted && token.kind == Kind.left_paren
-                    && (f.header_pattern[index] || f.header_source[index]))) {
+                    && (f.header_pattern[index] || f.header_source[index] || f.test_parameter[index]))) {
             write(inout w, to_bytes(" "))
         }
         let closer = token.kind is right_brace | right_paren | right_bracket

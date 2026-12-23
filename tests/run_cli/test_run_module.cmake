@@ -128,7 +128,7 @@ endif()
 bone(unsupported build "${FIXTURE_DIR}/unsupported.bone" -o "${TEST_DIR}/unsupported.wasm")
 if(NOT unsupported_result EQUAL 1 OR EXISTS "${TEST_DIR}/unsupported.wasm"
     OR NOT unsupported_error MATCHES
-        "the host supplies only the capabilities Console, ErrorConsole, Configuration, ReadDirectory and Directory")
+        "the host supplies only the capabilities Console, ErrorConsole, Configuration, ReadDirectory, Directory and Authority")
     message(FATAL_ERROR "unsupported capability: ${unsupported_result} ${unsupported_error}")
 endif()
 

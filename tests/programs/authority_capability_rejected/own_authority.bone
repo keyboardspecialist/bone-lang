@@ -1,0 +1,15 @@
+module own_authority
+
+/// Hides the prelude's Authority, so neither the host nor `bone test`
+/// supplies it.
+capability Authority {
+    function share() -> capability Authority
+    authority { result derives_from Self }
+    effects { pure }
+}
+
+test "a program's own Authority is not given" (root: capability Authority) true
+
+@entry
+public function main(root: capability Authority) -> () effects { pure } {
+}

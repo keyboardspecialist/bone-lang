@@ -37,11 +37,11 @@ public enum IrType {
 
 /// The authority an effect is on: none, a capability parameter, or the
 /// receiver of a capability operation.
-public enum Authority { none, local(id: Int64), receiver }
+public enum IrAuthority { none, local(id: Int64), receiver }
 
 /// An effect of a row: `name`, `name<authority>`, or `fails<error>` (named
 /// "fails", with the error type).
-public record IrEffect { name: Text, authority: Authority, error: Int64 }
+public record IrEffect { name: Text, authority: IrAuthority, error: Int64 }
 
 public enum DefinitionKind { record_, enum_, distinct_, refined_, capability_, function_, trait_, implementation_, test_ }
 
@@ -122,7 +122,7 @@ public record IrCallable {
     receiver: Int64,
     receiver_mode: Mode,
     capability_source: Int64,
-    result_authority: Authority,
+    result_authority: IrAuthority,
     /// The trait method an implementation method implements, or the
     /// interface operation an operation implements.
     requirement: Int64,

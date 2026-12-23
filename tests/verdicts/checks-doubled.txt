@@ -420,6 +420,55 @@ tuple_unknown.bone:24:10: BONE-RESOLVE-001: duplicate declaration in module
 24:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/authority_assignment_rejected/tuple_unknown.bone errors
 24:10: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/authority_boundary_rejected errors
+src/main.bone:13:17: BONE-RESOLVE-001: duplicate declaration in module
+src/ui.bone:9:6: BONE-RESOLVE-001: duplicate test label in module
+@corpus tests/programs/authority_boundary_rejected/src errors
+main.bone:13:17: BONE-RESOLVE-001: duplicate declaration in module
+ui.bone:9:6: BONE-RESOLVE-001: duplicate test label in module
+@corpus tests/programs/authority_boundary_rejected/src/main.bone errors
+9:19: BONE-RESOLVE-002: unresolved name
+13:17: BONE-RESOLVE-001: duplicate declaration in module
+16:19: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_boundary_rejected/src/ui.bone errors
+9:6: BONE-RESOLVE-001: duplicate test label in module
+@corpus tests/programs/authority_capability_rejected errors
+parameters.bone:3:24: BONE-PARSE-001: a test's parameter is taken by value; found borrow
+parameters.bone:5:21: BONE-PARSE-001: a test's parameter is taken by value; found inout
+parameters.bone:7:39: BONE-PARSE-001: a test takes at most one parameter; found ,
+parameters.bone:9:21: BONE-PARSE-001: a test's parameter has the type capability Authority
+parameters.bone:11:34: BONE-PARSE-001: a test's parameter has the type capability Authority
+parameters.bone:13:34: BONE-PARSE-001: a test's parameter has the type capability Authority
+@corpus tests/programs/authority_capability_rejected/own_authority.bone errors
+18:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/authority_capability_rejected/own_entry.bone errors
+14:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/authority_capability_rejected/parameters.bone errors
+3:24: BONE-PARSE-001: a test's parameter is taken by value; found borrow
+5:21: BONE-PARSE-001: a test's parameter is taken by value; found inout
+7:39: BONE-PARSE-001: a test takes at most one parameter; found ,
+9:21: BONE-PARSE-001: a test's parameter has the type capability Authority
+11:34: BONE-PARSE-001: a test's parameter has the type capability Authority
+13:34: BONE-PARSE-001: a test's parameter has the type capability Authority
+@corpus tests/programs/authority_capability_rejected/rejected.bone errors
+16:6: BONE-RESOLVE-001: duplicate test label in module
+@corpus tests/programs/authority_entry errors
+src/approval.bone:35:6: BONE-RESOLVE-001: duplicate test label in module
+src/main.bone:29:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/authority_entry/src errors
+approval.bone:35:6: BONE-RESOLVE-001: duplicate test label in module
+main.bone:29:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/authority_entry/src/approval.bone errors
+35:6: BONE-RESOLVE-001: duplicate test label in module
+@corpus tests/programs/authority_entry/src/main.bone errors
+8:8: BONE-RESOLVE-002: unresolved name
+19:20: BONE-RESOLVE-002: unresolved name
+22:18: BONE-RESOLVE-002: unresolved name
+24:17: BONE-RESOLVE-002: unresolved name
+29:17: BONE-RESOLVE-001: duplicate declaration in module
+32:20: BONE-RESOLVE-002: unresolved name
+35:18: BONE-RESOLVE-002: unresolved name
+37:17: BONE-RESOLVE-002: unresolved name
 @ tests/programs/authority_rejected errors
 main.bone:90:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/authority_rejected/main.bone errors

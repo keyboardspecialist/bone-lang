@@ -723,11 +723,20 @@ public function counted(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { p
 // The module.
 
 /// Whether the definition is a capability the host supplies: the prelude's
-/// Console, ErrorConsole, Configuration, ReadDirectory or Directory.
+/// Console, ErrorConsole, Configuration, ReadDirectory, Directory or
+/// Authority.
 function host_capability(ir: Ir, definition: Int64) -> Bool effects { pure } {
     let declared = ir.definitions[definition]
     return declared.span.start >= ir.prelude_start
-        && declared.name is "Console" | "ErrorConsole" | "Configuration" | "ReadDirectory" | "Directory"
+        && declared.name is "Console" | "ErrorConsole" | "Configuration" | "ReadDirectory" | "Directory" | "Authority"
+}
+
+/// Whether the definition is the prelude's Authority, whose one operation
+/// the module implements itself.
+function authority_capability(ir: Ir, definition: Int64) -> Bool effects { pure } {
+    let declared = ir.definitions[definition]
+    return declared.span.start >= ir.prelude_start && declared.name == "Authority"
+        && declared.kind == DefinitionKind.capability_
 }
 
 /// The capability definition of a parameter's type, or -1.
@@ -823,7 +832,7 @@ public function build_module(ir: Ir, embedded: Bool) -> Built effects { pure } {
         let granted = capability_of(ir, ir.locals[local].ty)
         if granted >= 0 && !embedded && !host_capability(ir, granted) {
             return Built.rejected("BONE-RUN-003", "the host supplies only the capabilities Console, ErrorConsole, "
-                + "Configuration, ReadDirectory and Directory")
+                + "Configuration, ReadDirectory, Directory and Authority")
         }
     }
     let some(written) = entry_parameters_written(ir) else { return Built.rejected("", "the entry point's parameters cannot be described") }
@@ -1037,9 +1046,11 @@ function clear_call(ir: Ir, e: inout Emitter, c: inout Code, heap_base: Code) ->
 function define_entry(ir: Ir, e: inout Emitter, entry: Int64, body: Int64, heap_base: Int64, written: List<Text>) -> Int64 effects { pure } {
     let callable = ir.callables[entry]
     let count = length(callable.parameters)
+    // A test's export takes no handle: the Authority it is given holds none.
+    let made = callable.kind == CallableKind.test_
     var handles = 0
     for local in callable.parameters {
-        if capability_of(ir, ir.locals[local].ty) >= 0 { handles += 1 }
+        if capability_of(ir, ir.locals[local].ty) >= 0 && !made { handles += 1 }
     }
     // After the handles: the result, the capability being boxed, what a
     // check found, then one local per parameter.
@@ -1050,7 +1061,8 @@ function define_entry(ir: Ir, e: inout Emitter, entry: Int64, body: Int64, heap_
     var c = code()
     clear_call(ir, inout e, inout c, constant_code(heap_base))
     // A data parameter's value comes from the host once the heap is reset;
-    // a capability's is `[definition][handle]`, as for any capability.
+    // a capability's is `[definition][handle]`, as for any capability, the
+    // handle 0 for a test's.
     var handle = 0
     for index in 0 .. count {
         let ty = ir.locals[callable.parameters[index]].ty
@@ -1066,11 +1078,11 @@ function define_entry(ir: Ir, e: inout Emitter, entry: Int64, body: Int64, heap_
             i64_store(inout c, 0)
             local_get(inout c, boxed)
             i32_wrap_i64(inout c)
-            local_get(inout c, handle)
+            if made { i64_const(inout c, 0) } else { local_get(inout c, handle) }
             i64_store(inout c, 8)
             local_get(inout c, boxed)
             local_set(inout c, first + index)
-            handle += 1
+            if !made { handle += 1 }
         } else {
             i64_const(inout c, index)
             call(inout c, argument_import(inout e))

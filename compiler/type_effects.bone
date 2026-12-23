@@ -930,7 +930,7 @@ function walk_routine(c: inout Checker, e: inout EffectState, index: Int64, mode
     e.source = c.entries[index].declared.source
     c.source = e.source
     match c.entries[index].tree.item {
-        test_item(_, body) => {
+        test_item(_, _, body) => {
             if !c.entries[index].declared.lambda { effect_expression(c, inout e, body) }
         }
         _ => ()

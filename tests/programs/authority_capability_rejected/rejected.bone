@@ -1,0 +1,14 @@
+module rejected
+
+capability Forged: Authority {
+    function share() -> capability Authority
+    authority { result derives_from Self }
+    effects { pure }
+    {
+        return Forged {}
+    }
+}
+
+test "consoles are not given" (console: capability Console) true
+
+test "directories are not given" (files: capability Directory) true

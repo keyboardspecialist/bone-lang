@@ -1,11 +1,11 @@
 module typecheck
 
 use ir.{
-    Authority,
     CallableKind,
     DefinitionKind,
     Intrinsic,
     Ir,
+    IrAuthority,
     IrCallable,
     IrDefinition,
     IrEffect,
@@ -343,8 +343,8 @@ decreases { depth }
     var performed: List<IrEffect> = []
     for atom in atoms {
         performed += [match atom {
-            named(name, _) => IrEffect { name, authority = Authority.none, error = -1 }
-            failing(failure) => IrEffect { name = "fails", authority = Authority.none, error = type_within(c, inout l, failure, depth - 1) }
+            named(name, _) => IrEffect { name, authority = IrAuthority.none, error = -1 }
+            failing(failure) => IrEffect { name = "fails", authority = IrAuthority.none, error = type_within(c, inout l, failure, depth - 1) }
         }]
     }
     return performed
@@ -362,16 +362,16 @@ decreases { depth }
 function atom_within(c: Checker, l: inout IrBuilder, atom: EffectAtom, depth: Int64) -> IrEffect effects { pure }
 decreases { depth }
 {
-    if atom.kind == 4 { return IrEffect { name = "fails", authority = Authority.none, error = type_within(c, inout l, atom.failure, depth - 1) } }
+    if atom.kind == 4 { return IrEffect { name = "fails", authority = IrAuthority.none, error = type_within(c, inout l, atom.failure, depth - 1) } }
     let authority = if atom.kind == 2 {
         match get(c.local_at, atom.parameter) {
-            some(local) => Authority.local(local)
-            none => Authority.none
+            some(local) => IrAuthority.local(local)
+            none => IrAuthority.none
         }
     } else if atom.kind == 3 {
-        Authority.receiver
+        IrAuthority.receiver
     } else {
-        Authority.none
+        IrAuthority.none
     }
     return IrEffect { name = atom.written, authority, error = -1 }
 }
@@ -491,7 +491,7 @@ function definition_kind(c: Checker, index: Int64) -> DefinitionKind effects { p
         trait_item(_, _) => DefinitionKind.trait_
         implementation_item(_, _, _) => DefinitionKind.implementation_
         function_item(_) => DefinitionKind.function_
-        test_item(_, _) => DefinitionKind.test_
+        test_item(_, _, _) => DefinitionKind.test_
     }
 }
 
@@ -533,7 +533,7 @@ function intrinsic_named(name: Text) -> Intrinsic effects { pure } {
 function definition_name(c: Checker, index: Int64) -> Text effects { pure } {
     let entry = c.entries[index]
     if entry.declared.lambda { return "function" }
-    if entry.tree.item is test_item(label, _) { return text_value(c.build.sources[entry.declared.source], label) }
+    if entry.tree.item is test_item(label, _, _) { return text_value(c.build.sources[entry.declared.source], label) }
     return name_of(c, index)
 }
 
@@ -722,13 +722,13 @@ function callable_table(c: inout Checker, l: inout IrBuilder, recursion: Recursi
         }
         let span = if callable.member >= 0 { in_source(l, source, routine.span) } else { in_source(l, source, item_span(c, declaration)) }
         let definition = l.ir.definitions[owner_definition]
-        var authority = Authority.none
+        var authority = IrAuthority.none
         if callable.kind == 0 {
             if authority_parameter(c, declaration) is some(root) {
-                if get(c.local_at, root) is some(local) { authority = Authority.local(local) }
+                if get(c.local_at, root) is some(local) { authority = IrAuthority.local(local) }
             }
         } else if callable.kind == 3 && derives_from_self(routine) {
-            authority = Authority.receiver
+            authority = IrAuthority.receiver
         }
         let captures = if callable.kind == 2 {
             match get(c.captures, declaration) {

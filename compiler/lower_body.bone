@@ -1,7 +1,6 @@
 module typecheck
 
 use ir.{
-    Authority,
     Call,
     CallKind,
     ClauseKind,
@@ -10,6 +9,7 @@ use ir.{
     ExprKind,
     Intrinsic,
     IrArm,
+    IrAuthority,
     IrEffect,
     IrExpr,
     IrPattern,
@@ -903,7 +903,7 @@ function instantiated(l: IrBuilder, call: Call) -> List<IrEffect> effects { pure
             none => { made_effects = [effect] }
             receiver => {
                 for root in call.callee.operation_roots {
-                    made_effects += [IrEffect { name = effect.name, authority = Authority.local(root), error = -1 }]
+                    made_effects += [IrEffect { name = effect.name, authority = IrAuthority.local(root), error = -1 }]
                 }
             }
             local(authority) => {
@@ -915,7 +915,7 @@ function instantiated(l: IrBuilder, call: Call) -> List<IrEffect> effects { pure
                         for operand in call.operands {
                             if operand.formal != formal { continue }
                             for root in operand.value.capability_roots {
-                                made_effects += [IrEffect { name = effect.name, authority = Authority.local(root), error = -1 }]
+                                made_effects += [IrEffect { name = effect.name, authority = IrAuthority.local(root), error = -1 }]
                             }
                             break
                         }
@@ -924,7 +924,7 @@ function instantiated(l: IrBuilder, call: Call) -> List<IrEffect> effects { pure
                     }
                 }
                 if !substituted {
-                    made_effects = [IrEffect { name = effect.name, authority = Authority.local(authority), error = -1 }]
+                    made_effects = [IrEffect { name = effect.name, authority = IrAuthority.local(authority), error = -1 }]
                 }
             }
         }

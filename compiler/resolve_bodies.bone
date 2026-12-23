@@ -93,7 +93,14 @@ function resolve_declaration(r: inout Resolver, id: Int64) -> () effects { pure 
             for method in methods { resolve_function(inout r, method, Option.none, false) }
         }
         function_item(declared) => resolve_function(inout r, declared, Option.none, true)
-        test_item(_, body) => expression(inout r, body, false)
+        test_item(_, parameter, body) => {
+            if parameter is some(written) {
+                walk_type(inout r, written.written)
+                bind(inout r, written.name, LocalKind.parameter, written.mode, false)
+            }
+            expression(inout r, body, false)
+            r.bound = 0
+        }
     }
 }
 

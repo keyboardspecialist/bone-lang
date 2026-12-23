@@ -157,7 +157,7 @@ public function kind_and_name(bytes: Bytes, declaration: Declaration) -> (Declar
             (DeclarationKind.implementation_, Span { start = start - byte_length("implementation"), end = type_span(target).end })
         }
         function_item(declared) => (DeclarationKind.function_, declared.name)
-        test_item(label, _) => (DeclarationKind.test_, label)
+        test_item(label, _, _) => (DeclarationKind.test_, label)
     }
 }
 
@@ -239,7 +239,7 @@ function hash_bytes(identity: Identity, bytes: Bytes) -> Identity effects { pure
 
 /// The argument of a declaration's `@stable`, quotes included.
 public function stable_span(bytes: Bytes, declaration: Declaration) -> Option<Span> effects { pure } {
-    if declaration.item is test_item(_, _) { return Option.none }
+    if declaration.item is test_item(_, _, _) { return Option.none }
     for annotation in declaration.annotations {
         let name = slice(bytes, annotation.name.start, annotation.name.end)
         if name == to_bytes("stable") {
