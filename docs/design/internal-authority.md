@@ -2,8 +2,13 @@
 
 Status: decided by the owner on 2026-12-19: decisions A to D below, and every
 recommendation in section 11, including the rule that a capability is built
-and copied only in the module that declares it. Boundaries (section 6) are built next; the rest
-waits for the back end's bootstrap (ROADMAP, "After v0.1").
+and copied only in the module that declares it. Boundaries (section 6) are
+built; the rest is staged in section 10.
+
+Changed on 2026-12-23, nothing else: section 10 is rewritten for the code
+after v0.1, which has one front end and one back end, and moves `with` on
+capabilities (3.3) to the stage that adds data to capabilities, since before
+it a capability has no data field to name.
 
 The aim is the project's thesis: a reviewer reads signatures and the manifest,
 not bodies, to know who can refund, approve or write files, and a change that
@@ -452,22 +457,109 @@ It does not promise:
 
 ## 10. Staging
 
-Each stage: specification text approved by the owner, then built in both
-front ends (C and `compiler/`) and both back ends, with corpus programs.
+Rewritten on 2026-12-23 for the code after v0.1: one front end and one back
+end, both in `compiler/`; the only C is the host in `src/`; `host/bone.mjs`
+is a host, not a reference. The specification text of stages 1 and 2 is in
+[internal-authority-spec.md](internal-authority-spec.md), with the measured
+impact and how `compiler/` will use each stage.
 
-1. **Boundaries (now).** Section 6 in both loaders and front ends (the check
-   runs after type checking), the tools, the tests of 6.6.
-2. **Minting in the declaring module** (3.2) and `with` on capabilities
-   (3.3). Removes construction elsewhere, which may break existing programs;
-   the corpus says how much.
-3. **`Authority`** (3.4): prelude, host supply in the interpreter, Wasm and
-   `host/bone.mjs`; `BONE-AUTHORITY-003`.
-4. **Fields and narrowing** (4, 5): declaration syntax, representation in both
-   back ends, `bone contracts` and the narrowing facet of `bone diff`.
-5. **Row parameter with capability effects** (7).
-6. **Lambdas capturing capabilities** (7), with the recursion and boundary
-   rules.
-7. **`bone contracts --authority`** and the rewritten guarantees (8, 9).
+Each stage: specification text approved by the owner; built in `compiler/`;
+corpus programs in `tests/programs/`, which `bone` runs and
+`tests/programs/js_host.py` runs again through `host/bone.mjs`. `compiler/`
+uses a stage's feature only after a seed update (`scripts/update-seed.sh`).
+
+| # | Stage | After | In parallel with |
+| --- | --- | --- | --- |
+| 0 | Boundaries (6) | | built |
+| 1 | Minting in the declaring module (3.2) | | 2, 5 |
+| 2 | `Authority` and test parameters (3.4, question 7) | | 1, 5 |
+| 3 | Data on capabilities, `with`, `Self` as a value (3.3, 4, questions 8, 9) | 1 | 5 |
+| 4 | Narrowing in the tools (5) | 3 | 5, 6 |
+| 5 | Row parameter carrying capability effects (7) | | 1 to 4 |
+| 6 | Lambdas capturing capabilities (7, questions 10, 11) | 5 | 4 |
+| 7 | `bone contracts --authority`, guarantees (8, 9) | 3, 4 | 6 |
+
+1. **Minting in the declaring module** (3.2). Specification: `@capabilities`,
+   `@wrappers`, one clause of `@boundaries`, the guarantees, the codes
+   (`BONE-AUTHORITY-002`). Code: one check in `capability_construction` in
+   `type_calls.bone`. Host, tools: none. Tests: a new rejected package in
+   `tests/programs/`; three fixtures move their literals into the declaring
+   module (`boundary_allowed`, `boundary_places_rejected`,
+   `tests/diff_cli/reach`). `compiler/`, `prelude/`, `examples/`,
+   `experiments/` and the specification's listings need no change: the
+   `restrict` listing that question 5 names builds `ReadOnlyFiles` in its
+   own module `files`. Size: about 20 lines of compiler, 150 of tests. Risk:
+   low. `compiler/` gains: a wrapper it declares, such as one over its
+   output, can be built only in its module, so the manifest line that
+   confines the wrapper names every place that can make one.
+2. **`Authority`** (3.4) and a test's `Authority` parameter (question 7).
+   Specification: `@capabilities` (an interface has no source; the
+   `Authority` paragraph), `@host`, `@wasm`, `@prelude`, `@tests`, the grammar,
+   the codes (`BONE-AUTHORITY-003`, `BONE-TYPE-044`). Code: `prelude/prelude.bone`;
+   `typecheck.bone` (no implementation of `Authority`, the test parameter's
+   type); `syntax.bone`, `parse_declarations.bone`, `resolver.bone`,
+   `resolve_bodies.bone`, `format.bone` (the test parameter); `lower.bone`,
+   `wasm_emit_tests.bone` (a test's export makes the `Authority` it passes);
+   `wasm_emit.bone` (`host_capability`, the `BONE-RUN-003` message) and the
+   dispatch in `wasm_emit_functions.bone` (`share` compiled into the module,
+   never imported). `ir.bone`'s enum `Authority` is renamed, so `compiler/`
+   can name the prelude's. Host: none expected; `src/` and `host/bone.mjs`
+   already pass one handle per capability parameter and serve only imports;
+   tests prove it. `docs/wasm-backend.md`: the lists of capabilities; the
+   module interface stays version 3. Tools: none. Tests: corpus programs (an
+   entry point and a test that take `Authority`, `share`, a logical
+   permission, `confine Authority`), rejected forms, `tests/run_cli` (no
+   option needed, built module), `tests/formatter_cli`. Size: 300 to 500
+   lines of compiler, 250 of tests. Risk: medium: the test syntax reaches the
+   parser, the formatter and every tool that reads a test's header, and
+   `share` is the first prelude operation the module implements itself.
+   `compiler/` gains: logical permissions without data, such as one that
+   lets the build lift `BONE-RUN-003` for the embedded compiler.
+3. **Data on capabilities** (4), `with` on a capability (3.3) and `Self` as a
+   value (question 8). `with` waits for this stage: before it a capability
+   has no data field to name. Specification: `@capabilities`,
+   `@record-update`, `@value-semantics`, `@mutation`, `@wasm` (the capability
+   object), the grammar, the codes (`BONE-TYPE-011`, `-025`, `-042`,
+   `BONE-PARSE-019`, a new `BONE-RESOLVE-016`). Code: `syntax.bone`,
+   `parse_declarations.bone`, `resolver.bone`, `resolve_bodies.bone`,
+   `typecheck.bone`, `type_calls.bone`, `type_expressions.bone`,
+   `ownership.bone` (a field read copies; `with` does not move its left
+   side), `type_authority.bone`, `lower.bone`, `lower_body.bone`, `ir.bone`,
+   `wasm_emit_data.bone`, `wasm_emit_values.bone`, `wasm_emit_record.bone`,
+   `format.bone`, `contract_view.bone`; `docs/wasm-backend.md`. Host: none;
+   host capabilities have no fields. Tests: example (a) as a corpus program,
+   each rejected form, `tests/contracts_cli`. Size: 1,200 to 2,000 lines.
+   Risk: high: the representation of every capability value changes.
+   `compiler/` gains: capabilities narrowed by data: the loader's reads
+   limited to package directories, a probe module's limits.
+4. **Narrowing in the tools** (5): `bone diff`'s `authority: narrowing
+   guarantees less`, `bone contracts --stats`'s `narrowing states nothing`.
+   Code: `contract_diff.bone`, `contract_vacuity.bone`, `contract_view.bone`.
+   Tests: `tests/diff_cli`, `tests/contracts_cli`. Size: about 300 lines.
+   Risk: low. `compiler/` gains: a weakened narrowing in its own code shows
+   in review.
+5. **Row parameter carrying capability effects** (7). Specification:
+   `@callbacks`, `@rows`, `@not-part`. Code: `type_effects.bone`,
+   `type_calls.bone` (`E` inferred in the caller's terms), `type_survey.bone`,
+   `recursion.bone`, `lower.bone`. Back end: none expected. Tests: corpus
+   programs passing a bound operation, `console.write`, as a callback. Size:
+   400 to 600 lines. Risk: medium. Independent of 1 to 4. `compiler/` gains:
+   helpers that take an output operation as a callback.
+6. **Lambdas capturing capabilities** (7). Specification: `@lambdas`,
+   `@value-semantics` (calling a bound operation or lambda held in a local
+   borrows it, question 10), `@recursion`. Code: `type_survey.bone`,
+   `type_expressions.bone`, `ownership.bone`, `type_authority.bone`,
+   `type_effects.bone`, `recursion.bone`, `lower_body.bone`,
+   `wasm_emit_functions.bone`, `wasm_emit_moves.bone`. Tests: corpus programs
+   for capture, move, return with `derives_from`, recursion, boundaries.
+   Size: 1,000 to 1,500 lines. Risk: high. `compiler/` gains: the trials get
+   a function that runs a probe instead of the probe module itself.
+7. **`bone contracts --authority`** and the guarantees (8, 9), with `bone
+   diff`'s new-minting-function facet. Code: `contract_view.bone`,
+   `tools.bone`, `contract_diff.bone`, reusing what `type_boundaries.bone`
+   collects. Tests: `tests/contracts_cli`, `tests/diff_cli`. Size: 400 to 600
+   lines. Risk: low. `compiler/` gains: "who can write files" answered for
+   the compiler by one command.
 
 ## 11. Questions decided on 2026-12-19
 
