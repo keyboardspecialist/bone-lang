@@ -471,7 +471,7 @@ uses a stage's feature only after a seed update (`scripts/update-seed.sh`).
 | # | Stage | After | In parallel with |
 | --- | --- | --- | --- |
 | 0 | Boundaries (6) | | built |
-| 1 | Minting in the declaring module (3.2) | | 2, 5 |
+| 1 | Minting in the declaring module (3.2) | | built |
 | 2 | `Authority` and test parameters (3.4, question 7) | | 1, 5 |
 | 3 | Data on capabilities, `with`, `Self` as a value (3.3, 4, questions 8, 9) | 1 | 5 |
 | 4 | Narrowing in the tools (5) | 3 | 5, 6 |
@@ -479,7 +479,10 @@ uses a stage's feature only after a seed update (`scripts/update-seed.sh`).
 | 6 | Lambdas capturing capabilities (7, questions 10, 11) | 5 | 4 |
 | 7 | `bone contracts --authority`, guarantees (8, 9) | 3, 4 | 6 |
 
-1. **Minting in the declaring module** (3.2). Specification: `@capabilities`,
+1. **Minting in the declaring module** (3.2). Built on 2026-12-23, with
+   question 1 (a) of that document: a function that returns a capability
+   without an `authority` clause returns one that derives from nothing.
+   Specification: `@capabilities`,
    `@wrappers`, one clause of `@boundaries`, the guarantees, the codes
    (`BONE-AUTHORITY-002`). Code: one check in `capability_construction` in
    `type_calls.bone`. Host, tools: none. Tests: a new rejected package in
@@ -489,7 +492,7 @@ uses a stage's feature only after a seed update (`scripts/update-seed.sh`).
    `experiments/` and the specification's listings need no change: the
    `restrict` listing that question 5 names builds `ReadOnlyFiles` in its
    own module `files`. A capability built from nothing is usable from a
-   function of its module only once question 1 of that document is settled.
+   function of its module since question 1 (a) of that document is built.
    Size: about 20 lines of compiler, 150 of tests. Risk: low. `compiler/` gains: a wrapper it declares, such as one over its
    output, can be built only in its module, so the manifest line that
    confines the wrapper names every place that can make one.
