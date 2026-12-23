@@ -691,9 +691,10 @@ in module `bone`, named `<Capability>.<operation>`, taking the capability handle
 followed by the operation's arguments and returning its result, all as `i64`
 in the representation above. Only operations that are actually reachable are
 imported, so a pure program has no imports. The host supplies the prelude's
-`Console`, `ErrorConsole`, `Configuration`, `ReadDirectory` and `Directory`
-and nothing else, so a built module's imports are among those listed in
-Module interface.
+`Console`, `ErrorConsole`, `Configuration`, `ReadDirectory`, `Directory` and
+`Authority` and nothing else, so a built module's imports are among those
+listed in Module interface. `Authority.share` is compiled into the module,
+never imported.
 
 Each capability operation that is called gets one dispatch function. An operation with a body
 runs that body as an ordinary call. An interface's operation compares the
@@ -795,8 +796,8 @@ the entry call returns. A handle that is not one the host gave for that
 capability fails with code 5.
 
 `bone build` refuses an entry point that takes any capability other than the
-prelude's `Console`, `ErrorConsole`, `Configuration`, `ReadDirectory` and
-`Directory`. A root, a parameter of `ReadDirectory` or `Directory`, is bound
+prelude's `Console`, `ErrorConsole`, `Configuration`, `ReadDirectory`,
+`Directory` and `Authority`. A root, a parameter of `ReadDirectory` or `Directory`, is bound
 by the parameter's `name` when the module runs (`bone run module.wasm
 --dir=NAME=PATH`).
 
@@ -804,14 +805,17 @@ by the parameter's `name` when the module runs (`bone run module.wasm
 the version: a module that does not take an `ErrorConsole` is exactly what it
 was, and a module that does imports `ErrorConsole.write` like any other
 operation, so a host written before then refuses it when it instantiates the
-module (a missing import) rather than running it differently.
+module (a missing import) rather than running it differently. `Authority`
+was added to version 3 on 2026-12-23 without changing the version: it adds no
+import, and a host passes its handle as for any capability parameter.
 
 ### Calling the entry
 
 The entry export takes one `i64` per capability parameter, in parameter order:
 a handle the host chooses for that capability, which the module passes back
 unchanged as the first argument of every import that operates on it (`bone
-run` uses the parameter's position, counted from 1). Every other parameter is
+run` uses the parameter's position, counted from 1). An `Authority` gets a
+handle too, though no import operates on it. Every other parameter is
 a data parameter: once the call has reset the heap, the module asks for each,
 in parameter order, through `bone:argument`, and the host returns the value in
 the representation of Values, built in the module's memory with `bone_alloc`.
@@ -943,7 +947,7 @@ list(x)     := count x…
   `written` is the type as source writes it (`Map<Text, Int64>`); `name` is a
   named type's own name, without type arguments, and empty otherwise. A
   parameter of kind 11 is a capability parameter (`Console`, `ErrorConsole`,
-  `Configuration`, `ReadDirectory` or `Directory`); every other parameter is a
+  `Configuration`, `ReadDirectory`, `Directory` or `Authority`); every other parameter is a
   data parameter.
 - `file` is one source file of the program: its path and the bytes
   `[start, end]` it occupies in the aggregated source. `source_length` is the

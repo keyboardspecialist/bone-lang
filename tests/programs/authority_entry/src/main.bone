@@ -1,0 +1,26 @@
+module main
+
+use approval.{Approver, appoint, approve}
+
+function report(console: borrow capability Console, approver: borrow capability Approver, cents: Int64) -> ()
+effects { console.write<console> }
+{
+    if approve(approver, cents) {
+        console.write("approved " + to_text(cents) + "\n")
+    } else {
+        console.write("refused " + to_text(cents) + "\n")
+    }
+}
+
+@entry
+public function main(console: capability Console, root: capability Authority, other: capability Authority) -> ()
+effects { console.write<console> }
+{
+    let approver = appoint(root)
+    report(console, approver, 120)
+    let shared = other.share()
+    let second = appoint(shared)
+    report(console, second, 900)
+    let again = appoint(other)
+    report(console, again, 500)
+}

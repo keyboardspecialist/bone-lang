@@ -560,6 +560,13 @@ function interface_of(c: Checker, capability_id: Int64) -> Int64 effects { pure 
 
 /// A capability is an interface when it is built on no source, implements
 /// no interface and none of its operations has a body.
+/// Whether the declaration is the prelude's `Authority`, which no capability
+/// implements and only the entry point and a test receive.
+function prelude_authority(c: Checker, declaration: Int64) -> Bool effects { pure } {
+    return declaration >= 0 && !c.entries[declaration].declared.lambda && in_prelude(c, declaration)
+        && kind_of(c, declaration) == DeclarationKind.capability_ && name_of(c, declaration) == "Authority"
+}
+
 function is_interface(c: Checker, capability_id: Int64) -> Bool effects { pure } {
     if capability_id < 0 || kind_of(c, capability_id) != DeclarationKind.capability_ { return false }
     let capability_item(_, interface, source, operations) = c.entries[capability_id].tree.item else { return false }
@@ -1068,6 +1075,11 @@ function validate_interface(c: inout Checker, item: Int64) -> () effects { pure 
     let interface = interface_of(c, item)
     if interface < 0 { return }
     let capability_item(_, written_interface, _, operations) = c.entries[item].tree.item else { return }
+    if prelude_authority(c, interface) {
+        let some(span) = written_interface else { return }
+        report(inout c, span, "BONE-AUTHORITY-003", "no capability implements Authority; every Authority comes from the entry point or a test")
+        return
+    }
     if !is_interface(c, interface) {
         let some(span) = written_interface else { return }
         report(inout c, span, "BONE-TYPE-023",

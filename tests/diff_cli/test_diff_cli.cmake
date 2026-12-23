@@ -371,6 +371,11 @@ expect_report(boundaries boundaries.txt
 expect_report(boundaries_reordered identical.txt
     "${FIXTURE_DIR}/boundaries/old" "${FIXTURE_DIR}/boundaries/reordered" --no-behavior)
 
+# Authority: a function that takes one takes a capability, so it is not run,
+# and an Authority parameter added is authority added and held; a test that
+# takes one shows it in its source.
+expect_report(authority authority.txt "${FIXTURE_DIR}/authority/old" "${FIXTURE_DIR}/authority/new")
+
 # An added and a removed declaration list all the capabilities they hold, in
 # the new version and in the old one, under the header line; one that holds
 # none has no such line. --no-source keeps the line, as it keeps every facet.

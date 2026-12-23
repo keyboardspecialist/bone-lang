@@ -1,0 +1,4 @@
+PASS "an approver approves" (authority_entry/src/approval.bone)
+PASS "an Authority is shared and kept" (authority_entry/src/approval.bone)
+PASS "a test without a parameter" (authority_entry/src/approval.bone)
+3 tests, 3 passed, 0 failed

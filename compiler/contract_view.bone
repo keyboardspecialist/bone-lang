@@ -264,7 +264,7 @@ function show_named(index: Index, names: Map<Text, List<Int64>>, selection: inou
 
 /// Where the text a declaration shows ends: a test's at its label.
 function shown_end(index: Index, entry: Indexed) -> Int64 effects { pure } {
-    if declaration_of(index, entry).item is test_item(label, _) { return label.end }
+    if declaration_of(index, entry).item is test_item(label, _, _) { return label.end }
     return entry.end
 }
 
@@ -394,7 +394,7 @@ function select(index: Index, selection: inout Selection, request: Request) -> (
 
 /// Whether a declaration is written `public`.
 function is_public(declaration: Declaration) -> Bool effects { pure } {
-    return declaration.visibility == Visibility.exported && !(declaration.item is test_item(_, _))
+    return declaration.visibility == Visibility.exported && !(declaration.item is test_item(_, _, _))
 }
 
 function text_of(bytes: Bytes, start: Int64, end: Int64) -> Text effects { pure } {

@@ -654,6 +654,9 @@ function new_checker(build: Build, resolution: Resolution) -> Checker effects { 
             function_item(declared) => {
                 for parameter in declared.parameters { c.parameters[(source, parameter.name.start)] = parameter }
             }
+            test_item(_, written, _) => {
+                if written is some(parameter) { c.parameters[(source, parameter.name.start)] = parameter }
+            }
             _ => ()
         }
     }
@@ -696,7 +699,16 @@ function declarations(c: inout Checker) -> () effects { pure } {
         }
         match entry.tree.item {
             function_item(declared) => { c.definitions[index] = written_type(inout c, declared.result) }
-            test_item(_, _) => { c.definitions[index] = Ty.boolean }
+            test_item(_, written, _) => {
+                c.definitions[index] = Ty.boolean
+                if written is some(parameter) {
+                    let ty = written_type(inout c, parameter.written)
+                    if capability_declaration(c, ty) is some(granted) && !prelude_authority(c, granted) {
+                        report(inout c, type_span(parameter.written), "BONE-TYPE-044",
+                            "a test takes only capability Authority, not capability " + spell(c, ty, 0))
+                    }
+                }
+            }
             record_item(_, _, fields) => {
                 c.definitions[index] = own_type(c, index)
                 var seen: List<Text> = []
@@ -1050,7 +1062,7 @@ function function_body(c: inout Checker, index: Int64) -> () effects { pure } {
     c.pass += 1
     let entry = c.entries[index]
     let (body_type, test_body, body_at) = match entry.tree.item {
-        test_item(_, body) => (expression_expected(inout c, body, Ty.boolean), true, c_span(c, body))
+        test_item(_, _, body) => (expression_expected(inout c, body, Ty.boolean), true, c_span(c, body))
         _ => {
             let some(body) = function_of(c, index).body else { return }
             let body_type = body_of(inout c, body, c.expected_return)
@@ -1101,7 +1113,7 @@ function function_order(c: Checker) -> List<Int64> effects { pure } {
             let entry = c.entries[node]
             let checked = match entry.tree.item {
                 function_item(declared) => declared.body is some(_)
-                test_item(_, _) => true
+                test_item(_, _, _) => true
                 _ => false
             }
             if checked && !entry.declared.lambda { order += [node] }

@@ -132,6 +132,14 @@ public capability Directory {
     requires { valid_path(path) && path != "" }
 }
 
+/// The program's own authority, for capabilities with no host counterpart.
+public capability Authority {
+    /// Another Authority with the same authority, so one can be given away.
+    function share() -> capability Authority
+    authority { result derives_from Self }
+    effects { pure }
+}
+
 /// The number of characters in text.
 @stable("bone.prelude.length.text")
 @intrinsic("text.length")

@@ -1,0 +1,3 @@
+authority_capability_rejected/rejected.bone:3:20: error[BONE-AUTHORITY-003]: no capability implements Authority; every Authority comes from the entry point or a test
+authority_capability_rejected/rejected.bone:12:41: error[BONE-TYPE-044]: a test takes only capability Authority, not capability Console
+authority_capability_rejected/rejected.bone:14:42: error[BONE-TYPE-044]: a test takes only capability Authority, not capability Directory

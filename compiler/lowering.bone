@@ -267,7 +267,7 @@ function lower_declaration(c: Checker, w: inout Lowering, declaration: Declarati
                 if failure is some(value) { lower_expression(c, inout w, value) }
             }
         }
-        test_item(_, body) => lower_expression(c, inout w, body)
+        test_item(_, _, body) => lower_expression(c, inout w, body)
         _ => ()
     }
 }
@@ -313,7 +313,7 @@ function analyze_ownership(c: inout Checker, rows: Rows) -> List<Located> effect
         if entry.declared.source == c.prelude || !(kind_of(c, index) is function_ | test_) { continue }
         begin_body(inout c, inout o, index, counts)
         if !entry.declared.lambda && kind_of(c, index) == DeclarationKind.test_ {
-            if entry.tree.item is test_item(_, body) { own_expression(c, inout o, body) }
+            if entry.tree.item is test_item(_, _, body) { own_expression(c, inout o, body) }
         } else if function_of(c, index).body is some(body) {
             own_block_value(c, inout o, body)
         }

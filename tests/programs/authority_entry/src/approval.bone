@@ -1,0 +1,33 @@
+module approval
+
+/// Holding one is what approving takes; only this module builds one, and
+/// only from an Authority.
+public capability Approver from root: capability Authority {}
+
+public function appoint(root: borrow capability Authority) -> capability Approver
+authority { result derives_from root }
+effects { pure }
+{
+    return Approver { root = root.share() }
+}
+
+public function approve(approver: borrow capability Approver, cents: Int64) -> Bool effects { pure }
+requires { cents >= 0 }
+ensures { result == (cents <= 500) }
+{
+    return cents <= 500
+}
+
+test "an approver approves" (root: capability Authority) {
+    let approver = appoint(root)
+    approve(approver, 5) && !approve(approver, 501)
+}
+
+test "an Authority is shared and kept" (root: capability Authority) {
+    let given = root.share()
+    let first = appoint(given)
+    let second = appoint(root)
+    approve(first, 1) && approve(second, 2)
+}
+
+test "a test without a parameter" 1 + 1 == 2

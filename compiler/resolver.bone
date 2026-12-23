@@ -256,7 +256,7 @@ effects { pure }
                 Span { start = start - byte_length("implementation"), end = type_span(target).end })
         }
         function_item(declared) => (DeclarationKind.function_, declared.name)
-        test_item(label, _) => (DeclarationKind.test_, label)
+        test_item(label, _, _) => (DeclarationKind.test_, label)
     }
 }
 

@@ -1,0 +1,11 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "default",
+      "command": "check",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

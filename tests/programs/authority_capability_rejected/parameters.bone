@@ -1,0 +1,11 @@
+module parameters
+
+test "borrowed" (root: borrow capability Authority) true
+
+test "inout" (root: inout capability Authority) true
+
+test "two" (root: capability Authority, other: capability Authority) true
+
+test "data" (count: Int64) count == 0
+
+test "without capability" (root: Authority) true

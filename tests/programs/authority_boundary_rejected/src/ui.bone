@@ -1,0 +1,7 @@
+module ui
+
+public function shown(count: Int64) -> Text effects { pure } {
+    return to_text(count)
+}
+
+test "a test outside the boundary" (root: capability Authority) shown(1) == "1"

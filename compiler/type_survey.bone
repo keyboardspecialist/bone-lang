@@ -44,7 +44,7 @@ function survey(c: Checker) -> Survey effects { pure } {
         walk.top = index
         match entry.tree.item {
             function_item(declared) => walk_function(c, inout walk, declared)
-            test_item(_, body) => walk_expression(c, inout walk, body)
+            test_item(_, _, body) => walk_expression(c, inout walk, body)
             type_item(_, _, definition) => {
                 if definition is refined_type(_, predicate, failure) {
                     walk_expression(c, inout walk, predicate)

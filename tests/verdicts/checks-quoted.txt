@@ -45,6 +45,26 @@ clocks.bone:23:17: BONE-RESOLVE-002: unresolved name
 38:21: BONE-RESOLVE-002: unresolved name
 45:17: BONE-RESOLVE-002: unresolved name
 50:28: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_capability_rejected errors
+parameters.bone:3:24: BONE-PARSE-001: a test's parameter is taken by value; found borrow
+parameters.bone:5:21: BONE-PARSE-001: a test's parameter is taken by value; found inout
+parameters.bone:7:39: BONE-PARSE-001: a test takes at most one parameter; found ,
+parameters.bone:9:21: BONE-PARSE-001: a test's parameter has the type capability Authority
+parameters.bone:11:34: BONE-PARSE-001: a test's parameter has the type capability Authority
+@corpus tests/programs/authority_capability_rejected/own_authority.bone errors
+11:1: BONE-TYPE-004: test body type mismatch: expected Bool, found Text
+11:54: BONE-TYPE-044: a test takes only capability Authority, not capability Authority
+@corpus tests/programs/authority_capability_rejected/parameters.bone errors
+3:24: BONE-PARSE-001: a test's parameter is taken by value; found borrow
+5:21: BONE-PARSE-001: a test's parameter is taken by value; found inout
+7:39: BONE-PARSE-001: a test takes at most one parameter; found ,
+9:21: BONE-PARSE-001: a test's parameter has the type capability Authority
+11:34: BONE-PARSE-001: a test's parameter has the type capability Authority
+@corpus tests/programs/authority_capability_rejected/rejected.bone errors
+3:20: BONE-AUTHORITY-003: no capability implements Authority; every Authority comes from the entry point or a test
+12:1: BONE-TYPE-004: test body type mismatch: expected Bool, found Text
+12:41: BONE-TYPE-044: a test takes only capability Authority, not capability Console
+14:42: BONE-TYPE-044: a test takes only capability Authority, not capability Directory
 @ tests/programs/bit_operations errors
 main.bone:20:11: BONE-TYPE-003: while condition must have type Bool
 main.bone:23:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type

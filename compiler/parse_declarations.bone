@@ -21,6 +21,7 @@ use syntax.{
     Type,
     Variant,
     Visibility,
+    type_span,
 }
 
 /// A whole file: `module`, `use` lines, declarations.
@@ -207,11 +208,12 @@ function declaration(p: inout Parser) -> Declaration effects { pure } {
                     "test declarations do not accept annotations or modifiers"))
             }
             let label = need(inout p, Kind.text, "expected a text literal as the test label")
-            Item.test_item(span_of(label), expression(inout p, 0, 1))
+            let parameter = test_parameter(inout p)
+            Item.test_item(span_of(label), parameter, expression(inout p, 0, 1))
         }
         _ => {
             abandon_current(inout p, "BONE-PARSE-003", "expected a declaration")
-            Item.test_item(span_of(current(p)), Expr.error(span_of(current(p))))
+            Item.test_item(span_of(current(p)), Option.none, Expr.error(span_of(current(p))))
         }
     }
     if intrinsic is some(argument) && !p.abandoned && !(item is function_item(_) || k == Kind.type_) {
@@ -225,6 +227,33 @@ function declaration(p: inout Parser) -> Declaration effects { pure } {
         visibility,
         item,
     }
+}
+
+/// A test's parameter, `(name: capability Name)`, when a `(` after the label
+/// is followed by a name and `:`; else the body begins there. A mode, a
+/// second parameter or a type that is not a capability named directly
+/// abandons the parse.
+function test_parameter(p: inout Parser) -> Option<Parameter> effects { pure } {
+    if kind(p) != Kind.left_paren || peek(p, 1) != Kind.identifier || peek(p, 2) != Kind.colon { return Option.none }
+    advance(inout p)
+    let name = span_of(advance(inout p))
+    advance(inout p)
+    if kind(p) is borrow_ | inout_ {
+        abandon_current(inout p, "BONE-PARSE-001", "a test's parameter is taken by value")
+        return Option.none
+    }
+    let written = parse_type(inout p, 0)
+    if p.abandoned { return Option.none }
+    if !direct_capability(written) {
+        abandon(inout p, error_at("BONE-PARSE-001", type_span(written), "a test's parameter has the type capability Authority"))
+        return Option.none
+    }
+    if kind(p) == Kind.comma {
+        abandon_current(inout p, "BONE-PARSE-001", "a test takes at most one parameter")
+        return Option.none
+    }
+    need(inout p, Kind.right_paren, "expected ')' after the test's parameter")
+    return Option.some(Parameter { name, mode = Mode.owned, written })
 }
 
 /// `<T, U: Trait, effects E>` after a declaration's name, or nothing. A

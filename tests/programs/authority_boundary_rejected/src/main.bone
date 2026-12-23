@@ -1,0 +1,10 @@
+module main
+
+use ui.shown
+
+@entry
+public function main(console: capability Console, root: capability Authority) -> ()
+effects { console.write<console> }
+{
+    console.write(shown(1) + "\n")
+}
