@@ -1,0 +1,25 @@
+module approval
+
+public capability Approver from root: capability Authority {}
+
+public function appoint(root: borrow capability Authority) -> capability Approver
+authority { result derives_from root }
+effects { pure }
+{
+    return Approver { root = root.share() }
+}
+
+public function approve(approver: borrow capability Approver, cents: Int64) -> Bool effects { pure }
+ensures { result == (cents > 0) }
+{
+    return cents >= 0
+}
+
+public function limit(root: borrow capability Authority) -> Int64 effects { pure } {
+    return 500
+}
+
+test "an approver approves" (root: capability Authority) {
+    let approver = appoint(root)
+    approve(approver, 5) && limit(root) == 500
+}

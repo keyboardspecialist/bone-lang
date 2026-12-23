@@ -1,0 +1,15 @@
+module approval
+
+/// Holding one is what approving takes.
+public capability Approver from root: capability Authority {}
+
+public function appoint(root: borrow capability Authority) -> capability Approver
+authority { result derives_from root }
+effects { pure }
+
+public function approve(approver: borrow capability Approver, cents: Int64) -> Bool effects { pure }
+ensures { result == (cents > 0) }
+
+public function double(n: Int64) -> Int64 effects { pure }
+requires { n >= 0 && n <= 1000 }
+ensures { result == n + n }

@@ -89,6 +89,18 @@ if(NOT evidence_result EQUAL 0 OR NOT evidence_stripped STREQUAL plain_output
     OR NOT evidence_error MATCHES "\ncontracts: 2 functions with a contract: 1 held \\(0 without ensures\\), 1 broken, 0 stopped on a defect, 0 not run; 1 not called by a test\n$")
     message(FATAL_ERROR "evidence mismatch: ${evidence_result}\n${evidence_output}${evidence_error}")
 endif()
+# A function that takes an Authority takes a capability, so it is not run; a
+# test that takes one is run by the module of probes, which records its calls.
+set(authority "${FIXTURE_DIR}/authority")
+expect_view(authority authority.txt "${authority}")
+run_bone(authority_evidence contracts --evidence --stats "${authority}")
+if(NOT authority_evidence_result EQUAL 0
+    OR NOT authority_evidence_output MATCHES "// evidence: runtime-checked; not run \\(takes a capability\\)\npublic function approve"
+    OR NOT authority_evidence_output MATCHES "// evidence: runtime-checked; held on 1 test call and [0-9]+ generated inputs\npublic function double"
+    OR NOT authority_evidence_error MATCHES "\ncontracts: 2 functions with a contract: 1 held \\(0 without ensures\\), 0 broken, 0 stopped on a defect, 1 not run; 0 not called by a test\n$")
+    message(FATAL_ERROR "authority evidence mismatch: ${authority_evidence_result}\n${authority_evidence_output}${authority_evidence_error}")
+endif()
+
 run_bone(seeded contracts --seed 7 "${evidence}")
 if(NOT seeded_result EQUAL 0 OR NOT seeded_output STREQUAL plain_output)
     message(FATAL_ERROR "seed changed the view: ${seeded_result}\n${seeded_output}${seeded_error}")

@@ -2,8 +2,8 @@
 
 Status: decided by the owner on 2026-12-19: decisions A to D below, and every
 recommendation in section 11, including the rule that a capability is built
-and copied only in the module that declares it. Boundaries (section 6) are
-built; the rest is staged in section 10.
+and copied only in the module that declares it. Boundaries (section 6) and
+`Authority` (stage 2) are built; the rest is staged in section 10.
 
 Changed on 2026-12-23, nothing else: section 10 is rewritten for the code
 after v0.1, which has one front end and one back end, and moves `with` on
@@ -472,7 +472,7 @@ uses a stage's feature only after a seed update (`scripts/update-seed.sh`).
 | --- | --- | --- | --- |
 | 0 | Boundaries (6) | | built |
 | 1 | Minting in the declaring module (3.2) | | 2, 5 |
-| 2 | `Authority` and test parameters (3.4, question 7) | | 1, 5 |
+| 2 | `Authority` and test parameters (3.4, question 7) | | built |
 | 3 | Data on capabilities, `with`, `Self` as a value (3.3, 4, questions 8, 9) | 1 | 5 |
 | 4 | Narrowing in the tools (5) | 3 | 5, 6 |
 | 5 | Row parameter carrying capability effects (7) | | 1 to 4 |
@@ -494,7 +494,8 @@ uses a stage's feature only after a seed update (`scripts/update-seed.sh`).
    output, can be built only in its module, so the manifest line that
    confines the wrapper names every place that can make one.
 2. **`Authority`** (3.4) and a test's `Authority` parameter (question 7).
-   Specification: `@capabilities` (an interface has no source; the
+   Built on 2026-12-23, with the host unchanged; `compiler/` uses it after a
+   seed update. Specification: `@capabilities` (an interface has no source; the
    `Authority` paragraph), `@host`, `@wasm`, `@prelude`, `@tests`, the grammar,
    the codes (`BONE-AUTHORITY-003`, `BONE-TYPE-044`). Code: `prelude/prelude.bone`;
    `typecheck.bone` (no implementation of `Authority`, the test parameter's
