@@ -1,6 +1,6 @@
 module ui
 
-use tools.log.Logger
+use tools.log.{Logger, wrap}
 use vault.Key
 
 /// Holding the wrapper is not holding the Console in it.
@@ -11,7 +11,7 @@ public function show(logger: borrow capability Logger) -> () effects { console.w
 /// Building the wrapper holds Console.
 public function build(console: capability Console) -> capability Logger
 authority { result derives_from console } effects { pure } {
-    return Logger { sink = console }
+    return wrap(console)
 }
 
 /// Outside both confine lines for Key: one error for each.

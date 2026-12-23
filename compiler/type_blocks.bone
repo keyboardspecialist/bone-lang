@@ -113,10 +113,15 @@ effects { pure }
         assignment(_, _, _, _) => assignment_effect(inout c, statement)
         return_statement(span, value) => {
             let value_type = expected_type(inout c, value, c.expected_return)
-            if value_type != Ty.error && expected_authority(c) is some(root) {
-                if origin_at(c, key_of(c, value), true) != Option.some([root]) {
-                    report(inout c, span, "BONE-AUTHORITY-001",
-                        "returned capability does not derive from the declared authority source")
+            if value_type != Ty.error && expected_authority(c) is some(roots) {
+                // A value of another type is a type error, not one of authority.
+                let other = length(roots) == 0 && !assignable(inout c, c.expected_return, value_type, Option.none)
+                if !other && origin_at(c, key_of(c, value), true) != Option.some(roots) {
+                    report(inout c, span, "BONE-AUTHORITY-001", if length(roots) == 0 {
+                        nothing_message()
+                    } else {
+                        "returned capability does not derive from the declared authority source"
+                    })
                 }
             }
             if !assignable(inout c, c.expected_return, value_type, Option.some(c_span(c, value))) {

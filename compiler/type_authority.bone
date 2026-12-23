@@ -104,13 +104,24 @@ function source_root(c: Checker, capability_id: Int64) -> Option<(Int64, Int64)>
     return Option.some((c.entries[capability_id].declared.source, source.name.start))
 }
 
-/// The root the result of the code being checked must derive from.
-function expected_authority(c: Checker) -> Option<(Int64, Int64)> effects { pure } {
+/// Whether a function returns a capability with no `authority` clause, so
+/// that its result derives from nothing.
+function derives_from_nothing(c: Checker, declaration: Int64) -> Bool effects { pure } {
+    if kind_of(c, declaration) != DeclarationKind.function_ || c.entries[declaration].declared.lambda { return false }
+    if any clause in function_of(c, declaration).clauses { clause is authority(_, _) } { return false }
+    return is_capability(c, c.definitions[declaration])
+}
+
+/// The sources the result of the code being checked must have: the root
+/// its authority clause names, or none at all for a function that returns
+/// a capability without one.
+function expected_authority(c: Checker) -> Option<List<(Int64, Int64)>> effects { pure } {
     if c.member >= 0 {
         if !derives_from_self(members_of(c, c.current)[c.member]) { return Option.none }
-        return source_root(c, c.current)
+        return singleton(source_root(c, c.current))
     }
-    return authority_parameter(c, c.current)
+    if derives_from_nothing(c, c.current) { return Option.some([]) }
+    return singleton(authority_parameter(c, c.current))
 }
 
 /// Records the origins of a checked expression.
@@ -145,7 +156,7 @@ effects { pure }
     if !tuple && !(if of_capability { is_capability(c, ty) } else { ty is operation(_, _) }) { return Option.none }
     return match expression {
         old(_, operand) => origin_at(c, key_of(c, operand), of_capability)
-        result(_) => if of_capability && c.in_contract { singleton(expected_authority(c)) } else { Option.none }
+        result(_) => if of_capability && c.in_contract { expected_authority(c) } else { Option.none }
         tuple(_, elements) => {
             var origin: Option<List<(Int64, Int64)>> = Option.none
             for element in elements {
@@ -171,18 +182,22 @@ effects { pure }
                 Option.none
             }
         }
-        call(_, callee, arguments, _) => if of_capability { call_origin(c, callee, arguments) } else { Option.none }
+        call(_, callee, arguments, _) => if of_capability { call_origin(c, callee, arguments, tuple) } else { Option.none }
         record_literal(_, type_name, fields) => {
             if !of_capability { return Option.none }
             let declaration(capability_id) = callee_target(c, type_name) else { return Option.none }
             if kind_of(c, capability_id) != DeclarationKind.capability_ { return Option.none }
-            if capability_source(c, capability_id) is none {
+            // A literal outside the declaring module is reported alone: what
+            // it is built from is not, and its sources are taken as none.
+            let elsewhere = !declaring_module(c, capability_id)
+            let built = if capability_source(c, capability_id) is none {
                 if length(fields) == 0 { Option.some([]) } else { Option.none }
             } else if length(fields) == 0 {
                 Option.none
             } else {
                 origin_at(c, key_of(c, field_value(fields[0])), true)
             }
+            if elsewhere && built is none { Option.some([]) } else { built }
         }
         name(span) => {
             let some(local(id)) = get(c.refs, (c.source, span.start)) else { return Option.none }
@@ -214,11 +229,15 @@ effects { pure }
 }
 
 /// What a call returns derives from the argument given for the callee's
-/// authority parameter, or for an operation from its receiver.
-function call_origin(c: Checker, callee: Expr, arguments: List<Argument>) -> Option<List<(Int64, Int64)>> effects { pure } {
+/// authority parameter, from nothing when the callee returns a capability
+/// without an authority clause, or for an operation from its receiver.
+function call_origin(c: Checker, callee: Expr, arguments: List<Argument>, tuple: Bool) -> Option<List<(Int64, Int64)>>
+effects { pure }
+{
     let callee_key = key_of(c, callee)
     match type_at(c, callee_key) {
         function_value(declaration) => {
+            if !tuple && derives_from_nothing(c, declaration) { return Option.some([]) }
             if authority_parameter(c, declaration) is some((_, start)) {
                 let parameters = function_of(c, declaration).parameters
                 var index = 0
@@ -329,11 +348,18 @@ effects { pure }
 }
 
 /// What a function's or an operation's body produces must derive from
-/// the root its authority clause names.
+/// the root its authority clause names, or from nothing without one.
 function body_authority(c: inout Checker, body: Block, body_type: Ty, at: Span, message: Text) -> () effects { pure } {
-    let some(root) = expected_authority(c) else { return }
+    let some(roots) = expected_authority(c) else { return }
     if body_type is never | error { return }
-    if origin_at(c, (c.source, body.span.start, body.span.end), true) != Option.some([root]) {
-        report(inout c, at, "BONE-AUTHORITY-001", message)
+    if length(roots) == 0 && !assignable(inout c, c.expected_return, body_type, Option.none) { return }
+    if origin_at(c, (c.source, body.span.start, body.span.end), true) != Option.some(roots) {
+        report(inout c, at, "BONE-AUTHORITY-001", if length(roots) == 0 { nothing_message() } else { message })
     }
+}
+
+/// The message for a capability returned without an authority clause that
+/// has sources, or sources that are not known.
+function nothing_message() -> Text effects { pure } {
+    return "a function with no authority clause must return a capability that derives from nothing"
 }

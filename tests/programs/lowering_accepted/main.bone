@@ -108,7 +108,7 @@ function make_some() -> Option<Int64> { return Option.some(1) }
 function make_none() -> Option<Int64> { return Option.none }
 function make_meter() -> Meter { return Meter(1) }
 function make_choice() -> Choice { return Choice.yes(value = 1) }
-function make_wrapper(root: capability Root) -> capability Wrapper
+function make_wrapper(root: capability Root) -> capability Wrapper authority { result derives_from root }
 { return Wrapper { source = root } }
 
 // Copies of data, reads of a capability, loans and joins.
@@ -123,7 +123,7 @@ function unpack(value: Payload) -> Int64
 function repeated(clock: capability Clock) -> Int64 effects { pure }
 { let first = clock.read()
 return clock.read() + first }
-function scope(clock: capability Clock) -> capability Clock
+function scope(clock: capability Clock) -> capability Clock authority { result derives_from clock }
 { let outer = { let inner = clock
 inner }
 return outer }
@@ -146,9 +146,9 @@ function make_holder() -> Holder { return Holder { value = "x" } }
 function inspect_unit(value: borrow Text) -> () {}
 function computed_loan() -> () { inspect_unit(make_holder().value) }
 function terminating_join(flag: Bool, clock: capability Clock) -> capability Clock
-{ if flag { return clock } else { () }
+authority { result derives_from clock } { if flag { return clock } else { () }
 return clock }
-function checked_token(value: capability Token) -> capability Token
+function checked_token(value: capability Token) -> capability Token authority { result derives_from value }
 effects { fails<Text> } { return value }
 function block_result(value: capability Token)
 -> Int64 effects { fails<Text> } { {
@@ -230,9 +230,9 @@ callback(inout pair.left)
 apply_text(set_text, inout pair.right)
 return pair }
 record Tokens { left: capability Token, right: capability Token }
-function terminated_move(flag: Bool, value: Tokens) -> capability Token { if flag {
-return value.left } else { () }
-return value.right }
+function terminated_move(flag: Bool, value: Tokens) -> Int64 { if flag {
+return entry_token(value.left) } else { () }
+return entry_token(value.right) }
 record Both<T> { value: T, other: T }
 record Around<T> { box: Both<T> }
 function generic_copy<T>(input: Around<T>, replacement: T) -> Around<T> {

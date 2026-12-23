@@ -14,7 +14,7 @@
       "program": "branch_move.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "lowering_rejected/branch_move.bone:9:8: error[BONE-OWNERSHIP-001]: 'value' is used after it was moved\n"
+      "stderr": "lowering_rejected/branch_move.bone:9:16: error[BONE-OWNERSHIP-001]: 'value' is used after it was moved\n"
     },
     {
       "name": "field_moves_parent",
@@ -30,7 +30,7 @@
       "program": "field_moves_sibling.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "lowering_rejected/field_moves_sibling.bone:7:8: error[BONE-OWNERSHIP-001]: 'value' is used after it was moved\n"
+      "stderr": "lowering_rejected/field_moves_sibling.bone:7:16: error[BONE-OWNERSHIP-001]: 'value' is used after it was moved\n"
     },
     {
       "name": "guard_move_false",
@@ -62,7 +62,7 @@
       "program": "match_move.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "lowering_rejected/match_move.bone:9:8: error[BONE-OWNERSHIP-001]: 'value' is used after it was moved\n"
+      "stderr": "lowering_rejected/match_move.bone:9:16: error[BONE-OWNERSHIP-001]: 'value' is used after it was moved\n"
     },
     {
       "name": "moved_not_reassigned",
@@ -94,7 +94,7 @@
       "program": "short_move.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "lowering_rejected/short_move.bone:9:8: error[BONE-OWNERSHIP-001]: 'value' is used after it was moved\n"
+      "stderr": "lowering_rejected/short_move.bone:9:16: error[BONE-OWNERSHIP-001]: 'value' is used after it was moved\n"
     },
     {
       "name": "tuple_partial",

@@ -1,7 +1,7 @@
 module reach.main
 
 use money.coins.round
-use reach.shapes.{Clock, Shape, Ticker, Small, Square, bump, double, first, limit}
+use reach.shapes.{Shape, Ticker, Small, Square, bump, clock, double, first, limit}
 
 // The functions of this module are the same in both versions. Those that reach
 // a changed declaration are run and listed when they differ; the others are
@@ -44,7 +44,7 @@ function ticked(ticker: borrow capability Ticker, x: Int64) -> Int64 effects { t
 public function clocked(x: Int64) -> Int64 effects { pure }
 requires { x >= 0 && x <= 1000 }
 {
-    let clock = Clock {}
+    let clock = clock()
     return ticked(clock, x)
 }
 

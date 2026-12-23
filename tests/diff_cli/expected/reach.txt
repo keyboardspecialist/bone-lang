@@ -74,4 +74,4 @@ changed public function reach.shapes::limit (body)
 summary
   public API: 0 added, 0 removed, 1 changed in signature or shape
   honored: 0 functions honor their contracts, 1 breaks one, 10 state no ensures, 2 stop on a defect
-  behavior: 13 functions differ (11 only where the contract is silent), 4 same, 2 not compared
+  behavior: 13 functions differ (11 only where the contract is silent), 4 same, 3 not compared

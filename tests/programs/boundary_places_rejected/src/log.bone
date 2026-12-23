@@ -6,3 +6,8 @@ public capability Logger from sink: capability Console {
         sink.write(text)
     }
 }
+
+public function wrap(console: capability Console) -> capability Logger
+authority { result derives_from console } effects { pure } {
+    return Logger { sink = console }
+}

@@ -1,7 +1,7 @@
 module app
 
-use vault.Disk
-use vault.Plain
+use vault.disk
+use vault.plain
 use vault.keep
 
 /// lib's line for Console does not govern the root package.
@@ -12,12 +12,12 @@ public function launch(console: capability Console) -> () effects { console.writ
 
 /// Disk may not go where Store may.
 function given_as_store() -> Int64 effects { pure } {
-    let disk = Disk {}
+    let disk = disk()
     return keep(disk)
 }
 
 /// No line names Plain, so it may go anywhere as a Store.
 function plain_as_store() -> Int64 effects { pure } {
-    let plain = Plain {}
+    let plain = plain()
     return keep(plain)
 }
