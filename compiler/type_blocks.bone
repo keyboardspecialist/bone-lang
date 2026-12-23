@@ -118,7 +118,7 @@ effects { pure }
                 let other = length(roots) == 0 && !assignable(inout c, c.expected_return, value_type, Option.none)
                 if !other && origin_at(c, key_of(c, value), true) != Option.some(roots) {
                     report(inout c, span, "BONE-AUTHORITY-001", if length(roots) == 0 {
-                        nothing_message()
+                        nothing_message(c)
                     } else {
                         "returned capability does not derive from the declared authority source"
                     })

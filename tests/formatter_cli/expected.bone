@@ -3,3 +3,4 @@ record Box<T> { value: T }
 function identity<T>(value: T) -> T effects { pure } {
     return value
 }
+test "doubled" (1 + 1) == 2

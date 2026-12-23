@@ -219,7 +219,7 @@ function call_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Exp
     // An operation is called through a capability whose authority is known.
     let unknown_authority = operation is some(_) && origin_at(c, key_of(c, callee), false) is none
     if unknown_authority {
-        report(inout c, c_span(c, callee), "BONE-TYPE-015", "capability operation receiver has no known parameter authority")
+        report(inout c, c_span(c, callee), "BONE-TYPE-015", "an operation is called only on a capability whose sources are known")
     }
     if target < 0 && operation is none {
         argument_types(inout c, arguments)
@@ -704,7 +704,7 @@ effects { pure }
         // Only the literal is wrong: its values are checked, and it has the
         // capability's type.
         for field in fields { stray_type(inout c, field_value(field)) }
-        let module_name = module_of(c, c.entries[capability_id].declared.source)
+        let module_name = module_named_from(c, c.source, c.entries[capability_id].declared.source)
         report(inout c, name_at, "BONE-AUTHORITY-002", "capability " + module_name + "::"
             + declared_text(c, capability_id, c.entries[capability_id].declared.span) + " is built only in module "
             + module_name + "; call a function of that module")
@@ -734,7 +734,7 @@ effects { pure }
                 valid = false
             }
             if actual != Ty.error && origin_at(c, key_of(c, value), true) is none {
-                report(inout c, c_span(c, value), "BONE-TYPE-015", "derived capability source has no known root authority")
+                report(inout c, c_span(c, value), "BONE-TYPE-015", "a wrapper is built from a capability whose sources are known")
                 valid = false
             }
         }
@@ -761,6 +761,20 @@ function module_of(c: Checker, source: Int64) -> Text effects { pure } {
     var parts: List<Text> = []
     for span in file.file.module_path { parts += [slice(file.text, span.start, span.end)] }
     return join(parts, ".")
+}
+
+/// The module path of declaring as a use path in the package of from
+/// names it: after the dependency's name for a module of another package
+/// (@packages).
+function module_named_from(c: Checker, from: Int64, declaring: Int64) -> Text effects { pure } {
+    let module_name = module_of(c, declaring)
+    let unit = c.build.sources[declaring].package
+    let from_unit = c.build.sources[from].package
+    if unit == from_unit || unit < 0 || from_unit < 0 || from_unit >= length(c.build.packages) { return module_name }
+    for (name, package) in c.build.packages[from_unit].dependencies {
+        if package == unit { return name + "." + module_name }
+    }
+    return module_name
 }
 
 function update_type(c: inout Checker, expression: Expr) -> Ty effects { pure } {

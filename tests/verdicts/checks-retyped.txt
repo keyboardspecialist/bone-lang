@@ -40,8 +40,8 @@ main.bone:71:24: BONE-TYPE-005: function argument type does not match parameter 
 45:24: BONE-TYPE-005: function argument type does not match parameter type
 47:17: BONE-TYPE-005: function argument type does not match parameter type
 71:24: BONE-TYPE-005: function argument type does not match parameter type
-@ examples/json errors
-main.bone:25:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording examples/json errors
+main.bone:25:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 main.bone:32:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 main.bone:37:13: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 main.bone:43:13: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
@@ -220,10 +220,10 @@ write.bone:89:27: BONE-TYPE-005: function argument type does not match parameter
 75:9: BONE-MATCH-001: a range pattern requires an exact Int64 value
 75:59: BONE-TYPE-005: function argument type does not match parameter type
 89:27: BONE-TYPE-005: function argument type does not match parameter type
-@ examples/ledger errors
+@wording examples/ledger errors
 book.bone:29:26: BONE-TYPE-014: variant payload has the wrong type
 main.bone:13:73: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-main.bone:23:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+main.bone:23:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 main.bone:37:13: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 main.bone:43:13: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 main.bone:49:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
@@ -271,13 +271,13 @@ main.bone:6:12: BONE-TYPE-002: invalid operand types for binary operator
 @ examples/wasm_account/main.bone errors
 5:11: BONE-TYPE-002: invalid operand types for binary operator
 6:12: BONE-TYPE-002: invalid operand types for binary operator
-@follow-on examples/word_count errors
+@wording examples/word_count errors
 count.bone:30:44: BONE-TYPE-002: invalid operand types for binary operator
 count.bone:44:29: BONE-TYPE-013: record field value has the wrong type
 count.bone:49:17: BONE-TYPE-002: invalid operand types for binary operator
 count.bone:56:32: BONE-TYPE-013: record field value has the wrong type
 main.bone:10:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-main.bone:17:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+main.bone:17:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 main.bone:32:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 tests.bone:78:45: BONE-TYPE-013: record field value has the wrong type
 tests.bone:79:75: BONE-TYPE-013: record field value has the wrong type
@@ -328,19 +328,19 @@ main.bone:11:34: BONE-TYPE-005: function argument type does not match parameter 
 main.bone:28:1: BONE-ENTRY-002: a package may declare at most one @entry function
 parenthesized.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
 positive.bone:3:1: BONE-ENTRY-002: a package may declare at most one @entry function
-@ tests/programs/arith_literal_int64_min/below.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/arith_literal_int64_min/below.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 5:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 5:13: BONE-TYPE-029: integer literal is out of range for Int64
 @ tests/programs/arith_literal_int64_min/main.bone errors
 3:34: BONE-TYPE-002: invalid operand types for binary operator
 20:25: BONE-TYPE-024: type constructor argument does not match its representation
-@ tests/programs/arith_literal_int64_min/parenthesized.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/arith_literal_int64_min/parenthesized.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 5:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 5:13: BONE-TYPE-029: integer literal is out of range for Int64
-@ tests/programs/arith_literal_int64_min/positive.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/arith_literal_int64_min/positive.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 5:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 5:12: BONE-TYPE-029: integer literal is out of range for Int64
 @ tests/programs/arith_mul errors
@@ -476,70 +476,6 @@ tuple_unknown.bone:22:10: BONE-RESOLVE-001: duplicate declaration in module
 18:5: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 @ tests/programs/authority_assignment_rejected/tuple_unknown.bone errors
 18:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
-@corpus tests/programs/authority_minting errors
-src/clocks.bone:8:5: BONE-TYPE-023: operation signature does not match the interface's operation
-src/report.bone:7:12: BONE-TYPE-002: invalid operand types for binary operator
-src/report.bone:29:44: BONE-TYPE-005: function argument type does not match parameter type
-src/report.bone:31:30: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-stamps/clocks.bone:6:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@corpus tests/programs/authority_minting/src errors
-report.bone:4:5: BONE-RESOLVE-008: import refers to an unknown module
-report.bone:30:19: BONE-RESOLVE-002: unresolved name
-@corpus tests/programs/authority_minting/src/clocks.bone errors
-8:5: BONE-TYPE-023: operation signature does not match the interface's operation
-@corpus tests/programs/authority_minting/src/report.bone errors
-12:12: BONE-RESOLVE-002: unresolved name
-17:17: BONE-RESOLVE-002: unresolved name
-23:17: BONE-RESOLVE-002: unresolved name
-25:12: BONE-RESOLVE-002: unresolved name
-26:24: BONE-RESOLVE-002: unresolved name
-29:35: BONE-RESOLVE-002: unresolved name
-29:76: BONE-RESOLVE-002: unresolved name
-29:91: BONE-RESOLVE-002: unresolved name
-30:19: BONE-RESOLVE-002: unresolved name
-32:18: BONE-RESOLVE-002: unresolved name
-@corpus tests/programs/authority_minting/stamps errors
-clocks.bone:6:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@corpus tests/programs/authority_minting/stamps/clocks.bone errors
-6:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@corpus tests/programs/authority_minting_rejected errors
-src/clocks.bone:10:5: BONE-TYPE-023: operation signature does not match the interface's operation
-src/clocks.bone:23:17: BONE-AUTHORITY-002: capability clocks::Stamp is built only in module clocks; call a function of that module
-src/clocks.bone:24:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-src/clocks.bone:29:5: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing
-src/clocks.bone:32:1: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing
-src/clocks.bone:39:5: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing
-src/forge.bone:8:18: BONE-AUTHORITY-002: capability clocks::Logger is built only in module clocks; call a function of that module
-src/forge.bone:13:17: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
-src/forge.bone:14:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-src/forge.bone:18:12: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
-src/forge.bone:22:18: BONE-AUTHORITY-002: capability clocks::Logger is built only in module clocks; call a function of that module
-src/forge.bone:22:53: BONE-TYPE-002: invalid operand types for binary operator
-src/forge.bone:27:17: BONE-TYPE-015: an interface cannot be constructed; construct a capability that implements it
-src/forge.bone:32:17: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
-src/forge.bone:38:21: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
-src/forge.bone:45:17: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
-src/forge.bone:50:28: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
-stamps/clocks.bone:5:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@corpus tests/programs/authority_minting_rejected/src errors
-clocks.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
-clocks.bone:23:17: BONE-RESOLVE-002: unresolved name
-@corpus tests/programs/authority_minting_rejected/src/clocks.bone errors
-23:17: BONE-RESOLVE-002: unresolved name
-@corpus tests/programs/authority_minting_rejected/src/forge.bone errors
-8:18: BONE-RESOLVE-002: unresolved name
-13:17: BONE-RESOLVE-002: unresolved name
-18:12: BONE-RESOLVE-002: unresolved name
-22:18: BONE-RESOLVE-002: unresolved name
-27:17: BONE-RESOLVE-002: unresolved name
-32:17: BONE-RESOLVE-002: unresolved name
-38:21: BONE-RESOLVE-002: unresolved name
-45:17: BONE-RESOLVE-002: unresolved name
-50:28: BONE-RESOLVE-002: unresolved name
-@corpus tests/programs/authority_minting_rejected/stamps errors
-clocks.bone:5:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@corpus tests/programs/authority_minting_rejected/stamps/clocks.bone errors
-5:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @corpus tests/programs/authority_boundary_rejected errors
 src/main.bone:9:25: BONE-TYPE-005: function argument type does not match parameter type
 src/ui.bone:4:12: BONE-TYPE-034: no function of this name takes a first argument of type Bool
@@ -602,8 +538,73 @@ main.bone:25:28: BONE-TYPE-005: function argument type does not match parameter 
 19:20: BONE-RESOLVE-002: unresolved name
 22:18: BONE-RESOLVE-002: unresolved name
 24:17: BONE-RESOLVE-002: unresolved name
-@ tests/programs/authority_rejected errors
-main.bone:20:5: BONE-AUTHORITY-001: capability member result does not derive from its source root
+@corpus tests/programs/authority_minting errors
+src/clocks.bone:8:5: BONE-TYPE-023: operation signature does not match the interface's operation
+src/report.bone:7:12: BONE-TYPE-002: invalid operand types for binary operator
+src/report.bone:29:44: BONE-TYPE-005: function argument type does not match parameter type
+src/report.bone:31:30: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+stamps/clocks.bone:6:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+@corpus tests/programs/authority_minting/src errors
+report.bone:4:5: BONE-RESOLVE-008: import refers to an unknown module
+report.bone:30:19: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting/src/clocks.bone errors
+8:5: BONE-TYPE-023: operation signature does not match the interface's operation
+@corpus tests/programs/authority_minting/src/report.bone errors
+12:12: BONE-RESOLVE-002: unresolved name
+17:17: BONE-RESOLVE-002: unresolved name
+23:17: BONE-RESOLVE-002: unresolved name
+25:12: BONE-RESOLVE-002: unresolved name
+26:24: BONE-RESOLVE-002: unresolved name
+29:35: BONE-RESOLVE-002: unresolved name
+29:76: BONE-RESOLVE-002: unresolved name
+29:91: BONE-RESOLVE-002: unresolved name
+30:19: BONE-RESOLVE-002: unresolved name
+32:16: BONE-RESOLVE-002: unresolved name
+34:18: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting/stamps errors
+clocks.bone:6:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+@corpus tests/programs/authority_minting/stamps/clocks.bone errors
+6:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+@module-naming tests/programs/authority_minting_rejected errors
+src/clocks.bone:10:5: BONE-TYPE-023: operation signature does not match the interface's operation
+src/clocks.bone:23:17: BONE-AUTHORITY-002: capability stamps.clocks::Stamp is built only in module stamps.clocks; call a function of that module
+src/clocks.bone:24:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+src/clocks.bone:29:5: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing
+src/clocks.bone:32:1: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing
+src/clocks.bone:39:5: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing
+src/forge.bone:8:18: BONE-AUTHORITY-002: capability clocks::Logger is built only in module clocks; call a function of that module
+src/forge.bone:13:17: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:14:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+src/forge.bone:18:12: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:22:18: BONE-AUTHORITY-002: capability clocks::Logger is built only in module clocks; call a function of that module
+src/forge.bone:22:53: BONE-TYPE-002: invalid operand types for binary operator
+src/forge.bone:27:17: BONE-TYPE-015: an interface cannot be constructed; construct a capability that implements it
+src/forge.bone:32:17: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:38:21: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:45:17: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:50:28: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+stamps/clocks.bone:5:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+@corpus tests/programs/authority_minting_rejected/src errors
+clocks.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
+clocks.bone:23:17: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected/src/clocks.bone errors
+23:17: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected/src/forge.bone errors
+8:18: BONE-RESOLVE-002: unresolved name
+13:17: BONE-RESOLVE-002: unresolved name
+18:12: BONE-RESOLVE-002: unresolved name
+22:18: BONE-RESOLVE-002: unresolved name
+27:17: BONE-RESOLVE-002: unresolved name
+32:17: BONE-RESOLVE-002: unresolved name
+38:21: BONE-RESOLVE-002: unresolved name
+45:17: BONE-RESOLVE-002: unresolved name
+50:28: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected/stamps errors
+clocks.bone:5:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+@corpus tests/programs/authority_minting_rejected/stamps/clocks.bone errors
+5:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+@wording tests/programs/authority_rejected errors
+main.bone:20:5: BONE-AUTHORITY-001: an operation declared derives_from Self must return a capability that derives from its capability's source
 main.bone:26:24: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source
 main.bone:41:20: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source
 main.bone:43:1: BONE-AUTHORITY-001: function result does not derive from the declared authority parameter
@@ -614,11 +615,11 @@ main.bone:70:64: BONE-AUTHORITY-001: an assignment cannot replace a capability w
 main.bone:72:70: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 main.bone:76:5: BONE-AUTHORITY-001: an assignment must give a place a value whose capabilities derive from the same sources as before
 main.bone:77:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-main.bone:80:54: BONE-TYPE-015: capability operation receiver has no known parameter authority
-main.bone:83:17: BONE-TYPE-015: capability operation has no known receiver authority
-main.bone:86:90: BONE-TYPE-015: derived capability source has no known root authority
-@ tests/programs/authority_rejected/main.bone errors
-20:5: BONE-AUTHORITY-001: capability member result does not derive from its source root
+main.bone:80:54: BONE-TYPE-015: an operation is called only on a capability whose sources are known
+main.bone:83:17: BONE-TYPE-015: an operation is taken as a value only on a capability whose sources are known
+main.bone:86:90: BONE-TYPE-015: a wrapper is built from a capability whose sources are known
+@wording tests/programs/authority_rejected/main.bone errors
+20:5: BONE-AUTHORITY-001: an operation declared derives_from Self must return a capability that derives from its capability's source
 26:24: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source
 41:20: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source
 43:1: BONE-AUTHORITY-001: function result does not derive from the declared authority parameter
@@ -629,9 +630,21 @@ main.bone:86:90: BONE-TYPE-015: derived capability source has no known root auth
 72:70: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 76:5: BONE-AUTHORITY-001: an assignment must give a place a value whose capabilities derive from the same sources as before
 77:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-80:54: BONE-TYPE-015: capability operation receiver has no known parameter authority
-83:17: BONE-TYPE-015: capability operation has no known receiver authority
-86:90: BONE-TYPE-015: derived capability source has no known root authority
+80:54: BONE-TYPE-015: an operation is called only on a capability whose sources are known
+83:17: BONE-TYPE-015: an operation is taken as a value only on a capability whose sources are known
+86:90: BONE-TYPE-015: a wrapper is built from a capability whose sources are known
+@corpus tests/programs/authority_results_rejected errors
+main.bone:8:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+main.bone:14:9: BONE-AUTHORITY-001: an operation not declared derives_from Self must return a capability that derives from nothing
+main.bone:17:5: BONE-AUTHORITY-001: an operation not declared derives_from Self must return a capability that derives from nothing
+main.bone:36:12: BONE-TYPE-015: an operation is called only on a capability whose sources are known
+main.bone:41:12: BONE-TYPE-015: an operation is called only on a capability whose sources are known
+@corpus tests/programs/authority_results_rejected/main.bone errors
+8:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+14:9: BONE-AUTHORITY-001: an operation not declared derives_from Self must return a capability that derives from nothing
+17:5: BONE-AUTHORITY-001: an operation not declared derives_from Self must return a capability that derives from nothing
+36:12: BONE-TYPE-015: an operation is called only on a capability whose sources are known
+41:12: BONE-TYPE-015: an operation is called only on a capability whose sources are known
 @ tests/programs/binding_named_as_another_enums_variant errors
 main.bone:27:9: BONE-TYPE-008: match arms must produce the same type
 main.bone:38:60: BONE-TYPE-014: variant payload has the wrong type
@@ -1087,12 +1100,12 @@ main.bone:18:33: BONE-TYPE-005: function argument type does not match parameter 
 6:17: BONE-TYPE-002: invalid operand types for binary operator
 14:32: BONE-TYPE-005: function argument type does not match parameter type
 18:33: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/capability_inputs errors
-main.bone:19:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/capability_inputs errors
+main.bone:19:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 main.bone:44:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 main.bone:46:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/capability_inputs/main.bone errors
-19:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/capability_inputs/main.bone errors
+19:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 44:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 46:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @ tests/programs/capability_interfaces errors
@@ -1139,30 +1152,30 @@ main.bone:55:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 16:5: BONE-TYPE-023: operation signature does not match the interface's operation
 16:57: BONE-TYPE-002: invalid operand types for binary operator
 55:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-@ tests/programs/cli_arguments errors
-arguments.bone:3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/cli_arguments errors
+arguments.bone:3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 arguments.bone:9:13: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 arguments.bone:11:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/cli_arguments/arguments.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/cli_arguments/arguments.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 9:13: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 11:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/cli_arguments_count errors
-arguments_count.bone:3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/cli_arguments_count errors
+arguments_count.bone:3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 arguments_count.bone:5:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/cli_arguments_count/arguments_count.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/cli_arguments_count/arguments_count.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 5:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/cli_compile_failure errors
-compile_failure.bone:3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
-@ tests/programs/cli_compile_failure/compile_failure.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
-@ tests/programs/cli_configuration errors
-configuration.bone:3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/cli_compile_failure errors
+compile_failure.bone:3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
+@wording tests/programs/cli_compile_failure/compile_failure.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
+@wording tests/programs/cli_configuration errors
+configuration.bone:3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 configuration.bone:7:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 configuration.bone:9:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/cli_configuration/configuration.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/cli_configuration/configuration.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 7:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 9:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @ tests/programs/cli_deep_recursion errors
@@ -1177,23 +1190,23 @@ deep_recursion.bone:12:35: BONE-TYPE-005: function argument type does not match 
 4:53: BONE-TYPE-005: function argument type does not match parameter type
 9:18: BONE-TYPE-005: function argument type does not match parameter type
 12:35: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/cli_exit_256 errors
-exit_256.bone:3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/cli_exit_256 errors
+exit_256.bone:3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 exit_256.bone:5:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/cli_exit_256/exit_256.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/cli_exit_256/exit_256.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 5:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/cli_exit_42 errors
-exit_42.bone:3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/cli_exit_42 errors
+exit_42.bone:3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 exit_42.bone:5:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/cli_exit_42/exit_42.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/cli_exit_42/exit_42.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 5:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/cli_exit_negative errors
-exit_negative.bone:3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/cli_exit_negative errors
+exit_negative.bone:3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 exit_negative.bone:5:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/cli_exit_negative/exit_negative.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/cli_exit_negative/exit_negative.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 5:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @ tests/programs/cli_if_statement errors
 if_statement.bone:5:8: BONE-TYPE-002: invalid operand types for binary operator
@@ -1215,11 +1228,11 @@ main.bone:14:34: BONE-TYPE-005: function argument type does not match parameter 
 5:12: BONE-TYPE-002: invalid operand types for binary operator
 8:12: BONE-TYPE-002: invalid operand types for binary operator
 14:34: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/cli_long_loop errors
-long_loop.bone:3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/cli_long_loop errors
+long_loop.bone:3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 long_loop.bone:11:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/cli_long_loop/long_loop.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/cli_long_loop/long_loop.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 11:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @ tests/programs/cli_max_memory errors
 main.bone:12:18: BONE-TYPE-037: the two bounds of a range 'a .. b' have type Int64
@@ -1235,9 +1248,9 @@ main.bone:26:36: BONE-TYPE-005: function argument type does not match parameter 
 no_entry.bone:4:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @ tests/programs/cli_no_entry/no_entry.bone errors
 4:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/cli_package errors
+@wording tests/programs/cli_package errors
 helper.bone:4:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-main.bone:4:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+main.bone:4:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 @ tests/programs/cli_package/helper.bone errors
 4:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @ tests/programs/cli_package/main.bone errors
@@ -1300,12 +1313,12 @@ main.bone:47:19: BONE-TYPE-034: no function of this name takes a first argument 
 9:5: BONE-TYPE-002: invalid operand types for binary operator
 22:17: BONE-TYPE-013: record field value has the wrong type
 47:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-@ tests/programs/conformance_e6 errors
+@wording tests/programs/conformance_e6 errors
 core.bone:12:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 core.bone:48:30: BONE-TYPE-013: record field value has the wrong type
 core.bone:55:16: BONE-TYPE-013: record field value has the wrong type
 core.bone:62:33: BONE-TYPE-013: record field value has the wrong type
-main.bone:32:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+main.bone:32:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 main.bone:47:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 main.bone:60:13: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 main.bone:63:13: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
@@ -1371,12 +1384,12 @@ main.bone:14:29: BONE-TYPE-005: function argument type does not match parameter 
 6:11: BONE-TYPE-002: invalid operand types for binary operator
 9:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 14:29: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/contract_ensures_stops_at_first_false errors
-main.bone:3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/contract_ensures_stops_at_first_false errors
+main.bone:3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 main.bone:6:5: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:8:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/contract_ensures_stops_at_first_false/main.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/contract_ensures_stops_at_first_false/main.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 6:5: BONE-TYPE-002: invalid operand types for binary operator
 8:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @ tests/programs/contract_in_recursion errors
@@ -1971,14 +1984,14 @@ main.bone:11:34: BONE-TYPE-005: function argument type does not match parameter 
 @ tests/programs/entry_parameter_modes_rejected errors
 inout_capability.bone:5:1: BONE-ENTRY-002: a package may declare at most one @entry function
 inout_data.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
-@ tests/programs/entry_parameter_modes_rejected/borrowed_data.bone errors
-5:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/entry_parameter_modes_rejected/borrowed_data.bone errors
+5:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 7:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-@ tests/programs/entry_parameter_modes_rejected/inout_capability.bone errors
-5:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/entry_parameter_modes_rejected/inout_capability.bone errors
+5:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 8:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-@ tests/programs/entry_parameter_modes_rejected/inout_data.bone errors
-6:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/entry_parameter_modes_rejected/inout_data.bone errors
+6:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 8:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 9:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 @follow-on tests/programs/entry_refined_arguments errors
@@ -3536,8 +3549,8 @@ main.bone:12:32: BONE-TYPE-002: invalid operand types for binary operator
 12:32: BONE-TYPE-002: invalid operand types for binary operator
 @ tests/programs/hex_literals ok
 @ tests/programs/hex_literals/main.bone ok
-@corpus tests/programs/independent_errors_rejected errors
-main.bone:11:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/independent_errors_rejected errors
+main.bone:11:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 main.bone:12:37: BONE-TYPE-009: type arguments do not match the type parameters of the type
 main.bone:15:37: BONE-TYPE-009: type arguments do not match the type parameters of the type
 main.bone:16:5: BONE-TYPE-021: trait methods require first parameter 'self: Self'
@@ -3565,8 +3578,8 @@ main.bone:49:73: BONE-TYPE-009: type arguments do not match the type parameters 
 main.bone:51:68: BONE-FAIL-001: this call can fail with Problem: mark it with 'try'
 main.bone:53:70: BONE-FAIL-003: this call's error propagates, but the enclosing function does not declare it: add fails<Problem> to its effects, or recover from it
 main.bone:56:12: BONE-FAIL-005: recover arms are not exhaustive for the error type Problem
-@corpus tests/programs/independent_errors_rejected/main.bone errors
-11:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/independent_errors_rejected/main.bone errors
+11:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 12:37: BONE-TYPE-009: type arguments do not match the type parameters of the type
 15:37: BONE-TYPE-009: type arguments do not match the type parameters of the type
 16:5: BONE-TYPE-021: trait methods require first parameter 'self: Self'
@@ -4441,8 +4454,8 @@ unclosed_literal.bone:6:5: BONE-PARSE-001: expected ',' or ']' after a list elem
 @ tests/programs/list_rejected/empty_without_type.bone errors
 5:14: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
 6:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-@ tests/programs/list_rejected/entry_returns_a_list.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/list_rejected/entry_returns_a_list.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 5:13: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Int64
 @ tests/programs/list_rejected/entry_then_element.bone errors
 5:21: BONE-PARSE-029: expected ':' and a value after the key of a map entry; found ]
@@ -5677,8 +5690,8 @@ pattern_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @en
 28:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 43:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 45:12: BONE-TYPE-002: invalid operand types for binary operator
-@ tests/programs/ownership_rejected/holder_moved.bone errors
-8:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/ownership_rejected/holder_moved.bone errors
+8:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 13:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @ tests/programs/ownership_rejected/inout_and_borrow.bone errors
 10:30: BONE-TYPE-013: record field value has the wrong type
@@ -5714,8 +5727,8 @@ pattern_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @en
 9:11: BONE-TYPE-002: invalid operand types for binary operator
 9:32: BONE-CONTRACT-001: loop decreases expression must have type Int64
 10:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
-@ tests/programs/ownership_rejected/moved_while_borrowed.bone errors
-6:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/ownership_rejected/moved_while_borrowed.bone errors
+6:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 9:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @ tests/programs/ownership_rejected/overlapping_inout.bone errors
 5:78: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
@@ -5728,17 +5741,17 @@ pattern_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @en
 @ tests/programs/ownership_rejected/pattern_as_inout.bone errors
 3:60: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 10:21: BONE-TYPE-005: function argument type does not match parameter type
-@follow-on tests/programs/package_dependencies errors
+@wording tests/programs/package_dependencies errors
 main.bone:22:32: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:22:72: BONE-TYPE-013: record field value has the wrong type
 ledger/book.bone:10:31: BONE-TYPE-013: record field value has the wrong type
-ledger/book.bone:23:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+ledger/book.bone:23:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 ledger/book.bone:25:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 money/coin.bone:9:28: BONE-TYPE-002: invalid operand types for binary operator
 money/coin.bone:18:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-@follow-on tests/programs/package_dependencies/ledger errors
+@wording tests/programs/package_dependencies/ledger errors
 book.bone:10:31: BONE-TYPE-013: record field value has the wrong type
-book.bone:23:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+book.bone:23:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 book.bone:25:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 ../money/coin.bone:9:28: BONE-TYPE-002: invalid operand types for binary operator
 ../money/coin.bone:18:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
@@ -6564,8 +6577,8 @@ search_limit.bone:57:1: BONE-ENTRY-002: a package may declare at most one @entry
 separate_cycles.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
 trait_clauses.bone:33:1: BONE-ENTRY-002: a package may declare at most one @entry function
 uncalled_methods.bone:61:1: BONE-ENTRY-002: a package may declare at most one @entry function
-@ tests/programs/recursion_graph_rejected/contract_calls_back.bone errors
-5:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/recursion_graph_rejected/contract_calls_back.bone errors
+5:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 7:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @ tests/programs/recursion_graph_rejected/function_values.bone errors
 6:14: BONE-TYPE-005: function argument type does not match parameter type
@@ -6589,8 +6602,8 @@ uncalled_methods.bone:61:1: BONE-ENTRY-002: a package may declare at most one @e
 @ tests/programs/recursion_graph_rejected/search_limit.bone errors
 14:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 54:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-@ tests/programs/recursion_graph_rejected/separate_cycles.bone errors
-6:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/recursion_graph_rejected/separate_cycles.bone errors
+6:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 8:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @ tests/programs/recursion_graph_rejected/trait_clauses.bone errors
 8:25: BONE-TYPE-002: invalid operand types for binary operator
@@ -7068,10 +7081,10 @@ parse_errors.bone:20:12: BONE-PARSE-019: a capability's operations either all ha
 9:59: BONE-PARSE-019: an operation of a capability that implements an interface cannot declare requires; state the precondition on the interface's operation; found requires
 17:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
 20:12: BONE-PARSE-019: a capability's operations either all have bodies or none has one; found identifier
-@ tests/programs/session_capability_interfaces/type_errors.bone errors
+@wording tests/programs/session_capability_interfaces/type_errors.bone errors
 9:12: BONE-TYPE-023: capability is missing an operation of the interface it implements
 18:5: BONE-TYPE-023: operation signature does not match the interface's operation
-20:19: BONE-TYPE-023: a capability implements an interface: a capability whose operations have no bodies
+20:19: BONE-TYPE-023: a capability implements an interface: a capability that has no source, implements no interface and whose operations have no bodies
 25:63: BONE-TYPE-015: an interface cannot be constructed; construct a capability that implements it
 @ tests/programs/session_capability_interfaces/unresolved_interface.bone errors
 9:19: BONE-RESOLVE-007: unresolved capability interface
@@ -7149,8 +7162,8 @@ parse_errors.bone:10:1: BONE-PARSE-012: an expression-valued 'if' requires an 'e
 @ tests/programs/session_front_end_regressions/accepted.bone ok
 @ tests/programs/session_front_end_regressions/dropped_value.bone errors
 5:8: BONE-TYPE-002: invalid operand types for binary operator
-@ tests/programs/session_front_end_regressions/entry_borrowed_data.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/session_front_end_regressions/entry_borrowed_data.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 @ tests/programs/session_front_end_regressions/entry_parameters.bone ok
 @ tests/programs/session_front_end_regressions/loop_measures.bone errors
 5:11: BONE-TYPE-002: invalid operand types for binary operator
@@ -7327,8 +7340,8 @@ truncated.bone:2:9: BONE-PARSE-001: expected a function name; found end of file
 5:1: BONE-ENTRY-002: a package may declare at most one @entry function
 6:1: BONE-ENTRY-001: @entry requires a public nongeneric function with a body and an explicit closed effects clause
 7:1: BONE-ENTRY-001: @entry requires a public nongeneric function with a body and an explicit closed effects clause
-@ tests/programs/session_rejections/entry_function_parameter.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/session_rejections/entry_function_parameter.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 @ tests/programs/session_rejections/missing_module.bone errors
 1:1: BONE-PARSE-004: a Bone source file must begin with a module declaration; found record
 @ tests/programs/session_rejections/ownership_error.bone errors
@@ -7965,17 +7978,17 @@ main.bone:44:81: BONE-TYPE-013: record field value has the wrong type
 18:17: BONE-TYPE-002: invalid operand types for binary operator
 44:49: BONE-TYPE-013: record field value has the wrong type
 44:81: BONE-TYPE-013: record field value has the wrong type
-@ tests/programs/test_declarations_none errors
-main.bone:3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/test_declarations_none errors
+main.bone:3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 main.bone:5:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/test_declarations_none/main.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/test_declarations_none/main.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 5:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/test_declarations_package errors
+@wording tests/programs/test_declarations_package errors
 helper.bone:4:12: BONE-TYPE-002: invalid operand types for binary operator
 helper.bone:7:27: BONE-TYPE-005: function argument type does not match parameter type
 helper.bone:9:30: BONE-TYPE-005: function argument type does not match parameter type
-main.bone:5:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+main.bone:5:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 main.bone:7:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 main.bone:7:19: BONE-TYPE-005: function argument type does not match parameter type
 main.bone:10:27: BONE-TYPE-005: function argument type does not match parameter type
@@ -8120,11 +8133,11 @@ main.bone:26:12: BONE-TYPE-002: invalid operand types for binary operator
 11:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 13:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 26:12: BONE-TYPE-002: invalid operand types for binary operator
-@ tests/programs/text_escapes_joined errors
-main.bone:3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/text_escapes_joined errors
+main.bone:3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 main.bone:19:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/text_escapes_joined/main.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/text_escapes_joined/main.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 19:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @ tests/programs/text_find errors
 main.bone:5:25: BONE-TYPE-034: no function of this name takes a first argument of type Bool
@@ -8351,17 +8364,17 @@ main.bone:22:29: BONE-TYPE-005: function argument type does not match parameter 
 main.bone:14:8: BONE-TYPE-002: invalid operand types for binary operator
 @ tests/programs/text_split_join/main.bone errors
 14:8: BONE-TYPE-002: invalid operand types for binary operator
-@ tests/programs/text_to_int errors
-main.bone:11:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/text_to_int errors
+main.bone:11:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 main.bone:30:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/text_to_int/main.bone errors
-11:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/text_to_int/main.bone errors
+11:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 30:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/text_to_int_beside_lambda errors
-main.bone:6:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/text_to_int_beside_lambda errors
+main.bone:6:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 main.bone:16:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@ tests/programs/text_to_int_beside_lambda/main.bone errors
-6:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/text_to_int_beside_lambda/main.bone errors
+6:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 16:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @ tests/programs/text_trim_replace errors
 main.bone:6:8: BONE-TYPE-002: invalid operand types for binary operator

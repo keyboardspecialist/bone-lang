@@ -1,4 +1,4 @@
-authority_rejected/main.bone:20:5: error[BONE-AUTHORITY-001]: capability member result does not derive from its source root
+authority_rejected/main.bone:20:5: error[BONE-AUTHORITY-001]: an operation declared derives_from Self must return a capability that derives from its capability's source
 authority_rejected/main.bone:26:24: error[BONE-AUTHORITY-001]: returned capability does not derive from the declared authority source
 authority_rejected/main.bone:41:20: error[BONE-AUTHORITY-001]: returned capability does not derive from the declared authority source
 authority_rejected/main.bone:43:1: error[BONE-AUTHORITY-001]: function result does not derive from the declared authority parameter
@@ -8,6 +8,6 @@ authority_rejected/main.bone:63:1: error[BONE-AUTHORITY-001]: function result do
 authority_rejected/main.bone:70:64: error[BONE-AUTHORITY-001]: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
 authority_rejected/main.bone:72:70: error[BONE-AUTHORITY-001]: a field or tuple element that holds a capability or a bound operation cannot be assigned
 authority_rejected/main.bone:76:5: error[BONE-AUTHORITY-001]: an assignment must give a place a value whose capabilities derive from the same sources as before
-authority_rejected/main.bone:80:54: error[BONE-TYPE-015]: capability operation receiver has no known parameter authority
-authority_rejected/main.bone:83:17: error[BONE-TYPE-015]: capability operation has no known receiver authority
-authority_rejected/main.bone:86:90: error[BONE-TYPE-015]: derived capability source has no known root authority
+authority_rejected/main.bone:80:54: error[BONE-TYPE-015]: an operation is called only on a capability whose sources are known
+authority_rejected/main.bone:83:17: error[BONE-TYPE-015]: an operation is taken as a value only on a capability whose sources are known
+authority_rejected/main.bone:86:90: error[BONE-TYPE-015]: a wrapper is built from a capability whose sources are known

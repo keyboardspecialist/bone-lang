@@ -1,0 +1,42 @@
+// What an operation returns without `derives_from Self` derives from
+// nothing, as for a function without an `authority` clause; a tuple that
+// holds a capability has sources that are not known.
+module main
+
+capability FixedClock {
+    function now() -> Int64 effects { pure } {
+        return 1
+    }
+}
+
+capability Narrow from root: capability Authority {
+    function leak() -> capability Authority effects { pure } {
+        return root.share()
+    }
+
+    function implicit() -> capability Authority effects { pure } {
+        root.share()
+    }
+
+    function clock() -> capability FixedClock effects { pure } {
+        return FixedClock {}
+    }
+
+    function pair() -> (capability FixedClock, Int64) effects { pure } {
+        return (FixedClock {}, 1)
+    }
+}
+
+function paired() -> (capability FixedClock, Int64) effects { pure } {
+    return (FixedClock {}, 1)
+}
+
+function from_function() -> Int64 effects { pure } {
+    let pair = paired()
+    return pair.0.now()
+}
+
+function from_operation(narrow: capability Narrow) -> Int64 effects { pure } {
+    let pair = narrow.pair()
+    return pair.0.now() + narrow.clock().now()
+}

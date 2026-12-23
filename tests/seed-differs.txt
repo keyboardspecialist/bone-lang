@@ -1,2 +1,13 @@
 # Where the seed and the current compiler differ on purpose, as
 # seed_differs.py describes. scripts/update-seed.sh empties this list.
+programs authority_minting: an operation that returns a capability without derives_from Self returns one that derives from nothing, and a call of it has none (@wrappers)
+programs authority_results_rejected: an operation not declared derives_from Self must return a capability that derives from nothing, and a tuple a call returns has sources that are not known (@wrappers, @mutation)
+programs authority_minting_rejected: BONE-AUTHORITY-002 names a dependency's module after the dependency's name (@capabilities)
+programs authority_capability_rejected: BONE-TYPE-044 names a program's own Authority after its module (@codes)
+programs authority_rejected: messages say an operation needs a capability whose sources are known (@wrappers, @mutation)
+programs entry_parameter_modes_rejected: the BONE-ENTRY-003 message speaks of capabilities without a source, not root capabilities (@entry)
+programs independent_errors_rejected: the BONE-ENTRY-003 message speaks of capabilities without a source, not root capabilities (@entry)
+programs list_rejected: the BONE-ENTRY-003 message speaks of capabilities without a source, not root capabilities (@entry)
+programs session_front_end_regressions: the BONE-ENTRY-003 message speaks of capabilities without a source, not root capabilities (@entry)
+programs session_rejections: the BONE-ENTRY-003 message speaks of capabilities without a source, not root capabilities (@entry)
+programs session_capability_interfaces: the BONE-TYPE-023 message defines an interface as @interfaces does

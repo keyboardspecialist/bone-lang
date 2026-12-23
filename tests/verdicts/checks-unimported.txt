@@ -237,6 +237,27 @@ tests.bone:92:29: BONE-RESOLVE-002: unresolved name
 89:19: BONE-RESOLVE-002: unresolved name
 92:12: BONE-RESOLVE-002: unresolved name
 92:29: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_boundary_rejected errors
+src/main.bone:8:19: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_boundary_rejected/src errors
+main.bone:8:19: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_boundary_rejected/src/main.bone errors
+8:19: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_entry errors
+src/main.bone:7:8: BONE-RESOLVE-002: unresolved name
+src/main.bone:18:20: BONE-RESOLVE-002: unresolved name
+src/main.bone:21:18: BONE-RESOLVE-002: unresolved name
+src/main.bone:23:17: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_entry/src errors
+main.bone:7:8: BONE-RESOLVE-002: unresolved name
+main.bone:18:20: BONE-RESOLVE-002: unresolved name
+main.bone:21:18: BONE-RESOLVE-002: unresolved name
+main.bone:23:17: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_entry/src/main.bone errors
+7:8: BONE-RESOLVE-002: unresolved name
+18:20: BONE-RESOLVE-002: unresolved name
+21:18: BONE-RESOLVE-002: unresolved name
+23:17: BONE-RESOLVE-002: unresolved name
 @corpus tests/programs/authority_minting errors
 src/report.bone:11:12: BONE-RESOLVE-002: unresolved name
 src/report.bone:16:17: BONE-RESOLVE-002: unresolved name
@@ -246,7 +267,8 @@ src/report.bone:25:24: BONE-RESOLVE-002: unresolved name
 src/report.bone:28:35: BONE-RESOLVE-002: unresolved name
 src/report.bone:28:76: BONE-RESOLVE-002: unresolved name
 src/report.bone:28:91: BONE-RESOLVE-002: unresolved name
-src/report.bone:31:18: BONE-RESOLVE-002: unresolved name
+src/report.bone:31:16: BONE-RESOLVE-002: unresolved name
+src/report.bone:33:18: BONE-RESOLVE-002: unresolved name
 @corpus tests/programs/authority_minting/src errors
 report.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
 report.bone:11:12: BONE-RESOLVE-002: unresolved name
@@ -258,7 +280,8 @@ report.bone:28:35: BONE-RESOLVE-002: unresolved name
 report.bone:28:76: BONE-RESOLVE-002: unresolved name
 report.bone:28:91: BONE-RESOLVE-002: unresolved name
 report.bone:29:19: BONE-RESOLVE-002: unresolved name
-report.bone:31:18: BONE-RESOLVE-002: unresolved name
+report.bone:31:16: BONE-RESOLVE-002: unresolved name
+report.bone:33:18: BONE-RESOLVE-002: unresolved name
 @corpus tests/programs/authority_minting/src/report.bone errors
 11:12: BONE-RESOLVE-002: unresolved name
 16:17: BONE-RESOLVE-002: unresolved name
@@ -269,7 +292,8 @@ report.bone:31:18: BONE-RESOLVE-002: unresolved name
 28:76: BONE-RESOLVE-002: unresolved name
 28:91: BONE-RESOLVE-002: unresolved name
 29:19: BONE-RESOLVE-002: unresolved name
-31:18: BONE-RESOLVE-002: unresolved name
+31:16: BONE-RESOLVE-002: unresolved name
+33:18: BONE-RESOLVE-002: unresolved name
 @corpus tests/programs/authority_minting_rejected errors
 src/clocks.bone:22:17: BONE-RESOLVE-002: unresolved name
 src/forge.bone:7:18: BONE-RESOLVE-002: unresolved name
@@ -308,27 +332,6 @@ forge.bone:49:28: BONE-RESOLVE-002: unresolved name
 37:21: BONE-RESOLVE-002: unresolved name
 44:17: BONE-RESOLVE-002: unresolved name
 49:28: BONE-RESOLVE-002: unresolved name
-@corpus tests/programs/authority_boundary_rejected errors
-src/main.bone:8:19: BONE-RESOLVE-002: unresolved name
-@corpus tests/programs/authority_boundary_rejected/src errors
-main.bone:8:19: BONE-RESOLVE-002: unresolved name
-@corpus tests/programs/authority_boundary_rejected/src/main.bone errors
-8:19: BONE-RESOLVE-002: unresolved name
-@corpus tests/programs/authority_entry errors
-src/main.bone:7:8: BONE-RESOLVE-002: unresolved name
-src/main.bone:18:20: BONE-RESOLVE-002: unresolved name
-src/main.bone:21:18: BONE-RESOLVE-002: unresolved name
-src/main.bone:23:17: BONE-RESOLVE-002: unresolved name
-@corpus tests/programs/authority_entry/src errors
-main.bone:7:8: BONE-RESOLVE-002: unresolved name
-main.bone:18:20: BONE-RESOLVE-002: unresolved name
-main.bone:21:18: BONE-RESOLVE-002: unresolved name
-main.bone:23:17: BONE-RESOLVE-002: unresolved name
-@corpus tests/programs/authority_entry/src/main.bone errors
-7:8: BONE-RESOLVE-002: unresolved name
-18:20: BONE-RESOLVE-002: unresolved name
-21:18: BONE-RESOLVE-002: unresolved name
-23:17: BONE-RESOLVE-002: unresolved name
 @ tests/programs/boundary_allowed errors
 src/app.bone:14:5: BONE-RESOLVE-002: unresolved name
 src/app.bone:16:5: BONE-RESOLVE-002: unresolved name

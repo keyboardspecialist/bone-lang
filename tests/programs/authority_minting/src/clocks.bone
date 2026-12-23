@@ -51,3 +51,15 @@ requires { at < FixedClock {}.now() }
 }
 
 test "a fixed clock is built in its module" FixedClock {}.now() == 1_700_000_000
+
+/// An operation that returns a capability without `derives_from Self`
+/// returns one that derives from nothing, as a function does.
+public capability Factory {
+    function clock() -> capability FixedClock effects { pure } {
+        return FixedClock {}
+    }
+}
+
+public function factory() -> capability Factory effects { pure } {
+    return Factory {}
+}

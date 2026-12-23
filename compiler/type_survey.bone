@@ -330,7 +330,7 @@ function after_bodies(c: inout Checker) -> () effects { pure } {
         if type_at(c, key) is method(_, _) {
             report(inout c, Span { start, end }, "BONE-TYPE-021", "trait methods can only be used as immediate dot calls")
         } else if origin_at(c, key, false) is none {
-            report(inout c, Span { start, end }, "BONE-TYPE-015", "capability operation has no known receiver authority")
+            report(inout c, Span { start, end }, "BONE-TYPE-015", "an operation is taken as a value only on a capability whose sources are known")
         }
     }
     for (source, start, end) in sort_by(unapplied, before) {

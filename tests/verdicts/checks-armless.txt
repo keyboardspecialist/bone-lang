@@ -72,8 +72,8 @@ tests.bone:11:12: BONE-MATCH-001: match expression is not exhaustive: a literal 
 89:19: BONE-RESOLVE-002: unresolved name
 92:12: BONE-RESOLVE-002: unresolved name
 92:29: BONE-RESOLVE-002: unresolved name
-@ tests/programs/authority_rejected errors
-main.bone:20:5: BONE-AUTHORITY-001: capability member result does not derive from its source root
+@wording tests/programs/authority_rejected errors
+main.bone:20:5: BONE-AUTHORITY-001: an operation declared derives_from Self must return a capability that derives from its capability's source
 main.bone:26:24: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source
 main.bone:41:20: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source
 main.bone:43:1: BONE-AUTHORITY-001: function result does not derive from the declared authority parameter
@@ -83,11 +83,11 @@ main.bone:62:1: BONE-AUTHORITY-001: function result does not derive from the dec
 main.bone:69:64: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
 main.bone:71:70: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 main.bone:75:5: BONE-AUTHORITY-001: an assignment must give a place a value whose capabilities derive from the same sources as before
-main.bone:79:54: BONE-TYPE-015: capability operation receiver has no known parameter authority
-main.bone:82:17: BONE-TYPE-015: capability operation has no known receiver authority
-main.bone:85:90: BONE-TYPE-015: derived capability source has no known root authority
-@ tests/programs/authority_rejected/main.bone errors
-20:5: BONE-AUTHORITY-001: capability member result does not derive from its source root
+main.bone:79:54: BONE-TYPE-015: an operation is called only on a capability whose sources are known
+main.bone:82:17: BONE-TYPE-015: an operation is taken as a value only on a capability whose sources are known
+main.bone:85:90: BONE-TYPE-015: a wrapper is built from a capability whose sources are known
+@wording tests/programs/authority_rejected/main.bone errors
+20:5: BONE-AUTHORITY-001: an operation declared derives_from Self must return a capability that derives from its capability's source
 26:24: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source
 41:20: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source
 43:1: BONE-AUTHORITY-001: function result does not derive from the declared authority parameter
@@ -97,9 +97,9 @@ main.bone:85:90: BONE-TYPE-015: derived capability source has no known root auth
 69:64: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
 71:70: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 75:5: BONE-AUTHORITY-001: an assignment must give a place a value whose capabilities derive from the same sources as before
-79:54: BONE-TYPE-015: capability operation receiver has no known parameter authority
-82:17: BONE-TYPE-015: capability operation has no known receiver authority
-85:90: BONE-TYPE-015: derived capability source has no known root authority
+79:54: BONE-TYPE-015: an operation is called only on a capability whose sources are known
+82:17: BONE-TYPE-015: an operation is taken as a value only on a capability whose sources are known
+85:90: BONE-TYPE-015: a wrapper is built from a capability whose sources are known
 @ tests/programs/binding_named_as_another_enums_variant errors
 main.bone:16:12: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/binding_named_as_another_enums_variant/main.bone errors

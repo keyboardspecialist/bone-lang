@@ -1,4 +1,4 @@
-independent_errors_rejected/main.bone:11:1: error[BONE-ENTRY-003]: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+independent_errors_rejected/main.bone:11:1: error[BONE-ENTRY-003]: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 independent_errors_rejected/main.bone:12:37: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
 independent_errors_rejected/main.bone:15:37: error[BONE-TYPE-009]: type arguments do not match the type parameters of the type
 independent_errors_rejected/main.bone:16:5: error[BONE-TYPE-021]: trait methods require first parameter 'self: Self'

@@ -20,7 +20,7 @@
       "program": "own_authority.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "authority_capability_rejected/own_authority.bone:11:54: error[BONE-TYPE-044]: a test takes only capability Authority, not capability Authority\n"
+      "stderr": "authority_capability_rejected/own_authority.bone:11:54: error[BONE-TYPE-044]: a test takes only capability Authority, not capability own_authority::Authority\n"
     },
     {
       "name": "own_authority_not_supplied",

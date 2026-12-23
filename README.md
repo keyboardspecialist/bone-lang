@@ -79,10 +79,10 @@ takes one program argument, given after `--`, as a value of its type
   `inout counter.bump()` for a method whose receiver is `inout`. There are no
   reference values, lifetimes or destructors.
 - **Effects and capabilities** — effects are inferred locally and declared on
-  public functions; imports grant names, never authority. A capability whose
-  operations have no bodies is an interface, and `capability FixedClock: Clock
-  { … }` implements it in Bone, so a test substitutes behavior by passing a
-  different capability.
+  public functions; imports grant names, never authority. A capability that
+  has no source, implements no interface and whose operations have no bodies
+  is an interface, and `capability FixedClock: Clock { … }` implements it in
+  Bone, so a test substitutes behavior by passing a different capability.
 - **Failure as an effect** — a function declares `fails<E>`, raises with
   `fail`, and callers mark the call with `try` and may `recover`, by error
   pattern, by binding a whole error (`other: AccountError`), or with an arm
