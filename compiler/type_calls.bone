@@ -704,7 +704,7 @@ effects { pure }
         // Only the literal is wrong: its values are checked, and it has the
         // capability's type.
         for field in fields { stray_type(inout c, field_value(field)) }
-        let module_name = module_of(c, c.entries[capability_id].declared.source)
+        let module_name = module_named_from(c, c.source, c.entries[capability_id].declared.source)
         report(inout c, name_at, "BONE-AUTHORITY-002", "capability " + module_name + "::"
             + declared_text(c, capability_id, c.entries[capability_id].declared.span) + " is built only in module "
             + module_name + "; call a function of that module")
@@ -761,6 +761,20 @@ function module_of(c: Checker, source: Int64) -> Text effects { pure } {
     var parts: List<Text> = []
     for span in file.file.module_path { parts += [slice(file.text, span.start, span.end)] }
     return join(parts, ".")
+}
+
+/// The module path of declaring as a use path in the package of from
+/// names it: after the dependency's name for a module of another package
+/// (@packages).
+function module_named_from(c: Checker, from: Int64, declaring: Int64) -> Text effects { pure } {
+    let module_name = module_of(c, declaring)
+    let unit = c.build.sources[declaring].package
+    let from_unit = c.build.sources[from].package
+    if unit == from_unit || unit < 0 || from_unit < 0 || from_unit >= length(c.build.packages) { return module_name }
+    for (name, package) in c.build.packages[from_unit].dependencies {
+        if package == unit { return name + "." + module_name }
+    }
+    return module_name
 }
 
 function update_type(c: inout Checker, expression: Expr) -> Ty effects { pure } {

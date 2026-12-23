@@ -564,9 +564,9 @@ report.bone:30:19: BONE-RESOLVE-002: unresolved name
 clocks.bone:6:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @corpus tests/programs/authority_minting/stamps/clocks.bone errors
 6:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@corpus tests/programs/authority_minting_rejected errors
+@module-naming tests/programs/authority_minting_rejected errors
 src/clocks.bone:10:5: BONE-TYPE-023: operation signature does not match the interface's operation
-src/clocks.bone:23:17: BONE-AUTHORITY-002: capability clocks::Stamp is built only in module clocks; call a function of that module
+src/clocks.bone:23:17: BONE-AUTHORITY-002: capability stamps.clocks::Stamp is built only in module stamps.clocks; call a function of that module
 src/clocks.bone:24:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 src/clocks.bone:29:5: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing
 src/clocks.bone:32:1: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing

@@ -7,3 +7,5 @@ programs list_rejected: the BONE-ENTRY-003 message speaks of capabilities withou
 programs session_front_end_regressions: the BONE-ENTRY-003 message speaks of capabilities without a source, not root capabilities (@entry)
 programs session_rejections: the BONE-ENTRY-003 message speaks of capabilities without a source, not root capabilities (@entry)
 programs session_capability_interfaces: the BONE-TYPE-023 message defines an interface as @interfaces does
+programs authority_minting_rejected: BONE-AUTHORITY-002 names a dependency's module after the dependency's name (@capabilities)
+programs authority_capability_rejected: BONE-TYPE-044 names a program's own Authority after its module (@codes)

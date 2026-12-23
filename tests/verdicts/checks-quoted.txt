@@ -23,9 +23,9 @@ parameters.bone:5:21: BONE-PARSE-001: a test's parameter is taken by value; foun
 parameters.bone:7:39: BONE-PARSE-001: a test takes at most one parameter; found ,
 parameters.bone:9:21: BONE-PARSE-001: a test's parameter has the type capability Authority
 parameters.bone:11:34: BONE-PARSE-001: a test's parameter has the type capability Authority
-@corpus tests/programs/authority_capability_rejected/own_authority.bone errors
+@module-naming tests/programs/authority_capability_rejected/own_authority.bone errors
 11:1: BONE-TYPE-004: test body type mismatch: expected Bool, found Text
-11:54: BONE-TYPE-044: a test takes only capability Authority, not capability Authority
+11:54: BONE-TYPE-044: a test takes only capability Authority, not capability own_authority::Authority
 @corpus tests/programs/authority_capability_rejected/parameters.bone errors
 3:24: BONE-PARSE-001: a test's parameter is taken by value; found borrow
 5:21: BONE-PARSE-001: a test's parameter is taken by value; found inout
@@ -37,8 +37,8 @@ parameters.bone:11:34: BONE-PARSE-001: a test's parameter has the type capabilit
 12:1: BONE-TYPE-004: test body type mismatch: expected Bool, found Text
 12:41: BONE-TYPE-044: a test takes only capability Authority, not capability Console
 14:42: BONE-TYPE-044: a test takes only capability Authority, not capability Directory
-@corpus tests/programs/authority_minting_rejected errors
-src/clocks.bone:23:17: BONE-AUTHORITY-002: capability clocks::Stamp is built only in module clocks; call a function of that module
+@module-naming tests/programs/authority_minting_rejected errors
+src/clocks.bone:23:17: BONE-AUTHORITY-002: capability stamps.clocks::Stamp is built only in module stamps.clocks; call a function of that module
 src/clocks.bone:29:5: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing
 src/clocks.bone:32:1: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing
 src/clocks.bone:39:5: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing

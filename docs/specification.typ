@@ -1413,6 +1413,8 @@ function stamp_fixed() -> Int64 effects { pure } {
 report.bone:6:17: error[BONE-AUTHORITY-002]: capability clocks::FixedClock is built only in module clocks; call a function of that module
 ```
 
+The message names the capability's module as a `use` path in the literal's package names it: a module of a dependency after the dependency's name (@packages), as in `capability stamps.clocks::Stamp is built only in module stamps.clocks; …`, where `stamps` is the dependency. Decided by the owner on 2026-12-23.
+
 Capability operations may carry `requires` and `ensures` clauses, which are checked around every call, including calls served by the host.
 
 #listing([An interface, a function written against it, and an implementation of it in Bone.], ```bone
@@ -4482,7 +4484,7 @@ Every code a command reports is listed here once, with the phase that reports it
     ([`BONE-TYPE-041`], [types], [An element of a bytes literal, or of `+=` on bytes, that is not an `Int64`, a constant outside 0 to 255, or a character literal of 128 or more (@bytes).]),
     ([`BONE-TYPE-042`], [types], [A lambda that captures, takes or returns a capability, a bound operation, or a value that holds one.]),
     ([`BONE-TYPE-043`], [dropped values and ownership], [A value dropped in statement position that may not be dropped silently.]),
-    ([`BONE-TYPE-044`], [types], [A test parameter of a capability type other than `Authority`, at the parameter's type: `a test takes only capability Authority, not capability Console` (@tests).]),
+    ([`BONE-TYPE-044`], [types], [A test parameter of a capability type other than `Authority`, at the parameter's type: `a test takes only capability Authority, not capability Console` (@tests). A capability of the program named `Authority` is named after its module, as `BONE-AUTHORITY-002` names one (@capabilities): `a test takes only capability Authority, not capability main::Authority`. Decided by the owner on 2026-12-23.]),
     ([`BONE-MATCH-001`], [types], [A pattern that cannot match the type it is matched against; a `match` that is not exhaustive; an unreachable arm or alternative; an `is` test that always holds (@patterns).]),
     ([`BONE-MATCH-002`], [types], [A pattern nested deeper than the compiler's limit of 64, or a `match` whose analysis exceeds the compiler's limit.]),
     ([`BONE-MATCH-003`], [names; types], [Alternatives of a pattern that bind different names (names) or one name with different types (types).]),

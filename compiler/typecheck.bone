@@ -704,8 +704,16 @@ function declarations(c: inout Checker) -> () effects { pure } {
                 if written is some(parameter) {
                     let ty = written_type(inout c, parameter.written)
                     if capability_declaration(c, ty) is some(granted) && !prelude_authority(c, granted) {
+                        // The program's own Authority is named by its module.
+                        let declaring = c.entries[granted].declared.source
+                        let named = spell(c, ty, 0)
+                        let shown = if named == "Authority" {
+                            module_named_from(c, c.source, declaring) + "::" + named
+                        } else {
+                            named
+                        }
                         report(inout c, type_span(parameter.written), "BONE-TYPE-044",
-                            "a test takes only capability Authority, not capability " + spell(c, ty, 0))
+                            "a test takes only capability Authority, not capability " + shown)
                     }
                 }
             }
