@@ -500,9 +500,8 @@ uses a stage's feature only after a seed update (`scripts/update-seed.sh`).
    type); `syntax.bone`, `parse_declarations.bone`, `resolver.bone`,
    `resolve_bodies.bone`, `format.bone` (the test parameter); `lower.bone`,
    `wasm_emit_tests.bone` (a test's export makes the `Authority` it passes);
-   `wasm_emit.bone` (`host_capability`, the `BONE-RUN-003` message) and the
-   dispatch in `wasm_emit_functions.bone` (`share` compiled into the module,
-   never imported). `ir.bone`'s enum `Authority` is renamed, so `compiler/`
+   `wasm_emit.bone` (`host_capability`, the `BONE-RUN-003` message, and the
+   dispatch unit of `share`, compiled into the module and never imported). `ir.bone`'s enum `Authority` is renamed, so `compiler/`
    can name the prelude's. Host: none expected; `src/` and `host/bone.mjs`
    already pass one handle per capability parameter and serve only imports;
    tests prove it. `docs/wasm-backend.md`: the lists of capabilities; the
