@@ -1,0 +1,50 @@
+module forge
+
+use clocks.{Clock, FixedClock, Logger}
+
+/// Console is confined to clocks, but a types error stops the boundary phase:
+/// no BONE-BOUNDARY-001 is reported here until the literals are fixed.
+function wrapped(console: capability Console) -> () effects { console.write<console> } {
+    let logger = Logger { sink = console }
+    logger.info("forged")
+}
+
+function built() -> Int64 effects { pure } {
+    let clock = FixedClock {}
+    return clock.now()
+}
+
+function returned() -> capability FixedClock effects { pure } {
+    return FixedClock {}
+}
+
+function wrong_fields(console: capability Console) -> Int64 effects { pure } {
+    let logger = Logger { source = console, extra = 1 + true }
+    return 0
+}
+
+function interface() -> Int64 effects { pure } {
+    let clock = Clock {}
+    return clock.now()
+}
+
+function generic<T>(value: T) -> (T, Int64) effects { pure } {
+    let clock = FixedClock {}
+    return (value, clock.now())
+}
+
+function in_lambda() -> Int64 effects { pure } {
+    let read = function() -> Int64 effects { pure } {
+        let clock = FixedClock {}
+        return clock.now()
+    }
+    return read()
+}
+
+function in_contract(at: Int64) -> Int64 effects { pure }
+requires { at < FixedClock {}.now() }
+{
+    return at
+}
+
+test "a literal in a test" FixedClock {}.now() == 1

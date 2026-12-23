@@ -237,6 +237,77 @@ tests.bone:92:29: BONE-RESOLVE-002: unresolved name
 89:19: BONE-RESOLVE-002: unresolved name
 92:12: BONE-RESOLVE-002: unresolved name
 92:29: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting errors
+src/report.bone:11:12: BONE-RESOLVE-002: unresolved name
+src/report.bone:16:17: BONE-RESOLVE-002: unresolved name
+src/report.bone:22:17: BONE-RESOLVE-002: unresolved name
+src/report.bone:24:12: BONE-RESOLVE-002: unresolved name
+src/report.bone:25:24: BONE-RESOLVE-002: unresolved name
+src/report.bone:28:35: BONE-RESOLVE-002: unresolved name
+src/report.bone:28:76: BONE-RESOLVE-002: unresolved name
+src/report.bone:28:91: BONE-RESOLVE-002: unresolved name
+src/report.bone:31:18: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting/src errors
+report.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
+report.bone:11:12: BONE-RESOLVE-002: unresolved name
+report.bone:16:17: BONE-RESOLVE-002: unresolved name
+report.bone:22:17: BONE-RESOLVE-002: unresolved name
+report.bone:24:12: BONE-RESOLVE-002: unresolved name
+report.bone:25:24: BONE-RESOLVE-002: unresolved name
+report.bone:28:35: BONE-RESOLVE-002: unresolved name
+report.bone:28:76: BONE-RESOLVE-002: unresolved name
+report.bone:28:91: BONE-RESOLVE-002: unresolved name
+report.bone:29:19: BONE-RESOLVE-002: unresolved name
+report.bone:31:18: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting/src/report.bone errors
+11:12: BONE-RESOLVE-002: unresolved name
+16:17: BONE-RESOLVE-002: unresolved name
+22:17: BONE-RESOLVE-002: unresolved name
+24:12: BONE-RESOLVE-002: unresolved name
+25:24: BONE-RESOLVE-002: unresolved name
+28:35: BONE-RESOLVE-002: unresolved name
+28:76: BONE-RESOLVE-002: unresolved name
+28:91: BONE-RESOLVE-002: unresolved name
+29:19: BONE-RESOLVE-002: unresolved name
+31:18: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected errors
+src/clocks.bone:22:17: BONE-RESOLVE-002: unresolved name
+src/forge.bone:7:18: BONE-RESOLVE-002: unresolved name
+src/forge.bone:12:17: BONE-RESOLVE-002: unresolved name
+src/forge.bone:17:12: BONE-RESOLVE-002: unresolved name
+src/forge.bone:21:18: BONE-RESOLVE-002: unresolved name
+src/forge.bone:26:17: BONE-RESOLVE-002: unresolved name
+src/forge.bone:31:17: BONE-RESOLVE-002: unresolved name
+src/forge.bone:37:21: BONE-RESOLVE-002: unresolved name
+src/forge.bone:44:17: BONE-RESOLVE-002: unresolved name
+src/forge.bone:49:28: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected/fixed errors
+forge.bone:7:18: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected/fixed/forge.bone errors
+7:18: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected/src errors
+clocks.bone:22:17: BONE-RESOLVE-002: unresolved name
+forge.bone:7:18: BONE-RESOLVE-002: unresolved name
+forge.bone:12:17: BONE-RESOLVE-002: unresolved name
+forge.bone:17:12: BONE-RESOLVE-002: unresolved name
+forge.bone:21:18: BONE-RESOLVE-002: unresolved name
+forge.bone:26:17: BONE-RESOLVE-002: unresolved name
+forge.bone:31:17: BONE-RESOLVE-002: unresolved name
+forge.bone:37:21: BONE-RESOLVE-002: unresolved name
+forge.bone:44:17: BONE-RESOLVE-002: unresolved name
+forge.bone:49:28: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected/src/clocks.bone errors
+22:17: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected/src/forge.bone errors
+7:18: BONE-RESOLVE-002: unresolved name
+12:17: BONE-RESOLVE-002: unresolved name
+17:12: BONE-RESOLVE-002: unresolved name
+21:18: BONE-RESOLVE-002: unresolved name
+26:17: BONE-RESOLVE-002: unresolved name
+31:17: BONE-RESOLVE-002: unresolved name
+37:21: BONE-RESOLVE-002: unresolved name
+44:17: BONE-RESOLVE-002: unresolved name
+49:28: BONE-RESOLVE-002: unresolved name
 @ tests/programs/boundary_allowed errors
 src/app.bone:14:5: BONE-RESOLVE-002: unresolved name
 src/app.bone:16:5: BONE-RESOLVE-002: unresolved name

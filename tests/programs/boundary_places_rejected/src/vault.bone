@@ -25,3 +25,11 @@ public capability Plain: Store {
 public function keep(store: borrow capability Store) -> Int64 effects { pure } {
     return store.size()
 }
+
+public function disk() -> capability Disk effects { pure } {
+    return Disk {}
+}
+
+public function plain() -> capability Plain effects { pure } {
+    return Plain {}
+}

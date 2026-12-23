@@ -355,6 +355,64 @@ tuple_unknown.bone:22:10: BONE-RESOLVE-001: duplicate declaration in module
 18:5: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 @ tests/programs/authority_assignment_rejected/tuple_unknown.bone errors
 18:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
+@corpus tests/programs/authority_minting ok
+@corpus tests/programs/authority_minting/src errors
+report.bone:4:5: BONE-RESOLVE-008: import refers to an unknown module
+report.bone:30:19: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting/src/clocks.bone ok
+@corpus tests/programs/authority_minting/src/clocks_later.bone errors
+5:17: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting/src/report.bone errors
+12:12: BONE-RESOLVE-002: unresolved name
+17:17: BONE-RESOLVE-002: unresolved name
+23:17: BONE-RESOLVE-002: unresolved name
+25:12: BONE-RESOLVE-002: unresolved name
+26:24: BONE-RESOLVE-002: unresolved name
+29:35: BONE-RESOLVE-002: unresolved name
+29:76: BONE-RESOLVE-002: unresolved name
+29:91: BONE-RESOLVE-002: unresolved name
+30:19: BONE-RESOLVE-002: unresolved name
+32:18: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting/stamps ok
+@corpus tests/programs/authority_minting/stamps/clocks.bone ok
+@corpus tests/programs/authority_minting_rejected errors
+src/clocks.bone:23:17: BONE-AUTHORITY-002: capability clocks::Stamp is built only in module clocks; call a function of that module
+src/clocks.bone:29:5: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing
+src/clocks.bone:32:1: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing
+src/clocks.bone:39:5: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing
+src/forge.bone:8:18: BONE-AUTHORITY-002: capability clocks::Logger is built only in module clocks; call a function of that module
+src/forge.bone:13:17: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:18:12: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:22:18: BONE-AUTHORITY-002: capability clocks::Logger is built only in module clocks; call a function of that module
+src/forge.bone:22:53: BONE-TYPE-002: invalid operand types for binary operator
+src/forge.bone:27:17: BONE-TYPE-015: an interface cannot be constructed; construct a capability that implements it
+src/forge.bone:32:17: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:38:21: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:45:17: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:50:28: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+@corpus tests/programs/authority_minting_rejected/fixed errors
+forge.bone:7:18: BONE-BOUNDARY-001: function forge::wrapped holds capability Console, which bone.package:1 confines to clocks
+  & bone.package:1:1
+@corpus tests/programs/authority_minting_rejected/fixed/clocks.bone ok
+@corpus tests/programs/authority_minting_rejected/fixed/forge.bone errors
+8:18: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected/src errors
+clocks.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
+clocks.bone:23:17: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected/src/clocks.bone errors
+23:17: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected/src/forge.bone errors
+8:18: BONE-RESOLVE-002: unresolved name
+13:17: BONE-RESOLVE-002: unresolved name
+18:12: BONE-RESOLVE-002: unresolved name
+22:18: BONE-RESOLVE-002: unresolved name
+27:17: BONE-RESOLVE-002: unresolved name
+32:17: BONE-RESOLVE-002: unresolved name
+38:21: BONE-RESOLVE-002: unresolved name
+45:17: BONE-RESOLVE-002: unresolved name
+50:28: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected/stamps ok
+@corpus tests/programs/authority_minting_rejected/stamps/clocks.bone ok
 @ tests/programs/authority_rejected errors
 main.bone:20:5: BONE-AUTHORITY-001: capability member result does not derive from its source root
 main.bone:26:24: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source
@@ -2543,28 +2601,28 @@ ambiguous.bone:7:45: BONE-TYPE-016: cannot infer the type arguments of this gene
 @follow-on tests/programs/lowering_rejected/ambiguous.bone errors
 5:22: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 7:45: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
-@ tests/programs/lowering_rejected/branch_move.bone errors
-9:8: BONE-OWNERSHIP-001: 'value' is used after it was moved
+@corpus tests/programs/lowering_rejected/branch_move.bone errors
+9:16: BONE-OWNERSHIP-001: 'value' is used after it was moved
 @ tests/programs/lowering_rejected/field_moves_parent.bone errors
 7:8: BONE-OWNERSHIP-001: 'value' is used after it was moved
-@ tests/programs/lowering_rejected/field_moves_sibling.bone errors
-7:8: BONE-OWNERSHIP-001: 'value' is used after it was moved
+@corpus tests/programs/lowering_rejected/field_moves_sibling.bone errors
+7:16: BONE-OWNERSHIP-001: 'value' is used after it was moved
 @ tests/programs/lowering_rejected/guard_move_false.bone errors
 9:32: BONE-OWNERSHIP-005: a capability or bound operation cannot be moved in a guard
 @ tests/programs/lowering_rejected/guard_move_true.bone errors
 9:32: BONE-OWNERSHIP-005: a capability or bound operation cannot be moved in a guard
 @ tests/programs/lowering_rejected/loop_restore.bone errors
 7:24: BONE-OWNERSHIP-001: 'slot' is used after it was moved
-@ tests/programs/lowering_rejected/match_move.bone errors
-9:8: BONE-OWNERSHIP-001: 'value' is used after it was moved
+@corpus tests/programs/lowering_rejected/match_move.bone errors
+9:16: BONE-OWNERSHIP-001: 'value' is used after it was moved
 @ tests/programs/lowering_rejected/moved_not_reassigned.bone errors
 9:1: BONE-OWNERSHIP-001: 'value' is used after it was moved
 @ tests/programs/lowering_rejected/prefix_loan.bone errors
 7:20: BONE-OWNERSHIP-002: borrow conflicts with an overlapping loan
 @ tests/programs/lowering_rejected/same_element.bone errors
 9:26: BONE-OWNERSHIP-002: borrow conflicts with an overlapping loan
-@ tests/programs/lowering_rejected/short_move.bone errors
-9:8: BONE-OWNERSHIP-001: 'value' is used after it was moved
+@corpus tests/programs/lowering_rejected/short_move.bone errors
+9:16: BONE-OWNERSHIP-001: 'value' is used after it was moved
 @ tests/programs/lowering_rejected/tuple_partial.bone errors
 7:8: BONE-OWNERSHIP-001: 'value' is used after it was moved
 @corpus tests/programs/manifest_utf8_rejected load tests/programs/manifest_utf8_rejected/bone.package:1: the manifest must be well-formed UTF-8; byte 0xe9 at column 24 is not

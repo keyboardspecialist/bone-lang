@@ -1,0 +1,7 @@
+module clocks
+
+/// A second file of the module clocks builds its capabilities too.
+public function later() -> capability FixedClock effects { pure } {
+    let clock = FixedClock {}
+    return clock
+}

@@ -1270,8 +1270,9 @@ An element of a list or map cannot be passed as an `inout` argument (`BONE-OWNER
 - a capability parameter is its own source, and a local has the sources of the value it holds;
 - a capability built from nothing, `FixedClock {}`, has none, and a wrapper has the sources of the capability it is built from (@wrappers);
 - a call whose callee declares `authority { result derives_from p }` has the sources of its argument for `p`, and an operation declared `derives_from Self` those of its receiver; a bound operation has the sources of its capability;
+- a call of a function that returns a capability without an `authority` clause has none (@wrappers), decided by the owner on 2026-12-23;
 - a tuple, and each of its elements, has the sources of all its elements, and a block, `if`, `match` or `try` those of every value it may produce;
-- the sources of a record or enum value that holds a capability, and of a capability read from a field of one, are not known, and neither are those of a tuple, block, `if`, `match` or `try` with a part whose sources are not known.
+- the sources of a record or enum value that holds a capability, and of a capability read from a field of one, are not known, and neither are those of a capability returned by a call of a function value or of an operation not declared `derives_from Self`, nor those of a tuple, block, `if`, `match` or `try` with a part whose sources are not known.
 
 A place whose type holds a capability or a bound operation is assigned under these rules:
 
@@ -1374,7 +1375,45 @@ An effect row says what may happen; a capability value says which authority enab
 - A capability whose operations have no bodies is an _interface_. The host provides the operations of an interface it knows: `bone run` provides the prelude's `Console`, `ErrorConsole` and `Configuration` (@host); an embedding host may provide others. Any capability may also implement an interface in Bone (@interfaces).
 - A capability whose operations have bodies is ordinary Bone code. It may use the capabilities it holds: its source, when it is a wrapper (@wrappers).
 
-A function receives a capability as a parameter, `console: capability Console`, and calls its operations, `console.write("…")`. Authority comes into a program only through the entry point: the host supplies a capability for each of its capability parameters. A capability whose operations are Bone code and that has no source holds no authority and is built from nothing, `FixedClock {}`; its operations can reach no host operation. An interface cannot be built (`BONE-TYPE-015`). Capability operations may carry `requires` and `ensures` clauses, which are checked around every call, including calls served by the host.
+A function receives a capability as a parameter, `console: capability Console`, and calls its operations, `console.write("…")`. Authority comes into a program only through the entry point: the host supplies a capability for each of its capability parameters. A capability whose operations are Bone code and that has no source holds no authority and is built from nothing, `FixedClock {}`; its operations can reach no host operation. An interface cannot be built (`BONE-TYPE-015`).
+
+A capability is built only in the module that declares it: a capability literal `C { … }` anywhere else is `BONE-AUTHORITY-002`, even when `C` is public and imported. Another module gets one by calling a function of that module. A module of the same path in another package is another module (@packages), and a literal in a lambda, a test or a contract is in the module it is written in. Decided by the owner on 2026-12-19.
+
+#listing([A capability built from nothing, handed out by a function of its module.], ```bone
+module clocks
+
+public capability FixedClock {
+    function now() -> Int64 effects { pure } {
+        return 1_700_000_000
+    }
+}
+
+public function fixed() -> capability FixedClock effects { pure } {
+    return FixedClock {}
+}
+```)
+
+#listing([Another module builds none: `stamp` is an error, `stamp_fixed` checks.], ```bone
+module report
+
+use clocks.{FixedClock, fixed}
+
+function stamp() -> Int64 effects { pure } {
+    let clock = FixedClock {}
+    return clock.now()
+}
+
+function stamp_fixed() -> Int64 effects { pure } {
+    let clock = fixed()
+    return clock.now()
+}
+```)
+
+```text
+report.bone:6:17: error[BONE-AUTHORITY-002]: capability clocks::FixedClock is built only in module clocks; call a function of that module
+```
+
+Capability operations may carry `requires` and `ensures` clauses, which are checked around every call, including calls served by the host.
 
 #listing([An interface, a function written against it, and an implementation of it in Bone.], ```bone
 module clocks
@@ -1439,9 +1478,11 @@ public function launch(console: capability Console) -> () effects { console.writ
 
 == Restricting and returning capabilities <wrappers>
 
-A capability wrapper is built from exactly one source capability, named after `from`; its operations are Bone code that uses the source. It restricts authority without inventing any: `Self` effects of the wrapper count as effects on the source it was built from. A wrapper may implement an interface, `capability ReadOnlyFiles: ReadFiles from source: capability Files { … }`, or none, `capability Logged from source: capability Files { … }`. The source may be given as the interface's type, in which case any implementation of it may be passed.
+A capability wrapper is built from exactly one source capability, named after `from`; its operations are Bone code that uses the source. It restricts authority without inventing any: `Self` effects of the wrapper count as effects on the source it was built from. A wrapper may implement an interface, `capability ReadOnlyFiles: ReadFiles from source: capability Files { … }`, or none, `capability Logged from source: capability Files { … }`. The source may be given as the interface's type, in which case any implementation of it may be passed. Since a wrapper is built only in its own module (@capabilities), importing it grants its name, not the power to wrap a capability in it: a module that holds a `Files` and needs a `ReadOnlyFiles` calls `restrict` below.
 
 A function that returns a capability states where it comes from with `authority { result derives_from p }`, and the checker verifies that the returned value derives from exactly that parameter: its sources (@mutation) are `p` alone (`BONE-AUTHORITY-001`). An operation of a wrapper declared `derives_from Self` returns a value whose sources are the wrapper's source alone. Decided by the owner on 2026-12-20.
+
+A function that returns a capability without an `authority` clause returns one that derives from nothing: the checker verifies that the returned value has no sources (`BONE-AUTHORITY-001`), and a call of it has none (@mutation), so `fixed()` in @capabilities hands out a `FixedClock` whose operations can be called. An operation is called, or taken as a value, only on a capability whose sources are known (`BONE-TYPE-015`): not on one read from a field of a record or enum, nor on one returned by a call of a function value or of an operation not declared `derives_from Self`. Decided by the owner on 2026-12-23.
 
 #listing([A read-only view of a file capability, as an implementation of a read-only interface.], ```bone
 module files
@@ -1556,7 +1597,7 @@ test "lambdas capture values" {
 
 - Code cannot perform a host operation without holding the capability for it, and the capability can only have come from the entry point.
 - Every public signature shows the effects a call may have and the capability each one is performed on. Pure code cannot log, read a clock or consult configuration.
-- Imports grant names, never authority, and there is no hidden clock, locale, environment or global state.
+- Imports grant names, never authority: importing a capability grants its name, not the power to build one (@capabilities). There is no hidden clock, locale, environment or global state.
 - Contracts, including those on capability operations, are checked on every call.
 - No declaration outside a capability's boundary holds it (@boundaries). The compiler checks this for every path through the program, without running it. It does not promise that code outside a boundary cannot _cause_ the capability's operations to run: a holder may expose them through a wrapper or an interface, and the boundary makes the holder's code the place to review. Decided by the owner on 2026-12-19.
 
@@ -1567,6 +1608,7 @@ test "lambdas capture values" {
   ([Capabilities, host and Bone operations, contracts on operations], [Implemented]),
   ([Capability interfaces, implementations in Bone, dynamic dispatch], [Implemented]),
   ([Wrappers (`from`), with or without an interface; `authority { result derives_from p }`], [Implemented]),
+  ([Capabilities built only in the module that declares them (`BONE-AUTHORITY-002`)], [Implemented]),
   ([Exact `handle … with` handlers], [Removed (Appendix B)]),
   ([One effect-row parameter (`panic`, `diverge`, `fails<E>`)], [Implemented]),
   ([Row parameter carrying capability effects; callbacks that use capabilities], [Deferred past v0.1 (@not-part)]),
@@ -2376,7 +2418,7 @@ A declaration _lies in_ a module place when its module is that module, or, for `
 
 `C` _occurs in_ a type when the type is `capability C`, a bound operation of a `C`, or a record, enum or tuple type with a field or payload in which `C` occurs. Type arguments are data (@generics), so a generic type hides nothing, and a function type holds nothing, since its callers supply what it takes. Records, enums, distinct and refined types, traits and interfaces hold nothing themselves: the declarations that handle their values do.
 
-*Wrappers count by their own type.* Holding a `ReadOnlyFiles` (@wrappers) is not holding the `Files` inside it. The wrapper's own declaration holds `Files`, by its `from` clause and in its operations, and so does a function that builds it from a `Files`. So the boundary on `Files` decides where wrappers of it may be declared and built, and the boundary on the wrapper decides where it may go. This is what makes a wrapper useful across a boundary.
+*Wrappers count by their own type.* Holding a `ReadOnlyFiles` (@wrappers) is not holding the `Files` inside it. The wrapper's own declaration holds `Files`, by its `from` clause and in its operations, and so does a function of its module that builds it from a `Files`, the only place one can be built (@capabilities). So the boundary on `Files` decides where wrappers of it may be declared and built, and the boundary on the wrapper decides where it may go. This is what makes a wrapper useful across a boundary.
 
 *Interfaces count by the type held.* A capability `C` that implements an interface `I` may stand where a `capability I` is expected (@interfaces). An expression of type `capability C` that stands where a `capability I` is expected is `BONE-BOUNDARY-002` unless every place of the program that may hold `I` may hold `C`: every module, file by file, of every package of the program but the prelude. A capability that no line names passes always. A boundary on an interface does not cover its implementations: each type is judged on its own, and this rule keeps an implementation from leaving its boundary as the interface.
 
@@ -3951,6 +3993,13 @@ These forms were accepted by earlier compilers and are now errors. Nothing is sc
   ),
 )
 
+= Changes since v0.1 <changes-since-v0-1>
+
+Each line below names one change to the language or its tools since version 0.1 of this specification that a program written for v0.1 may have to follow, and links to the section that describes it.
+
+- A capability literal is allowed only in the module that declares the capability (`BONE-AUTHORITY-002`); a program that built one elsewhere calls a function of the declaring module (@capabilities).
+- A function that returns a capability without an `authority` clause returns one that derives from nothing (`BONE-AUTHORITY-001`); a program that returned a capability with sources that way declares `authority { result derives_from p }` (@wrappers).
+
 = Changes since the Sol specification v0.3 (December 13, 2026) <changes>
 
 This document is version 0.1 of the specification of Bone. Earlier documents were numbered separately from the language; from v0.1 on, the specification's version is the language's version. The previous document was the Sol specification v0.3 of December 13, 2026: the language was called Sol until December 14, 2026. Each line below names one change to the language or its tools since that document and links to the section that describes it.
@@ -4272,7 +4321,8 @@ Type parameters, the recursion of generic functions and the authority of returne
   (
     ([`BONE-PARSE-018`], [A malformed or misplaced list of type parameters and an effect-row parameter: an empty one; a default; `_` as a name; a second effect-row parameter, or a type parameter after it; any on a trait, a capability, a trait method, an implementation method or a capability operation; an effect-row parameter on anything but a function; a trait bound on anything but a function's type parameter, or on an effect-row parameter (@generics, @traits).]),
     ([`BONE-TYPE-019`], [A function with type parameters or an effect-row parameter that calls itself by name, directly or through functions it calls by name. At the function's name (@recursion).]),
-    ([`BONE-AUTHORITY-001`], [A returned capability whose sources are not exactly the parameter its `authority` clause names, or for `derives_from Self` in a wrapper the wrapper's source (@wrappers); an assignment to a field or tuple element that holds a capability or a bound operation; an assignment to a whole `var` local or `inout` parameter whose type holds one, of a value whose sources are not known or are not those of the value it replaces (@mutation).]),
+    ([`BONE-AUTHORITY-001`], [A returned capability whose sources are not exactly the parameter its `authority` clause names, or for `derives_from Self` in a wrapper the wrapper's source, or that has sources, or sources not known, when the function has no `authority` clause (@wrappers); an assignment to a field or tuple element that holds a capability or a bound operation; an assignment to a whole `var` local or `inout` parameter whose type holds one, of a value whose sources are not known or are not those of the value it replaces (@mutation).]),
+    ([`BONE-AUTHORITY-002`], [A capability literal outside the module that declares the capability (@capabilities).]),
   ),
 )
 Reaching a limit of the compiler has a code of its own in each area, as `BONE-RESOLVE-004`, `BONE-EFFECT-004` and `BONE-CONTRACT-004` do for the depth of an expression. The recursion check (decided by the owner on 2026-12-15) has this code:
@@ -4368,7 +4418,7 @@ Every code a command reports is listed here once, with the phase that reports it
     ([`BONE-TYPE-012`], [types], [A named argument that names no parameter, a parameter given twice, a positional argument after a named one, or a named argument in a call of a function value.]),
     ([`BONE-TYPE-013`], [types], [A record field declared twice; a record literal or update with a field that is unknown, missing, given twice or of the wrong type.]),
     ([`BONE-TYPE-014`], [types], [A variant, or a payload field, declared twice; an unknown variant; a payload argument that is unknown, missing, extra, given twice, of the wrong type or positional after a named one.]),
-    ([`BONE-TYPE-015`], [types], [An operation, or an operation's parameter, declared twice; an unknown operation; an interface constructed; a capability constructed with the wrong source, or whose sources form a cycle (@capabilities, @wrappers).]),
+    ([`BONE-TYPE-015`], [types], [An operation, or an operation's parameter, declared twice; an unknown operation; an interface constructed; a capability constructed with the wrong source, or whose sources form a cycle; an operation called, or taken as a value, on a capability whose sources are not known (@capabilities, @wrappers).]),
     ([`BONE-TYPE-016`], [types], [Type arguments that cannot be inferred, written for a declaration that has none, or of the wrong number; a generic distinct or refined type constructed without type arguments.]),
     ([`BONE-TYPE-017`], [types], [Two different types inferred for one type parameter of a call.]),
     ([`BONE-TYPE-018`], [types], [A type parameter of a generic call that is not inferred.]),
@@ -4413,6 +4463,7 @@ Every code a command reports is listed here once, with the phase that reports it
     ([`BONE-FAIL-011`], [types], [A `recover` arm that names a type that is both the result type and an error type of the call.]),
     ([`BONE-FAIL-012`], [types], [A guard on the success arm.]),
     ([`BONE-AUTHORITY-001`], [types], [A returned capability or an assignment whose authority is not the one required (@wrappers, @mutation).]),
+    ([`BONE-AUTHORITY-002`], [types], [A capability literal outside the module that declares the capability (@capabilities).]),
     ([`BONE-BOUNDARY-001`], [boundaries], [A declaration that holds a capability a manifest line does not allow where it lies (@boundaries).]),
     ([`BONE-BOUNDARY-002`], [boundaries], [A capability given as an interface that may be held where the capability may not.]),
     ([`BONE-BOUNDARY-003`], [boundaries], [A manifest line that names no capability.]),

@@ -611,7 +611,7 @@ function record_type(c: inout Checker, expression: Expr) -> Ty effects { pure } 
     let record_at = c_span(c, expression)
     if resolution is declaration(capability_id) {
         if kind_of(c, capability_id) == DeclarationKind.capability_ {
-            return capability_construction(inout c, record_at, capability_id, fields)
+            return capability_construction(inout c, record_at, c_span(c, type_name), capability_id, fields)
         }
     }
     if definition >= 0 && is_intrinsic(c, definition) {
@@ -694,13 +694,23 @@ function record_type(c: inout Checker, expression: Expr) -> Ty effects { pure } 
 }
 
 /// `Capability { source = value }`, or `Capability {}` for one built on no
-/// source.
-function capability_construction(c: inout Checker, record_at: Span, capability_id: Int64,
+/// source, in the module that declares it.
+function capability_construction(c: inout Checker, record_at: Span, name_at: Span, capability_id: Int64,
     fields: List<FieldValue>) -> Ty
 effects { pure }
 {
+    let interface = is_interface(c, capability_id)
+    if !interface && !declaring_module(c, capability_id) {
+        // Only the literal is wrong: its values are checked, and it has the
+        // capability's type.
+        for field in fields { stray_type(inout c, field_value(field)) }
+        let module_name = module_of(c, c.entries[capability_id].declared.source)
+        report(inout c, name_at, "BONE-AUTHORITY-002", "capability " + module_name + "::"
+            + declared_text(c, capability_id, c.entries[capability_id].declared.span) + " is built only in module "
+            + module_name + "; call a function of that module")
+        return Ty.nominal(capability_id)
+    }
     let some(source) = capability_source(c, capability_id) else {
-        let interface = is_interface(c, capability_id)
         if !interface && length(fields) == 0 { return Ty.nominal(capability_id) }
         for field in fields { stray_type(inout c, field_value(field)) }
         report(inout c, record_at, "BONE-TYPE-015", if interface {
@@ -734,6 +744,23 @@ effects { pure }
         valid = false
     }
     return if valid { Ty.nominal(capability_id) } else { Ty.error }
+}
+
+/// Whether the source being checked is in the module that declares the
+/// capability: the same package and the same module path.
+function declaring_module(c: Checker, capability_id: Int64) -> Bool effects { pure } {
+    let declaring = c.entries[capability_id].declared.source
+    if declaring == c.source { return true }
+    return c.build.sources[declaring].package == c.build.sources[c.source].package
+        && module_of(c, declaring) == module_of(c, c.source)
+}
+
+/// The module path of a source, as written after `module`.
+function module_of(c: Checker, source: Int64) -> Text effects { pure } {
+    let file = c.build.sources[source]
+    var parts: List<Text> = []
+    for span in file.file.module_path { parts += [slice(file.text, span.start, span.end)] }
+    return join(parts, ".")
 }
 
 function update_type(c: inout Checker, expression: Expr) -> Ty effects { pure } {

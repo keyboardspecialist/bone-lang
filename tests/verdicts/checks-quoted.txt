@@ -17,6 +17,34 @@ write.bone:24:47: BONE-PARSE-001: expected a newline between statements; found t
 count.bone:40:13: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 @ examples/word_count/count.bone errors
 40:13: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+@corpus tests/programs/authority_minting_rejected errors
+src/clocks.bone:23:17: BONE-AUTHORITY-002: capability clocks::Stamp is built only in module clocks; call a function of that module
+src/clocks.bone:29:5: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing
+src/clocks.bone:32:1: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing
+src/clocks.bone:39:5: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing
+src/forge.bone:8:18: BONE-AUTHORITY-002: capability clocks::Logger is built only in module clocks; call a function of that module
+src/forge.bone:13:17: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:18:12: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:22:18: BONE-AUTHORITY-002: capability clocks::Logger is built only in module clocks; call a function of that module
+src/forge.bone:22:53: BONE-TYPE-002: invalid operand types for binary operator
+src/forge.bone:27:17: BONE-TYPE-015: an interface cannot be constructed; construct a capability that implements it
+src/forge.bone:32:17: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:38:21: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:45:17: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:50:28: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+@corpus tests/programs/authority_minting_rejected/src errors
+clocks.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
+clocks.bone:23:17: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected/src/forge.bone errors
+8:18: BONE-RESOLVE-002: unresolved name
+13:17: BONE-RESOLVE-002: unresolved name
+18:12: BONE-RESOLVE-002: unresolved name
+22:18: BONE-RESOLVE-002: unresolved name
+27:17: BONE-RESOLVE-002: unresolved name
+32:17: BONE-RESOLVE-002: unresolved name
+38:21: BONE-RESOLVE-002: unresolved name
+45:17: BONE-RESOLVE-002: unresolved name
+50:28: BONE-RESOLVE-002: unresolved name
 @ tests/programs/bit_operations errors
 main.bone:20:11: BONE-TYPE-003: while condition must have type Bool
 main.bone:23:9: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
@@ -625,6 +653,10 @@ main.bone:9:80: BONE-PARSE-001: expected a newline between statements; found tru
 9:80: BONE-PARSE-001: expected a newline between statements; found true
 @ tests/programs/lowering_rejected errors
 guard_move_true.bone:2:46: BONE-PARSE-003: expected a declaration; found text
+@corpus tests/programs/lowering_rejected/branch_move.bone errors
+10:53: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@corpus tests/programs/lowering_rejected/field_moves_sibling.bone errors
+8:53: BONE-TYPE-004: return type mismatch: expected Bool, found Text
 @ tests/programs/lowering_rejected/guard_move_false.bone errors
 10:1: BONE-TYPE-008: match arms must produce the same type
 @ tests/programs/lowering_rejected/guard_move_true.bone errors

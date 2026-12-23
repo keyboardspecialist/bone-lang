@@ -1,0 +1,53 @@
+module clocks
+
+public capability Clock {
+    function now() -> Int64 effects { pure }
+}
+
+public capability FixedClock: Clock {
+    function now() -> Int64 effects { pure } {
+        return 1_700_000_000
+    }
+}
+
+public capability Logger from sink: capability Console {
+    function info(text: Text) -> () effects { console.write<Self> } {
+        sink.write("[info] " + text + "\n")
+    }
+}
+
+/// No authority clause: the result derives from nothing.
+public function fixed() -> capability FixedClock effects { pure } {
+    return FixedClock {}
+}
+
+public function wrap(console: capability Console) -> capability Logger
+authority { result derives_from console }
+effects { pure }
+{
+    return Logger { sink = console }
+}
+
+/// A literal in a generic function of the declaring module.
+public function timed<T>(value: T) -> (T, Int64) effects { pure } {
+    let clock = FixedClock {}
+    return (value, clock.now())
+}
+
+/// A literal in a lambda of the declaring module.
+public function lambda_now() -> Int64 effects { pure } {
+    let read = function() -> Int64 effects { pure } {
+        let clock = FixedClock {}
+        return clock.now()
+    }
+    return read()
+}
+
+/// A literal in a contract of the declaring module.
+public function before_now(at: Int64) -> Int64 effects { pure }
+requires { at < FixedClock {}.now() }
+{
+    return at
+}
+
+test "a fixed clock is built in its module" FixedClock {}.now() == 1_700_000_000

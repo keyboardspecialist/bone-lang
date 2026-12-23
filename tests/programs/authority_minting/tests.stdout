@@ -1,0 +1,2 @@
+PASS "a fixed clock is built in its module" (authority_minting/src/clocks.bone)
+1 test, 1 passed, 0 failed

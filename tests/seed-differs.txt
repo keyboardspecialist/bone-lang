@@ -1,2 +1,5 @@
 # Where the seed and the current compiler differ on purpose, as
 # seed_differs.py describes. scripts/update-seed.sh empties this list.
+programs authority_minting: the seed gives the result of a function without an authority clause unknown sources, so it rejects calling an operation on it
+programs authority_minting_rejected: the seed builds a capability in any module, and accepts a function without an authority clause that returns a capability with sources
+programs boundary_allowed: the seed gives the result of a function without an authority clause unknown sources, so it rejects calling an operation on it

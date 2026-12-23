@@ -4,6 +4,7 @@ module programs.lowering_rejected.match_move
 capability Token {}
 record Pair { left: capability Token, right: capability Token }
 function bad(flag: Bool, value: Pair, other: capability Token)
--> capability Token {
+-> Bool {
 let choice = match flag { true => value.left, false => other }
-return value.right }
+return consume(value.right) }
+function consume(value: capability Token) -> Bool { return true }

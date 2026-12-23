@@ -1,0 +1,2 @@
+dependency stamps = "stamps"
+confine clocks::Logger to clocks, report

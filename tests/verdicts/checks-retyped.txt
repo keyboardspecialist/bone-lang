@@ -476,6 +476,70 @@ tuple_unknown.bone:22:10: BONE-RESOLVE-001: duplicate declaration in module
 18:5: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 @ tests/programs/authority_assignment_rejected/tuple_unknown.bone errors
 18:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
+@corpus tests/programs/authority_minting errors
+src/clocks.bone:8:5: BONE-TYPE-023: operation signature does not match the interface's operation
+src/report.bone:7:12: BONE-TYPE-002: invalid operand types for binary operator
+src/report.bone:29:44: BONE-TYPE-005: function argument type does not match parameter type
+src/report.bone:31:30: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+stamps/clocks.bone:6:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+@corpus tests/programs/authority_minting/src errors
+report.bone:4:5: BONE-RESOLVE-008: import refers to an unknown module
+report.bone:30:19: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting/src/clocks.bone errors
+8:5: BONE-TYPE-023: operation signature does not match the interface's operation
+@corpus tests/programs/authority_minting/src/report.bone errors
+12:12: BONE-RESOLVE-002: unresolved name
+17:17: BONE-RESOLVE-002: unresolved name
+23:17: BONE-RESOLVE-002: unresolved name
+25:12: BONE-RESOLVE-002: unresolved name
+26:24: BONE-RESOLVE-002: unresolved name
+29:35: BONE-RESOLVE-002: unresolved name
+29:76: BONE-RESOLVE-002: unresolved name
+29:91: BONE-RESOLVE-002: unresolved name
+30:19: BONE-RESOLVE-002: unresolved name
+32:18: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting/stamps errors
+clocks.bone:6:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+@corpus tests/programs/authority_minting/stamps/clocks.bone errors
+6:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+@corpus tests/programs/authority_minting_rejected errors
+src/clocks.bone:10:5: BONE-TYPE-023: operation signature does not match the interface's operation
+src/clocks.bone:23:17: BONE-AUTHORITY-002: capability clocks::Stamp is built only in module clocks; call a function of that module
+src/clocks.bone:24:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+src/clocks.bone:29:5: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing
+src/clocks.bone:32:1: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing
+src/clocks.bone:39:5: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing
+src/forge.bone:8:18: BONE-AUTHORITY-002: capability clocks::Logger is built only in module clocks; call a function of that module
+src/forge.bone:13:17: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:14:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+src/forge.bone:18:12: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:22:18: BONE-AUTHORITY-002: capability clocks::Logger is built only in module clocks; call a function of that module
+src/forge.bone:22:53: BONE-TYPE-002: invalid operand types for binary operator
+src/forge.bone:27:17: BONE-TYPE-015: an interface cannot be constructed; construct a capability that implements it
+src/forge.bone:32:17: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:38:21: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:45:17: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+src/forge.bone:50:28: BONE-AUTHORITY-002: capability clocks::FixedClock is built only in module clocks; call a function of that module
+stamps/clocks.bone:5:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+@corpus tests/programs/authority_minting_rejected/src errors
+clocks.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
+clocks.bone:23:17: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected/src/clocks.bone errors
+23:17: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected/src/forge.bone errors
+8:18: BONE-RESOLVE-002: unresolved name
+13:17: BONE-RESOLVE-002: unresolved name
+18:12: BONE-RESOLVE-002: unresolved name
+22:18: BONE-RESOLVE-002: unresolved name
+27:17: BONE-RESOLVE-002: unresolved name
+32:17: BONE-RESOLVE-002: unresolved name
+38:21: BONE-RESOLVE-002: unresolved name
+45:17: BONE-RESOLVE-002: unresolved name
+50:28: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected/stamps errors
+clocks.bone:5:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+@corpus tests/programs/authority_minting_rejected/stamps/clocks.bone errors
+5:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @ tests/programs/authority_rejected errors
 main.bone:20:5: BONE-AUTHORITY-001: capability member result does not derive from its source root
 main.bone:26:24: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source

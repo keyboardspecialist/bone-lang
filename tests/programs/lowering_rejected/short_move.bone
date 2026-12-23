@@ -4,6 +4,6 @@ module programs.lowering_rejected.short_move
 capability Token {}
 record Pair { left: capability Token, right: capability Token }
 function consume(value: capability Token) -> Bool { return true }
-function bad(flag: Bool, value: Pair) -> capability Token {
+function bad(flag: Bool, value: Pair) -> Bool {
 let choice = flag && consume(value.left)
-return value.right }
+return consume(value.right) }

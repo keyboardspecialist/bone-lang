@@ -1,0 +1,10 @@
+module forge
+
+use clocks.wrap
+
+/// The literal of ../src/forge.bone replaced by a call: with the types error
+/// gone, the boundary phase runs and reports what forge holds.
+function wrapped(console: capability Console) -> () effects { console.write<console> } {
+    let logger = wrap(console)
+    logger.info("wrapped")
+}

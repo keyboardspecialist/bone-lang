@@ -5,7 +5,7 @@ use tools.log.wrap
 use tools.sum.sum
 use ui.greet
 use ui.shelf_size
-use vault.Key
+use vault.key
 use vault.measure
 
 /// counting's own line confines Console to its module tally; it does not
@@ -13,7 +13,7 @@ use vault.measure
 @entry
 public function launch(console: capability Console) -> () effects { console.write<console> } {
     show(console, sum([1, 2, 3]))
-    let key = Key {}
+    let key = key()
     show(console, key.size() + shelf_size())
     let logger = wrap(console)
     greet(logger, "bone")

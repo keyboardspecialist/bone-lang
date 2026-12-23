@@ -1,0 +1,12 @@
+module clocks
+
+/// A module of the same path as the root's clocks, in another package.
+public capability Stamp {
+    function value() -> Int64 effects { pure } {
+        return 7
+    }
+}
+
+public function stamp() -> capability Stamp effects { pure } {
+    return Stamp {}
+}

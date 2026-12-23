@@ -1,0 +1,40 @@
+module clocks
+
+use stamps.clocks.Stamp
+
+public capability Clock {
+    function now() -> Int64 effects { pure }
+}
+
+public capability FixedClock: Clock {
+    function now() -> Int64 effects { pure } {
+        return 1
+    }
+}
+
+public capability Logger from sink: capability Console {
+    function info(text: Text) -> () effects { console.write<Self> } {
+        sink.write(text)
+    }
+}
+
+/// A module of the same path in another package is another module.
+function pressed() -> Int64 effects { pure } {
+    let stamp = Stamp {}
+    return stamp.value()
+}
+
+/// Without an authority clause a returned capability derives from nothing.
+public function leak(console: capability Console) -> capability Logger effects { pure } {
+    return Logger { sink = console }
+}
+
+function implicit(clock: capability FixedClock) -> capability FixedClock effects { pure } {
+    clock
+}
+
+record Holder { clock: capability FixedClock }
+
+function unpacked(holder: Holder) -> capability FixedClock effects { pure } {
+    return holder.clock
+}

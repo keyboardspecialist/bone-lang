@@ -1,0 +1,14 @@
+authority_minting_rejected/src/clocks.bone:23:17: error[BONE-AUTHORITY-002]: capability clocks::Stamp is built only in module clocks; call a function of that module
+authority_minting_rejected/src/clocks.bone:29:5: error[BONE-AUTHORITY-001]: a function with no authority clause must return a capability that derives from nothing
+authority_minting_rejected/src/clocks.bone:32:1: error[BONE-AUTHORITY-001]: a function with no authority clause must return a capability that derives from nothing
+authority_minting_rejected/src/clocks.bone:39:5: error[BONE-AUTHORITY-001]: a function with no authority clause must return a capability that derives from nothing
+authority_minting_rejected/src/forge.bone:8:18: error[BONE-AUTHORITY-002]: capability clocks::Logger is built only in module clocks; call a function of that module
+authority_minting_rejected/src/forge.bone:13:17: error[BONE-AUTHORITY-002]: capability clocks::FixedClock is built only in module clocks; call a function of that module
+authority_minting_rejected/src/forge.bone:18:12: error[BONE-AUTHORITY-002]: capability clocks::FixedClock is built only in module clocks; call a function of that module
+authority_minting_rejected/src/forge.bone:22:18: error[BONE-AUTHORITY-002]: capability clocks::Logger is built only in module clocks; call a function of that module
+authority_minting_rejected/src/forge.bone:22:53: error[BONE-TYPE-002]: invalid operand types for binary operator
+authority_minting_rejected/src/forge.bone:27:17: error[BONE-TYPE-015]: an interface cannot be constructed; construct a capability that implements it
+authority_minting_rejected/src/forge.bone:32:17: error[BONE-AUTHORITY-002]: capability clocks::FixedClock is built only in module clocks; call a function of that module
+authority_minting_rejected/src/forge.bone:38:21: error[BONE-AUTHORITY-002]: capability clocks::FixedClock is built only in module clocks; call a function of that module
+authority_minting_rejected/src/forge.bone:45:17: error[BONE-AUTHORITY-002]: capability clocks::FixedClock is built only in module clocks; call a function of that module
+authority_minting_rejected/src/forge.bone:50:28: error[BONE-AUTHORITY-002]: capability clocks::FixedClock is built only in module clocks; call a function of that module
