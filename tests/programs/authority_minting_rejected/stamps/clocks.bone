@@ -1,0 +1,7 @@
+module clocks
+
+public capability Stamp {
+    function value() -> Int64 effects { pure } {
+        return 7
+    }
+}

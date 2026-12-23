@@ -1,0 +1,18 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "default",
+      "command": "check",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "fixed",
+      "command": "check",
+      "program": "fixed",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

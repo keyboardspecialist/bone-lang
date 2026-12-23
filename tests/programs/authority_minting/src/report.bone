@@ -1,0 +1,34 @@
+module report
+
+use clocks.{Clock, FixedClock, before_now, fixed, lambda_now, later, timed, wrap}
+use stamps.clocks.stamp
+
+function elapsed(clock: borrow capability Clock, start: Int64) -> Int64 effects { pure } {
+    return clock.now() - start
+}
+
+/// Passing on a result that derives from nothing needs no clause either.
+function again() -> capability FixedClock effects { pure } {
+    return fixed()
+}
+
+/// A generic function of another module calls a function of the declaring one.
+function stamped<T>(value: T) -> (T, Int64) effects { pure } {
+    let clock = fixed()
+    return (value, clock.now())
+}
+
+@entry
+public function launch(console: capability Console) -> () effects { console.write<console> } {
+    let clock = fixed()
+    var held: capability FixedClock = again()
+    held = later()
+    let (word, time) = timed("t")
+    let (_, other) = stamped(1)
+    console.write(to_text(clock.now()) + " " + to_text(held.now()) + " " + word + to_text(time - other) + "\n")
+    console.write(to_text(elapsed(fixed(), 1_699_999_990)) + " " + to_text(lambda_now() - before_now(5)) + "\n")
+    let pressed = stamp()
+    console.write("stamp " + to_text(pressed.value()) + "\n")
+    let logger = wrap(console)
+    logger.info("built in clocks")
+}

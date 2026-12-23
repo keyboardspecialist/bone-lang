@@ -1,0 +1,2 @@
+authority_minting_rejected/fixed/forge.bone:7:18: error[BONE-BOUNDARY-001]: function forge::wrapped holds capability Console, which bone.package:1 confines to clocks
+authority_minting_rejected/fixed/bone.package:1:1: note: the line this breaks
