@@ -1,7 +1,8 @@
 # Specification text: internal authority, stages 1 and 2
 
-Status: draft for the owner's approval, 2026-12-23. Nothing here is in
-`docs/specification.typ` yet. It gives the text of stage 1 (minting in the
+Status: approved by the owner on 2026-12-23: the text of stages 1 and 2 and
+every recommendation of section 5. The text of `with` (section 3) waits for
+stage 3. It gives the text of stage 1 (minting in the
 declaring module, design 3.2) and stage 2 (`Authority`, design 3.4, with the
 test parameter of question 7), the text of `with` on capabilities (3.3),
 which is built with data on capabilities (stage 3), the questions the text
