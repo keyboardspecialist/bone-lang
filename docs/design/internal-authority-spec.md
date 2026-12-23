@@ -26,11 +26,11 @@ are taken. `BONE-TYPE` ends at `043`.
 | `BONE-AUTHORITY-003` | types | 2 | A capability that implements `Authority`. |
 | `BONE-TYPE-044` | types | 2 | A test parameter of a capability type other than `Authority`. |
 
-Each goes in two tables: the one after "Type parameters, the recursion of
-generic functions and the authority of returned values and of places …
-have these codes:", after the row of `BONE-AUTHORITY-001` (`BONE-TYPE-044`
-after the row of `BONE-TYPE-019`), and `@codes`, after the row of
-`BONE-AUTHORITY-001` (`BONE-TYPE-044` after `BONE-TYPE-043`).
+The two `BONE-AUTHORITY` codes go in the table after "Type parameters, the
+recursion of generic functions and the authority of returned values and of
+places … have these codes:" and in `@codes`, each after the row of
+`BONE-AUTHORITY-001`. `BONE-TYPE-044` goes in `@codes` only, after
+`BONE-TYPE-043`, as most `BONE-TYPE` codes are.
 
 ## 2. Stage 1: minting in the declaring module
 
