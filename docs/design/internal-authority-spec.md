@@ -452,8 +452,9 @@ prelude's as before.
 Today `compiler/bone.package` confines the host's capabilities to eight
 modules, most of which hold `ReadDirectory` and `PackagePaths` only to pass
 them to `load`, and the output protocol (`@@` sections, and the `@@ write`,
-`create`, `remove` and `commit` records that `patch.bone` and `merge.bone`
-build and the host carries out as file changes) is written in four.
+`create`, `remove` and `commit` records that the host carries out as file
+changes) is built in six: `main`, `report`, `tools`, `wasm_build`, `patch`
+and `merge`.
 
 | Part | With | Stage | What a reviewer gains |
 | --- | --- | --- | --- |
@@ -461,7 +462,7 @@ build and the host carries out as file changes) is written in four.
 | File changes | A logical permission `FileChanges` minted in `main` for `--patch` and `--merge`; the wrapper's operation that writes a change record takes it. `confine compiler::FileChanges to main, tools, patch, merge`. | 2 | "Which code can make the host change files" is one manifest line, not a reading of pure functions' text. |
 | Embedded build | A logical permission `HostOnlyEntry`, minted in `main` for `--build-embedded`, replaces the `Bool` that `wasm_build.bone` passes to lift `BONE-RUN-003`. Confined to `main`, `wasm_build`, `wasm_emit`. | 2 | Only named code can emit a module whose entry takes `PackagePaths` or `ProbeModules`. |
 | Loader | A wrapper of `ReadDirectory` declared in `load.bone` with the package directories as data; each read `requires` its path is under one; the loader narrows it as it resolves each dependency. `confine ReadDirectory, host::PackagePaths to main, load`. | 3 | The compiler reads only package directories and the prelude, though the embedded host gives it `/`. |
-| Module output | A wrapper of `Directory` declared in `wasm_build.bone` whose one operation writes a `.wasm` file at the top of `out`. `confine Directory to main`. | 1 | The build cannot write anything else. |
+| Module output | A wrapper of `Directory`, declared in one new module, whose one operation writes a `.wasm` file at the top of `out`. `confine Directory to main, module_out`; `wasm_build` holds the wrapper. | 1 | The build cannot write anything else. |
 | Probes | A wrapper of `ProbeModule` that carries `CallLimits` as data, `call` requiring limits within them (stage 3); then `trials` and `probe_inputs` take a function that runs one probe, written in `evidence`, instead of the module (stage 6). | 3, 6 | Code that runs generated modules is `tools`, `evidence` and `behavior`, with limits a narrowing states. |
 | Callbacks | Helpers in `report.bone` that take the output's operation as a callback. | 5 | Fewer capability parameters threaded through helpers. |
 

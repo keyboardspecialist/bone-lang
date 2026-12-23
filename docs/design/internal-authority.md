@@ -488,8 +488,9 @@ uses a stage's feature only after a seed update (`scripts/update-seed.sh`).
    `tests/diff_cli/reach`). `compiler/`, `prelude/`, `examples/`,
    `experiments/` and the specification's listings need no change: the
    `restrict` listing that question 5 names builds `ReadOnlyFiles` in its
-   own module `files`. Size: about 20 lines of compiler, 150 of tests. Risk:
-   low. `compiler/` gains: a wrapper it declares, such as one over its
+   own module `files`. A capability built from nothing is usable from a
+   function of its module only once question 1 of that document is settled.
+   Size: about 20 lines of compiler, 150 of tests. Risk: low. `compiler/` gains: a wrapper it declares, such as one over its
    output, can be built only in its module, so the manifest line that
    confines the wrapper names every place that can make one.
 2. **`Authority`** (3.4) and a test's `Authority` parameter (question 7).
