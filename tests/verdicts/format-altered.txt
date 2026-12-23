@@ -137,6 +137,31 @@
 @ tests__programs__authority_assignment_rejected__tuple_element.dropped.bone ok 1dbefa220b8ada6b
 @ tests__programs__authority_assignment_rejected__tuple_unknown.cut.bone ok f96a01c6df03ea4b
 @ tests__programs__authority_assignment_rejected__tuple_unknown.dropped.bone ok 5e383ee7a5c1b694
+@corpus tests__programs__authority_minting__src__clocks.cut.bone ok 1a24dc38380c1f30
+@corpus tests__programs__authority_minting__src__clocks.dropped.bone ok 88a32393b110b7cc
+@corpus tests__programs__authority_minting__src__clocks_later.cut.bone error
+5:30: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__authority_minting__src__clocks_later.dropped.bone ok 48ccdd42ebb9d243
+@corpus tests__programs__authority_minting__src__report.cut.bone error
+23:24: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__authority_minting__src__report.dropped.bone ok fcf83259c9dddb9b
+@corpus tests__programs__authority_minting__stamps__clocks.cut.bone ok 23c57c1db734156b
+@corpus tests__programs__authority_minting__stamps__clocks.dropped.bone error
+9:1: error[BONE-PARSE-001]: expected 'function'; found public
+@corpus tests__programs__authority_minting_rejected__fixed__clocks.cut.bone error
+10:42: error[BONE-PARSE-001]: expected a function body; found end of file
+@corpus tests__programs__authority_minting_rejected__fixed__clocks.dropped.bone ok e03c599614e42313
+@corpus tests__programs__authority_minting_rejected__fixed__forge.cut.bone error
+7:89: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__authority_minting_rejected__fixed__forge.dropped.bone ok 2692e58d568674f5
+@corpus tests__programs__authority_minting_rejected__src__clocks.cut.bone ok b6bbc3db4c98964d
+@corpus tests__programs__authority_minting_rejected__src__clocks.dropped.bone ok fa9466b110e43f48
+@corpus tests__programs__authority_minting_rejected__src__forge.cut.bone ok 82022c6922ec56eb
+@corpus tests__programs__authority_minting_rejected__src__forge.dropped.bone error
+26:5: error[BONE-PARSE-003]: expected a declaration; found let
+@corpus tests__programs__authority_minting_rejected__stamps__clocks.cut.bone error
+5:17: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__authority_minting_rejected__stamps__clocks.dropped.bone ok ce109ce6a278fa4f
 @ tests__programs__authority_rejected__main.cut.bone error
 59:22: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__authority_rejected__main.dropped.bone error
@@ -188,12 +213,13 @@
 @ tests__programs__boundary_allowed__counting__tally.dropped.bone ok ea3bb0977551ded1
 @ tests__programs__boundary_allowed__src__app.cut.bone error
 14:95: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ tests__programs__boundary_allowed__src__app.dropped.bone ok 554be10c3385cc4b
-@ tests__programs__boundary_allowed__src__ui.cut.bone ok 03445f30f60b4935
-@ tests__programs__boundary_allowed__src__ui.dropped.bone ok ee400ab434ec8c08
-@ tests__programs__boundary_allowed__src__vault.cut.bone error
-14:48: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ tests__programs__boundary_allowed__src__vault.dropped.bone ok e3b9caf735415472
+@corpus tests__programs__boundary_allowed__src__app.dropped.bone ok d1018e7373af75f1
+@corpus tests__programs__boundary_allowed__src__ui.cut.bone ok 111f42cb23e6c179
+@corpus tests__programs__boundary_allowed__src__ui.dropped.bone ok 2f0de3ac12fa4dc1
+@corpus tests__programs__boundary_allowed__src__vault.cut.bone error
+20:24: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__boundary_allowed__src__vault.dropped.bone error
+18:1: error[BONE-PARSE-001]: expected 'function'; found public
 @ tests__programs__boundary_holding_rejected__src__app.cut.bone error
 6:80: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__boundary_holding_rejected__src__app.dropped.bone ok e4cf97310dc67c89
@@ -223,16 +249,16 @@
 4:5: error[BONE-PARSE-003]: expected a declaration; found identifier
 @ tests__programs__boundary_places_rejected__src__app.cut.bone error
 16:22: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ tests__programs__boundary_places_rejected__src__app.dropped.bone ok 9fc3a6ff8eb09ac7
-@ tests__programs__boundary_places_rejected__src__log.cut.bone error
-6:25: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ tests__programs__boundary_places_rejected__src__log.dropped.bone error
-5:9: error[BONE-PARSE-001]: expected 'function'; found identifier
-@ tests__programs__boundary_places_rejected__src__ui.cut.bone error
-14:37: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ tests__programs__boundary_places_rejected__src__ui.dropped.bone ok c7ef69353a31a65f
-@ tests__programs__boundary_places_rejected__src__vault.cut.bone ok 92828e664be4341b
-@ tests__programs__boundary_places_rejected__src__vault.dropped.bone ok 53e0fc2e74b55ce2
+@corpus tests__programs__boundary_places_rejected__src__app.dropped.bone ok 676f322fc57276f7
+@corpus tests__programs__boundary_places_rejected__src__log.cut.bone ok bc3c3098e07109b8
+@corpus tests__programs__boundary_places_rejected__src__log.dropped.bone error
+9:1: error[BONE-PARSE-001]: expected 'function'; found public
+@corpus tests__programs__boundary_places_rejected__src__ui.cut.bone error
+14:25: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__boundary_places_rejected__src__ui.dropped.bone ok 56bd67f9f3185797
+@corpus tests__programs__boundary_places_rejected__src__vault.cut.bone ok 5b19cd50b138f6fc
+@corpus tests__programs__boundary_places_rejected__src__vault.dropped.bone error
+22:1: error[BONE-PARSE-003]: expected a declaration; found }
 @ tests__programs__boundary_wildcard_rejected__src__app.cut.bone error
 5:51: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__boundary_wildcard_rejected__src__app.dropped.bone error
@@ -2029,18 +2055,19 @@
 @ tests__programs__loop_clauses__main.dropped.bone ok ea942672c3362b5f
 @ tests__programs__lowering_accepted__main.cut.bone error
 332:8: error[BONE-PARSE-001]: expected '}' after contract conditions; found end of file
-@ tests__programs__lowering_accepted__main.dropped.bone ok 37b0505a9e68b91f
+@corpus tests__programs__lowering_accepted__main.dropped.bone ok 57d654f7b264db97
 @ tests__programs__lowering_rejected__ambiguous.cut.bone ok 0784caff61a75ee0
 @ tests__programs__lowering_rejected__ambiguous.dropped.bone error
 5:1: error[BONE-PARSE-001]: expected a function body; found function
-@ tests__programs__lowering_rejected__branch_move.cut.bone error
-6:63: error[BONE-PARSE-001]: expected '->' after function parameters; found end of file
+@corpus tests__programs__lowering_rejected__branch_move.cut.bone error
+7:10: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__lowering_rejected__branch_move.dropped.bone error
 6:1: error[BONE-PARSE-003]: expected a declaration; found ->
 @ tests__programs__lowering_rejected__field_moves_parent.cut.bone ok 1d5cd0dfd57392b9
 @ tests__programs__lowering_rejected__field_moves_parent.dropped.bone ok 074f26233229e671
-@ tests__programs__lowering_rejected__field_moves_sibling.cut.bone ok 48e0e39b20479bf7
-@ tests__programs__lowering_rejected__field_moves_sibling.dropped.bone ok 87a880f5e601502f
+@corpus tests__programs__lowering_rejected__field_moves_sibling.cut.bone error
+6:59: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__lowering_rejected__field_moves_sibling.dropped.bone ok ad41a0df36589a02
 @ tests__programs__lowering_rejected__guard_move_false.cut.bone ok 83f643b647701f6e
 @ tests__programs__lowering_rejected__guard_move_false.dropped.bone ok 3f579c0b8f957111
 @ tests__programs__lowering_rejected__guard_move_true.cut.bone ok f5d1273c37572d89
@@ -2049,8 +2076,8 @@
 6:59: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__lowering_rejected__loop_restore.dropped.bone error
 6:1: error[BONE-PARSE-001]: expected a function body; found loop
-@ tests__programs__lowering_rejected__match_move.cut.bone error
-6:63: error[BONE-PARSE-001]: expected '->' after function parameters; found end of file
+@corpus tests__programs__lowering_rejected__match_move.cut.bone error
+7:10: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__lowering_rejected__match_move.dropped.bone error
 6:1: error[BONE-PARSE-003]: expected a declaration; found ->
 @ tests__programs__lowering_rejected__moved_not_reassigned.cut.bone ok 3c3cd13f2e6d0b3e
@@ -2060,7 +2087,7 @@
 @ tests__programs__lowering_rejected__same_element.cut.bone ok 8b4fe6e9bd62d581
 @ tests__programs__lowering_rejected__same_element.dropped.bone ok bcd69df326306934
 @ tests__programs__lowering_rejected__short_move.cut.bone ok b92eb7fe0011b336
-@ tests__programs__lowering_rejected__short_move.dropped.bone ok d299a00c03b55983
+@corpus tests__programs__lowering_rejected__short_move.dropped.bone ok 08ab3df35ef9ae88
 @ tests__programs__lowering_rejected__tuple_partial.cut.bone error
 5:58: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__lowering_rejected__tuple_partial.dropped.bone error
