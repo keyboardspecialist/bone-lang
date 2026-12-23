@@ -18,73 +18,50 @@ meaning. [docs/ai-native-workflow-notes.pdf](docs/ai-native-workflow-notes.pdf)
 is the original vision; the specification narrowed it and rejects its process
 layer (attestations, evidence envelopes, `bone verify`; Appendix B).
 
-## v0.1 is done when (owner, 2026-12-20)
+## v0.2 is done when (owner, 2026-12-22)
 
-- Probes bring back the behavior checks of `diff` and `patch` (done).
+- Internal authority is built, and `compiler/` uses it.
+- Public functions of `compiler/` state real contracts, checked by
+  `--evidence`.
+- The host design for tools is in: streaming standard input, files over
+  64 MiB, no 256-argument limit.
 
-## Now: self-hosting
+## Order of work (owner, 2026-12-22)
 
-The focus (owner, 2026-12-15). Each language feature is designed in
-`docs/design/`, approved by the owner, recorded in the specification, then
-built with programs in `tests/programs`.
+1. **Internal authority** ([docs/design/internal-authority.md](docs/design/internal-authority.md),
+   decided 2026-12-19): minting in the declaring module, a root `Authority`,
+   data on capabilities, narrowing by contracts, capabilities in callbacks and
+   lambdas. `compiler/` first.
+2. **Contracts that carry meaning**, starting in `compiler/` (2 of 36 public
+   functions state one): public functions state `ensures` or say `ensures
+   nothing`; an `inout` record's write set inferred, shown and declared;
+   vacuous contracts are errors. Not designed yet.
+3. **Static checks** ([docs/static-checks.md](docs/static-checks.md)): show
+   call-site `requires` and ranges hold at compile time, no SMT, so that
+   `diff` and `--evidence` stop flagging inputs no caller produces.
+4. **Real programs:** the host design above, then `grep`, `wc`, `sort`,
+   `uniq`, `cut`, `head`/`tail`, `sed`, each timed against the system tool;
+   then `Float64` and `awk`.
+5. **Contract tools:** methods in probes, then comparing two compilers
+   ([docs/design/probes.md](docs/design/probes.md)); `bone merge` runs the
+   behavior check and merges manifests; private declarations keep their
+   identity through a rename; `bone diff` on `compiler/` back to about 4.5 s.
 
-1. **Language features the compiler needs**, as it finds them. Later:
-   Swift's rule for `try`, so one `try` covers every failing call in its
-   operand.
+Language features the compiler needs are added as it finds them, each
+designed, approved and specified first; next among them Swift's rule for
+`try`, so one `try` covers every failing call in its operand.
 
-## Proposals waiting on the owner
+## Later
 
-- **Declaration store** ([docs/declaration-store.md](docs/declaration-store.md)):
-  many agents on one package without a worktree each. To discuss: how many
-  agents can work on the same source file without worktrees or git. Storage
-  is open.
-- **Static checks** ([docs/static-checks.md](docs/static-checks.md)): show
-  call-site `requires` and ranges hold at compile time, no SMT; then an
-  authoring experiment on semantic patches (C6).
-- **Stronger contract enforcement** (noted 2026-12-15, not designed): the
-  compiler in `compiler/` was transliterated from C and states almost no
-  contracts (2 of 36 public functions) and threads one `inout` context
-  everywhere. Candidates: an `inout` record's write set inferred, shown and
-  declared on public functions; public functions state `ensures` or say
-  `ensures nothing`; vacuous contracts are errors. Private helpers stay free.
-
-## Contract tools
-
-`bone contracts`, `bone diff`, `bone patch` and `bone merge` are in and
-specified. The thesis (C5) is measured in `experiments/`; three review
-experiments so far, the third showing the report misleads on good changes
-that break a contract only on inputs no caller produces (static checks
-address that). Open:
-
-- `bone merge` does not run the behavior check or merge manifests.
-- Methods of implementations are not run
-  ([docs/design/probes.md](docs/design/probes.md)); after v0.1.
-- Contract clauses are compared as text; private declarations have no
-  identity that survives a rename.
-
-## After v0.1
-
-- **Probes:** comparing two compilers (stage 6), then methods
-  ([docs/design/probes.md](docs/design/probes.md)).
-- **Speed of `bone diff` on `compiler/`** (8.6 s, was 4.5 s): build the two
-  modules in parallel, run functions on several threads (owner, 2026-12-21).
-- **Limits** (owner, 2026-12-21): map keys whose type nests maps keyed by
-  itself use stack per level; entry arguments nest at most 64 levels; Wasm
-  memory never shrinks; `bone run` accepts at most 256 arguments.
-- **Real tools** (`grep`, `wc`, `sed`, `sort`, `uniq`, `cut`, `head`/`tail`,
-  `awk`), each timed against the system tool, after a host design: streaming
-  standard input, files over 64 MiB, no 256-argument limit. `awk` waits on
-  `Float64`. Not part of v0.1 (owner, 2026-12-20).
-- **Internal authority** ([docs/design/internal-authority.md](docs/design/internal-authority.md),
-  decided 2026-12-19): minting in the declaring module, a root `Authority`,
-  data on capabilities, narrowing by contracts, capabilities in callbacks and
-  lambdas. Built after the bootstrap; boundaries are in.
 - Hot reload: the host swaps in a new module between entry calls, refused
-  when `bone diff` shows a contract broken; handing state over mid-run later.
-- An optimizer (`-O`), when the language is feature complete: an IR of our
-  own for unboxing, eliding copies and removing redundant checks, or
-  Binaryen on the back end's output.
-- A native back end; LLVM ruled out.
+  when `bone diff` shows a contract broken.
+- The command line rewritten in Bone.
+- Limits: map keys whose type nests maps keyed by itself use stack per level;
+  entry arguments nest at most 64 levels; Wasm memory never shrinks.
+- **Declaration store** ([docs/declaration-store.md](docs/declaration-store.md)):
+  many agents on one package without a worktree each.
+- An optimizer (`-O`), when the language is feature complete; a native back
+  end (LLVM ruled out).
 - Solver-backed proofs, ghost state, units, concurrency, protocols, FFI and
   the rest of the specification's chapter "Later" and Appendix B.
 
