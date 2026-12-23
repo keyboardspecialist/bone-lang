@@ -54,7 +54,7 @@
       "program": "entry_function_parameter.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "session_rejections/entry_function_parameter.bone:3:1: error[BONE-ENTRY-003]: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply\n"
+      "stderr": "session_rejections/entry_function_parameter.bone:3:1: error[BONE-ENTRY-003]: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows\n"
     },
     {
       "name": "entry_bool_result",
@@ -62,7 +62,7 @@
       "program": "entry_bool_result.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "session_rejections/entry_bool_result.bone:3:1: error[BONE-ENTRY-003]: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply\n"
+      "stderr": "session_rejections/entry_bool_result.bone:3:1: error[BONE-ENTRY-003]: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows\n"
     },
     {
       "name": "entry_borrowed_parameter",
@@ -70,7 +70,7 @@
       "program": "entry_borrowed_parameter.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "session_rejections/entry_borrowed_parameter.bone:4:1: error[BONE-ENTRY-003]: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply\n"
+      "stderr": "session_rejections/entry_borrowed_parameter.bone:4:1: error[BONE-ENTRY-003]: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows\n"
     },
     {
       "name": "entry_derived_parameter",
@@ -78,7 +78,7 @@
       "program": "entry_derived_parameter.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "session_rejections/entry_derived_parameter.bone:5:1: error[BONE-ENTRY-003]: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply\n"
+      "stderr": "session_rejections/entry_derived_parameter.bone:5:1: error[BONE-ENTRY-003]: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows\n"
     },
     {
       "name": "annotations",

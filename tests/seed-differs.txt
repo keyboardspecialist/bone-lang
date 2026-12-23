@@ -1,2 +1,9 @@
 # Where the seed and the current compiler differ on purpose, as
 # seed_differs.py describes. scripts/update-seed.sh empties this list.
+programs authority_rejected: messages say an operation needs a capability whose sources are known (@wrappers, @mutation)
+programs entry_parameter_modes_rejected: the BONE-ENTRY-003 message speaks of capabilities without a source, not root capabilities (@entry)
+programs independent_errors_rejected: the BONE-ENTRY-003 message speaks of capabilities without a source, not root capabilities (@entry)
+programs list_rejected: the BONE-ENTRY-003 message speaks of capabilities without a source, not root capabilities (@entry)
+programs session_front_end_regressions: the BONE-ENTRY-003 message speaks of capabilities without a source, not root capabilities (@entry)
+programs session_rejections: the BONE-ENTRY-003 message speaks of capabilities without a source, not root capabilities (@entry)
+programs session_capability_interfaces: the BONE-TYPE-023 message defines an interface as @interfaces does

@@ -1083,7 +1083,7 @@ function validate_interface(c: inout Checker, item: Int64) -> () effects { pure 
     if !is_interface(c, interface) {
         let some(span) = written_interface else { return }
         report(inout c, span, "BONE-TYPE-023",
-            "a capability implements an interface: a capability whose operations have no bodies")
+            "a capability implements an interface: a capability that has no source, implements no interface and whose operations have no bodies")
         return
     }
     for required in members_of(c, interface) {

@@ -219,7 +219,7 @@ function call_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Exp
     // An operation is called through a capability whose authority is known.
     let unknown_authority = operation is some(_) && origin_at(c, key_of(c, callee), false) is none
     if unknown_authority {
-        report(inout c, c_span(c, callee), "BONE-TYPE-015", "capability operation receiver has no known parameter authority")
+        report(inout c, c_span(c, callee), "BONE-TYPE-015", "an operation is called only on a capability whose sources are known")
     }
     if target < 0 && operation is none {
         argument_types(inout c, arguments)
@@ -734,7 +734,7 @@ effects { pure }
                 valid = false
             }
             if actual != Ty.error && origin_at(c, key_of(c, value), true) is none {
-                report(inout c, c_span(c, value), "BONE-TYPE-015", "derived capability source has no known root authority")
+                report(inout c, c_span(c, value), "BONE-TYPE-015", "a wrapper is built from a capability whose sources are known")
                 valid = false
             }
         }

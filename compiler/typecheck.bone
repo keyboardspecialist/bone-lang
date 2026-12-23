@@ -1020,7 +1020,7 @@ function bodies(c: inout Checker) -> () effects { pure } {
                 c.pass += 1
                 let body_type = body_of(inout c, body, c.expected_return)
                 body_authority(inout c, body, body_type, operation.span,
-                    "capability member result does not derive from its source root")
+                    "an operation declared derives_from Self must return a capability that derives from its capability's source")
                 if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.some(body.span)) {
                     report(inout c, operation.span, "BONE-TYPE-004",
                         "capability member body type does not match its result type")
@@ -1268,8 +1268,8 @@ function reject_recursive_generics(c: inout Checker) -> () effects { pure } {
     }
 }
 
-/// An entrypoint returns () or Int64 and takes owned parameters: root
-/// capabilities and data. A type written with an error may be any of these.
+/// An entry point returns () or Int64 and takes owned parameters:
+/// capabilities without a source and data. A type written with an error may be any of these.
 function entrypoints(c: inout Checker) -> () effects { pure } {
     for index in 0 .. length(c.entries) {
         if c.entries[index].declared.lambda || annotated(c, index, "entry") is none { continue }
@@ -1294,7 +1294,7 @@ function entrypoints(c: inout Checker) -> () effects { pure } {
         }
         if !valid {
             report(inout c, item_span(c, index), "BONE-ENTRY-003",
-                "entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply")
+                "an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows")
         }
     }
 }

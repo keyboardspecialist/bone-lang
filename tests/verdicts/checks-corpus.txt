@@ -356,6 +356,40 @@ tuple_unknown.bone:22:10: BONE-RESOLVE-001: duplicate declaration in module
 18:5: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 @ tests/programs/authority_assignment_rejected/tuple_unknown.bone errors
 18:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
+@corpus tests/programs/authority_boundary_rejected errors
+src/ui.bone:7:37: BONE-BOUNDARY-001: test ui::"a test outside the boundary" holds capability Authority, which bone.package:1 confines to main
+  & bone.package:1:1
+@corpus tests/programs/authority_boundary_rejected/src ok
+@corpus tests/programs/authority_boundary_rejected/src/main.bone errors
+9:19: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_boundary_rejected/src/ui.bone ok
+@corpus tests/programs/authority_capability_rejected errors
+parameters.bone:3:24: BONE-PARSE-001: a test's parameter is taken by value; found borrow
+parameters.bone:5:21: BONE-PARSE-001: a test's parameter is taken by value; found inout
+parameters.bone:7:39: BONE-PARSE-001: a test takes at most one parameter; found ,
+parameters.bone:9:21: BONE-PARSE-001: a test's parameter has the type capability Authority
+parameters.bone:11:34: BONE-PARSE-001: a test's parameter has the type capability Authority
+@corpus tests/programs/authority_capability_rejected/own_authority.bone errors
+11:54: BONE-TYPE-044: a test takes only capability Authority, not capability Authority
+@corpus tests/programs/authority_capability_rejected/own_entry.bone ok
+@corpus tests/programs/authority_capability_rejected/parameters.bone errors
+3:24: BONE-PARSE-001: a test's parameter is taken by value; found borrow
+5:21: BONE-PARSE-001: a test's parameter is taken by value; found inout
+7:39: BONE-PARSE-001: a test takes at most one parameter; found ,
+9:21: BONE-PARSE-001: a test's parameter has the type capability Authority
+11:34: BONE-PARSE-001: a test's parameter has the type capability Authority
+@corpus tests/programs/authority_capability_rejected/rejected.bone errors
+3:20: BONE-AUTHORITY-003: no capability implements Authority; every Authority comes from the entry point or a test
+12:41: BONE-TYPE-044: a test takes only capability Authority, not capability Console
+14:42: BONE-TYPE-044: a test takes only capability Authority, not capability Directory
+@corpus tests/programs/authority_entry ok
+@corpus tests/programs/authority_entry/src ok
+@corpus tests/programs/authority_entry/src/approval.bone ok
+@corpus tests/programs/authority_entry/src/main.bone errors
+8:8: BONE-RESOLVE-002: unresolved name
+19:20: BONE-RESOLVE-002: unresolved name
+22:18: BONE-RESOLVE-002: unresolved name
+24:17: BONE-RESOLVE-002: unresolved name
 @corpus tests/programs/authority_minting ok
 @corpus tests/programs/authority_minting/src errors
 report.bone:4:5: BONE-RESOLVE-008: import refers to an unknown module
@@ -414,42 +448,8 @@ clocks.bone:23:17: BONE-RESOLVE-002: unresolved name
 50:28: BONE-RESOLVE-002: unresolved name
 @corpus tests/programs/authority_minting_rejected/stamps ok
 @corpus tests/programs/authority_minting_rejected/stamps/clocks.bone ok
-@corpus tests/programs/authority_boundary_rejected errors
-src/ui.bone:7:37: BONE-BOUNDARY-001: test ui::"a test outside the boundary" holds capability Authority, which bone.package:1 confines to main
-  & bone.package:1:1
-@corpus tests/programs/authority_boundary_rejected/src ok
-@corpus tests/programs/authority_boundary_rejected/src/main.bone errors
-9:19: BONE-RESOLVE-002: unresolved name
-@corpus tests/programs/authority_boundary_rejected/src/ui.bone ok
-@corpus tests/programs/authority_capability_rejected errors
-parameters.bone:3:24: BONE-PARSE-001: a test's parameter is taken by value; found borrow
-parameters.bone:5:21: BONE-PARSE-001: a test's parameter is taken by value; found inout
-parameters.bone:7:39: BONE-PARSE-001: a test takes at most one parameter; found ,
-parameters.bone:9:21: BONE-PARSE-001: a test's parameter has the type capability Authority
-parameters.bone:11:34: BONE-PARSE-001: a test's parameter has the type capability Authority
-@corpus tests/programs/authority_capability_rejected/own_authority.bone errors
-11:54: BONE-TYPE-044: a test takes only capability Authority, not capability Authority
-@corpus tests/programs/authority_capability_rejected/own_entry.bone ok
-@corpus tests/programs/authority_capability_rejected/parameters.bone errors
-3:24: BONE-PARSE-001: a test's parameter is taken by value; found borrow
-5:21: BONE-PARSE-001: a test's parameter is taken by value; found inout
-7:39: BONE-PARSE-001: a test takes at most one parameter; found ,
-9:21: BONE-PARSE-001: a test's parameter has the type capability Authority
-11:34: BONE-PARSE-001: a test's parameter has the type capability Authority
-@corpus tests/programs/authority_capability_rejected/rejected.bone errors
-3:20: BONE-AUTHORITY-003: no capability implements Authority; every Authority comes from the entry point or a test
-12:41: BONE-TYPE-044: a test takes only capability Authority, not capability Console
-14:42: BONE-TYPE-044: a test takes only capability Authority, not capability Directory
-@corpus tests/programs/authority_entry ok
-@corpus tests/programs/authority_entry/src ok
-@corpus tests/programs/authority_entry/src/approval.bone ok
-@corpus tests/programs/authority_entry/src/main.bone errors
-8:8: BONE-RESOLVE-002: unresolved name
-19:20: BONE-RESOLVE-002: unresolved name
-22:18: BONE-RESOLVE-002: unresolved name
-24:17: BONE-RESOLVE-002: unresolved name
-@ tests/programs/authority_rejected errors
-main.bone:20:5: BONE-AUTHORITY-001: capability member result does not derive from its source root
+@wording tests/programs/authority_rejected errors
+main.bone:20:5: BONE-AUTHORITY-001: an operation declared derives_from Self must return a capability that derives from its capability's source
 main.bone:26:24: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source
 main.bone:41:20: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source
 main.bone:43:1: BONE-AUTHORITY-001: function result does not derive from the declared authority parameter
@@ -459,11 +459,11 @@ main.bone:63:1: BONE-AUTHORITY-001: function result does not derive from the dec
 main.bone:70:64: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
 main.bone:72:70: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 main.bone:76:5: BONE-AUTHORITY-001: an assignment must give a place a value whose capabilities derive from the same sources as before
-main.bone:80:54: BONE-TYPE-015: capability operation receiver has no known parameter authority
-main.bone:83:17: BONE-TYPE-015: capability operation has no known receiver authority
-main.bone:86:90: BONE-TYPE-015: derived capability source has no known root authority
-@ tests/programs/authority_rejected/main.bone errors
-20:5: BONE-AUTHORITY-001: capability member result does not derive from its source root
+main.bone:80:54: BONE-TYPE-015: an operation is called only on a capability whose sources are known
+main.bone:83:17: BONE-TYPE-015: an operation is taken as a value only on a capability whose sources are known
+main.bone:86:90: BONE-TYPE-015: a wrapper is built from a capability whose sources are known
+@wording tests/programs/authority_rejected/main.bone errors
+20:5: BONE-AUTHORITY-001: an operation declared derives_from Self must return a capability that derives from its capability's source
 26:24: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source
 41:20: BONE-AUTHORITY-001: returned capability does not derive from the declared authority source
 43:1: BONE-AUTHORITY-001: function result does not derive from the declared authority parameter
@@ -473,9 +473,9 @@ main.bone:86:90: BONE-TYPE-015: derived capability source has no known root auth
 70:64: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
 72:70: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 76:5: BONE-AUTHORITY-001: an assignment must give a place a value whose capabilities derive from the same sources as before
-80:54: BONE-TYPE-015: capability operation receiver has no known parameter authority
-83:17: BONE-TYPE-015: capability operation has no known receiver authority
-86:90: BONE-TYPE-015: derived capability source has no known root authority
+80:54: BONE-TYPE-015: an operation is called only on a capability whose sources are known
+83:17: BONE-TYPE-015: an operation is taken as a value only on a capability whose sources are known
+86:90: BONE-TYPE-015: a wrapper is built from a capability whose sources are known
 @ tests/programs/binding_named_as_another_enums_variant ok
 @ tests/programs/binding_named_as_another_enums_variant/main.bone ok
 @ tests/programs/bit_operations ok
@@ -1138,12 +1138,12 @@ number.bone:5:1: BONE-ENTRY-002: a package may declare at most one @entry functi
 @ tests/programs/entry_parameter_modes_rejected errors
 inout_capability.bone:5:1: BONE-ENTRY-002: a package may declare at most one @entry function
 inout_data.bone:6:1: BONE-ENTRY-002: a package may declare at most one @entry function
-@ tests/programs/entry_parameter_modes_rejected/borrowed_data.bone errors
-5:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
-@ tests/programs/entry_parameter_modes_rejected/inout_capability.bone errors
-5:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
-@ tests/programs/entry_parameter_modes_rejected/inout_data.bone errors
-6:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/entry_parameter_modes_rejected/borrowed_data.bone errors
+5:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
+@wording tests/programs/entry_parameter_modes_rejected/inout_capability.bone errors
+5:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
+@wording tests/programs/entry_parameter_modes_rejected/inout_data.bone errors
+6:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 @ tests/programs/entry_refined_arguments ok
 @ tests/programs/entry_refined_arguments/main.bone ok
 @ tests/programs/entry_status_from_computation ok
@@ -2115,8 +2115,8 @@ mutual.bone:18:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/header_source_in_parentheses/main.bone ok
 @ tests/programs/hex_literals ok
 @ tests/programs/hex_literals/main.bone ok
-@corpus tests/programs/independent_errors_rejected errors
-main.bone:11:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/independent_errors_rejected errors
+main.bone:11:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 main.bone:12:37: BONE-TYPE-009: type arguments do not match the type parameters of the type
 main.bone:15:37: BONE-TYPE-009: type arguments do not match the type parameters of the type
 main.bone:16:5: BONE-TYPE-021: trait methods require first parameter 'self: Self'
@@ -2144,8 +2144,8 @@ main.bone:49:73: BONE-TYPE-009: type arguments do not match the type parameters 
 main.bone:51:68: BONE-FAIL-001: this call can fail with Problem: mark it with 'try'
 main.bone:53:70: BONE-FAIL-003: this call's error propagates, but the enclosing function does not declare it: add fails<Problem> to its effects, or recover from it
 main.bone:56:12: BONE-FAIL-005: recover arms are not exhaustive for the error type Problem
-@corpus tests/programs/independent_errors_rejected/main.bone errors
-11:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/independent_errors_rejected/main.bone errors
+11:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 12:37: BONE-TYPE-009: type arguments do not match the type parameters of the type
 15:37: BONE-TYPE-009: type arguments do not match the type parameters of the type
 16:5: BONE-TYPE-021: trait methods require first parameter 'self: Self'
@@ -2491,8 +2491,8 @@ unclosed_literal.bone:6:5: BONE-PARSE-001: expected ',' or ']' after a list elem
 5:27: BONE-TYPE-035: '[:]' is the empty map, but a list is expected here: write '[]'
 @ tests/programs/list_rejected/empty_without_type.bone errors
 5:14: BONE-TYPE-035: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'
-@ tests/programs/list_rejected/entry_returns_a_list.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/list_rejected/entry_returns_a_list.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 @ tests/programs/list_rejected/entry_then_element.bone errors
 5:21: BONE-PARSE-029: expected ':' and a value after the key of a map entry; found ]
 @ tests/programs/list_rejected/function_element.bone errors
@@ -3804,10 +3804,10 @@ parse_errors.bone:20:12: BONE-PARSE-019: a capability's operations either all ha
 9:59: BONE-PARSE-019: an operation of a capability that implements an interface cannot declare requires; state the precondition on the interface's operation; found requires
 17:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
 20:12: BONE-PARSE-019: a capability's operations either all have bodies or none has one; found identifier
-@ tests/programs/session_capability_interfaces/type_errors.bone errors
+@wording tests/programs/session_capability_interfaces/type_errors.bone errors
 9:12: BONE-TYPE-023: capability is missing an operation of the interface it implements
 13:5: BONE-TYPE-023: operation signature does not match the interface's operation
-20:19: BONE-TYPE-023: a capability implements an interface: a capability whose operations have no bodies
+20:19: BONE-TYPE-023: a capability implements an interface: a capability that has no source, implements no interface and whose operations have no bodies
 25:63: BONE-TYPE-015: an interface cannot be constructed; construct a capability that implements it
 @ tests/programs/session_capability_interfaces/unresolved_interface.bone errors
 9:19: BONE-RESOLVE-007: unresolved capability interface
@@ -3837,8 +3837,8 @@ parse_errors.bone:10:1: BONE-PARSE-012: an expression-valued 'if' requires an 'e
 @ tests/programs/session_front_end_regressions/accepted.bone ok
 @ tests/programs/session_front_end_regressions/dropped_value.bone errors
 5:16: BONE-TYPE-043: unused value: only () or the result of a call that passes 'inout' or has effects is dropped silently; write 'let _ = …' to drop it
-@ tests/programs/session_front_end_regressions/entry_borrowed_data.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/session_front_end_regressions/entry_borrowed_data.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 @ tests/programs/session_front_end_regressions/entry_parameters.bone ok
 @ tests/programs/session_front_end_regressions/loop_measure_type.bone errors
 3:78: BONE-CONTRACT-001: loop decreases expression must have type Int64
@@ -3969,14 +3969,14 @@ truncated.bone:2:9: BONE-PARSE-001: expected a function name; found end of file
 5:1: BONE-ENTRY-002: a package may declare at most one @entry function
 6:1: BONE-ENTRY-001: @entry requires a public nongeneric function with a body and an explicit closed effects clause
 7:1: BONE-ENTRY-001: @entry requires a public nongeneric function with a body and an explicit closed effects clause
-@ tests/programs/session_rejections/entry_bool_result.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
-@ tests/programs/session_rejections/entry_borrowed_parameter.bone errors
-4:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
-@ tests/programs/session_rejections/entry_derived_parameter.bone errors
-5:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
-@ tests/programs/session_rejections/entry_function_parameter.bone errors
-3:1: BONE-ENTRY-003: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply
+@wording tests/programs/session_rejections/entry_bool_result.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
+@wording tests/programs/session_rejections/entry_borrowed_parameter.bone errors
+4:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
+@wording tests/programs/session_rejections/entry_derived_parameter.bone errors
+5:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
+@wording tests/programs/session_rejections/entry_function_parameter.bone errors
+3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 @ tests/programs/session_rejections/missing_module.bone errors
 1:1: BONE-PARSE-004: a Bone source file must begin with a module declaration; found record
 @ tests/programs/session_rejections/ownership_error.bone errors

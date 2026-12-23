@@ -1469,7 +1469,7 @@ test "an approver approves" (root: capability Authority) {
 
 `capability FixedClock: Clock { … }` declares that `FixedClock` implements the interface `Clock`. Decided with the owner on 2026-12-14; there is no new keyword, and the handler mechanism this replaces is removed (Appendix B).
 
-- *Conformance.* The implementation provides every operation of the interface, by name, with the same parameter types, modes and result type, and with a body (`BONE-TYPE-023`). Parameters bind by position, so their names may differ. It may have further operations, which only a caller that knows the implementation can call. The name after the colon must be an interface: a capability whose operations have no bodies (`BONE-RESOLVE-007` when it names no capability, `BONE-TYPE-023` when it names one with bodies).
+- *Conformance.* The implementation provides every operation of the interface, by name, with the same parameter types, modes and result type, and with a body (`BONE-TYPE-023`). Parameters bind by position, so their names may differ. It may have further operations, which only a caller that knows the implementation can call. The name after the colon must be an interface: a capability that has no source, implements no interface and whose operations have no bodies (@capabilities); `BONE-RESOLVE-007` when it names no capability, `BONE-TYPE-023` when it names one that is not an interface, and `BONE-AUTHORITY-003` when it names `Authority`.
 - *Substitution.* A parameter, field or result of type `capability Clock` accepts a `Clock` the host supplies or any capability that implements `Clock`. Nothing else converts: one implementation does not stand in for another.
 - *Effects.* An implementation's operation may declare fewer effects than the interface's, never more (`BONE-EFFECT-011`). Both rows are compared with `Self` standing for the implementing capability and the parameters matched by position. A call through the interface is charged the interface's row: `elapsed` above performs `clock.read<clock>` whichever implementation it is given.
 - *Contracts.* The interface's `requires`, `ensures` and `fails` bind every implementation, as a trait's clauses bind its implementations (@abstraction-contracts). They are checked at whichever implementation a call reaches, before the implementation's own. An implementation may add `ensures` and `fails` lines, which a caller that knows the implementation can rely on, but not `requires` (`BONE-PARSE-019`).
@@ -4041,7 +4041,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 
 == Added
 
-- Capability interfaces: a capability whose operations have no bodies is an interface, `capability X: I { … }` implements it in Bone, and calls through it dispatch at run time (@interfaces).
+- Capability interfaces: a capability that has no source, implements no interface and whose operations have no bodies is an interface, `capability X: I { … }` implements it in Bone, and calls through it dispatch at run time (@interfaces).
 - Capability wrappers built `from` one source capability, with or without an interface (@wrappers).
 - Record update `p with { field = value }`, also on distinct and refined types over a record (@record-update).
 - `try` on a record update of a refined type that names an error (@record-update).
@@ -4440,7 +4440,7 @@ Every code a command reports is listed here once, with the phase that reports it
     ([`BONE-IDENTITY-003`], [names], [Two `@stable` tokens equal within a package.]),
     ([`BONE-ENTRY-001`], [names], [An `@entry` function that is not public, has type parameters, has no body or has no declared closed row; it is not counted as an entry point (@entry).]),
     ([`BONE-ENTRY-002`], [names], [Each valid `@entry` function after the first, in package order.]),
-    ([`BONE-ENTRY-003`], [types], [An entry point whose result is neither `()` nor `Int64`, or with a parameter that is `borrow` or `inout`, or neither a root capability nor data.]),
+    ([`BONE-ENTRY-003`], [types], [An entry point whose result is neither `()` nor `Int64`, or with a parameter that is `borrow` or `inout`, or that is neither data nor a capability without a source, such as the six prelude capabilities the host knows (@entry); a capability without a source that the host does not supply is `BONE-RUN-003` (@host).]),
     ([`BONE-TYPE-002`], [types], [A value whose type does not fit where it is used: an initializer, an assigned value, an operand; a `panic` message that is not `Text`; a `let … else` block that does not leave.]),
     ([`BONE-TYPE-003`], [types], [A condition of `if`, `while` or `require`, or a guard, that is not `Bool`.]),
     ([`BONE-TYPE-004`], [types], [A returned value, or a body, whose type is not the result type; a bare `return` in a function whose result type is not `()`.]),
@@ -4462,7 +4462,7 @@ Every code a command reports is listed here once, with the phase that reports it
     ([`BONE-TYPE-020`], [types], [A generic function, or an enum variant with a payload, used as a value.]),
     ([`BONE-TYPE-021`], [types], [A method call with no trait method for its receiver, or more than one, or whose receiver does not match; a trait method used other than in a call; a trait method whose first parameter is not `self`; a tuple index out of range or not written as a number, or a number used as a record field.]),
     ([`BONE-TYPE-022`], [types], [A type argument that does not implement the trait of its bound; in a trait's clauses, `Self` for a bound other than the trait (@abstraction-contracts).]),
-    ([`BONE-TYPE-023`], [types], [An implementation that misses a method of its trait, adds one, declares one twice or changes its signature, repeats another implementation, or is for something other than one concrete type: `Int64`, `Bool`, `Text`, `()`, a tuple of concrete types, or a record, enum, distinct or refined type whose type arguments are concrete; a capability that does not conform to the interface it names (@interfaces).]),
+    ([`BONE-TYPE-023`], [types], [An implementation that misses a method of its trait, adds one, declares one twice or changes its signature, repeats another implementation, or is for something other than one concrete type: `Int64`, `Bool`, `Text`, `()`, a tuple of concrete types, or a record, enum, distinct or refined type whose type arguments are concrete; a capability that names a capability that is not an interface after its colon, or does not conform to the interface it names (@interfaces).]),
     ([`BONE-TYPE-024`], [types], [A distinct or refined type whose representation is or holds a capability, or is itself through other distinct and refined types; a construction that does not take exactly one positional argument of the representation's type (@distinct, @refined).]),
     ([`BONE-TYPE-025`], [types], [An assignment to a place not rooted in a `var` or an `inout` parameter (@mutation).]),
     ([`BONE-TYPE-027`], [types], [Equality of capabilities, of functions, or of values that hold one (@equality).]),
@@ -4509,7 +4509,7 @@ Every code a command reports is listed here once, with the phase that reports it
     ([`BONE-BOUNDARY-005`], [boundaries], [A `deny` that covers the module that declares the capability.]),
     ([`BONE-EFFECT-001`], [types; effects], [A malformed row: an effect listed twice, or `pure` with another effect or with an argument.]),
     ([`BONE-EFFECT-002`], [effects], [A call, or a `panic`, with effects its caller does not declare: one per call, naming them.]),
-    ([`BONE-EFFECT-003`], [effects], [An argument whose effects depend on a capability whose source is not a known capability parameter.]),
+    ([`BONE-EFFECT-003`], [effects], [An argument that the callee's effects name, of a capability whose sources are not known (@mutation).]),
     ([`BONE-EFFECT-004`], [effects], [Expressions nested deeper than the compiler's limit of 256.]),
     ([`BONE-EFFECT-005`], [effects], [A public function, a capability operation, or a trait or implementation method without an `effects` clause (@rows).]),
     ([`BONE-EFFECT-006`], [effects], [A function value whose row is not contained in the row its expected type allows (@callbacks).]),

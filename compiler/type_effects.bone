@@ -703,7 +703,7 @@ function effect_call(c: Checker, e: inout EffectState, expression: Expr) -> () e
             let some(found) = origin else {
                 if get(e.reported, actual_key) is none {
                     effect_error(inout e, c_span(c, actual), "BONE-EFFECT-003",
-                        "effect-bearing arguments must have known capability parameter authority")
+                        "an argument the callee's effects name must be a capability whose sources are known")
                     e.reported[actual_key] = ()
                 }
                 continue
