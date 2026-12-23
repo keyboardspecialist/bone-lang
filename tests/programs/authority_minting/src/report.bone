@@ -1,6 +1,6 @@
 module report
 
-use clocks.{Clock, FixedClock, before_now, fixed, lambda_now, later, timed, wrap}
+use clocks.{Clock, FixedClock, before_now, factory, fixed, lambda_now, later, timed, wrap}
 use stamps.clocks.stamp
 
 function elapsed(clock: borrow capability Clock, start: Int64) -> Int64 effects { pure } {
@@ -29,6 +29,8 @@ public function launch(console: capability Console) -> () effects { console.writ
     console.write(to_text(elapsed(fixed(), 1_699_999_990)) + " " + to_text(lambda_now() - before_now(5)) + "\n")
     let pressed = stamp()
     console.write("stamp " + to_text(pressed.value()) + "\n")
+    let made = factory().clock()
+    console.write("made " + to_text(made.now()) + "\n")
     let logger = wrap(console)
     logger.info("built in clocks")
 }

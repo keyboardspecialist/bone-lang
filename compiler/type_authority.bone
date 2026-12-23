@@ -113,12 +113,12 @@ function derives_from_nothing(c: Checker, declaration: Int64) -> Bool effects { 
 }
 
 /// The sources the result of the code being checked must have: the root
-/// its authority clause names, or none at all for a function that returns
-/// a capability without one.
+/// its authority clause names, or none at all for a function or an
+/// operation that returns a capability without one.
 function expected_authority(c: Checker) -> Option<List<(Int64, Int64)>> effects { pure } {
     if c.member >= 0 {
-        if !derives_from_self(members_of(c, c.current)[c.member]) { return Option.none }
-        return singleton(source_root(c, c.current))
+        if derives_from_self(members_of(c, c.current)[c.member]) { return singleton(source_root(c, c.current)) }
+        return if is_capability(c, c.expected_return) { Option.some([]) } else { Option.none }
     }
     if derives_from_nothing(c, c.current) { return Option.some([]) }
     return singleton(authority_parameter(c, c.current))
@@ -230,7 +230,8 @@ effects { pure }
 
 /// What a call returns derives from the argument given for the callee's
 /// authority parameter, from nothing when the callee returns a capability
-/// without an authority clause, or for an operation from its receiver.
+/// without an authority clause, or for an operation from its receiver when
+/// it is declared `derives_from Self` and from nothing when not.
 function call_origin(c: Checker, callee: Expr, arguments: List<Argument>, tuple: Bool) -> Option<List<(Int64, Int64)>>
 effects { pure }
 {
@@ -250,6 +251,7 @@ effects { pure }
         }
         operation(capability_id, index) => {
             if derives_from_self(members_of(c, capability_id)[index]) { return origin_at(c, callee_key, false) }
+            if !tuple { return Option.some([]) }
         }
         _ => ()
     }
@@ -354,12 +356,16 @@ function body_authority(c: inout Checker, body: Block, body_type: Ty, at: Span, 
     if body_type is never | error { return }
     if length(roots) == 0 && !assignable(inout c, c.expected_return, body_type, Option.none) { return }
     if origin_at(c, (c.source, body.span.start, body.span.end), true) != Option.some(roots) {
-        report(inout c, at, "BONE-AUTHORITY-001", if length(roots) == 0 { nothing_message() } else { message })
+        report(inout c, at, "BONE-AUTHORITY-001", if length(roots) == 0 { nothing_message(c) } else { message })
     }
 }
 
 /// The message for a capability returned without an authority clause that
 /// has sources, or sources that are not known.
-function nothing_message() -> Text effects { pure } {
-    return "a function with no authority clause must return a capability that derives from nothing"
+function nothing_message(c: Checker) -> Text effects { pure } {
+    return if c.member >= 0 {
+        "an operation not declared derives_from Self must return a capability that derives from nothing"
+    } else {
+        "a function with no authority clause must return a capability that derives from nothing"
+    }
 }

@@ -420,99 +420,6 @@ tuple_unknown.bone:24:10: BONE-RESOLVE-001: duplicate declaration in module
 24:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/authority_assignment_rejected/tuple_unknown.bone errors
 24:10: BONE-RESOLVE-001: duplicate declaration in module
-@corpus tests/programs/authority_minting errors
-src/clocks.bone:55:6: BONE-RESOLVE-001: duplicate test label in module
-src/clocks_later.bone:9:17: BONE-RESOLVE-001: duplicate declaration in module
-src/report.bone:3:63: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
-src/report.bone:4:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
-src/report.bone:25:12: BONE-RESOLVE-002: unresolved name
-src/report.bone:30:19: BONE-RESOLVE-002: unresolved name
-src/report.bone:37:17: BONE-RESOLVE-001: duplicate declaration in module
-src/report.bone:40:12: BONE-RESOLVE-002: unresolved name
-src/report.bone:45:19: BONE-RESOLVE-002: unresolved name
-stamps/clocks.bone:14:17: BONE-RESOLVE-001: duplicate declaration in module
-@corpus tests/programs/authority_minting/src errors
-clocks.bone:55:6: BONE-RESOLVE-001: duplicate test label in module
-clocks_later.bone:9:17: BONE-RESOLVE-001: duplicate declaration in module
-report.bone:3:63: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
-report.bone:4:5: BONE-RESOLVE-008: import refers to an unknown module
-report.bone:25:12: BONE-RESOLVE-002: unresolved name
-report.bone:30:19: BONE-RESOLVE-002: unresolved name
-report.bone:37:17: BONE-RESOLVE-001: duplicate declaration in module
-report.bone:40:12: BONE-RESOLVE-002: unresolved name
-report.bone:45:19: BONE-RESOLVE-002: unresolved name
-@corpus tests/programs/authority_minting/src/clocks.bone errors
-55:6: BONE-RESOLVE-001: duplicate test label in module
-@corpus tests/programs/authority_minting/src/clocks_later.bone errors
-5:17: BONE-RESOLVE-002: unresolved name
-9:17: BONE-RESOLVE-001: duplicate declaration in module
-10:17: BONE-RESOLVE-002: unresolved name
-@corpus tests/programs/authority_minting/src/report.bone errors
-12:12: BONE-RESOLVE-002: unresolved name
-17:17: BONE-RESOLVE-002: unresolved name
-23:17: BONE-RESOLVE-002: unresolved name
-25:12: BONE-RESOLVE-002: unresolved name
-26:24: BONE-RESOLVE-002: unresolved name
-29:35: BONE-RESOLVE-002: unresolved name
-29:76: BONE-RESOLVE-002: unresolved name
-29:91: BONE-RESOLVE-002: unresolved name
-30:19: BONE-RESOLVE-002: unresolved name
-32:18: BONE-RESOLVE-002: unresolved name
-37:17: BONE-RESOLVE-001: duplicate declaration in module
-38:17: BONE-RESOLVE-002: unresolved name
-40:12: BONE-RESOLVE-002: unresolved name
-41:24: BONE-RESOLVE-002: unresolved name
-44:35: BONE-RESOLVE-002: unresolved name
-44:76: BONE-RESOLVE-002: unresolved name
-44:91: BONE-RESOLVE-002: unresolved name
-45:19: BONE-RESOLVE-002: unresolved name
-47:18: BONE-RESOLVE-002: unresolved name
-@corpus tests/programs/authority_minting/stamps errors
-clocks.bone:14:17: BONE-RESOLVE-001: duplicate declaration in module
-@corpus tests/programs/authority_minting/stamps/clocks.bone errors
-14:17: BONE-RESOLVE-001: duplicate declaration in module
-@corpus tests/programs/authority_minting_rejected errors
-src/clocks.bone:3:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
-src/clocks.bone:23:17: BONE-RESOLVE-002: unresolved name
-src/clocks.bone:42:10: BONE-RESOLVE-001: duplicate declaration in module
-src/forge.bone:52:6: BONE-RESOLVE-001: duplicate test label in module
-stamps/clocks.bone:9:19: BONE-RESOLVE-001: duplicate declaration in module
-@corpus tests/programs/authority_minting_rejected/fixed errors
-clocks.bone:16:17: BONE-RESOLVE-001: duplicate declaration in module
-forge.bone:3:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
-forge.bone:8:18: BONE-RESOLVE-002: unresolved name
-forge.bone:12:10: BONE-RESOLVE-001: duplicate declaration in module
-forge.bone:13:18: BONE-RESOLVE-002: unresolved name
-@corpus tests/programs/authority_minting_rejected/fixed/clocks.bone errors
-16:17: BONE-RESOLVE-001: duplicate declaration in module
-@corpus tests/programs/authority_minting_rejected/fixed/forge.bone errors
-8:18: BONE-RESOLVE-002: unresolved name
-12:10: BONE-RESOLVE-001: duplicate declaration in module
-13:18: BONE-RESOLVE-002: unresolved name
-@corpus tests/programs/authority_minting_rejected/src errors
-clocks.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
-clocks.bone:23:17: BONE-RESOLVE-002: unresolved name
-clocks.bone:42:10: BONE-RESOLVE-001: duplicate declaration in module
-forge.bone:52:6: BONE-RESOLVE-001: duplicate test label in module
-@corpus tests/programs/authority_minting_rejected/src/clocks.bone errors
-23:17: BONE-RESOLVE-002: unresolved name
-42:10: BONE-RESOLVE-001: duplicate declaration in module
-@corpus tests/programs/authority_minting_rejected/src/forge.bone errors
-8:18: BONE-RESOLVE-002: unresolved name
-13:17: BONE-RESOLVE-002: unresolved name
-18:12: BONE-RESOLVE-002: unresolved name
-22:18: BONE-RESOLVE-002: unresolved name
-27:17: BONE-RESOLVE-002: unresolved name
-32:17: BONE-RESOLVE-002: unresolved name
-38:21: BONE-RESOLVE-002: unresolved name
-45:17: BONE-RESOLVE-002: unresolved name
-50:28: BONE-RESOLVE-002: unresolved name
-52:6: BONE-RESOLVE-001: duplicate test label in module
-52:28: BONE-RESOLVE-002: unresolved name
-@corpus tests/programs/authority_minting_rejected/stamps errors
-clocks.bone:9:19: BONE-RESOLVE-001: duplicate declaration in module
-@corpus tests/programs/authority_minting_rejected/stamps/clocks.bone errors
-9:19: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/authority_boundary_rejected errors
 src/main.bone:13:17: BONE-RESOLVE-001: duplicate declaration in module
 src/ui.bone:9:6: BONE-RESOLVE-001: duplicate test label in module
@@ -562,10 +469,115 @@ main.bone:29:17: BONE-RESOLVE-001: duplicate declaration in module
 32:20: BONE-RESOLVE-002: unresolved name
 35:18: BONE-RESOLVE-002: unresolved name
 37:17: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting errors
+src/clocks.bone:67:17: BONE-RESOLVE-001: duplicate declaration in module
+src/clocks_later.bone:9:17: BONE-RESOLVE-001: duplicate declaration in module
+src/report.bone:3:44: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+src/report.bone:3:72: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+src/report.bone:4:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+src/report.bone:25:12: BONE-RESOLVE-002: unresolved name
+src/report.bone:30:19: BONE-RESOLVE-002: unresolved name
+src/report.bone:32:16: BONE-RESOLVE-002: unresolved name
+src/report.bone:39:17: BONE-RESOLVE-001: duplicate declaration in module
+src/report.bone:42:12: BONE-RESOLVE-002: unresolved name
+src/report.bone:47:19: BONE-RESOLVE-002: unresolved name
+src/report.bone:49:16: BONE-RESOLVE-002: unresolved name
+stamps/clocks.bone:14:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/authority_minting/src errors
+clocks.bone:67:17: BONE-RESOLVE-001: duplicate declaration in module
+clocks_later.bone:9:17: BONE-RESOLVE-001: duplicate declaration in module
+report.bone:3:44: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+report.bone:3:72: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+report.bone:4:5: BONE-RESOLVE-008: import refers to an unknown module
+report.bone:25:12: BONE-RESOLVE-002: unresolved name
+report.bone:30:19: BONE-RESOLVE-002: unresolved name
+report.bone:32:16: BONE-RESOLVE-002: unresolved name
+report.bone:39:17: BONE-RESOLVE-001: duplicate declaration in module
+report.bone:42:12: BONE-RESOLVE-002: unresolved name
+report.bone:47:19: BONE-RESOLVE-002: unresolved name
+report.bone:49:16: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting/src/clocks.bone errors
+67:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/authority_minting/src/clocks_later.bone errors
+5:17: BONE-RESOLVE-002: unresolved name
+9:17: BONE-RESOLVE-001: duplicate declaration in module
+10:17: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting/src/report.bone errors
+12:12: BONE-RESOLVE-002: unresolved name
+17:17: BONE-RESOLVE-002: unresolved name
+23:17: BONE-RESOLVE-002: unresolved name
+25:12: BONE-RESOLVE-002: unresolved name
+26:24: BONE-RESOLVE-002: unresolved name
+29:35: BONE-RESOLVE-002: unresolved name
+29:76: BONE-RESOLVE-002: unresolved name
+29:91: BONE-RESOLVE-002: unresolved name
+30:19: BONE-RESOLVE-002: unresolved name
+32:16: BONE-RESOLVE-002: unresolved name
+34:18: BONE-RESOLVE-002: unresolved name
+39:17: BONE-RESOLVE-001: duplicate declaration in module
+40:17: BONE-RESOLVE-002: unresolved name
+42:12: BONE-RESOLVE-002: unresolved name
+43:24: BONE-RESOLVE-002: unresolved name
+46:35: BONE-RESOLVE-002: unresolved name
+46:76: BONE-RESOLVE-002: unresolved name
+46:91: BONE-RESOLVE-002: unresolved name
+47:19: BONE-RESOLVE-002: unresolved name
+49:16: BONE-RESOLVE-002: unresolved name
+51:18: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting/stamps errors
+clocks.bone:14:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/authority_minting/stamps/clocks.bone errors
+14:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/authority_minting_rejected errors
+src/clocks.bone:3:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+src/clocks.bone:23:17: BONE-RESOLVE-002: unresolved name
+src/clocks.bone:42:10: BONE-RESOLVE-001: duplicate declaration in module
+src/forge.bone:52:6: BONE-RESOLVE-001: duplicate test label in module
+stamps/clocks.bone:9:19: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/authority_minting_rejected/fixed errors
+clocks.bone:16:17: BONE-RESOLVE-001: duplicate declaration in module
+forge.bone:3:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+forge.bone:8:18: BONE-RESOLVE-002: unresolved name
+forge.bone:12:10: BONE-RESOLVE-001: duplicate declaration in module
+forge.bone:13:18: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected/fixed/clocks.bone errors
+16:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/authority_minting_rejected/fixed/forge.bone errors
+8:18: BONE-RESOLVE-002: unresolved name
+12:10: BONE-RESOLVE-001: duplicate declaration in module
+13:18: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected/src errors
+clocks.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
+clocks.bone:23:17: BONE-RESOLVE-002: unresolved name
+clocks.bone:42:10: BONE-RESOLVE-001: duplicate declaration in module
+forge.bone:52:6: BONE-RESOLVE-001: duplicate test label in module
+@corpus tests/programs/authority_minting_rejected/src/clocks.bone errors
+23:17: BONE-RESOLVE-002: unresolved name
+42:10: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/authority_minting_rejected/src/forge.bone errors
+8:18: BONE-RESOLVE-002: unresolved name
+13:17: BONE-RESOLVE-002: unresolved name
+18:12: BONE-RESOLVE-002: unresolved name
+22:18: BONE-RESOLVE-002: unresolved name
+27:17: BONE-RESOLVE-002: unresolved name
+32:17: BONE-RESOLVE-002: unresolved name
+38:21: BONE-RESOLVE-002: unresolved name
+45:17: BONE-RESOLVE-002: unresolved name
+50:28: BONE-RESOLVE-002: unresolved name
+52:6: BONE-RESOLVE-001: duplicate test label in module
+52:28: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/authority_minting_rejected/stamps errors
+clocks.bone:9:19: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/authority_minting_rejected/stamps/clocks.bone errors
+9:19: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/authority_rejected errors
 main.bone:90:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/authority_rejected/main.bone errors
 90:10: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/authority_results_rejected errors
+main.bone:44:10: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/authority_results_rejected/main.bone errors
+44:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/binding_named_as_another_enums_variant errors
 main.bone:43:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/binding_named_as_another_enums_variant/main.bone errors

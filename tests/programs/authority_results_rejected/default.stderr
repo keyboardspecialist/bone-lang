@@ -1,0 +1,4 @@
+authority_results_rejected/main.bone:14:9: error[BONE-AUTHORITY-001]: an operation not declared derives_from Self must return a capability that derives from nothing
+authority_results_rejected/main.bone:17:5: error[BONE-AUTHORITY-001]: an operation not declared derives_from Self must return a capability that derives from nothing
+authority_results_rejected/main.bone:36:12: error[BONE-TYPE-015]: an operation is called only on a capability whose sources are known
+authority_results_rejected/main.bone:41:12: error[BONE-TYPE-015]: an operation is called only on a capability whose sources are known

@@ -559,7 +559,8 @@ report.bone:30:19: BONE-RESOLVE-002: unresolved name
 29:76: BONE-RESOLVE-002: unresolved name
 29:91: BONE-RESOLVE-002: unresolved name
 30:19: BONE-RESOLVE-002: unresolved name
-32:18: BONE-RESOLVE-002: unresolved name
+32:16: BONE-RESOLVE-002: unresolved name
+34:18: BONE-RESOLVE-002: unresolved name
 @corpus tests/programs/authority_minting/stamps errors
 clocks.bone:6:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @corpus tests/programs/authority_minting/stamps/clocks.bone errors
@@ -632,6 +633,18 @@ main.bone:86:90: BONE-TYPE-015: a wrapper is built from a capability whose sourc
 80:54: BONE-TYPE-015: an operation is called only on a capability whose sources are known
 83:17: BONE-TYPE-015: an operation is taken as a value only on a capability whose sources are known
 86:90: BONE-TYPE-015: a wrapper is built from a capability whose sources are known
+@corpus tests/programs/authority_results_rejected errors
+main.bone:8:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+main.bone:14:9: BONE-AUTHORITY-001: an operation not declared derives_from Self must return a capability that derives from nothing
+main.bone:17:5: BONE-AUTHORITY-001: an operation not declared derives_from Self must return a capability that derives from nothing
+main.bone:36:12: BONE-TYPE-015: an operation is called only on a capability whose sources are known
+main.bone:41:12: BONE-TYPE-015: an operation is called only on a capability whose sources are known
+@corpus tests/programs/authority_results_rejected/main.bone errors
+8:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+14:9: BONE-AUTHORITY-001: an operation not declared derives_from Self must return a capability that derives from nothing
+17:5: BONE-AUTHORITY-001: an operation not declared derives_from Self must return a capability that derives from nothing
+36:12: BONE-TYPE-015: an operation is called only on a capability whose sources are known
+41:12: BONE-TYPE-015: an operation is called only on a capability whose sources are known
 @ tests/programs/binding_named_as_another_enums_variant errors
 main.bone:27:9: BONE-TYPE-008: match arms must produce the same type
 main.bone:38:60: BONE-TYPE-014: variant payload has the wrong type
