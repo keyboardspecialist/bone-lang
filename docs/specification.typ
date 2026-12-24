@@ -1154,7 +1154,7 @@ This is the language's rule for data:
 - *Data is copied.* Assigning a value, passing it, returning it or storing it in a record produces an independent copy. No two variables ever observe each other's changes.
 - *Aggregates are immutable.* A record, enum value, tuple, text, list or map never changes once built. "Changing a field" of a `var` record, or an element of a `var` list, builds a new value and stores it in that variable. An implementation may do this in place when no other value can observe it (@collection-values).
 - *Mutation is local.* Only `var` bindings and `inout` parameters can be assigned, and only `inout` parameters carry a change back to the caller.
-- *Only capabilities are move-only*, together with records, enums and tuples that hold one in a field declared with a capability type, and bound capability operations: `console.write` taken as a value carries the authority of `console`, so it, and a tuple or record that holds it, is move-only too. Using a move-only value by value moves it out of its local, and any later use of that local is an error (`BONE-OWNERSHIP-001`). Moving a field or tuple element of capability type out of a local, including calling a bound operation held in a field, moves the whole local: there are no partly moved values. Reading a data field before that copies it and moves nothing. A moved local cannot be given a value again (`BONE-OWNERSHIP-001`); which values may replace a capability a local still holds is stated in @mutation.
+- *Only capabilities are move-only*, together with records, enums and tuples that hold one in a field declared with a capability type, and bound capability operations: `console.write` taken as a value carries the authority of `console`, so it, and a tuple or record that holds it, is move-only too. Using a move-only value by value moves it out of its local, and any later use of that local is an error (`BONE-OWNERSHIP-001`). Taking an operation as a value uses its capability by value, so `let write = console.write` moves `console`, and taking it from a `borrow` or `inout` parameter is `BONE-OWNERSHIP-006`. The one exception is a bound operation written as the argument for a `borrow` parameter: it borrows its capability for the call, as passing the capability `borrow` would, and the capability may be a `borrow` parameter itself. Moving a field or tuple element of capability type out of a local, including calling a bound operation held in a field, moves the whole local: there are no partly moved values. Reading a data field before that copies it and moves nothing. A moved local cannot be given a value again (`BONE-OWNERSHIP-001`); which values may replace a capability a local still holds is stated in @mutation.
 - *Function values are data.* A function value that is not bound to a capability --- a named function, a lambda (@lambdas), a function-typed parameter or field --- may be copied, stored, called any number of times and assigned again, like an `Int64`. It still has no equality and is not a type argument (@generics), so it cannot be an element of a list or a map. A generic function is not a value (`BONE-TYPE-020`: call it, or wrap the call in a function with concrete types), nor is an enum variant with a payload (@enums), and neither are the prelude's intrinsic functions and the functions it declares several times (`BONE-TYPE-034`, @prelude).
 - *There is no memory management in the language.* There are no reference values, no lifetimes, no destructors and no user-visible allocation. The runtime owns memory; because aggregates are immutable it may share them freely, so a copy costs nothing observable.
 
@@ -1364,7 +1364,7 @@ Effect names are dotted lowercase paths that name a resource and an action (`con
 
 == Declared and inferred rows <rows>
 
-A public function MUST declare its row. A private function's row is inferred from its body, including through recursion. A declared row MUST contain every effect the body performs. A call performs the callee's row with its capability parameters replaced by the actual arguments. A call that performs effects its caller does not declare is one `BONE-EFFECT-002`, at the call; its message names those effects in the order of the callee's row: `call performs panic and diverge, which quiet does not declare`. Decided by the owner on 2026-12-20.
+A public function MUST declare its row. A private function's row is inferred from its body, including through recursion. A declared row MUST contain every effect the body performs. A call performs the callee's row with its capability parameters replaced by the actual arguments, and its effect-row parameter by the effects the call infers for it (@callbacks). A call that performs effects its caller does not declare is one `BONE-EFFECT-002`, at the call; its message names those effects in the order of the callee's row: `call performs panic and diverge, which quiet does not declare`. Decided by the owner on 2026-12-20.
 
 `pure` means only "no effects". A pure function may still stop with a runtime error such as overflow; that is a defect, not an effect.
 
@@ -1556,7 +1556,31 @@ function increment(x: Int64) -> Int64 effects { pure } {
 test "apply passes the argument" apply(increment, 2) == 3
 ```)
 
-The row parameter can carry `panic`, `diverge` and `fails<E>`; a call through a callback with an open row is written without `try` (Chapter 7). It does not carry capability effects: a callback cannot use a capability (@not-part). A lambda cannot capture a capability, so it cannot use one either (@lambdas).
+The row parameter can carry every effect: `panic`, `diverge`, `fails<E>` and effects on capabilities. A call through a callback with an open row is written without `try` (Chapter 7). A call infers `E` in the caller's terms: for each function value it passes for a parameter whose type's row is `E`, the effects a direct call of that value would perform in the caller. So `each(lines, console.write)` infers `console.write<console>`, which the caller's row must contain (`BONE-EFFECT-002`), and `each(lines, files.read)` where `files` is a `ReadOnlyFiles` restricted from a parameter `source` infers `filesystem.read<source>` (@mutation). Inside the callee `E` names no capability: the callee performs `E` when it calls the callback and knows nothing more about it. A function value whose effects are on its own parameters, such as a function given for `function(borrow capability Console, Text) -> () effects E`, has effects the caller cannot name, and is `BONE-EFFECT-007`. So is a function value whose effects depend on a capability given for a type whose row is `E` other than as the argument of a call, such as a local of that type in the callee, where no call infers `E`.
+
+- *Inside the callee* a value whose type's row is `E` is a function value (@value-semantics): it may be copied and called any number of times. It cannot leave the call: `E` occurs in no result type, no type argument and no field, and not in the type of an `inout` parameter (`BONE-EFFECT-008`), whose value is written back to the caller.
+- *In the caller* a bound operation is passed as any value is: for a by-value parameter it moves its capability, and for a `borrow` parameter it borrows it for the call (@value-semantics), so a callback that the callee only calls is declared `borrow`, and the caller keeps its capability.
+- *Boundaries.* A function type holds nothing (@boundaries): a callee given `console.write` does not hold `Console`, and the caller, which wrote the bound operation, does.
+
+Decided by the owner on 2026-12-23.
+
+#listing([A callback that writes. `each` is written once, for any effects; `main`'s row shows what it does with `console`.], ```bone
+module lines
+
+function each<effects E>(lines: List<Text>, write: borrow function(Text) -> () effects E) -> ()
+effects { E }
+{
+    for line in lines {
+        write(line + "\n")
+    }
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    each(["one", "two"], console.write)
+    console.write("done\n")
+}
+```)
 
 == Lambdas <lambdas>
 
@@ -1600,7 +1624,7 @@ test "lambdas capture values" {
 
 - The value of a captured name is copied when the lambda expression is evaluated. Later changes to a `var` or an `inout` parameter that was captured do not reach the lambda, and the lambda cannot change it. Capture is the same as `let copy = name` written just before the lambda.
 - A captured name is immutable inside the lambda. Assigning to it is `BONE-TYPE-025`, and passing it as an `inout` argument is `BONE-OWNERSHIP-004`.
-- A name that is a capability, a bound capability operation, or a value that holds one, cannot be captured (`BONE-TYPE-042`). A lambda's parameters and result cannot be or hold a capability either (`BONE-TYPE-042`). A lambda therefore performs no capability effects, and its row holds only `panic`, `diverge`, `fails<E>` and the effect-row parameter of the function around it.
+- A name that is a capability, a bound capability operation, or a value that holds one, cannot be captured (`BONE-TYPE-042`). A lambda's parameters and result cannot be or hold a capability either (`BONE-TYPE-042`). A lambda therefore performs no capability effect of its own: its row holds only `panic`, `diverge`, `fails<E>` and the effect-row parameter of the function around it, which may stand for effects on its caller's capabilities (@callbacks).
 - A loop variable is a fresh binding in each iteration, so a lambda created in a `for` loop captures that iteration's value.
 - A lambda inside a generic function may use its type parameters. A lambda has no type parameters of its own.
 
@@ -1625,7 +1649,7 @@ test "lambdas capture values" {
 - Every public signature shows the effects a call may have and the capability each one is performed on. Pure code cannot log, read a clock or consult configuration.
 - Imports grant names, never authority: importing a capability grants its name, not the power to build one (@capabilities). There is no hidden clock, locale, environment or global state.
 - Contracts, including those on capability operations, are checked on every call.
-- No declaration outside a capability's boundary holds it (@boundaries). The compiler checks this for every path through the program, without running it. It does not promise that code outside a boundary cannot _cause_ the capability's operations to run: a holder may expose them through a wrapper or an interface, and the boundary makes the holder's code the place to review. Decided by the owner on 2026-12-19.
+- No declaration outside a capability's boundary holds it (@boundaries). The compiler checks this for every path through the program, without running it. It does not promise that code outside a boundary cannot _cause_ the capability's operations to run: a holder may expose them through a wrapper, an interface or a callback, and the boundary makes the holder's code the place to review. Decided by the owner on 2026-12-19.
 
 #status-table((
   ([Effect rows, `pure`, `panic`, `diverge`, capability-parameterized effects], [Implemented]),
@@ -1638,7 +1662,7 @@ test "lambdas capture values" {
   ([`Authority`; logical permissions; a test's `Authority` parameter], [Implemented]),
   ([Exact `handle … with` handlers], [Removed (Appendix B)]),
   ([One effect-row parameter (`panic`, `diverge`, `fails<E>`)], [Implemented]),
-  ([Row parameter carrying capability effects; callbacks that use capabilities], [Deferred past v0.1 (@not-part)]),
+  ([Row parameter carrying capability effects; bound operations as callbacks], [Implemented]),
 ))
 
 = Failure <failure>
@@ -3033,7 +3057,7 @@ ensures { length(result) == end - start }
 }
 
 /// The list of transform applied to each element of list, in order.
-public function map<T, U, effects E>(list: List<T>, transform: function(T) -> U effects E)
+public function map<T, U, effects E>(list: List<T>, transform: borrow function(T) -> U effects E)
 -> List<U>
 effects { E }
 ensures { length(result) == length(list) }
@@ -3046,7 +3070,7 @@ ensures { length(result) == length(list) }
 }
 
 /// The elements of list for which keep holds, in order.
-public function filter<T, effects E>(list: List<T>, keep: function(T) -> Bool effects E)
+public function filter<T, effects E>(list: List<T>, keep: borrow function(T) -> Bool effects E)
 -> List<T>
 effects { E }
 ensures { length(result) <= length(list) }
@@ -3063,7 +3087,7 @@ ensures { length(result) <= length(list) }
 /// initial combined with each element of list in turn, from the first:
 /// fold([a, b], initial, combine) is combine(combine(initial, a), b).
 public function fold<T, A, effects E>(list: List<T>, initial: A,
-    combine: function(A, T) -> A effects E) -> A
+    combine: borrow function(A, T) -> A effects E) -> A
 effects { E }
 {
     var combined = initial
@@ -3077,7 +3101,7 @@ effects { E }
 /// argument comes before its second. Stable: elements for which neither comes
 /// before the other keep their order. A bottom-up merge sort: O(n log n)
 /// calls of before, in an order fixed by the elements' positions alone.
-public function sort_by<T, effects E>(list: List<T>, before: function(T, T) -> Bool effects E)
+public function sort_by<T, effects E>(list: List<T>, before: borrow function(T, T) -> Bool effects E)
 -> List<T>
 effects { E }
 ensures { length(result) == length(list) }
@@ -4002,7 +4026,7 @@ These features are familiar from other languages or have been proposed for Bone,
     ([`modify` blocks; uninitialized `var` and definite-initialization analysis], [A `var` and an `inout` parameter are the places that change; an `if` or `match` expression initializes a `var` that depends on a condition.]),
     ([`function Type.name(self: Type, …)` declarations], [A function name is one identifier; trait methods are the only dot calls.]),
     ([A dot call on an ordinary function (`x.f(y)` for `f(x, y)`)], [Two spellings of one call, and a lookup rule that depends on the first argument's type, add review surface without making any contract shorter.]),
-    ([Callbacks and lambdas that use capabilities (deferred past v0.1)], [A callback that uses a capability needs the effect-row parameter to carry capability effects and the authority check to follow a capability into a function value. Revisited after v0.1.]),
+    ([Lambdas that capture capabilities (deferred past v0.1)], [Capturing a capability needs the authority check to follow it into a function value. Revisited after v0.1.]),
     ([Named arguments out of declaration order], [The written order must be the evaluation order.]),
     ([`unreachable because { … }`], [A predicate that is neither evaluated nor proved is an untrustworthy claim; plain `unreachable` says the same without one.]),
     ([Module, package and friend visibility levels; wildcard, relative and aliased imports, re-exports; capability-gated internal access], [Public and private suffice; visibility is not authority.]),
@@ -4037,6 +4061,7 @@ Each line below names one change to the language or its tools since version 0.1 
 - A function that returns a capability without an `authority` clause returns one that derives from nothing (`BONE-AUTHORITY-001`); a program that returned a capability with sources that way declares `authority { result derives_from p }` (@wrappers).
 - The prelude declares `Authority`, which an entry point and a test may take (@capabilities).
 - An operation that returns a capability without `derives_from Self` returns one that derives from nothing (`BONE-AUTHORITY-001`); a program whose operation returned a capability derived from its wrapper's source that way declares `authority { result derives_from Self }` (@wrappers).
+- An effect-row parameter may not occur in the type of an `inout` parameter (`BONE-EFFECT-008`); a program that passed a callback `inout` to a function with `<effects E>` returns it instead (@callbacks).
 
 = Changes since the Sol specification v0.3 (December 13, 2026) <changes>
 
@@ -4516,8 +4541,8 @@ Every code a command reports is listed here once, with the phase that reports it
     ([`BONE-EFFECT-004`], [effects], [Expressions nested deeper than the compiler's limit of 256.]),
     ([`BONE-EFFECT-005`], [effects], [A public function, a capability operation, or a trait or implementation method without an `effects` clause (@rows).]),
     ([`BONE-EFFECT-006`], [effects], [A function value whose row is not contained in the row its expected type allows (@callbacks).]),
-    ([`BONE-EFFECT-007`], [effects], [A row argument, or a function value given for a function type with a closed row, whose effects depend on a capability.]),
-    ([`BONE-EFFECT-008`], [effects], [A misused effect-row parameter: in a result type, not in its function's row, given an authority, not determined or inferable from a parameter of function type; a callee's row that is still unknown and not in the caller's declared row (@callbacks).]),
+    ([`BONE-EFFECT-007`], [effects], [A function value given for a function type with a closed row whose effects depend on a capability; for an effect-row parameter, a function value with effects on its own parameters, or one whose effects depend on a capability given other than as a call's argument (@callbacks).]),
+    ([`BONE-EFFECT-008`], [effects], [A misused effect-row parameter: in a result type or the type of an `inout` parameter, not in its function's row, given an authority, not determined or inferable from a parameter of function type; a callee's row that is still unknown and not in the caller's declared row (@callbacks).]),
     ([`BONE-EFFECT-009`], [effects], [An implementation method with an effect its trait's method does not declare; a trait method whose effects depend on its parameters or `Self`.]),
     ([`BONE-EFFECT-010`], [types; effects], [An effect whose authority is missing or is not a capability parameter, such as a path to a declaration.]),
     ([`BONE-EFFECT-011`], [effects], [An operation with an effect its interface's operation does not declare.]),
