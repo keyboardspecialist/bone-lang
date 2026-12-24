@@ -139,28 +139,28 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
 ///
 /// What the host does with them is the command's: `bone merge` into a new
 /// directory creates it from its `@@ create` records with NAME below it.
-public function tool_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+public function tool_main<effects E>(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     package_paths: borrow capability PackagePaths, probe_modules: borrow capability ProbeModules,
-    console: borrow capability Console, errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
+    write: borrow function(Text) -> () effects E, write_error: borrow function(Text) -> () effects E,
+    arguments: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
     package_paths.resolve<package_paths>,
     probe_modules.load<probe_modules>,
     probe_modules.call<probe_modules>,
-    console.write<console>,
-    error_console.write<errors>,
+    E,
 }
 {
     let mode = arguments[0]
     if mode == "--show" && length(arguments) == 4 {
-        console.write(show(source, prelude, package_paths, operand_at(arguments, 1), arguments[3]))
+        write(show(source, prelude, package_paths, operand_at(arguments, 1), arguments[3]))
         return 0
     }
     if mode == "--patch" && length(arguments) == 8 {
         let patch = try prelude.read_text("patch") recover {
             _: FileError => {
-                errors.write("compiler: the patch was not given\n")
+                write_error("compiler: the patch was not given\n")
                 return 2
             }
         }
@@ -171,13 +171,13 @@ effects {
             seed = arguments[6],
         }
         for printed in apply(source, prelude, package_paths, probe_modules, operand_at(arguments, 1), patch, arguments[3], asked) {
-            console.write(printed)
+            write(printed)
         }
         return 0
     }
     if mode == "--merge" && length(arguments) == 9 {
         let operands = [operand_at(arguments, 3), operand_at(arguments, 5), operand_at(arguments, 7)]
-        console.write(merge_packages(source, prelude, package_paths, operands, arguments[2], arguments[1]))
+        write(merge_packages(source, prelude, package_paths, operands, arguments[2], arguments[1]))
         return 0
     }
     if mode == "--merge-file" && length(arguments) == 5 {
@@ -185,28 +185,28 @@ effects {
         for side in ["base", "ours", "theirs"] {
             let text = try prelude.read_bytes("merge-" + side) recover {
                 _: FileError => {
-                    errors.write("compiler: --merge-file: the host gave no " + side + " version\n")
+                    write_error("compiler: --merge-file: the host gave no " + side + " version\n")
                     return 2
                 }
             }
             texts += [text]
         }
-        console.write(merge_file(slice(arguments, 1, 4), texts, arguments[4]))
+        write(merge_file(slice(arguments, 1, 4), texts, arguments[4]))
         return 0
     }
     if mode == "--diff" && length(arguments) == 8 {
-        console.write(diff(source, prelude, package_paths, probe_modules, slice(arguments, 1, 4), operand_at(arguments, 4), operand_at(arguments, 6)))
+        write(diff(source, prelude, package_paths, probe_modules, slice(arguments, 1, 4), operand_at(arguments, 4), operand_at(arguments, 6)))
         return 0
     }
     if mode == "--contracts" {
-        console.write(contracts_command(source, prelude, package_paths, probe_modules, arguments))
+        write(contracts_command(source, prelude, package_paths, probe_modules, arguments))
         return 0
     }
     if mode == "--probe" && length(arguments) >= 3 && length(arguments) % 2 == 1 {
-        console.write(probe(source, prelude, package_paths, probe_modules, operand_at(arguments, 1), slice(arguments, 3, length(arguments))))
+        write(probe(source, prelude, package_paths, probe_modules, operand_at(arguments, 1), slice(arguments, 3, length(arguments))))
         return 0
     }
-    errors.write("compiler: " + mode + ": not a tool, or the wrong arguments\n")
+    write_error("compiler: " + mode + ": not a tool, or the wrong arguments\n")
     return 2
 }
 

@@ -51,10 +51,10 @@ public function describe(source: Bytes, diagnostic: Diagnostic) -> Text effects 
 /// with `--probe` functions on given inputs. package_paths resolves the paths
 /// of packages when source is `/` (see load.bone), probe_modules runs the
 /// modules of probes, and root mints the HostOnlyEntry of `--build-embedded`.
-public function run(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    out: borrow capability Directory, console: borrow capability Console, errors: borrow capability ErrorConsole,
-    package_paths: borrow capability PackagePaths, probe_modules: borrow capability ProbeModules,
-    root: borrow capability Authority, paths: List<Text>) -> Int64
+public function run<effects E>(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    out: borrow capability Directory, write: borrow function(Text) -> () effects E,
+    write_error: borrow function(Text) -> () effects E, package_paths: borrow capability PackagePaths,
+    probe_modules: borrow capability ProbeModules, root: borrow capability Authority, paths: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
@@ -62,31 +62,30 @@ effects {
     probe_modules.load<probe_modules>,
     probe_modules.call<probe_modules>,
     filesystem.write<out>,
-    console.write<console>,
-    error_console.write<errors>,
+    E,
 }
 {
     if length(paths) > 0 && paths[0] == "--check" {
-        return check_main(source, prelude, package_paths, console, errors, paths)
+        return check_main(source, prelude, package_paths, write, write_error, paths)
     }
-    if length(paths) > 0 && paths[0] == "--inspect" { return inspect_main(source, prelude, package_paths, console, errors, paths) }
+    if length(paths) > 0 && paths[0] == "--inspect" { return inspect_main(source, prelude, package_paths, write, write_error, paths) }
     if length(paths) > 0 && paths[0] is "--show" | "--contracts" | "--diff" | "--patch" | "--merge" | "--merge-file" | "--probe" {
-        return tool_main(source, prelude, package_paths, probe_modules, console, errors, paths)
+        return tool_main(source, prelude, package_paths, probe_modules, write, write_error, paths)
     }
-    if length(paths) > 0 && paths[0] == "--format" { return format_main(source, prelude, package_paths, console, errors, paths) }
-    if length(paths) > 0 && paths[0] is "--build" | "--build-tests" | "--build-probes" { return build_paths(source, prelude, package_paths, out, console, errors, paths) }
+    if length(paths) > 0 && paths[0] == "--format" { return format_main(source, prelude, package_paths, write, write_error, paths) }
+    if length(paths) > 0 && paths[0] is "--build" | "--build-tests" | "--build-probes" { return build_paths(source, prelude, package_paths, out, write, write_error, paths) }
     if length(paths) > 0 && paths[0] == "--build-embedded" {
         let permission = HostOnlyEntry { root = root.share() }
-        return build_host_only_paths(source, prelude, package_paths, out, console, errors, permission, paths)
+        return build_host_only_paths(source, prelude, package_paths, out, write, write_error, permission, paths)
     }
     for path in paths {
         if !valid_path(path) || path == "" {
-            errors.write("compiler: " + path + ": not a path to a file below the directory\n")
+            write_error("compiler: " + path + ": not a path to a file below the directory\n")
             return 3
         }
         let input = try source.read_bytes(path) recover {
             _: FileError => {
-                errors.write("compiler: " + path + ": cannot be read\n")
+                write_error("compiler: " + path + ": cannot be read\n")
                 return 3
             }
         }
@@ -95,12 +94,12 @@ effects {
                 let diagnostics = in_source_order(found)
                 var report = "@@ " + path + " error " + to_text(length(diagnostics)) + "\n"
                 for diagnostic in diagnostics { report += describe(input, diagnostic) + "\n" }
-                console.write(report)
+                write(report)
                 continue
             }
         }
         let some(text) = to_text(formatted) else { unreachable }
-        console.write("@@ " + path + " ok " + to_text(length(formatted)) + "\n" + text)
+        write("@@ " + path + " ok " + to_text(length(formatted)) + "\n" + text)
     }
     return 0
 }
@@ -140,5 +139,5 @@ effects {
     error_console.write<errors>,
 }
 {
-    return run(source, prelude, out, console, errors, WrittenPaths {}, NoProbeModules {}, root, paths)
+    return run(source, prelude, out, console.write, errors.write, WrittenPaths {}, NoProbeModules {}, root, paths)
 }
