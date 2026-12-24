@@ -1,6 +1,7 @@
 # Specification text: internal authority, stages 3 and 5
 
-Status: draft for the owner's approval, written on 2026-12-23. It gives the
+Status: approved by the owner on 2026-12-23: the text of stages 3 and 5 and
+every recommendation of sections 4 and 8. Written on 2026-12-23, it gives the
 text of stage 3 (data on capabilities, `with` on a capability, `Self` as a
 value: design 3.3, 4 and questions 8 and 9) and stage 5 (an effect-row
 parameter carrying capability effects: design 7, first paragraph), the
