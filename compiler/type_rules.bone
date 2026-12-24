@@ -289,6 +289,15 @@ function record_fields(c: Checker, declaration: Int64) -> List<Field> effects { 
     }
 }
 
+/// The data fields of a capability (@capabilities).
+function capability_fields(c: Checker, declaration: Int64) -> List<Field> effects { pure } {
+    if declaration < 0 || c.entries[declaration].declared.lambda { return [] }
+    return match c.entries[declaration].tree.item {
+        capability_item(_, _, _, fields, _) => fields
+        _ => []
+    }
+}
+
 /// The variants of an enum.
 function variants_of(c: Checker, declaration: Int64) -> List<Variant> effects { pure } {
     if declaration < 0 || c.entries[declaration].declared.lambda { return [] }
@@ -569,8 +578,8 @@ function prelude_authority(c: Checker, declaration: Int64) -> Bool effects { pur
 
 function is_interface(c: Checker, capability_id: Int64) -> Bool effects { pure } {
     if capability_id < 0 || kind_of(c, capability_id) != DeclarationKind.capability_ { return false }
-    let capability_item(_, interface, source, operations) = c.entries[capability_id].tree.item else { return false }
-    return source is none && interface is none && all operation in operations { operation.body is none }
+    let capability_item(_, interface, source, fields, operations) = c.entries[capability_id].tree.item else { return false }
+    return source is none && length(fields) == 0 && interface is none && all operation in operations { operation.body is none }
 }
 
 /// Whether a value of actual may be given where expected is expected; at is
@@ -1074,7 +1083,7 @@ effects { pure }
 function validate_interface(c: inout Checker, item: Int64) -> () effects { pure } {
     let interface = interface_of(c, item)
     if interface < 0 { return }
-    let capability_item(_, written_interface, _, operations) = c.entries[item].tree.item else { return }
+    let capability_item(_, written_interface, _, _, operations) = c.entries[item].tree.item else { return }
     if prelude_authority(c, interface) {
         let some(span) = written_interface else { return }
         report(inout c, span, "BONE-AUTHORITY-003", "no capability implements Authority; every Authority comes from the entry point or a test")
@@ -1083,7 +1092,7 @@ function validate_interface(c: inout Checker, item: Int64) -> () effects { pure 
     if !is_interface(c, interface) {
         let some(span) = written_interface else { return }
         report(inout c, span, "BONE-TYPE-023",
-            "a capability implements an interface: a capability that has no source, implements no interface and whose operations have no bodies")
+            "a capability implements an interface: a capability that has no source and no data field, implements no interface and whose operations have no bodies")
         return
     }
     for required in members_of(c, interface) {

@@ -126,7 +126,7 @@ function exact_type(c: Checker, l: inout IrBuilder, ty: Ty) -> Int64 effects { p
 function ir_field_named(c: Checker, l: IrBuilder, declaration: Int64, name: Text) -> Int64 effects { pure } {
     if declaration < 0 { return -1 }
     let source = c.entries[declaration].declared.source
-    for field in record_fields(c, declaration) {
+    for field in record_fields(c, declaration) + capability_fields(c, declaration) {
         if declared_text(c, declaration, field.name) == name {
             return match get(l.fields, (source, field.name.start)) {
                 some(id) => id
@@ -570,7 +570,7 @@ function bound_member(c: Checker, base: Expr, name: Span) -> Int64 effects { pur
         _ => -1
     }
     if declaration < 0 || c.entries[declaration].declared.lambda { return -1 }
-    let capability_item(_, _, _, operations) = c.entries[declaration].tree.item else { return -1 }
+    let capability_item(_, _, _, _, operations) = c.entries[declaration].tree.item else { return -1 }
     let wanted = text_of(c, name)
     var index = 0
     for operation in operations {
@@ -638,18 +638,8 @@ decreases { depth }
 {
     let ty = exact_type(c, inout l, fact_type(c, key_of(c, expression)))
     let definition = type_definition(l, ty)
-    let operands = if definition >= 0 && kind_of(c, definition) == DeclarationKind.capability_ {
-        var values: List<Expr> = []
-        for field in fields {
-            values += [match field.value {
-                some(written) => written
-                none => Expr.name(field.name)
-            }]
-        }
-        positional(c, inout l, values, depth - 1)
-    } else {
-        field_operands(c, inout l, definition, fields, depth - 1)
-    }
+    // A capability's source is the operand of no field (-1).
+    let operands = field_operands(c, inout l, definition, fields, depth - 1)
     return made(c, inout l, expression, ExprKind.record_(definition, operands, Option.none, -1))
 }
 

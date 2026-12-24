@@ -693,8 +693,10 @@ function record_type(c: inout Checker, expression: Expr) -> Ty effects { pure } 
     return constructed
 }
 
-/// `Capability { source = value }`, or `Capability {}` for one built on no
-/// source, in the module that declares it.
+/// `Capability { source = value, field = value }`, or `Capability {}` for
+/// one built on no source and with no data fields, in the module that
+/// declares it. The source is checked as a wrapper's is (`BONE-TYPE-015`),
+/// the data fields as a record literal's (`BONE-TYPE-013`).
 function capability_construction(c: inout Checker, record_at: Span, name_at: Span, capability_id: Int64,
     fields: List<FieldValue>) -> Ty
 effects { pure }
@@ -704,31 +706,33 @@ effects { pure }
         // Only the literal is wrong: its values are checked, and it has the
         // capability's type.
         for field in fields { stray_type(inout c, field_value(field)) }
-        let module_name = module_named_from(c, c.source, c.entries[capability_id].declared.source)
-        report(inout c, name_at, "BONE-AUTHORITY-002", "capability " + module_name + "::"
-            + declared_text(c, capability_id, c.entries[capability_id].declared.span) + " is built only in module "
-            + module_name + "; call a function of that module")
+        built_elsewhere(inout c, name_at, capability_id)
         return Ty.nominal(capability_id)
     }
-    let some(source) = capability_source(c, capability_id) else {
-        if !interface && length(fields) == 0 { return Ty.nominal(capability_id) }
+    if interface {
         for field in fields { stray_type(inout c, field_value(field)) }
-        report(inout c, record_at, "BONE-TYPE-015", if interface {
-            "an interface cannot be constructed; construct a capability that implements it"
-        } else {
-            "a capability without a source is constructed with no fields"
-        })
+        report(inout c, record_at, "BONE-TYPE-015", "an interface cannot be constructed; construct a capability that implements it")
         return Ty.error
     }
+    let source = capability_source(c, capability_id)
+    let source_name = match source {
+        some(parameter) => declared_text(c, capability_id, parameter.name)
+        none => ""
+    }
+    let declared = capability_fields(c, capability_id)
+    let owner = declared_text(c, capability_id, c.entries[capability_id].declared.span)
+    let declaring_source = c.entries[capability_id].declared.source
+    var used: List<Bool> = []
+    for _ in declared { used += [false] }
     var valid = true
+    var sources = 0
     for field in fields {
         let value = field_value(field)
-        let actual = plain_type(inout c, value)
-        if text_of(c, field.name) != declared_text(c, capability_id, source.name) {
-            report(inout c, field.name, "BONE-TYPE-015", "derived capability construction only accepts its private source")
-            valid = false
-        } else {
-            let expected = written_in(inout c, c.entries[capability_id].declared.source, source.written)
+        let wanted = text_of(c, field.name)
+        if source is some(parameter) && wanted == source_name {
+            sources += 1
+            let actual = plain_type(inout c, value)
+            let expected = written_in(inout c, declaring_source, parameter.written)
             if !assignable(inout c, expected, actual, Option.some(c_span(c, value))) {
                 report(inout c, c_span(c, value), "BONE-TYPE-015", "derived capability source has the wrong capability type")
                 valid = false
@@ -737,13 +741,111 @@ effects { pure }
                 report(inout c, c_span(c, value), "BONE-TYPE-015", "a wrapper is built from a capability whose sources are known")
                 valid = false
             }
+            continue
+        }
+        let found = data_field_named(c, capability_id, wanted)
+        if found < 0 || used[found] {
+            stray_type(inout c, value)
+            report(inout c, field.name, "BONE-TYPE-013", if found < 0 {
+                owner + " has no data field " + wanted
+            } else {
+                "the literal of " + owner + " gives " + wanted + " more than once"
+            })
+            valid = false
+            continue
+        }
+        used[found] = true
+        let expected = written_in(inout c, declaring_source, declared[found].written)
+        let actual = expected_type(inout c, value, expected)
+        if !assignable(inout c, expected, actual, Option.some(c_span(c, value))) {
+            report(inout c, c_span(c, value), "BONE-TYPE-013", "data field " + wanted + " of " + owner + " has the wrong type")
+            valid = false
         }
     }
-    if length(fields) != 1 {
+    if source is some(_) && sources != 1 {
         report(inout c, record_at, "BONE-TYPE-015", "derived capability construction requires exactly one source")
         valid = false
     }
+    for at in 0 .. length(declared) {
+        if !used[at] {
+            report(inout c, record_at, "BONE-TYPE-013", "the literal of " + owner + " gives no "
+                + declared_text(c, capability_id, declared[at].name))
+            valid = false
+        }
+    }
     return if valid { Ty.nominal(capability_id) } else { Ty.error }
+}
+
+/// `BONE-AUTHORITY-002` at a literal or update of a capability outside the
+/// module that declares it.
+function built_elsewhere(c: inout Checker, at: Span, capability_id: Int64) -> () effects { pure } {
+    let module_name = module_named_from(c, c.source, c.entries[capability_id].declared.source)
+    report(inout c, at, "BONE-AUTHORITY-002", "capability " + module_name + "::"
+        + declared_text(c, capability_id, c.entries[capability_id].declared.span) + " is built only in module "
+        + module_name + "; call a function of that module")
+}
+
+/// The position of the capability's data field named name, or -1.
+function data_field_named(c: Checker, capability_id: Int64, name: Text) -> Int64 effects { pure } {
+    let declared = capability_fields(c, capability_id)
+    for at in 0 .. length(declared) {
+        if declared_text(c, capability_id, declared[at].name) == name { return at }
+    }
+    return -1
+}
+
+/// `x with { field = value }` on a capability (@record-update): in the
+/// declaring module, a copy with the same source and the named data fields
+/// changed; `x` is read, not moved.
+function capability_update(c: inout Checker, base_expression: Expr, base: Ty, capability_id: Int64,
+    fields: List<FieldValue>) -> Ty
+effects { pure }
+{
+    if is_interface(c, capability_id) {
+        for field in fields { stray_type(inout c, field_value(field)) }
+        report(inout c, c_span(c, base_expression), "BONE-TYPE-015",
+            "an interface cannot be constructed; construct a capability that implements it")
+        return Ty.error
+    }
+    if !declaring_module(c, capability_id) {
+        for field in fields { stray_type(inout c, field_value(field)) }
+        built_elsewhere(inout c, c_span(c, base_expression), capability_id)
+        return base
+    }
+    let declared = capability_fields(c, capability_id)
+    let owner = declared_text(c, capability_id, c.entries[capability_id].declared.span)
+    let source_name = match capability_source(c, capability_id) {
+        some(parameter) => declared_text(c, capability_id, parameter.name)
+        none => ""
+    }
+    var used: List<Bool> = []
+    for _ in declared { used += [false] }
+    var valid = true
+    for field in fields {
+        let value = field_value(field)
+        let wanted = text_of(c, field.name)
+        let found = data_field_named(c, capability_id, wanted)
+        if found < 0 || used[found] {
+            stray_type(inout c, value)
+            report(inout c, field.name, "BONE-TYPE-013", if found >= 0 {
+                "'with' names " + wanted + " more than once"
+            } else if wanted == source_name {
+                "'with' names data fields only, and " + wanted + " is the source of " + owner
+            } else {
+                owner + " has no data field " + wanted
+            })
+            valid = false
+            continue
+        }
+        used[found] = true
+        let expected = written_in(inout c, c.entries[capability_id].declared.source, declared[found].written)
+        let actual = expected_type(inout c, value, expected)
+        if !assignable(inout c, expected, actual, Option.some(c_span(c, value))) {
+            report(inout c, c_span(c, value), "BONE-TYPE-013", "data field " + wanted + " of " + owner + " has the wrong type")
+            valid = false
+        }
+    }
+    return if valid { base } else { Ty.error }
 }
 
 /// Whether the source being checked is in the module that declares the
@@ -784,6 +886,9 @@ function update_type(c: inout Checker, expression: Expr) -> Ty effects { pure } 
         for field in fields { stray_type(inout c, field_value(field)) }
         return base
     }
+    if capability_declaration(c, base) is some(capability_id) {
+        return capability_update(inout c, base_expression, base, capability_id, fields)
+    }
     var record_ty = base
     var definition = nominal_declaration(base)
     if definition >= 0 && kind_of(c, definition) == DeclarationKind.type_ && !is_intrinsic(c, definition) {
@@ -797,7 +902,7 @@ function update_type(c: inout Checker, expression: Expr) -> Ty effects { pure } 
     if definition < 0 || kind_of(c, definition) != DeclarationKind.record_ || is_intrinsic(c, definition) {
         for field in fields { stray_type(inout c, field_value(field)) }
         report_named(inout c, c_span(c, base_expression), "BONE-TYPE-011",
-            "'with' updates a record, or a distinct or refined type over one, but this value has type ", base, "")
+            "'with' updates a record, a distinct or refined type over one, or a capability, but this value has type ", base, "")
         return Ty.error
     }
     if !is_data(c, base) {

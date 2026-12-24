@@ -190,15 +190,22 @@ effects { pure }
             // A literal outside the declaring module is reported alone: what
             // it is built from is not, and its sources are taken as none.
             let elsewhere = !declaring_module(c, capability_id)
-            let built = if capability_source(c, capability_id) is none {
-                if length(fields) == 0 { Option.some([]) } else { Option.none }
-            } else if length(fields) == 0 {
-                Option.none
-            } else {
-                origin_at(c, key_of(c, field_value(fields[0])), true)
+            // A capability without a source derives from nothing, however
+            // much data it holds; a wrapper from its source.
+            var built: Option<List<(Int64, Int64)>> = Option.none
+            match capability_source(c, capability_id) {
+                some(source) => {
+                    let source_name = declared_text(c, capability_id, source.name)
+                    for field in fields {
+                        if text_of(c, field.name) == source_name { built = origin_at(c, key_of(c, field_value(field)), true) }
+                    }
+                }
+                none => { built = Option.some([]) }
             }
             if elsewhere && built is none { Option.some([]) } else { built }
         }
+        // `x with { … }` on a capability has the sources of `x`.
+        update(_, base, _) => if of_capability { origin_at(c, key_of(c, base), true) } else { Option.none }
         name(span) => {
             let some(local(id)) = get(c.refs, (c.source, span.start)) else { return Option.none }
             if c.resolution.locals[id].owner != c.current { return Option.none }

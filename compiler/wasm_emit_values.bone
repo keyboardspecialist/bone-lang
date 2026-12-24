@@ -21,9 +21,12 @@ function position_of(items: List<Int64>, item: Int64) -> Int64 effects { pure } 
     return -1
 }
 
-/// The slot of a record's field: its position among the record's fields.
+/// The slot of a record's field: its position among the record's fields;
+/// a capability's data fields follow its definition and payload.
 function field_slot(ir: Ir, field: Int64) -> Int64 effects { pure } {
-    return position_of(ir.definitions[ir.fields[field].owner].fields, field)
+    let owner = ir.definitions[ir.fields[field].owner]
+    let leading = if owner.kind == DefinitionKind.capability_ { 2 } else { 0 }
+    return leading + position_of(owner.fields, field)
 }
 
 /// The tag of an enum variant: its position in its declaration.

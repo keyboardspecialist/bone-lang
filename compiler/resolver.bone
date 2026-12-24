@@ -15,8 +15,10 @@ use syntax.{
     Annotation,
     Clause,
     Declaration,
+    Field,
     GenericParameter,
     Item,
+    Parameter,
     Pattern,
     Span,
     Visibility,
@@ -36,6 +38,12 @@ record Enclosing { lambda: Int64, boundary: Int64 }
 
 /// A capture: the local inner of a lambda copies the local outer.
 record Capture { lambda: Int64, outer: Int64, inner: Int64 }
+
+/// What an operation of a capability has in scope besides its parameters
+/// (@capabilities): the capability's name, its source and data fields, and,
+/// for an operation with a body, `Self`, whose local is declared at the
+/// operation's name.
+record Receiver { name: Text, source: Option<Parameter>, fields: List<Field>, self_at: Option<Span> }
 
 /// The state of the resolver.
 record Resolver {
@@ -100,6 +108,8 @@ record Resolver {
     /// declared: a parameter bound again, for each contract condition and
     /// for the body, is the same local.
     parameters: List<(Int64, Int64)>,
+    /// In an operation of a capability, what its body and contracts see.
+    receiver: Option<Receiver>,
 }
 
 /// The declarations that are not lambdas named name, in order.
@@ -173,6 +183,7 @@ public function resolve(build: Build) -> Resolution effects { pure } {
         lambdas = [],
         lambda_count = 0,
         captures = [],
+        receiver = Option.none,
         parameters = [],
     }
     check_modules(inout r)
@@ -242,7 +253,7 @@ effects { pure }
         record_item(name, _, _) | intrinsic_type(name, _) => (DeclarationKind.record_, name)
         enum_item(name, _, _) => (DeclarationKind.enum_, name)
         type_item(name, _, _) => (DeclarationKind.type_, name)
-        capability_item(name, _, _, _) => (DeclarationKind.capability_, name)
+        capability_item(name, _, _, _, _) => (DeclarationKind.capability_, name)
         trait_item(name, _) => (DeclarationKind.trait_, name)
         implementation_item(trait_name, target, _) => {
             // From the keyword to the end of the type, which names an
@@ -744,7 +755,7 @@ function resolve_traits(r: inout Resolver) -> () effects { pure } {
         let (written, wanted, message) = match r.trees[id].item {
             implementation_item(trait_name, _, _) => (Option.some(trait_name), DeclarationKind.trait_,
                 "unresolved trait in implementation")
-            capability_item(_, interface, _, _) => (interface, DeclarationKind.capability_,
+            capability_item(_, interface, _, _, _) => (interface, DeclarationKind.capability_,
                 "unresolved capability interface")
             _ => (Option.none, DeclarationKind.trait_, "")
         }

@@ -514,7 +514,7 @@ function collect_holds(c: Checker, b: inout Bounds) -> List<Hold> effects { pure
             continue
         }
         let members = match entry.tree.item {
-            capability_item(_, _, written_source, operations) => {
+            capability_item(_, _, written_source, _, operations) => {
                 if written_source is some(parameter) {
                     holds += holds_of(c, inout b, id, written_of(c, id, parameter.written), parameter.name)
                 }

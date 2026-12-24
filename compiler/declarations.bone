@@ -149,7 +149,7 @@ public function kind_and_name(bytes: Bytes, declaration: Declaration) -> (Declar
         record_item(name, _, _) | intrinsic_type(name, _) => (DeclarationKind.record_, name)
         enum_item(name, _, _) => (DeclarationKind.enum_, name)
         type_item(name, _, _) => (DeclarationKind.type_, name)
-        capability_item(name, _, _, _) => (DeclarationKind.capability_, name)
+        capability_item(name, _, _, _, _) => (DeclarationKind.capability_, name)
         trait_item(name, _) => (DeclarationKind.trait_, name)
         implementation_item(trait_name, target, _) => {
             var start = trait_name.start
@@ -312,7 +312,7 @@ public function doc_start(bytes: Bytes, tokens: List<Token>, start: Int64) -> In
 public function holes_of(declaration: Declaration) -> List<Span> effects { pure } {
     return match declaration.item {
         function_item(declared) => bodies([declared])
-        capability_item(_, _, _, operations) => bodies(operations)
+        capability_item(_, _, _, _, operations) => bodies(operations)
         trait_item(_, methods) | implementation_item(_, _, methods) => bodies(methods)
         _ => []
     }

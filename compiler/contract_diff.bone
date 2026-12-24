@@ -351,7 +351,7 @@ function surface_of(index: Index, entry: Indexed) -> Surface effects { pure } {
             // A capability's `: Interface` is its own facet; the header is
             // the rest, such as a wrapper's source.
             var header_start = name.end
-            if declaration.item is capability_item(_, some(interface), _, _) {
+            if declaration.item is capability_item(_, some(interface), _, _, _) {
                 if interface.end > interface.start {
                     s.implements = slice(v.file.text, interface.start, interface.end)
                     header_start = interface.end
@@ -379,7 +379,7 @@ function surface_of(index: Index, entry: Indexed) -> Surface effects { pure } {
                         s.shape_names += [collapse(v, variant.name.start, variant.name.end, false)]
                     }
                 }
-                capability_item(_, _, _, operations) => member_facets(v, inout s, operations)
+                capability_item(_, _, _, _, operations) => member_facets(v, inout s, operations)
                 trait_item(_, methods) | implementation_item(_, _, methods) => member_facets(v, inout s, methods)
                 _ => ()
             }

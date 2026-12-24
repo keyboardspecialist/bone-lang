@@ -627,7 +627,16 @@ function own_inner(c: Checker, o: inout Own, expression: Expr) -> () effects { p
         }
         record_literal(_, _, fields) => own_fields(c, inout o, fields)
         update(_, base, fields) => {
-            own_expression(c, inout o, base)
+            // `with` reads a capability, and moves nothing (@record-update).
+            if is_capability(c, type_at(c, key_of(c, base))) && place_of(c, base) is some(_) {
+                own_chain(c, inout o, base)
+                if !o.reachable { return }
+                if place_of(c, base) is some((local, steps)) {
+                    if c.resolution.locals[local].owner == o.owner { read_place(c, inout o, local, steps, root_span(c, base), false) }
+                }
+            } else {
+                own_expression(c, inout o, base)
+            }
             own_fields(c, inout o, fields)
         }
         block(inner) => own_block(c, inout o, inner)

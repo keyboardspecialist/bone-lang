@@ -529,7 +529,7 @@ effects { pure }
             }
             let source = entry.declared.source
             let wrapped = match entry.tree.item {
-                capability_item(_, _, some(parameter), _) => match get(c.local_at, (source, parameter.name.start)) {
+                capability_item(_, _, some(parameter), _, _) => match get(c.local_at, (source, parameter.name.start)) {
                     some(local) => local
                     none => -1
                 }

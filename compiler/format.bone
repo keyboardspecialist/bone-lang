@@ -50,6 +50,18 @@ record Facts {
     inversion: List<Bool>,
     /// A `<` or `>` that compares, rather than delimits type arguments.
     comparison: List<Bool>,
+    /// The line breaks a token begins its line after, at least: one before
+    /// each data field of a capability, two before what follows them.
+    breaks_before: List<Int64>,
+    /// The closing of a list whose last item is followed by a comma however
+    /// it is laid out: a capability's data fields, one per line.
+    comma_always: List<Bool>,
+}
+
+function zeros(count: Int64) -> List<Int64> effects { pure } {
+    var counts: List<Int64> = []
+    for _ in 0 .. count { counts += [0] }
+    return counts
 }
 
 function falses(count: Int64) -> List<Bool> effects { pure } {
@@ -500,10 +512,23 @@ function walk_declaration(f: inout Facts, declaration: Declaration) -> () effect
             }
         }
         intrinsic_type(_, generics) => walk_generics(inout f, generics)
-        capability_item(_, _, source, operations) => {
+        capability_item(_, _, source, fields, operations) => {
             match source {
                 some(parameter) => walk_type(inout f, parameter.written)
                 none => ()
+            }
+            // One data field per line, each with its comma, and a blank line
+            // before the first operation.
+            for field in fields {
+                walk_type(inout f, field.written)
+                f.breaks_before[index_at(f, field.name.start)] = 1
+            }
+            if length(fields) != 0 {
+                var closing = index_at(f, type_span(fields[length(fields) - 1].written).end)
+                if f.tokens[closing].kind == Kind.comma { closing += 1 }
+                f.list_end[closing] = true
+                f.comma_always[closing] = true
+                f.breaks_before[closing] = if length(operations) == 0 { 1 } else { 2 }
             }
             for operation in operations { walk_function(inout f, operation) }
         }
@@ -541,6 +566,8 @@ function facts(tokens: List<Token>, file: File) -> Facts effects { pure } {
         negation = falses(count),
         inversion = falses(count),
         comparison = falses(count),
+        breaks_before = zeros(count),
+        comma_always = falses(count),
     }
     for import in file.imports {
         match import.group {
@@ -717,7 +744,7 @@ function commas(source: Bytes, f: Facts) -> Commas effects { pure } {
                 last -= 1
             }
             let between = slice(source, f.tokens[last].end, f.tokens[closing].start)
-            if find(between, to_bytes("\n")) is some(_) { planned.after[last] = true }
+            if f.comma_always[closing] || find(between, to_bytes("\n")) is some(_) { planned.after[last] = true }
         }
         closing += 1
     }
@@ -756,6 +783,8 @@ function render(source: Bytes, tokens: List<Token>, f: Facts) -> Bytes effects {
     var previous = Kind.eof
     var in_import_group = false
     var significant = 0
+    // The significant token whose breaks_before were last applied.
+    var broken = -1
     for token in tokens {
         if token.kind == Kind.whitespace { continue }
         if token.kind == Kind.newline {
@@ -775,6 +804,12 @@ function render(source: Bytes, tokens: List<Token>, f: Facts) -> Bytes effects {
         } else {
             Angle.delimiter
         }
+        // A comment on the line of the token before keeps its place; the
+        // breaks go before the first token of a later line.
+        if index != broken && f.breaks_before[index] > pending && have_previous && (counted || pending != 0) {
+            pending = f.breaks_before[index]
+        }
+        if index != broken && (counted || pending != 0) { broken = index }
         if pending != 0 {
             line_breaks(inout w, pending)
             line += 1

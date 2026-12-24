@@ -458,6 +458,10 @@ effects { pure }
         body = Option.some(block(inout p, 0))
     } else if !member && p.intrinsic {
         // The compiler supplies the implementation.
+    } else if member && member_has_body && !trait_method {
+        // Only an interface has operations without bodies.
+        report(inout p, error_at("BONE-PARSE-019", name,
+            "an operation of a capability with a source, an interface or a data field has a body"))
     } else if !member || member_has_body {
         abandon_current(inout p, "BONE-PARSE-001", if member {
             "an operation of a capability that implements an interface or is built on a source must have a body"
@@ -704,8 +708,10 @@ function enum_declaration(p: inout Parser) -> Item effects { pure } {
     return Item.enum_item(name, generics, variants)
 }
 
-/// `capability Name: Interface from source: capability Type { operations }`.
-/// An operation with an error is skipped.
+/// `capability Name: Interface from source: capability Type { fields,
+/// operations }`: the data fields, each `name: Type` followed by a comma
+/// that the last may leave out, come before the operations. An operation
+/// with an error is skipped.
 function capability_declaration(p: inout Parser) -> Item effects { pure } {
     advance(inout p)
     let name_token = need(inout p, Kind.identifier, "expected a capability name")
@@ -727,9 +733,23 @@ function capability_declaration(p: inout Parser) -> Item effects { pure } {
         }
         source = Option.some(Parameter { name = span_of(source_name), mode = Mode.owned, written })
     }
-    let implements = source is some(_) || interface is some(_)
-    p.implementing_interface = interface is some(_)
     need(inout p, Kind.left_brace, "expected '{' after the capability name")
+    var fields: List<Field> = []
+    while kind(p) == Kind.identifier && !p.abandoned decreases { length(p.tokens) - p.at } {
+        let field_name = span_of(need(inout p, Kind.identifier, "expected a field name"))
+        need(inout p, Kind.colon, "expected ':' after the field name")
+        if p.abandoned { break }
+        fields += [Field { name = field_name, written = parse_type(inout p, 0) }]
+        if kind(p) is function_ | right_brace { break }
+        need(inout p, Kind.comma, "expected ',' between fields")
+    }
+    if p.abandoned {
+        p.abandoned = false
+        while !(kind(p) is eof | function_ | right_brace) decreases { length(p.tokens) - p.at } { advance(inout p) }
+    }
+    // Only an interface has operations without bodies (@capabilities).
+    let implements = source is some(_) || interface is some(_) || length(fields) != 0
+    p.implementing_interface = interface is some(_)
     var operations: List<Function> = []
     while !(kind(p) is right_brace | eof) decreases { length(p.tokens) - p.at } {
         let operation = function_declaration(inout p, true, implements, false)
@@ -744,11 +764,11 @@ function capability_declaration(p: inout Parser) -> Item effects { pure } {
     need(inout p, Kind.right_brace, "expected '}' after capability members")
     let bodies = any operation in operations { operation.body is some(_) }
     let bodiless = any operation in operations { operation.body is none }
-    if bodies && bodiless {
+    if bodies && bodiless && !implements {
         report(inout p, found("BONE-PARSE-019", name_token,
             "a capability's operations either all have bodies or none has one"))
     }
-    return Item.capability_item(span_of(name_token), interface, source, operations)
+    return Item.capability_item(span_of(name_token), interface, source, fields, operations)
 }
 
 /// `trait Name { methods }` or `implementation Trait for Type { methods }`.

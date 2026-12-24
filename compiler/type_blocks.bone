@@ -275,6 +275,33 @@ effects { pure }
     return (if value == Ty.never { value } else { Ty.unit }, true)
 }
 
+/// The capability whose data field a place goes through, or -1: such a
+/// field is not part of a place (@mutation).
+function capability_field_in(c: Checker, target: Expr) -> Int64 effects { pure } {
+    var current = bare(target)
+    for _ in 0 .. 1024 {
+        match current {
+            field(_, base, _) => {
+                if capability_declaration(c, type_at(c, key_of(c, base))) is some(capability_id) {
+                    if get(c.value_reads, key_of(c, current)) == Option.some(true) { return capability_id }
+                }
+                current = bare(base)
+            }
+            index(_, base, _) => { current = bare(base) }
+            _ => { return -1 }
+        }
+    }
+    return -1
+}
+
+/// The capability whose data field the local is, in its operations, or -1.
+function data_field_local(c: Checker, id: Int64) -> Int64 effects { pure } {
+    let local = c.resolution.locals[id]
+    if local.kind != LocalKind.parameter || c.entries[local.owner].declared.lambda { return -1 }
+    if any field in capability_fields(c, local.owner) { field.name.start == local.span.start } { return local.owner }
+    return -1
+}
+
 /// The local an assignment's target is a place of, and whether it is
 /// reached through a field or an index.
 function assignment_root(c: Checker, target: Expr) -> Option<(Int64, Bool)> effects { pure } {
@@ -314,7 +341,15 @@ function assignment_effect(c: inout Checker, statement: Statement) -> (Ty, Bool)
         valid_target = local.owner == c.current && (mutable_binding || exclusive_parameter)
         capture = local.kind == LocalKind.capture
     }
-    if !valid_target && capture {
+    var through_capability = capability_field_in(c, target)
+    if root is some((id, _)) {
+        if through_capability < 0 { through_capability = data_field_local(c, id) }
+    }
+    if through_capability >= 0 {
+        valid_target = false
+        report(inout c, span, "BONE-TYPE-025", "a data field of a capability cannot be assigned; build a new one with 'with' in module "
+            + module_named_from(c, c.source, c.entries[through_capability].declared.source))
+    } else if !valid_target && capture {
         report(inout c, span, "BONE-TYPE-025", "a lambda cannot assign to a name it captures: it holds a copy")
     } else if !valid_target && (root is some(_) || target_type != Ty.error) {
         report(inout c, span, "BONE-TYPE-025", "assignment target must be a mutable local or inout parameter place")

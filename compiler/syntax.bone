@@ -241,8 +241,9 @@ public enum Item {
     type_item(name: Span, generics: List<GenericParameter>, definition: Definition),
     /// `type Name<T>` under `@intrinsic`.
     intrinsic_type(name: Span, generics: List<GenericParameter>),
-    /// `capability Name: Interface from source: capability Type { … }`.
-    capability_item(name: Span, interface: Option<Span>, source: Option<Parameter>,
+    /// `capability Name: Interface from source: capability Type { fields,
+    /// operations }`.
+    capability_item(name: Span, interface: Option<Span>, source: Option<Parameter>, fields: List<Field>,
         operations: List<Function>),
     trait_item(name: Span, methods: List<Function>),
     implementation_item(trait_name: Span, target: Type, methods: List<Function>),

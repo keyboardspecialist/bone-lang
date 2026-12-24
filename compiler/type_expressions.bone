@@ -941,10 +941,21 @@ effects { pure }
     }
     if base is nominal(capability_id) {
         if kind_of(c, capability_id) == DeclarationKind.capability_ {
-            let member = member_named(c, capability_id, text_of(c, name))
+            // A data field is read through any mode, and moves nothing.
+            let wanted = text_of(c, name)
+            for field in capability_fields(c, capability_id) {
+                if declared_text(c, capability_id, field.name) == wanted {
+                    c.value_reads[key] = true
+                    return written_in(inout c, c.entries[capability_id].declared.source, field.written)
+                }
+            }
+            let member = member_named(c, capability_id, wanted)
             if member < 0 {
                 if method_in_doubt(c, name) { return Ty.error }
-                report(inout c, name, "BONE-TYPE-015", "capability has no operation with this name")
+                let module_name = module_named_from(c, c.source, c.entries[capability_id].declared.source)
+                report(inout c, name, "BONE-TYPE-015", "capability " + module_name + "::"
+                    + declared_text(c, capability_id, c.entries[capability_id].declared.span)
+                    + " has no data field or operation " + wanted)
                 return Ty.error
             }
             return Ty.operation(capability_id, member)

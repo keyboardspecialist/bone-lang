@@ -48,8 +48,6 @@ record IrBuilder {
     generics: Map<(Int64, Int64), Int64>,
     /// By declaration, its effect parameter.
     effect_parameters: Map<Int64, Int64>,
-    /// By callable, the receiver of a capability operation with a body.
-    receivers: Map<Int64, Int64>,
     rows: Rows,
     /// The row each call of a function with an effect parameter performs.
     instantiations: Map<(Int64, Int64, Int64), (Int64, EffectRow)>,
@@ -148,7 +146,6 @@ effects { pure }
         variants = [:],
         generics = [:],
         effect_parameters = [:],
-        receivers = [:],
         rows,
         instantiations,
         source = 0,
@@ -419,7 +416,7 @@ function member_tables(c: Checker, l: inout IrBuilder) -> () effects { pure } {
         if entry.declared.lambda { continue }
         let source = entry.declared.source
         match entry.tree.item {
-            record_item(_, _, fields) => {
+            record_item(_, _, fields) | capability_item(_, _, _, fields, _) => {
                 for field in fields { add_field(c, inout l, index, source, field) }
             }
             enum_item(_, _, variants) => {
@@ -487,7 +484,7 @@ function definition_kind(c: Checker, index: Int64) -> DefinitionKind effects { p
         type_item(_, _, definition) => if definition is refined_type(_, _, _) { DefinitionKind.refined_ } else {
             DefinitionKind.distinct_
         }
-        capability_item(_, _, _, _) => DefinitionKind.capability_
+        capability_item(_, _, _, _, _) => DefinitionKind.capability_
         trait_item(_, _) => DefinitionKind.trait_
         implementation_item(_, _, _) => DefinitionKind.implementation_
         function_item(_) => DefinitionKind.function_
@@ -553,6 +550,7 @@ function definition_table(c: Checker, l: inout IrBuilder) -> () effects { pure }
         var trait_id = -1
         var target = -1
         var capability_source = -1
+        var field_locals: List<Int64> = []
         var intrinsic = Intrinsic.none
         if !lambda {
             match entry.tree.item {
@@ -567,10 +565,17 @@ function definition_table(c: Checker, l: inout IrBuilder) -> () effects { pure }
                     }
                 }
                 type_item(_, _, _) => { representation = ir_type(c, inout l, c.representations[index]) }
-                capability_item(_, _, written_source, _) => {
+                capability_item(_, _, written_source, written, _) => {
                     trait_id = trait_of(c, index)
                     if written_source is some(parameter) {
                         if get(c.local_at, (source, parameter.name.start)) is some(local) { capability_source = local }
+                    }
+                    for field in written {
+                        if get(l.fields, (source, field.name.start)) is some(id) { fields += [id] }
+                        field_locals += [match get(c.local_at, (source, field.name.start)) {
+                            some(local) => local
+                            none => -1
+                        }]
                     }
                 }
                 implementation_item(_, _, _) => {
@@ -617,6 +622,7 @@ function definition_table(c: Checker, l: inout IrBuilder) -> () effects { pure }
             generics,
             effect_parameters,
             capability_source,
+            field_locals,
             entry = !lambda && !in_dependency && annotated(c, index, "entry") is some(_),
             in_dependency,
             intrinsic,
@@ -678,21 +684,13 @@ function callable_table(c: inout Checker, l: inout IrBuilder, recursion: Recursi
                 receiver_mode = callable.receiver_mode
             }
         } else if callable.kind == 3 && routine.body is some(_) {
-            receiver = length(l.ir.locals)
-            l.receivers[id] = receiver
+            // The receiver is `Self`, which the resolver declares at the
+            // operation's name.
             receiver_mode = Mode.shared
-            let ty = interned(inout l, IrType.nominal(declaration, []))
-            l.ir.locals += [IrLocal {
-                kind = IrLocalKind.parameter,
-                owner = declaration,
-                name = "$self",
-                span = in_source(l, source, routine.span),
-                ty,
-                mode = Mode.shared,
-                capability_roots = [],
-                operation_roots = [],
-                mutable = false,
-            }]
+            receiver = match get(c.local_at, (source, routine.name.start)) {
+                some(local) => local
+                none => -1
+            }
         }
         let result = if callable.member >= 0 {
             ir_type(c, inout l, written_at(c, source, routine.result))
