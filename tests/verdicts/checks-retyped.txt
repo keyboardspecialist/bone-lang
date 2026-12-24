@@ -1226,8 +1226,8 @@ parse.bone:31:11: BONE-PARSE-001: expected ':' after the field name; found ident
 19:36: BONE-TYPE-002: invalid operand types for binary operator
 32:32: BONE-TYPE-013: data field level of Gate has the wrong type
 39:32: BONE-TYPE-013: data field level of Gate has the wrong type
-@corpus tests/programs/capability_fields_rejected/failure.bone errors
-8:16: BONE-FAIL-002: this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
+@update-wording tests/programs/capability_fields_rejected/failure.bone errors
+8:16: BONE-FAIL-002: this update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
 8:41: BONE-TYPE-002: invalid operand types for binary operator
 @corpus tests/programs/capability_fields_rejected/names.bone errors
 8:21: BONE-RESOLVE-003: parameter limit has the name of a data field of Approver
@@ -9245,7 +9245,7 @@ main.bone:156:39: BONE-TYPE-032: a type argument must be data, but function() ->
 152:38: BONE-TYPE-032: a type argument must be data, but Console is or holds a capability or a function
 154:36: BONE-TYPE-032: a type argument must be data, but function(Int64) -> Int64 effects { pure } is or holds a capability or a function
 156:39: BONE-TYPE-032: a type argument must be data, but function() -> Int64 effects { pure } is or holds a capability or a function
-@ tests/programs/types_failures_rejected errors
+@update-wording tests/programs/types_failures_rejected errors
 arms.bone:4:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 arms.bone:8:26: BONE-TYPE-005: function argument type does not match parameter type
 arms.bone:8:39: BONE-FAIL-011: this arm is ambiguous: Int64 is both the result type of this call and one of its error types; give the error a type of its own
@@ -9259,9 +9259,9 @@ arms.bone:49:49: BONE-FAIL-006: the arms of a recover block that takes the call'
 arms.bone:65:12: BONE-FAIL-001: this call can fail with MoneyError: mark it with 'try'
 arms.bone:69:12: BONE-FAIL-002: this call cannot fail, so it must not be marked with 'try'
 arms.bone:73:12: BONE-FAIL-003: this call's error propagates, but the enclosing function does not declare it: add fails<MoneyError> to its effects, or recover from it
-arms.bone:99:12: BONE-FAIL-002: this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
-arms.bone:103:12: BONE-FAIL-002: this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
-arms.bone:107:12: BONE-FAIL-002: this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
+arms.bone:99:12: BONE-FAIL-002: this update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
+arms.bone:103:12: BONE-FAIL-002: this update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
+arms.bone:107:12: BONE-FAIL-002: this update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
 arms.bone:111:16: BONE-FAIL-001: this call can fail with LoadError: mark it with its own 'try'; the 'try' before the update covers only the update, as in 'try (try load(id)) with { ... }'
 arms.bone:115:12: BONE-FAIL-003: this call's error propagates, but the enclosing function does not declare it: add fails<BankError> to its effects, or recover from it
 main.bone:12:9: BONE-FAIL-004: the function does not declare this error: add fails<F> to its effects
@@ -9274,7 +9274,7 @@ main.bone:41:9: BONE-TYPE-033: a type name is not a value: write a value of the 
 main.bone:47:13: BONE-TYPE-033: a type name is not a value: write a value of the type, such as one of its variants or a record with its fields
 main.bone:52:18: BONE-CONTRACT-001: contract predicate must have type Bool
 main.bone:64:12: BONE-FAIL-001: this call can fail with E: mark it with 'try'
-@ tests/programs/types_failures_rejected/arms.bone errors
+@update-wording tests/programs/types_failures_rejected/arms.bone errors
 4:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 8:26: BONE-TYPE-005: function argument type does not match parameter type
 8:39: BONE-FAIL-011: this arm is ambiguous: Int64 is both the result type of this call and one of its error types; give the error a type of its own
@@ -9288,9 +9288,9 @@ main.bone:64:12: BONE-FAIL-001: this call can fail with E: mark it with 'try'
 65:12: BONE-FAIL-001: this call can fail with MoneyError: mark it with 'try'
 69:12: BONE-FAIL-002: this call cannot fail, so it must not be marked with 'try'
 73:12: BONE-FAIL-003: this call's error propagates, but the enclosing function does not declare it: add fails<MoneyError> to its effects, or recover from it
-99:12: BONE-FAIL-002: this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
-103:12: BONE-FAIL-002: this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
-107:12: BONE-FAIL-002: this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
+99:12: BONE-FAIL-002: this update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
+103:12: BONE-FAIL-002: this update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
+107:12: BONE-FAIL-002: this update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
 111:16: BONE-FAIL-001: this call can fail with LoadError: mark it with its own 'try'; the 'try' before the update covers only the update, as in 'try (try load(id)) with { ... }'
 115:12: BONE-FAIL-003: this call's error propagates, but the enclosing function does not declare it: add fails<BankError> to its effects, or recover from it
 @ tests/programs/types_failures_rejected/main.bone errors

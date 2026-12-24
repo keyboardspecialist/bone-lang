@@ -1,3 +1,5 @@
 # Where the seed and the current compiler differ on purpose, as
 # seed_differs.py describes. scripts/update-seed.sh empties this list.
 programs callbacks_capabilities_rejected: any function, bound operation or lambda given for a type whose row is `E` other than as the argument of a call is BONE-EFFECT-007, whatever its effects (@callbacks)
+programs capability_fields_rejected: BONE-FAIL-002 says "update" for `try` on an update of a capability (@record-update, @codes)
+programs types_failures_rejected: BONE-FAIL-002 says "update" for `try` on an update of a record (@record-update, @codes)

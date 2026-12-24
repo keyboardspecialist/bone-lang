@@ -4301,7 +4301,7 @@ Failure as an effect has its own family of codes:
   ([Code], [Meaning]),
   (
     ([`BONE-FAIL-001`], [A call that can fail is not marked with `try`.]),
-    ([`BONE-FAIL-002`], [`try` on a call or record update that cannot fail.]),
+    ([`BONE-FAIL-002`], [`try` on a call or update that cannot fail.]),
     ([`BONE-FAIL-003`], [An error propagates out of a function that does not declare it.]),
     ([`BONE-FAIL-004`], [`fail`, or the error of a `fails` guard, with a type the function does not declare.]),
     ([`BONE-FAIL-005`], [`recover` arms are not exhaustive for an error type they mention.]),
@@ -4586,7 +4586,7 @@ Every code a command reports is listed here once, with the phase that reports it
     ([`BONE-MATCH-003`], [names; types], [Alternatives of a pattern that bind different names (names) or one name with different types (types).]),
     ([`BONE-MATCH-004`], [types], [A pattern that can fail to match where only an irrefutable one is allowed.]),
     ([`BONE-FAIL-001`], [types], [A call that can fail not marked with `try` (@failure).]),
-    ([`BONE-FAIL-002`], [types], [`try` on a call or record update that cannot fail.]),
+    ([`BONE-FAIL-002`], [types], [`try` on a call or update that cannot fail.]),
     ([`BONE-FAIL-003`], [types], [An error that propagates out of a function that does not declare it.]),
     ([`BONE-FAIL-004`], [types], [`fail`, or the error of a `fails` guard, with a type the function does not declare.]),
     ([`BONE-FAIL-005`], [types], [`recover` arms not exhaustive for an error type they mention.]),
