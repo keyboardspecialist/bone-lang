@@ -1,6 +1,20 @@
+added public capability tools::Echo
+  holds: Console, tools::Echo
++/// Added; one operation uses Self, so it holds itself as well as its
++/// source.
++public capability Echo from console: capability Console {
++    function note(message: Text) -> () effects { console.write<Self> } {
++        console.write(message + "\n")
++    }
++
++    function twice(message: Text) -> () effects { console.write<Self> } {
++        Self.note(message)
++        Self.note(message)
++    }
++}
 added public capability tools::Log
   holds: Console
-+/// Added; it holds its source.
++/// Added; it holds its source, and not itself: no operation uses Self.
 +public capability Log from console: capability Console {
 +    function note(message: Text) -> () effects { console.write<Self> } {
 +        console.write("log: " + message + "\n")
@@ -33,5 +47,5 @@ added test tools::"a test holds the capability it builds"
 +}
 
 summary
-  public API: 3 added, 2 removed, 1 changed in signature or shape
+  public API: 4 added, 2 removed, 1 changed in signature or shape
   behavior: unknown (not analyzed)

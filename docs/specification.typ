@@ -2535,6 +2535,7 @@ A declaration _lies in_ a module place when its module is that module, or, for `
 - a local, however bound: by `let` or `var`, by a pattern of `let`, `for`, `match`, `recover` or `is`, including the parts of a pattern written `_`;
 - an expression in its body, its contracts or its clauses: the result of a call, a field read, a capability literal, an argument passed onward (`f(g())` holds what `g` returns), the receiver of an operation call;
 - for a capability, its source: `capability W from s: capability C { … }` holds `C` at its `from` clause.
+- for a capability, `Self` in its operations (@capabilities) where an expression uses it: reading a field of it, calling its operation, passing it or updating it with `with` holds the capability. `Self` is in scope in every operation with a body but is not a parameter, so an operation that does not use it does not hold the capability for it. Decided by the owner on 2026-12-24.
 
 `C` _occurs in_ a type when the type is `capability C`, a bound operation of a `C`, or a record, enum or tuple type with a field or payload in which `C` occurs. Type arguments are data (@generics), so a generic type hides nothing, and a function type holds nothing, since its callers supply what it takes. Records, enums, distinct and refined types, traits and interfaces hold nothing themselves: the declarations that handle their values do.
 
