@@ -1,0 +1,21 @@
+module a
+
+public capability Gate from root: capability Authority {
+    function check(n: Int64) -> Bool
+    effects { pure }
+}
+
+public function go(n: Int64) -> Int64
+effects { pure }
+requires { positive(n) }
+ensures { result > n }
+
+function positive(n: Int64) -> Bool effects { pure }
+
+public function admit(gate: borrow capability Gate, n: Int64) -> Bool
+effects { pure }
+requires { gate.check(n) }
+
+module b
+
+public function twice(n: Int64) -> Int64 effects { pure }

@@ -96,6 +96,16 @@ expect_view(authority authority.txt "${authority}")
 # A capability is shown with its source, its data fields and its operations
 # (@bone-contracts).
 expect_view(fields fields.txt "${FIXTURE_DIR}/fields")
+# A name a declaration declares is not a call, and `x.name(` calls a member:
+# neither brings a private function of that name into the default view, and
+# --stats reports on the same declarations (@contracts-selection).
+set(own_name "${FIXTURE_DIR}/own_name")
+expect_view(own_name own_name.txt "${own_name}")
+run_bone(own_name_stats contracts --stats "${own_name}")
+if(NOT own_name_stats_result EQUAL 0 OR own_name_stats_output MATCHES "\nfunction (go|check)\\("
+    OR NOT own_name_stats_error MATCHES "\ncontracts: 3 public functions, 2 with requires, 1 with ensures, 0 with fails\n")
+    message(FATAL_ERROR "own name stats mismatch: ${own_name_stats_result}\n${own_name_stats_output}${own_name_stats_error}")
+endif()
 run_bone(authority_evidence contracts --evidence --stats "${authority}")
 if(NOT authority_evidence_result EQUAL 0
     OR NOT authority_evidence_output MATCHES "// evidence: runtime-checked; not run \\(takes a capability\\)\npublic function approve"

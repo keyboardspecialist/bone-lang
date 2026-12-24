@@ -1,0 +1,13 @@
+module b
+
+public function twice(n: Int64) -> Int64 effects { pure } {
+    return go(go(n))
+}
+
+function go(n: Int64) -> Int64 effects { pure } {
+    return check(n) + n
+}
+
+function check(n: Int64) -> Int64 effects { pure } {
+    return n
+}
