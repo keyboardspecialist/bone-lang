@@ -1,0 +1,55 @@
+module programs.memory_capability_fields_churn
+
+// Builds `count` capabilities whose data fields hold a new 64 KiB text, a
+// list and a record, copies each with `with`, wraps the copy in a capability
+// whose source it is, and keeps none of them: freeing a capability releases
+// its fields and its source. For 2,048 that is 384 MiB of text in all, six
+// times the memory limit its run is given, while only one round is alive at
+// a time.
+
+record Note { text: Text, length: Int64 }
+
+capability Store {
+    text: Text,
+    pieces: List<Text>,
+    note: Note,
+
+    function size() -> Int64 effects { pure } {
+        return byte_length(text) + length(pieces) + note.length
+    }
+
+    function relabeled(label: Text) -> capability Store effects { pure } {
+        return Self with { text = label, note = Note { text = label, length = byte_length(label) } }
+    }
+}
+
+capability View from store: capability Store {
+    label: Text,
+
+    function size() -> Int64 effects { pure } {
+        return store.size() + byte_length(label)
+    }
+}
+
+function round(chunk: Text, index: Int64) -> Int64 effects { pure } {
+    let piece = chunk + to_text(index)
+    let store = Store { text = piece, pieces = [piece, "a"], note = Note { text = piece, length = 1 } }
+    let copy = store.relabeled(chunk + "copy")
+    let view = View { store = copy, label = piece }
+    return store.size() + view.size()
+}
+
+@entry
+public function main(console: capability Console, count: Int64) -> Int64
+effects { console.write<console> } {
+    var chunk = "x"
+    for doubling in 0 .. 16 {
+        chunk = chunk + chunk
+    }
+    var total = 0
+    for index in 0 .. count {
+        total = (total + round(chunk, index)) % 1000003
+    }
+    console.write(to_text(total) + "\n")
+    return 0
+}

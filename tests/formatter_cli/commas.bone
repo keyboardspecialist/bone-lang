@@ -11,3 +11,9 @@ function make(
         right // last field
     }
 }
+
+// A capability's data fields, one per line, each with its comma, and a
+// blank line before its first operation.
+capability Budget { limit: Int64, label: Text
+    function spend() -> Int64 effects { pure } { return limit }
+}

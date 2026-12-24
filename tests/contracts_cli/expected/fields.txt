@@ -1,0 +1,19 @@
+module approval
+
+public capability Approver from root: capability Authority {
+    limit: Int64,
+
+    function narrow(at_most: Int64) -> capability Approver
+    authority { result derives_from Self }
+    effects { pure }
+    ensures { result.limit <= limit }
+}
+
+public function appoint(root: borrow capability Authority, limit: Int64) -> capability Approver
+authority { result derives_from root }
+effects { pure }
+ensures { result.limit == limit }
+
+public function approve(approver: borrow capability Approver, cents: Int64) -> Bool
+effects { pure }
+requires { cents > 0 }

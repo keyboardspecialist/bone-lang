@@ -494,7 +494,9 @@ function collect_holds(c: Checker, b: inout Bounds) -> List<Hold> effects { pure
     }
     for id in 0 .. length(c.resolution.locals) {
         let local = c.resolution.locals[id]
-        if local.source == c.prelude || local.owner < 0 { continue }
+        // `Self` is declared in every operation with a body; a capability
+        // holds itself only where it is used.
+        if local.source == c.prelude || local.owner < 0 || self_local(c, id) { continue }
         holds += holds_of(c, inout b, c.entries[local.owner].owner, c.locals[id], local.span)
     }
     // The parts of a pattern written `_`, which bind no local.
@@ -514,7 +516,7 @@ function collect_holds(c: Checker, b: inout Bounds) -> List<Hold> effects { pure
             continue
         }
         let members = match entry.tree.item {
-            capability_item(_, _, written_source, operations) => {
+            capability_item(_, _, written_source, _, operations) => {
                 if written_source is some(parameter) {
                     holds += holds_of(c, inout b, id, written_of(c, id, parameter.written), parameter.name)
                 }

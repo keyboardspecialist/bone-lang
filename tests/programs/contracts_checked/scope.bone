@@ -1,5 +1,5 @@
 // A contract sees the function's signature, not its body, nor a binding of
-// another condition, nor a derived capability's private source.
+// another condition; an operation's sees its capability's source too.
 module programs.contracts_checked.scope
 
 function body_local(value: Int64) -> Int64

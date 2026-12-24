@@ -1,0 +1,21 @@
+capability_fields_rejected/types.bone:8:14: error[BONE-TYPE-042]: a data field of a capability holds data only, not capability Console
+capability_fields_rejected/types.bone:9:13: error[BONE-TYPE-042]: a data field of a capability holds data only, not Holder
+capability_fields_rejected/types.bone:19:5: error[BONE-TYPE-013]: Doubled already has a data field limit
+capability_fields_rejected/types.bone:20:5: error[BONE-TYPE-013]: Doubled already has a source named root
+capability_fields_rejected/types.bone:21:5: error[BONE-TYPE-013]: Doubled already has an operation named narrow
+capability_fields_rejected/types.bone:35:28: error[BONE-TYPE-013]: 'with' names data fields only, and root is the source of Approver
+capability_fields_rejected/types.bone:40:9: error[BONE-TYPE-025]: a data field of a capability cannot be assigned; build a new one with 'with' in module programs.capability_fields_rejected.types
+capability_fields_rejected/types.bone:41:9: error[BONE-TYPE-025]: a data field of a capability cannot be assigned; build a new one with 'with' in module programs.capability_fields_rejected.types
+capability_fields_rejected/types.bone:55:57: error[BONE-TYPE-013]: data field limit of Approver has the wrong type
+capability_fields_rejected/types.bone:55:75: error[BONE-TYPE-013]: Approver has no data field extra
+capability_fields_rejected/types.bone:56:19: error[BONE-TYPE-013]: the literal of Approver gives no name
+capability_fields_rejected/types.bone:57:60: error[BONE-TYPE-013]: the literal of Approver gives limit more than once
+capability_fields_rejected/types.bone:59:5: error[BONE-TYPE-025]: a data field of a capability cannot be assigned; build a new one with 'with' in module programs.capability_fields_rejected.types
+capability_fields_rejected/types.bone:60:32: error[BONE-TYPE-013]: Approver has no data field nope
+capability_fields_rejected/types.bone:60:50: error[BONE-TYPE-013]: data field limit of Approver has the wrong type
+capability_fields_rejected/types.bone:61:24: error[BONE-TYPE-015]: capability programs.capability_fields_rejected.types::Approver has no data field or operation root
+capability_fields_rejected/types.bone:68:9: error[BONE-MATCH-001]: record pattern head must name the exact record type
+capability_fields_rejected/types.bone:69:16: error[BONE-TYPE-027]: capabilities and function values have no equality, nor do values that hold one
+capability_fields_rejected/types.bone:70:25: error[BONE-TYPE-015]: capability programs.capability_fields_rejected.types::Clock has no data field or operation limit
+capability_fields_rejected/types.bone:71:18: error[BONE-TYPE-015]: an interface cannot be constructed; construct a capability that implements it
+capability_fields_rejected/types.bone:72:18: error[BONE-TYPE-011]: 'with' updates a record, a distinct or refined type over one, or a capability, but this value has type Int64

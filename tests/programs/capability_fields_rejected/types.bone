@@ -1,0 +1,74 @@
+module programs.capability_fields_rejected.types
+
+record Holder { console: capability Console }
+
+// A data field holds data: not a capability, nor a record that holds one
+// (BONE-TYPE-042). A function value is data.
+capability Holding {
+    console: capability Console,
+    holder: Holder,
+    write: function(Text) -> () effects { pure },
+
+    function noop() -> () effects { pure } { }
+}
+
+// No two fields of one name, and none named like the source or an
+// operation (BONE-TYPE-013).
+capability Doubled from root: capability Authority {
+    limit: Int64,
+    limit: Int64,
+    root: Int64,
+    narrow: Int64,
+
+    function narrow() -> Int64 effects { pure } { return 1 }
+}
+
+capability Approver from root: capability Authority {
+    limit: Int64,
+    name: Text,
+
+    // The braces of `with` name data fields only.
+    function rerooted() -> capability Approver
+    authority { result derives_from Self }
+    effects { pure }
+    {
+        return Self with { root = root }
+    }
+
+    // A field is not a place, inside an operation or out of one.
+    function assign() -> () effects { pure } {
+        limit = 3
+        Self.limit = 4
+    }
+}
+
+capability Clock {
+    function now() -> Int64 effects { pure }
+}
+
+// A literal gives the source and every field, each once and of its type;
+// an update names known fields with values of their types.
+function build(root: capability Authority) -> capability Approver
+authority { result derives_from root }
+effects { pure }
+{
+    let wrong = Approver { root = root.share(), limit = true, name = "x", extra = 1 }
+    let missing = Approver { root = root.share(), limit = 1 }
+    let twice = Approver { root = root.share(), limit = 1, limit = 2, name = "y" }
+    var built = Approver { root, limit = 1, name = "z" }
+    built.limit = 9
+    let updated = built with { nope = 3, limit = "q" }
+    let source = built.root
+    return built
+}
+
+// A capability is not matched by a pattern, has no equality, and an
+// interface has no fields to read and cannot be built by `with`.
+function others(approver: borrow capability Approver, clock: borrow capability Clock) -> Int64 effects { pure } {
+    let Approver { limit } = approver
+    let same = approver == approver
+    let reading = clock.limit
+    let copied = clock with { limit = 1 }
+    let number = 1 with { limit = 1 }
+    return limit
+}

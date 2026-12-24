@@ -5,7 +5,7 @@ syntax_declarations/rejected.bone:18:534: error[BONE-PARSE-010]: type nesting ex
 syntax_declarations/rejected.bone:22:1: error[BONE-PARSE-001]: expected a type name; found function
 syntax_declarations/rejected.bone:25:50: error[BONE-PARSE-001]: expected 'effects' after function return type; found )
 syntax_declarations/rejected.bone:30:11: error[BONE-PARSE-001]: expected ':' after the parameter name; found identifier
-syntax_declarations/rejected.bone:39:1: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found }
+syntax_declarations/rejected.bone:38:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
 syntax_declarations/rejected.bone:44:33: error[BONE-PARSE-001]: expected a type name; found effects
 syntax_declarations/rejected.bone:51:35: error[BONE-PARSE-019]: trait and implementation methods cannot declare authority clauses; found identifier
 syntax_declarations/rejected.bone:55:35: error[BONE-PARSE-019]: trait and implementation methods cannot declare authority clauses; found identifier

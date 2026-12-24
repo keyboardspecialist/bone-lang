@@ -129,6 +129,22 @@
 @ tests/programs/capability_console_control_flow/main.bone ok d728e4bb1bd5bcfb
 @ tests/programs/capability_depth_limit/main.bone ok bd53caa4324c5ffa
 @ tests/programs/capability_failure_after_output/main.bone ok c52803d5e1227057
+@corpus tests/programs/capability_fields/src/ledger.bone ok 3f4bc347d30365a3
+@corpus tests/programs/capability_fields/src/main.bone ok 06046159e17ece35
+@corpus tests/programs/capability_fields_listing/rejected/approval.bone ok 62aaf4eb89810903
+@corpus tests/programs/capability_fields_listing/rejected/desk.bone ok f8a9c4ec4a22c7ae
+@corpus tests/programs/capability_fields_listing/src/approval.bone ok 62aaf4eb89810903
+@corpus tests/programs/capability_fields_rejected/authority.bone ok 6d480217acf28658
+@corpus tests/programs/capability_fields_rejected/failure.bone ok 0a5fed1fe2a8c6bf
+@corpus tests/programs/capability_fields_rejected/names.bone ok 2e3ca0b80ec9edc8
+@corpus tests/programs/capability_fields_rejected/ownership.bone ok 5ab08d4dc377a3c8
+@corpus tests/programs/capability_fields_rejected/parse.bone error
+7:5: error[BONE-PARSE-001]: expected 'function'; found identifier
+14:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
+18:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
+26:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
+31:11: error[BONE-PARSE-001]: expected ':' after the field name; found identifier
+@corpus tests/programs/capability_fields_rejected/types.bone ok 11b53ee722d1318e
 @ tests/programs/capability_host_text_values/main.bone ok d3617ef03738d64b
 @ tests/programs/capability_inputs/main.bone ok bfe4c6843f2c261e
 @ tests/programs/capability_interfaces/main.bone ok 11a912065adacf47
@@ -209,7 +225,7 @@
 @ tests/programs/contracts_checked/predicates.bone ok 66c10e4a7bba6a56
 @ tests/programs/contracts_checked/quantifiers.bone ok 8c1c6eaa65a2afbf
 @ tests/programs/contracts_checked/rejected.bone ok 907b24043a3db270
-@ tests/programs/contracts_checked/scope.bone ok 2e56818605f08297
+@corpus tests/programs/contracts_checked/scope.bone ok 854a34d43b134c1f
 @ tests/programs/contracts_rejected/guards.bone ok 164611be03c64d93
 @ tests/programs/contracts_rejected/lambdas.bone ok f464793714b6b939
 @ tests/programs/contracts_rejected/let_else.bone ok 67d880b705a9a2d2
@@ -853,6 +869,7 @@
 @ tests/programs/match_wildcard_and_binding/main.bone ok de8a0cca3df7c402
 @ tests/programs/memory_binding_tests/main.bone ok d3094f64cff7c332
 @corpus tests/programs/memory_borrowed_names/main.bone ok 5d29b6422739239b
+@corpus tests/programs/memory_capability_fields_churn/main.bone ok 257138829b6ace2e
 @ tests/programs/memory_deep_release/main.bone ok 1ce35607f41fedbd
 @ tests/programs/memory_growth/main.bone ok 719e7ad4b1f51ce4
 @ tests/programs/memory_inout_append/main.bone ok f4de8357c50c1802
@@ -882,7 +899,7 @@
 @ tests/programs/names_rejected/depth.bone ok bdfd0ecfeb3eb35c
 @ tests/programs/names_rejected/exact_module/alpha.bone ok ac624aa99d2472eb
 @ tests/programs/names_rejected/exact_module/main.bone ok 40f5d245ce78fb4f
-@ tests/programs/names_rejected/main.bone ok 59c4c739edd84660
+@corpus tests/programs/names_rejected/main.bone ok d6530d9cef354eca
 @ tests/programs/names_rejected/primitive_names.bone ok 0849a3ccc15de0eb
 @ tests/programs/newline_before_paren_and_brace/main.bone ok 0a18e2efc34c55cc
 @ tests/programs/option_builtins_removed/main.bone ok f294ea4fbff231ee
@@ -1203,9 +1220,9 @@
 @ tests/programs/session_capability_interfaces/effect_errors.bone ok 6580b1678a0c1db6
 @ tests/programs/session_capability_interfaces/handle.bone error
 9:41: error[BONE-PARSE-011]: expected an expression; found with
-@ tests/programs/session_capability_interfaces/parse_errors.bone error
+@capability-fields tests/programs/session_capability_interfaces/parse_errors.bone error
 9:59: error[BONE-PARSE-019]: an operation of a capability that implements an interface cannot declare requires; state the precondition on the interface's operation; found requires
-17:1: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found }
+16:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
 20:12: error[BONE-PARSE-019]: a capability's operations either all have bodies or none has one; found identifier
 @ tests/programs/session_capability_interfaces/type_errors.bone ok f3b7e5d6e4c302f9
 @ tests/programs/session_capability_interfaces/unresolved_interface.bone ok 65a05e1bda7ed271
@@ -1292,16 +1309,16 @@
 @ tests/programs/syntax_contracts/accepted.bone ok 2f027015787c8904
 @ tests/programs/syntax_contracts/refinement_fails_at_end.bone error
 5:1: error[BONE-PARSE-011]: expected the error a failed refinement fails with; found end of file
-@ tests/programs/syntax_contracts/rejected.bone error
+@capability-fields tests/programs/syntax_contracts/rejected.bone error
 6:5: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
 17:1: error[BONE-PARSE-001]: expected a function body; found function
 21:49: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 26:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 30:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 35:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-38:20: error[BONE-PARSE-001]: expected 'function'; found identifier
+38:30: error[BONE-PARSE-001]: expected ':' after the field name; found identifier
 40:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-43:20: error[BONE-PARSE-001]: expected 'function'; found identifier
+43:30: error[BONE-PARSE-001]: expected ':' after the field name; found identifier
 49:17: error[BONE-PARSE-008]: duplicate function clause
 52:56: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found when
 55:53: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>
@@ -1312,7 +1329,7 @@
 @ tests/programs/syntax_declarations/imports.bone ok 105c5ea0fcea5694
 @ tests/programs/syntax_declarations/missing_module.bone error
 2:1: error[BONE-PARSE-004]: a Bone source file must begin with a module declaration; found record
-@ tests/programs/syntax_declarations/rejected.bone error
+@capability-fields tests/programs/syntax_declarations/rejected.bone error
 4:5: error[BONE-PARSE-001]: an import path must include a module and symbol; found identifier
 11:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 15:1: error[BONE-PARSE-001]: expected ',' between entries; found function
@@ -1320,7 +1337,7 @@
 22:1: error[BONE-PARSE-001]: expected a type name; found function
 25:50: error[BONE-PARSE-001]: expected 'effects' after function return type; found )
 30:11: error[BONE-PARSE-001]: expected ':' after the parameter name; found identifier
-39:1: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found }
+38:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
 44:33: error[BONE-PARSE-001]: expected a type name; found effects
 51:35: error[BONE-PARSE-019]: trait and implementation methods cannot declare authority clauses; found identifier
 55:35: error[BONE-PARSE-019]: trait and implementation methods cannot declare authority clauses; found identifier

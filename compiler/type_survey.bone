@@ -51,7 +51,7 @@ function survey(c: Checker) -> Survey effects { pure } {
                     if failure is some(written) { walk_expression(c, inout walk, written) }
                 }
             }
-            capability_item(_, _, _, operations) => {
+            capability_item(_, _, _, _, operations) => {
                 for operation in operations { walk_function(c, inout walk, operation) }
             }
             trait_item(_, methods) | implementation_item(_, _, methods) => {

@@ -1,0 +1,32 @@
+module programs.capability_fields_rejected.names
+
+// In an operation the source and the data fields are bound with the
+// parameters: a parameter with the name of either is BONE-RESOLVE-003.
+capability Approver from root: capability Authority {
+    limit: Int64,
+
+    function narrow(limit: Int64) -> Int64 effects { pure } {
+        return limit
+    }
+
+    function rooted(root: Int64) -> Int64 effects { pure } {
+        return root
+    }
+
+    // A let may hide a field, as it may hide a parameter.
+    function hidden() -> Int64 effects { pure } {
+        let limit = 3
+        return limit
+    }
+}
+
+// `Self` is a value only in the body and contracts of an operation with a
+// body: in a function and in an interface it names nothing.
+function outside() -> Int64 effects { pure } {
+    return Self.limit
+}
+
+capability Reader {
+    function read() -> Int64 effects { pure }
+    ensures { result == Self.read() }
+}

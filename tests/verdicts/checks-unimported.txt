@@ -430,6 +430,40 @@ main.bone:36:18: BONE-RESOLVE-002: unresolved name
 48:18: BONE-RESOLVE-002: unresolved name
 49:5: BONE-RESOLVE-002: unresolved name
 53:5: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/capability_fields errors
+src/main.bone:17:12: BONE-RESOLVE-002: unresolved name
+src/main.bone:26:16: BONE-RESOLVE-002: unresolved name
+src/main.bone:28:16: BONE-RESOLVE-002: unresolved name
+src/main.bone:31:21: BONE-RESOLVE-002: unresolved name
+src/main.bone:49:30: BONE-RESOLVE-002: unresolved name
+src/main.bone:49:74: BONE-RESOLVE-002: unresolved name
+src/main.bone:51:15: BONE-RESOLVE-002: unresolved name
+src/main.bone:58:16: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/capability_fields/src errors
+main.bone:17:12: BONE-RESOLVE-002: unresolved name
+main.bone:26:16: BONE-RESOLVE-002: unresolved name
+main.bone:28:16: BONE-RESOLVE-002: unresolved name
+main.bone:31:21: BONE-RESOLVE-002: unresolved name
+main.bone:49:30: BONE-RESOLVE-002: unresolved name
+main.bone:49:74: BONE-RESOLVE-002: unresolved name
+main.bone:51:15: BONE-RESOLVE-002: unresolved name
+main.bone:58:16: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/capability_fields/src/main.bone errors
+17:12: BONE-RESOLVE-002: unresolved name
+26:16: BONE-RESOLVE-002: unresolved name
+28:16: BONE-RESOLVE-002: unresolved name
+31:21: BONE-RESOLVE-002: unresolved name
+49:30: BONE-RESOLVE-002: unresolved name
+49:74: BONE-RESOLVE-002: unresolved name
+51:15: BONE-RESOLVE-002: unresolved name
+58:16: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/capability_fields_listing ok
+@corpus tests/programs/capability_fields_listing/rejected errors
+desk.bone:4:33: BONE-TYPE-009: capability qualifies only a direct capability declaration
+desk.bone:4:57: BONE-TYPE-009: capability qualifies only a direct capability declaration
+@corpus tests/programs/capability_fields_listing/rejected/desk.bone errors
+4:33: BONE-TYPE-009: capability qualifies only a direct capability declaration
+4:57: BONE-TYPE-009: capability qualifies only a direct capability declaration
 @ tests/programs/cli_package errors
 main.bone:5:12: BONE-RESOLVE-002: unresolved name
 @ tests/programs/cli_package/main.bone errors
@@ -600,7 +634,7 @@ main.bone:16:35: BONE-RESOLVE-002: unresolved name
 @ tests/programs/names_imports/accepted/main.bone errors
 16:35: BONE-RESOLVE-002: unresolved name
 18:27: BONE-RESOLVE-002: unresolved name
-@ tests/programs/names_rejected errors
+@corpus tests/programs/names_rejected errors
 bindings.bone:11:21: BONE-MATCH-003: every alternative binds the same names, but this one does not bind 'r'
 bindings.bone:21:37: BONE-RESOLVE-002: unresolved name
 bindings.bone:25:54: BONE-RESOLVE-002: unresolved name
@@ -617,7 +651,7 @@ main.bone:20:12: BONE-RESOLVE-002: unresolved name
 main.bone:30:12: BONE-RESOLVE-002: unresolved name
 main.bone:33:15: BONE-RESOLVE-005: duplicate generic parameter name
 main.bone:39:36: BONE-RESOLVE-003: duplicate name in the same lexical scope
-main.bone:47:16: BONE-RESOLVE-002: unresolved name
+main.bone:47:12: BONE-RESOLVE-002: unresolved name
 primitive_names.bone:3:8: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
 primitive_names.bone:7:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
 primitive_names.bone:9:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
@@ -693,7 +727,7 @@ main.bone:8:27: BONE-RESOLVE-002: unresolved name
 @ tests/programs/session_grouped_imports/members errors
 main.bone:5:19: BONE-RESOLVE-010: imported declaration is private
 @ tests/programs/session_grouped_imports/members/main.bone ok
-@ tests/programs/syntax_declarations errors
+@capability-fields tests/programs/syntax_declarations errors
 missing_module.bone:2:1: BONE-PARSE-004: a Bone source file must begin with a module declaration; found record
 rejected.bone:5:1: BONE-PARSE-001: expected a path component after '.'; found function
 rejected.bone:10:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
@@ -702,7 +736,7 @@ rejected.bone:17:534: BONE-PARSE-010: type nesting exceeds the compiler limit of
 rejected.bone:21:1: BONE-PARSE-001: expected a type name; found function
 rejected.bone:24:50: BONE-PARSE-001: expected 'effects' after function return type; found )
 rejected.bone:29:11: BONE-PARSE-001: expected ':' after the parameter name; found identifier
-rejected.bone:38:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
+rejected.bone:37:14: BONE-PARSE-019: an operation of a capability with a source, an interface or a data field has a body
 rejected.bone:43:33: BONE-PARSE-001: expected a type name; found effects
 rejected.bone:50:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier
 rejected.bone:54:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier
@@ -727,7 +761,7 @@ rejected.bone:86:51: BONE-PARSE-021: borrow and inout are allowed only as callab
 55:42: BONE-RESOLVE-002: unresolved name
 63:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
 @ tests/programs/syntax_declarations/imports.bone ok
-@ tests/programs/syntax_declarations/rejected.bone errors
+@capability-fields tests/programs/syntax_declarations/rejected.bone errors
 5:1: BONE-PARSE-001: expected a path component after '.'; found function
 10:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 14:1: BONE-PARSE-001: expected ',' between entries; found function
@@ -735,7 +769,7 @@ rejected.bone:86:51: BONE-PARSE-021: borrow and inout are allowed only as callab
 21:1: BONE-PARSE-001: expected a type name; found function
 24:50: BONE-PARSE-001: expected 'effects' after function return type; found )
 29:11: BONE-PARSE-001: expected ':' after the parameter name; found identifier
-38:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
+37:14: BONE-PARSE-019: an operation of a capability with a source, an interface or a data field has a body
 43:33: BONE-PARSE-001: expected a type name; found effects
 50:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier
 54:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier

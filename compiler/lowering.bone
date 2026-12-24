@@ -255,7 +255,7 @@ function lower_function(c: Checker, w: inout Lowering, declared: Function) -> ()
 function lower_declaration(c: Checker, w: inout Lowering, declaration: Declaration) -> () effects { pure } {
     match declaration.item {
         function_item(declared) => lower_function(c, inout w, declared)
-        capability_item(_, _, _, operations) => {
+        capability_item(_, _, _, _, operations) => {
             for operation in operations { lower_function(c, inout w, operation) }
         }
         trait_item(_, methods) | implementation_item(_, _, methods) => {

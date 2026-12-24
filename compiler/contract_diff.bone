@@ -74,6 +74,9 @@ record Surface {
     guards: List<Text>,
     shape: List<Text>,
     shape_names: List<Text>,
+    /// A capability's data fields, and the name of each.
+    data_fields: List<Text>,
+    data_field_names: List<Text>,
     docs: Text,
     surface: Text,
     body: Text,
@@ -318,6 +321,8 @@ function surface_of(index: Index, entry: Indexed) -> Surface effects { pure } {
         guards = [],
         shape = [],
         shape_names = [],
+        data_fields = [],
+        data_field_names = [],
         docs = docs_of(v),
         surface = "",
         body = "",
@@ -351,7 +356,7 @@ function surface_of(index: Index, entry: Indexed) -> Surface effects { pure } {
             // A capability's `: Interface` is its own facet; the header is
             // the rest, such as a wrapper's source.
             var header_start = name.end
-            if declaration.item is capability_item(_, some(interface), _, _) {
+            if declaration.item is capability_item(_, some(interface), _, _, _) {
                 if interface.end > interface.start {
                     s.implements = slice(v.file.text, interface.start, interface.end)
                     header_start = interface.end
@@ -379,7 +384,15 @@ function surface_of(index: Index, entry: Indexed) -> Surface effects { pure } {
                         s.shape_names += [collapse(v, variant.name.start, variant.name.end, false)]
                     }
                 }
-                capability_item(_, _, _, operations) => member_facets(v, inout s, operations)
+                capability_item(_, _, _, fields, operations) => {
+                    // A capability's data fields are type shape, as a
+                    // record's fields are.
+                    for field in fields {
+                        s.data_fields += [collapse(v, field.name.start, type_span(field.written).end, false)]
+                        s.data_field_names += [collapse(v, field.name.start, field.name.end, false)]
+                    }
+                    member_facets(v, inout s, operations)
+                }
                 trait_item(_, methods) | implementation_item(_, _, methods) => member_facets(v, inout s, methods)
                 _ => ()
             }
@@ -653,7 +666,9 @@ effects { pure }
         capability_ => "operation"
         _ => "method"
     }
-    let shape = shape_lines(noun, was, now)
+    let fields = shape_lines("field", was with { shape = was.data_fields, shape_names = was.data_field_names },
+        now with { shape = now.data_fields, shape_names = now.data_field_names })
+    let shape = fields + shape_lines(noun, was, now)
     if shape != "" {
         out += shape
         shape_changed = true

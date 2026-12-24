@@ -614,7 +614,11 @@ function lower_expression(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) ->
         iteration(iteration) => lower_iteration(ir, inout e, inout b, iteration, x)
         record_(definition, fields, base, _) => {
             if ir.definitions[definition].kind == DefinitionKind.capability_ {
-                lower_capability(ir, inout e, inout b, definition, fields)
+                if base is some(_) {
+                    lower_capability_update(ir, inout e, inout b, x)
+                } else {
+                    lower_capability(ir, inout e, inout b, definition, fields)
+                }
             } else if base is some(_) {
                 lower_record_update(ir, inout e, inout b, x)
             } else {
@@ -639,32 +643,83 @@ function lower_expression(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) ->
     b.depth -= 1
 }
 
-/// `Capability { source }`, or `Capability {}` for one built on no source:
-/// `[definition][payload]`, the payload the source capability, which the
-/// new one holds a reference to, or 0.
+/// `Capability { source, field = value }`, or `Capability {}` for one
+/// built on no source and with no data fields: the values in the order they
+/// are written, then `[definition][payload][fields...]`, the payload the
+/// source capability, which the new one holds a reference to, or 0, and the
+/// data fields in the order the capability declares them.
 function lower_capability(ir: Ir, e: inout Emitter, b: inout Body, definition: Int64, fields: List<Operand>) -> () effects { pure } {
-    var shape = 0
-    if length(fields) != 0 {
-        lower_expression(ir, inout e, inout b, fields[0].value)
-        shape = slots_shape(inout e, [false, true])
-    } else {
-        constant(inout b, 0)
-    }
-    let payload = stash(inout b)
-    let object = new_local(inout b)
-    constant(inout b, 16)
-    constant(inout b, shape)
-    call(inout b.code, routine(ir, inout e, Routine.alloc))
-    write_local(inout b, object)
-    read_local(inout b, object)
-    i32_wrap_i64(inout b.code)
+    let kept = lower_kept(ir, inout e, inout b, fields)
+    let source = supplied_at(fields, -1)
+    let declared = ir.definitions[definition].fields
+    let object_shape = capability_shape(ir, inout e, definition, source >= 0)
+    let object = allocate(ir, inout e, inout b, 8 * (2 + length(declared)), object_shape)
+    object_address(inout b, object)
     constant(inout b, definition)
     i64_store(inout b.code, 0)
-    read_local(inout b, object)
-    i32_wrap_i64(inout b.code)
-    read_local(inout b, payload)
+    object_address(inout b, object)
+    if source >= 0 { give_kept(inout b, kept[source]) } else { constant(inout b, 0) }
     i64_store(inout b.code, 8)
+    for at in 0 .. length(declared) {
+        object_address(inout b, object)
+        give_kept(inout b, kept[supplied_at(fields, declared[at])])
+        i64_store(inout b.code, 8 * (2 + at))
+    }
     read_local(inout b, object)
+}
+
+/// The shape of a capability built in Bone: its payload is counted when it
+/// is a source, and each data field when its type is.
+function capability_shape(ir: Ir, e: inout Emitter, definition: Int64, sourced: Bool) -> Int64 effects { pure } {
+    var slots = [false, sourced]
+    for field in ir.definitions[definition].fields {
+        slots += [field_counted(ir, inout e, field)]
+    }
+    return slots_shape(inout e, slots)
+}
+
+/// Whether a data field of a capability, whose type names no type
+/// parameter, points to a counted object.
+function field_counted(ir: Ir, e: inout Emitter, field: Int64) -> Bool effects { pure } {
+    let declared = ir.fields[field]
+    let ty = concrete(ir, inout e, no_env(), declared.ty, declared.span)
+    return counted(ir, inout e, ty)
+}
+
+/// `x with { field = value }` on a capability: x, borrowed, then the new
+/// values in the order they are written, then a new capability of x's
+/// definition and payload, shared, and each new value or x's field.
+function lower_capability_update(ir: Ir, e: inout Emitter, b: inout Body, x: IrExpr) -> () effects { pure } {
+    let record_(definition, fields, updated, _) = x.kind else { return }
+    let some(base) = updated else { return }
+    let held = lower_borrowed(ir, inout e, inout b, base, x)
+    let base_value = stash(inout b)
+    let kept = lower_kept(ir, inout e, inout b, fields)
+    let sourced = ir.definitions[definition].capability_source >= 0
+    let declared = ir.definitions[definition].fields
+    let object_shape = capability_shape(ir, inout e, definition, sourced)
+    let object = allocate(ir, inout e, inout b, 8 * (2 + length(declared)), object_shape)
+    for slot in 0 .. 2 {
+        object_address(inout b, object)
+        read_local(inout b, base_value)
+        read_slot(inout b, slot)
+        if slot == 1 && sourced { retain_value(ir, inout e, inout b) }
+        i64_store(inout b.code, 8 * slot)
+    }
+    for at in 0 .. length(declared) {
+        object_address(inout b, object)
+        let given = supplied_at(fields, declared[at])
+        if given >= 0 {
+            give_kept(inout b, kept[given])
+        } else {
+            read_local(inout b, base_value)
+            read_slot(inout b, 2 + at)
+            if field_counted(ir, inout e, declared[at]) { retain_value(ir, inout e, inout b) }
+        }
+        i64_store(inout b.code, 8 * (2 + at))
+    }
+    read_local(inout b, object)
+    drop_borrowed_after(ir, inout e, inout b, [held])
 }
 
 /// Whether the callable of this body unit owns its parameter at position.
@@ -2116,16 +2171,26 @@ function lower_refinement(ir: Ir, e: inout Emitter, b: inout Body, definition: I
 
 /// Binds what a callable's contracts and body read besides its plain
 /// parameters (`bind_frame`): the capability a derived capability's
-/// operation wraps, borrowed from the receiver.
+/// operation wraps and the data fields of its capability, borrowed from the
+/// receiver.
 function bind_frame(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
     bind_captures(ir, inout e, inout b)
-    let source = ir.callables[b.unit.callable].capability_source
-    if source < 0 { return }
+    let callable = ir.callables[b.unit.callable]
+    if callable.kind != CallableKind.capability_ { return }
+    let source = callable.capability_source
+    if source >= 0 { bind_receiver_slot(ir, inout e, inout b, source, 1) }
+    let field_locals = ir.definitions[callable.owner].field_locals
+    for at in 0 .. length(field_locals) {
+        if field_locals[at] >= 0 { bind_receiver_slot(ir, inout e, inout b, field_locals[at], 2 + at) }
+    }
+}
+
+/// Binds the local to slot of the receiver, borrowed.
+function bind_receiver_slot(ir: Ir, e: inout Emitter, b: inout Body, local: Int64, slot: Int64) -> () effects { pure } {
     read_local(inout b, 0)
-    i32_wrap_i64(inout b.code)
-    i64_load(inout b.code, 8)
-    let slot = local_slot(ir, inout e, inout b, source)
-    write_local(inout b, slot)
+    read_slot(inout b, slot)
+    let target = local_slot(ir, inout e, inout b, local)
+    write_local(inout b, target)
 }
 
 // Dispatch units.

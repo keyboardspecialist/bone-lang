@@ -1,0 +1,32 @@
+module programs.capability_fields_rejected.parse
+
+// Fields come before the operations: a field after an operation is
+// BONE-PARSE-001.
+capability Late {
+    function read() -> Int64 effects { pure } { return 1 }
+    limit: Int64,
+}
+
+// Only an interface has operations without bodies: a capability with a data
+// field, a source or an interface gives each operation one (BONE-PARSE-019).
+capability Fielded {
+    limit: Int64,
+    function read() -> Int64 effects { pure }
+}
+
+capability Wrapped from console: capability Console {
+    function write(text: Text) -> () effects { console.write<Self> }
+}
+
+capability Reader {
+    function read() -> Int64 effects { pure }
+}
+
+capability Implemented: Reader {
+    function read() -> Int64 effects { pure }
+}
+
+// A field is written `name: Type`.
+capability Untyped {
+    limit Int64,
+}

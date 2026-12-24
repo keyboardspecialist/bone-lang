@@ -12,6 +12,7 @@ use syntax.{
     Effect,
     Expr,
     FailsLine,
+    Field,
     Function,
     GenericParameter,
     Item,
@@ -356,7 +357,7 @@ function effect_entries(declared: Function) -> List<Effect> effects { pure } {
 /// implementation.
 function members_of(c: Checker, declaration: Int64) -> List<Function> effects { pure } {
     return match c.entries[declaration].tree.item {
-        capability_item(_, _, _, operations) => operations
+        capability_item(_, _, _, _, operations) => operations
         trait_item(_, methods) | implementation_item(_, _, methods) => methods
         _ => []
     }
@@ -406,7 +407,7 @@ function trait_of(c: Checker, declaration: Int64) -> Int64 effects { pure } {
     let source = c.entries[declaration].declared.source
     return match c.entries[declaration].tree.item {
         implementation_item(trait_name, _, _) => declaration_at(c, source, trait_name)
-        capability_item(_, interface, _, _) => match interface {
+        capability_item(_, interface, _, _, _) => match interface {
             some(span) => declaration_at(c, source, span)
             none => -1
         }
@@ -640,8 +641,13 @@ function new_checker(build: Build, resolution: Resolution) -> Checker effects { 
             continue
         }
         match entry.tree.item {
-            capability_item(_, _, written_source, operations) => {
+            capability_item(_, _, written_source, fields, operations) => {
                 if written_source is some(parameter) { c.parameters[(source, parameter.name.start)] = parameter }
+                // A data field is read in the operations as a `borrow`
+                // parameter of its type is.
+                for field in fields {
+                    c.parameters[(source, field.name.start)] = Parameter { name = field.name, mode = Mode.shared, written = field.written }
+                }
                 for operation in operations {
                     for parameter in operation.parameters { c.parameters[(source, parameter.name.start)] = parameter }
                 }
@@ -760,9 +766,10 @@ function declarations(c: inout Checker) -> () effects { pure } {
                 }
                 c.representations[index] = written_type(inout c, representation)
             }
-            capability_item(_, _, written_source, operations) => {
+            capability_item(_, _, written_source, fields, operations) => {
                 c.definitions[index] = own_type(c, index)
                 if written_source is some(parameter) { let _ = written_type(inout c, parameter.written) }
+                data_fields(inout c, index, written_source, fields, operations)
                 var seen: List<Text> = []
                 for operation in operations {
                     let _ = written_type(inout c, operation.result)
@@ -798,6 +805,36 @@ function declarations(c: inout Checker) -> () effects { pure } {
             }
             trait_item(_, _) => ()
         }
+    }
+}
+
+/// The data fields of a capability (@capabilities): data only
+/// (`BONE-TYPE-042`), and no two of one name, nor one with the name of the
+/// source or of an operation (`BONE-TYPE-013`).
+function data_fields(c: inout Checker, capability_id: Int64, source: Option<Parameter>, fields: List<Field>,
+    operations: List<Function>) -> ()
+effects { pure }
+{
+    let owner = declared_text(c, capability_id, c.entries[capability_id].declared.span)
+    var seen: List<Text> = []
+    for field in fields {
+        let ty = written_type(inout c, field.written)
+        if holds_authority(c, ty) {
+            report_named(inout c, type_span(field.written), "BONE-TYPE-042", "a data field of a capability holds data only, not "
+                + if is_capability(c, ty) { "capability " } else { "" }, ty, "")
+        }
+        let name = text_of(c, field.name)
+        let clash = if any other in seen { other == name } {
+            "a data field " + name
+        } else if source is some(parameter) && text_of(c, parameter.name) == name {
+            "a source named " + name
+        } else if any operation in operations { text_of(c, operation.name) == name } {
+            "an operation named " + name
+        } else {
+            ""
+        }
+        if clash != "" { report(inout c, field.name, "BONE-TYPE-013", owner + " already has " + clash) }
+        seen += [name]
     }
 }
 
@@ -906,7 +943,7 @@ function capability_source_cycles(c: inout Checker) -> () effects { pure } {
 function capability_source(c: Checker, declaration: Int64) -> Option<Parameter> effects { pure } {
     if c.entries[declaration].declared.lambda { return Option.none }
     return match c.entries[declaration].tree.item {
-        capability_item(_, _, source, _) => source
+        capability_item(_, _, source, _, _) => source
         _ => Option.none
     }
 }
@@ -927,11 +964,29 @@ function is_capability(c: Checker, ty: Ty) -> Bool effects { pure } {
     return capability_declaration(c, ty) is some(_)
 }
 
+/// Whether the local is `Self` in an operation of a capability, which the
+/// resolver declares at the operation's name.
+function self_local(c: Checker, id: Int64) -> Bool effects { pure } {
+    let local = c.resolution.locals[id]
+    if local.kind != LocalKind.parameter || local.name != "Self" || c.entries[local.owner].declared.lambda { return false }
+    if kind_of(c, local.owner) != DeclarationKind.capability_ { return false }
+    return any operation in members_of(c, local.owner) { operation.name.start == local.span.start }
+}
+
 /// Every parameter's type, in the order of the locals.
 function parameter_locals(c: inout Checker) -> () effects { pure } {
     for id in 0 .. length(c.resolution.locals) {
         let local = c.resolution.locals[id]
         if local.kind != LocalKind.parameter { continue }
+        if self_local(c, id) {
+            // `Self` derives from the capability's source, or from nothing.
+            c.locals[id] = Ty.nominal(local.owner)
+            c.local_capability_origins[id] = Option.some(match capability_source(c, local.owner) {
+                some(source) => [(local.source, source.name.start)]
+                none => []
+            })
+            continue
+        }
         let some(parameter) = get(c.parameters, (local.source, local.span.start)) else { continue }
         let ty = written_in(inout c, local.source, parameter.written)
         c.locals[id] = ty

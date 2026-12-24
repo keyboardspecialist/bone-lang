@@ -1,0 +1,10 @@
+module programs.capability_fields_rejected.failure
+
+capability Token {
+    serial: Int64,
+
+    // An update of a capability cannot fail: `try` on one is BONE-FAIL-002.
+    function next() -> capability Token effects { pure } {
+        return try Self with { serial = serial + 1 }
+    }
+}

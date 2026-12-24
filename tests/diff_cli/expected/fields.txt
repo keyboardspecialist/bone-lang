@@ -1,0 +1,17 @@
+changed public capability approval::Approver
+  field was: owner: Text
+  field now: owner: Int64
+  field added: currency: Text
+  field removed: region: Text
+changed public function approval::appoint (body)
+ public function appoint(root: borrow capability Authority, limit: Int64) -> capability Approver
+ authority { result derives_from root }
+ effects { pure }
+ {
+-    return Approver { root = root.share(), limit, owner = "desk", region = "north" }
++    return Approver { root = root.share(), limit, owner = 7, currency = "EUR" }
+ }
+
+summary
+  public API: 0 added, 0 removed, 1 changed in signature or shape
+  behavior: unknown (not analyzed)

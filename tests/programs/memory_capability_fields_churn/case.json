@@ -1,0 +1,20 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "small",
+      "args": ["3"],
+      "status": 0,
+      "stdout": "786477\n",
+      "stderr": ""
+    },
+    {
+      "name": "garbage_beyond_the_limit",
+      "args": ["2048"],
+      "status": 0,
+      "stdout": "910092\n",
+      "stderr": "",
+      "max_memory": 64
+    }
+  ]
+}

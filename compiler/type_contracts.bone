@@ -293,7 +293,7 @@ function gather(c: Checker) -> (Gathered, List<Condition>) effects { pure } {
                     conditions += [Condition { source = g.source, refinement = true, measure = false, failure, predicate }]
                 }
             }
-            capability_item(_, _, _, operations) => {
+            capability_item(_, _, _, _, operations) => {
                 for operation in operations { function_conditions(inout g, inout conditions, operation) }
             }
             trait_item(_, methods) | implementation_item(_, _, methods) => {

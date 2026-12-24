@@ -1,0 +1,4 @@
+capability_fields_rejected/names.bone:8:21: error[BONE-RESOLVE-003]: parameter limit has the name of a data field of Approver
+capability_fields_rejected/names.bone:12:21: error[BONE-RESOLVE-003]: parameter root has the name of the source of Approver
+capability_fields_rejected/names.bone:26:12: error[BONE-RESOLVE-002]: unresolved name
+capability_fields_rejected/names.bone:31:25: error[BONE-RESOLVE-002]: unresolved name

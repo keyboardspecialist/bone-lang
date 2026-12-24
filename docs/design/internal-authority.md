@@ -475,7 +475,7 @@ uses a stage's feature only after a seed update (`scripts/update-seed.sh`).
 | 0 | Boundaries (6) | | built |
 | 1 | Minting in the declaring module (3.2) | | built |
 | 2 | `Authority` and test parameters (3.4, question 7) | | built |
-| 3 | Data on capabilities, `with`, `Self` as a value (3.3, 4, questions 8, 9) | 1 | 5 |
+| 3 | Data on capabilities, `with`, `Self` as a value (3.3, 4, questions 8, 9) | 1 | built |
 | 4 | Narrowing in the tools (5) | 3 | 5, 6 |
 | 5 | Row parameter carrying capability effects (7) | | built |
 | 6 | Lambdas capturing capabilities (7, questions 10, 11) | 5 | 4 |
@@ -522,7 +522,11 @@ uses a stage's feature only after a seed update (`scripts/update-seed.sh`).
    `compiler/` gains: logical permissions without data, such as one that
    lets the build lift `BONE-RUN-003` for the embedded compiler.
 3. **Data on capabilities** (4), `with` on a capability (3.3) and `Self` as a
-   value (question 8). `with` waits for this stage: before it a capability
+   value (question 8). Built on 2026-12-23, with the text and every
+   recommendation of [internal-authority-spec-3-5.md](internal-authority-spec-3-5.md)
+   (sections 2 and 4: no new code; a parameter named like a field or the
+   source is `BONE-RESOLVE-003`), the host unchanged; `compiler/` uses it
+   after a seed update. `with` waits for this stage: before it a capability
    has no data field to name. Specification: `@capabilities`,
    `@record-update`, `@value-semantics`, `@mutation`, `@wasm` (the capability
    object), the grammar, the codes (`BONE-TYPE-011`, `-025`, `-042`,

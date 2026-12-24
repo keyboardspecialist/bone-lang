@@ -97,6 +97,9 @@ public record IrDefinition {
     generics: List<Int64>,
     effect_parameters: List<Int64>,
     capability_source: Int64,
+    /// For a capability, the local each data field is read through in its
+    /// operations, in the order of fields, -1 where there is none.
+    field_locals: List<Int64>,
     entry: Bool,
     /// Declared by a package the root package depends on.
     in_dependency: Bool,

@@ -1,0 +1,50 @@
+module programs.capability_fields_rejected.ownership
+
+// `Self` is used as a `borrow` parameter is: it cannot be moved or
+// returned (BONE-OWNERSHIP-006). A field is read through any mode, but not
+// after its capability moved (BONE-OWNERSHIP-001), and is not a place to
+// pass as inout (BONE-OWNERSHIP-004).
+capability Budget {
+    limit: Int64,
+
+    function kept() -> capability Budget effects { pure } {
+        return Self
+    }
+
+    function bound() -> Int64 effects { pure } {
+        let moved = Self
+        return moved.limit
+    }
+
+    function given() -> Int64 effects { pure } {
+        return take(Self)
+    }
+
+    function lent() -> Int64 effects { pure } {
+        return look(Self) + look(Self) + Self.limit
+    }
+}
+
+function take(budget: capability Budget) -> Int64 effects { pure } { return budget.limit }
+
+function look(budget: borrow capability Budget) -> Int64 effects { pure } { return budget.limit }
+
+function bump(value: inout Int64) -> () effects { pure } { value += 1 }
+
+function read_after_move() -> Int64 effects { pure } {
+    let budget = Budget { limit = 1 }
+    let taken = take(budget)
+    return taken + budget.limit
+}
+
+function update_after_move() -> Int64 effects { pure } {
+    let budget = Budget { limit = 1 }
+    let taken = take(budget)
+    let copy = budget with { limit = 2 }
+    return taken + copy.limit
+}
+
+function inout_field() -> () effects { pure } {
+    var budget = Budget { limit = 1 }
+    bump(inout budget.limit)
+}

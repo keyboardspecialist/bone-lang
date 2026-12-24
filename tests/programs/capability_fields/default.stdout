@@ -1,0 +1,11 @@
+> home of ada (7), every 3 months, 2 tags, limit 1000; open yes; first tag a
+> home of ada (7), every 3 months, 3 tags, limit 500; open yes; first tag a
+> home of ada (7), every 3 months, 3 tags, limit 500; open no; first tag a
+> home of ada (7), every 3 months, 2 tags, limit 1000 / home of ada (7), every 3 months, 2 tags, limit 1000
+> spend 600 at home: yes
+> spend 600 at half: no
+> spend 1 when shut: no
+> home limit still 1000, tags 2
+> generic: loop 1000
+> scaled: 13, kept: 14
+* renamed, prefix '* ', width 120

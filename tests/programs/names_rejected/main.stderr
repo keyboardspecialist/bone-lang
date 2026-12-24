@@ -5,4 +5,4 @@ names_rejected/main.bone:20:12: error[BONE-RESOLVE-002]: unresolved name
 names_rejected/main.bone:30:12: error[BONE-RESOLVE-002]: unresolved name
 names_rejected/main.bone:33:15: error[BONE-RESOLVE-005]: duplicate generic parameter name
 names_rejected/main.bone:39:36: error[BONE-RESOLVE-003]: duplicate name in the same lexical scope
-names_rejected/main.bone:47:16: error[BONE-RESOLVE-002]: unresolved name
+names_rejected/main.bone:47:12: error[BONE-RESOLVE-002]: unresolved name

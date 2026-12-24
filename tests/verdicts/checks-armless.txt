@@ -116,6 +116,23 @@ main.bone:32:5: BONE-MATCH-001: match expression is not exhaustive
 main.bone:4:12: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/bytes_utf8/main.bone errors
 4:12: BONE-MATCH-001: match expression is not exhaustive
+@corpus tests/programs/capability_fields errors
+src/ledger.bone:30:25: BONE-MATCH-001: match expression is not exhaustive
+src/main.bone:36:22: BONE-MATCH-001: match expression is not exhaustive
+@corpus tests/programs/capability_fields/src errors
+ledger.bone:30:25: BONE-MATCH-001: match expression is not exhaustive
+main.bone:36:22: BONE-MATCH-001: match expression is not exhaustive
+@corpus tests/programs/capability_fields/src/ledger.bone errors
+30:25: BONE-MATCH-001: match expression is not exhaustive
+@corpus tests/programs/capability_fields/src/main.bone errors
+18:12: BONE-RESOLVE-002: unresolved name
+27:16: BONE-RESOLVE-002: unresolved name
+29:16: BONE-RESOLVE-002: unresolved name
+32:21: BONE-RESOLVE-002: unresolved name
+49:30: BONE-RESOLVE-002: unresolved name
+49:74: BONE-RESOLVE-002: unresolved name
+51:15: BONE-RESOLVE-002: unresolved name
+58:16: BONE-RESOLVE-002: unresolved name
 @ tests/programs/capability_inputs errors
 main.bone:13:12: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/capability_inputs/main.bone errors
@@ -689,7 +706,7 @@ main.bone:25:18: BONE-MATCH-001: match expression is not exhaustive
 main.bone:55:18: BONE-MATCH-001: match expression is not exhaustive
 @corpus tests/programs/memory_record_order/main.bone errors
 55:18: BONE-MATCH-001: match expression is not exhaustive
-@ tests/programs/names_rejected errors
+@corpus tests/programs/names_rejected errors
 bindings.bone:11:21: BONE-MATCH-003: every alternative binds the same names, but this one does not bind 'r'
 bindings.bone:20:37: BONE-RESOLVE-002: unresolved name
 bindings.bone:24:54: BONE-RESOLVE-002: unresolved name
@@ -707,7 +724,7 @@ main.bone:20:12: BONE-RESOLVE-002: unresolved name
 main.bone:30:12: BONE-RESOLVE-002: unresolved name
 main.bone:33:15: BONE-RESOLVE-005: duplicate generic parameter name
 main.bone:39:36: BONE-RESOLVE-003: duplicate name in the same lexical scope
-main.bone:47:16: BONE-RESOLVE-002: unresolved name
+main.bone:47:12: BONE-RESOLVE-002: unresolved name
 primitive_names.bone:3:8: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
 primitive_names.bone:7:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
 primitive_names.bone:9:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names

@@ -1,0 +1,5 @@
+capability_fields_rejected/parse.bone:7:5: error[BONE-PARSE-001]: expected 'function'; found identifier
+capability_fields_rejected/parse.bone:14:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
+capability_fields_rejected/parse.bone:18:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
+capability_fields_rejected/parse.bone:26:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
+capability_fields_rejected/parse.bone:31:11: error[BONE-PARSE-001]: expected ':' after the field name; found identifier

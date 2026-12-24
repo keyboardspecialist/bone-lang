@@ -309,6 +309,12 @@ function begin_loan(c: Checker, o: inout Own, expression: Expr, mode: Mode) -> (
         return
     }
     if mode == Mode.exclusive {
+        // A data field of a capability is not part of a place (@mutation).
+        if capability_field_in(c, expression) >= 0 {
+            own_error(inout o, at, "BONE-OWNERSHIP-004",
+                "a data field of a capability is not a place and cannot be passed as inout: build a new capability with 'with'")
+            return
+        }
         if any step in steps { step is value_of } {
             own_error(inout o, at, "BONE-OWNERSHIP-004",
                 "the underlying value of a distinct or refined value cannot be passed as inout: construct a new value instead")
@@ -637,7 +643,16 @@ function own_inner(c: Checker, o: inout Own, expression: Expr) -> () effects { p
         }
         record_literal(_, _, fields) => own_fields(c, inout o, fields)
         update(_, base, fields) => {
-            own_expression(c, inout o, base)
+            // `with` reads a capability, and moves nothing (@record-update).
+            if is_capability(c, type_at(c, key_of(c, base))) && place_of(c, base) is some(_) {
+                own_chain(c, inout o, base)
+                if !o.reachable { return }
+                if place_of(c, base) is some((local, steps)) {
+                    if c.resolution.locals[local].owner == o.owner { read_place(c, inout o, local, steps, root_span(c, base), false) }
+                }
+            } else {
+                own_expression(c, inout o, base)
+            }
             own_fields(c, inout o, fields)
         }
         block(inner) => own_block(c, inout o, inner)

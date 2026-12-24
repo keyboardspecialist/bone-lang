@@ -77,22 +77,30 @@ function resolve_declaration(r: inout Resolver, id: Int64) -> () effects { pure 
             }
         }
         intrinsic_type(_, _) => ()
-        capability_item(_, _, source, operations) => {
-            if source is some(parameter) {
-                walk_type(inout r, parameter.written)
-                bind(inout r, parameter.name, LocalKind.parameter, parameter.mode, false)
-                r.bound = 0
+        capability_item(name, _, source, fields, operations) => {
+            if source is some(parameter) { walk_type(inout r, parameter.written) }
+            for field in fields { walk_type(inout r, field.written) }
+            let capability_name = text_of(r, name)
+            // The source and the fields are locals of every operation, the
+            // same in each.
+            r.receiver = Option.some(Receiver { name = capability_name, source, fields, self_at = Option.none })
+            bind_parameters(inout r, [])
+            r.bound = 0
+            for operation in operations {
+                let self_at = if operation.body is some(_) { Option.some(operation.name) } else { Option.none }
+                r.receiver = Option.some(Receiver { name = capability_name, source, fields, self_at })
+                resolve_function(inout r, operation, false)
             }
-            for operation in operations { resolve_function(inout r, operation, source, false) }
+            r.receiver = Option.none
         }
         trait_item(_, methods) => {
-            for method in methods { resolve_function(inout r, method, Option.none, false) }
+            for method in methods { resolve_function(inout r, method, false) }
         }
         implementation_item(_, target, methods) => {
             walk_type(inout r, target)
-            for method in methods { resolve_function(inout r, method, Option.none, false) }
+            for method in methods { resolve_function(inout r, method, false) }
         }
-        function_item(declared) => resolve_function(inout r, declared, Option.none, true)
+        function_item(declared) => resolve_function(inout r, declared, true)
         test_item(_, parameter, body) => {
             if parameter is some(written) {
                 walk_type(inout r, written.written)
@@ -104,10 +112,11 @@ function resolve_declaration(r: inout Resolver, id: Int64) -> () effects { pure 
     }
 }
 
-/// A function, or an operation of a capability with its source, or a
-/// method: its signature's types, its contract clauses, then its body.
-/// The effects of a free function's rows may name its effect parameter.
-function resolve_function(r: inout Resolver, declared: Function, source: Option<Parameter>, free: Bool) -> ()
+/// A function, or an operation of a capability with what it has in scope
+/// (r.receiver), or a method: its signature's types, its contract clauses,
+/// then its body. The effects of a free function's rows may name its effect
+/// parameter.
+function resolve_function(r: inout Resolver, declared: Function, free: Bool) -> ()
 effects { pure }
 {
     for parameter in declared.parameters { walk_type(inout r, parameter.written) }
@@ -116,12 +125,7 @@ effects { pure }
         if clause is effect_row(_, entries) { walk_effects(inout r, entries, free) }
     }
     contracts(inout r, declared.clauses, declared.parameters)
-    r.bound = 0
-    r.depth = 0
-    if source is some(parameter) { bind(inout r, parameter.name, LocalKind.parameter, parameter.mode, false) }
-    for parameter in declared.parameters {
-        bind(inout r, parameter.name, LocalKind.parameter, parameter.mode, false)
-    }
+    bind_parameters(inout r, declared.parameters)
     if declared.body is some(body) { block(inout r, body) }
     r.bound = 0
 }
@@ -170,10 +174,37 @@ function contracts(r: inout Resolver, clauses: List<Clause>, parameters: List<Pa
     r.bound = 0
 }
 
+/// The parameters, after what an operation has in scope besides them: its
+/// capability's source and data fields, then `Self`. A parameter with the
+/// name of the source or of a field is bound twice in one scope
+/// (`BONE-RESOLVE-003`); fields of one name, or of the source's, are the
+/// type checker's to report (`BONE-TYPE-013`).
 function bind_parameters(r: inout Resolver, parameters: List<Parameter>) -> () effects { pure } {
     r.bound = 0
     r.depth = 0
-    for parameter in parameters { bind(inout r, parameter.name, LocalKind.parameter, parameter.mode, false) }
+    var receiver_names: List<(Text, Text)> = []
+    if r.receiver is some(receiver) {
+        if receiver.source is some(source) {
+            bind_as(inout r, text_of(r, source.name), source.name, LocalKind.parameter, source.mode, false, false)
+            receiver_names += [(text_of(r, source.name), "the source of " + receiver.name)]
+        }
+        for field in receiver.fields {
+            bind_as(inout r, text_of(r, field.name), field.name, LocalKind.parameter, Mode.shared, false, false)
+            receiver_names += [(text_of(r, field.name), "a data field of " + receiver.name)]
+        }
+        if receiver.self_at is some(at) { bind_as(inout r, "Self", at, LocalKind.parameter, Mode.shared, false, false) }
+    }
+    for parameter in parameters {
+        let name = text_of(r, parameter.name)
+        var check = true
+        for (taken, what) in receiver_names {
+            if check && taken == name {
+                report_body(inout r, parameter.name, "BONE-RESOLVE-003", "parameter " + name + " has the name of " + what)
+                check = false
+            }
+        }
+        bind_as(inout r, name, parameter.name, LocalKind.parameter, parameter.mode, false, check)
+    }
 }
 
 // Types.
@@ -293,10 +324,17 @@ function push_binding(r: inout Resolver, binding: Binding) -> () effects { pure 
 function bind(r: inout Resolver, span: Span, kind: LocalKind, mode: Mode, mutable: Bool) -> ()
 effects { pure }
 {
-    let name = text_of(r, span)
+    bind_as(inout r, text_of(r, span), span, kind, mode, mutable, true)
+}
+
+/// Declares name at span, as bind does; a duplicate is reported only when
+/// check holds.
+function bind_as(r: inout Resolver, name: Text, span: Span, kind: LocalKind, mode: Mode, mutable: Bool, check: Bool) -> ()
+effects { pure }
+{
     let discard = name == "_"
     var index = r.bound
-    while !discard && index > 0 decreases { index } {
+    while check && !discard && index > 0 decreases { index } {
         let binding = r.bindings[index - 1]
         if binding.depth != r.depth { break }
         if binding.name == name {

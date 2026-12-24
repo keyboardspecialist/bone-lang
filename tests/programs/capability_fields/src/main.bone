@@ -1,0 +1,61 @@
+module main
+
+use ledger.{Budget, Prefixed, Spender, budget, closed, describe_budget, prefixed, reads_keep, tripled}
+
+/// A generic function reads a field of the capability it is given.
+function first_of<T>(values: List<T>, budget: borrow capability Budget) -> (Option<T>, Int64) effects { pure } {
+    let first = if length(values) == 0 { Option.none } else { Option.some(values[0]) }
+    return (first, budget.limit)
+}
+
+function try_spend(spender: borrow capability Spender, cents: Int64) -> Bool effects { pure } {
+    return spender.spend(cents)
+}
+
+function report(budget: borrow capability Budget) -> Text effects { pure }
+requires { budget.limit >= 0 }
+{
+    return describe_budget(budget) + "; open " + to_text_bool(budget.open) + "; first tag " + budget.tags[0]
+}
+
+function to_text_bool(value: Bool) -> Text effects { pure } {
+    return if value { "yes" } else { "no" }
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    let home = budget(1_000, "home")
+    let half = home.halved()
+    let shut = closed(half)
+    var texts: List<Text> = []
+    for _ in 0 .. 3 {
+        let again = budget(10, "loop")
+        texts += [again.label]
+    }
+    let (first, limit) = first_of(texts, home)
+    let first_text = match first {
+        some(text) => text
+        none => "none"
+    }
+    let lines = [
+        report(home),
+        report(half),
+        report(shut),
+        home.twice_described(),
+        "spend 600 at home: " + to_text_bool(try_spend(home, 600)),
+        "spend 600 at half: " + to_text_bool(try_spend(half, 600)),
+        "spend 1 when shut: " + to_text_bool(try_spend(shut, 1)),
+        "home limit still " + to_text(home.limit) + ", tags " + to_text(length(home.tags)),
+        "generic: " + first_text + " " + to_text(limit),
+        "scaled: " + to_text(tripled(1).apply(4)) + ", kept: " + to_text(reads_keep()),
+    ]
+    let out = prefixed(console, "> ")
+    for text in lines { out.line(text) }
+    let other = out.renamed("* ")
+    other.line("renamed, prefix '" + other.prefix + "', width " + to_text(other.width))
+}
+
+test "a generic function reads a field" {
+    let home = budget(3, "home")
+    first_of([1, 2], home) == (Option.some(1), 3)
+}
