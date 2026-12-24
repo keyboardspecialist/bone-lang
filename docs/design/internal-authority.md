@@ -3,7 +3,9 @@
 Status: decided by the owner on 2026-12-19: decisions A to D below, and every
 recommendation in section 11, including the rule that a capability is built
 and copied only in the module that declares it. Boundaries (section 6) and
-`Authority` (stage 2) are built; the rest is staged in section 10.
+`Authority` (stage 2) are built; the rest is staged in section 10. The
+specification text of stages 3 and 5 is drafted, for approval, in
+[internal-authority-spec-3-5.md](internal-authority-spec-3-5.md).
 
 Changed on 2026-12-23, nothing else: section 10 is rewritten for the code
 after v0.1, which has one front end and one back end, and moves `with` on
