@@ -41,7 +41,8 @@ the host that knows it:
 
 ```text
 bone: application error [BONE-RUN-003] own: the host supplies only the
-capabilities Console, ErrorConsole, Configuration, ReadDirectory and Directory
+capabilities Console, ErrorConsole, Configuration, ReadDirectory, Directory and
+Authority
 ```
 
 ## 3. Options
@@ -82,6 +83,9 @@ module host
 /// words, or a module it cannot load or call, in the engine's.
 public record Refused { reason: Text }
 
+// The host serves these capabilities to the module `bone` embeds
+// (compiler/embedded/) and to no other program.
+
 /// The operating system's resolution of package paths.
 public capability PackagePaths {
     /// The absolute path that path resolves to, after symbolic links and
@@ -96,7 +100,8 @@ public capability PackagePaths {
 /// depth, and bytes of memory.
 public record CallLimits { steps: Int64, other_steps: Int64, call_depth: Int64, memory: Int64 }
 
-/// The phases of a probe, in order (probes.md, section 4.6).
+/// The phases of a call, in order: the module reads the input, checks the
+/// refined values in it, runs, and renders the outcome.
 public enum Phase { reading, checking, running, rendering }
 
 /// How a call ended: a runtime error's code and span as a module reports them.
@@ -111,7 +116,7 @@ public enum Ending {
 /// running phase took.
 public record Called { phase: Phase, ending: Ending, text: Text, steps: Int64 }
 
-/// Runs the modules of probes the compiler builds.
+/// Runs the modules of probes the compiler builds (wasm.build_probes).
 public capability ProbeModules {
     /// Compiles and instantiates a module, which is given no operation of a
     /// capability.
@@ -161,13 +166,18 @@ public capability ProbeModule {
 
 ### 4.3 The two entry points
 
-`compiler/main.bone` keeps its `@entry` without the `resolution` parameter. Its
-body moves to a public function `run`, which also takes `borrow capability
-PackagePaths` and `borrow capability ProbeModules`. The entry point builds two
-private capabilities of the same module and passes them:
+`compiler/main.bone` keeps its `@entry` without the `resolution` parameter; it
+takes `ReadDirectory` twice, `Directory`, `Console`, `ErrorConsole` and
+`Authority`. Its body moves to a public function `run<effects E>`, which takes
+`borrow capability PackagePaths` and `borrow capability ProbeModules` too, and
+in place of `Console` and `ErrorConsole` two functions `write` and
+`write_error` with the effects `E`. The entry point passes `console.write` and
+`errors.write`, its `Authority`, from which `run` mints the `HostOnlyEntry` of
+4.4, and two private capabilities of the same module:
 
 ```bone
-/// Resolves a path as text alone: the compiler run as a program.
+/// Resolves a path as text alone, without the operating system: the compiler
+/// run as a program.
 capability WrittenPaths: PackagePaths {
     function resolve(path: Text) -> Text effects { pure } { return normalized(path) }
 }
@@ -177,12 +187,15 @@ capability NoProbeModules: ProbeModules {
     function load(contents: Bytes) -> capability ProbeModule
     authority { result derives_from Self }
     effects { fails<Refused> }
-    { fail Refused { reason = "only the compiler in bone can run probes" } }
+    {
+        fail Refused { reason = "only the compiler in bone can run probes" }
+    }
 }
 ```
 
 `compiler/embedded/main.bone` is an entry point of about 25 lines that takes the
-prelude's capabilities and these two from the host and calls `compiler.main.run`.
+same prelude capabilities and these two from the host and calls
+`compiler.main.run` with them, `console.write` and `errors.write`.
 Its manifest is `dependency compiler = ".."`. A directory with a manifest is a
 package of its own, so it is no part of `compiler/`.
 
@@ -194,7 +207,10 @@ with `/`.
 
 `bone build` keeps refusing such an entry point. The compiler gets a mode beside
 `--build` and `--build-tests`, `--build-embedded`, which leaves out the check
-behind `BONE-RUN-003` and which no command of `bone` uses. Only CMake runs it,
+behind `BONE-RUN-003` and which no command of `bone` uses. Leaving it out takes
+a `HostOnlyEntry` (`compiler/main.bone`), a capability from `Authority` that
+`run` mints for this mode alone and passes to `build_host_only_paths` and
+`build_host_only_module`. Only CMake runs it,
 and a test that shows what comes of it (section 5):
 
 | Module | Built from | By | Used for |
@@ -231,14 +247,25 @@ A correction to probes.md, 4.4: handing a call to a kept thread and back took
 
 ```text
 confine Directory to main, wasm_build
-confine Console, ErrorConsole to main, report, tools, wasm_build
+confine Console, ErrorConsole to main
 confine ReadDirectory, host::PackagePaths to main, load, report, tools, contract_view, patch, merge, wasm_build
-confine host::ProbeModules to main, tools, contract_view, evidence, behavior
-confine host::ProbeModule to main, tools, evidence, behavior, trials, probe_inputs
+confine host::ProbeModules to main, tools, contract_view, evidence, behavior, patch
+confine host::ProbeModule to main, tools, evidence, behavior, probes
+confine Authority to main
+confine main::HostOnlyEntry to main, wasm_build, wasm
 ```
 
-The last two came with the stages of the probes that need them. `Configuration` is gone, since nothing in the compiler takes it
-any more. Tried: with the
+`compiler/embedded/bone.package`:
+
+```text
+dependency compiler = ".."
+confine Authority to main, compiler.main
+```
+
+The `ProbeModules` and `ProbeModule` lines came with the stages of the probes
+that need them. `Console` and `ErrorConsole` stay in `main`, since the commands
+are given `console.write` and `errors.write` as functions. `Configuration` is
+gone, since nothing in the compiler takes it any more. Tried: with the
 new lines `compiler/`, `compiler/embedded/` and `examples/lexer` check, and a
 function in `digest` that takes a `ProbeModules` is `BONE-BOUNDARY-001`.
 
@@ -319,10 +346,10 @@ _Tests of stage 2:_ those of the probes design, whose `compiler/modules.bone`
 
 1. **A second package, or the capability at `compiler/`'s own entry point?**
    Touches `@host`: "The host recognizes an entry point's capability parameter
-   by its type, which MUST be one of those five prelude capabilities", and
+   by its type, which MUST be one of those six prelude capabilities", and
    `@wasm`: "`bone build` refuses an entry point that takes a capability other
-   than `Console`, `ErrorConsole`, `Configuration`, `ReadDirectory` and
-   `Directory`".
+   than `Console`, `ErrorConsole`, `Configuration`, `ReadDirectory`, `Directory`
+   and `Authority`" (quoted as they read now, with `Authority`).
    _Recommended:_ the second package. Both sentences stay true. The price is one
    small package, a hidden build mode and a third module when tests are built.
 
@@ -338,8 +365,8 @@ _Tests of stage 2:_ those of the probes design, whose `compiler/modules.bone`
    dependency's, before the compiler sees it, so the compiler knows a package by
    the path it resolves to, adding no operation to the language". That stays
    true, and nothing has to be added.
-   _Recommended:_ one sentence after it, so that a reader of `compiler/` is not
-   surprised: "The host serves the embedded compiler, and no other program, two
+   _Recommended, and added to `@wasm`:_ one sentence after it, so that a reader
+   of `compiler/` is not surprised: "The host serves the embedded compiler, and no other program, two
    capabilities that `compiler/` declares: one that resolves package paths, and
    one that runs the modules `bone` builds to try a program's functions."
 
