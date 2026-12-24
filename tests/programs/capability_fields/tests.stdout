@@ -1,0 +1,6 @@
+PASS "with copies and keeps the original" (capability_fields/src/ledger.bone)
+PASS "fields of every data kind are read" (capability_fields/src/ledger.bone)
+PASS "a field holds a function" (capability_fields/src/ledger.bone)
+PASS "with reads its left side" (capability_fields/src/ledger.bone)
+PASS "a generic function reads a field" (capability_fields/src/main.bone)
+5 tests, 5 passed, 0 failed

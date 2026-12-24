@@ -1,0 +1,10 @@
+module desk
+
+use approval.Approver
+
+function widen(approver: borrow capability Approver) -> capability Approver
+authority { result derives_from approver }
+effects { pure }
+{
+    return approver with { limit = 1_000_000 }
+}

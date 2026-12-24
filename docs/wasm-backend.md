@@ -49,7 +49,7 @@ Every Bone value is one Wasm `i64`.
 | record, tuple | pointer to one 8-byte slot per field, in declaration order |
 | enum (`Option` is an ordinary one) | pointer to `[tag: i64][payload slots…]`; the tag is the variant's ordinal in its declaration (`none`=0, `some`=1) |
 | distinct, refined | the representation of the underlying type |
-| capability | pointer to `[definition][payload]`: the definition is the capability the value was built as; the payload is the host's opaque handle for a capability the host supplied (entry capability parameters are numbered from 1 in parameter order), the source capability of a wrapper, or `0` for a capability built from nothing |
+| capability | pointer to `[definition][payload][field...]`: the definition is the capability the value was built as; the payload is the host's opaque handle for a capability the host supplied (entry capability parameters are numbered from 1 in parameter order), the source capability of a wrapper, or `0` for a capability built from nothing but its data; then one word per data field, in declaration order, as a record holds its fields. The host never sees a field: the prelude's capabilities have none. Freeing a capability releases its source and its counted fields |
 | function value | pointer to `[function-table index][bound receiver, or 0]`; a plain function's value is one shared static object; a lambda's receiver is its environment (below) |
 
 Records, tuples and enum values are immutable once constructed, so copies,

@@ -1,3 +1,3 @@
 session_capability_interfaces/parse_errors.bone:9:59: error[BONE-PARSE-019]: an operation of a capability that implements an interface cannot declare requires; state the precondition on the interface's operation; found requires
-session_capability_interfaces/parse_errors.bone:17:1: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found }
+session_capability_interfaces/parse_errors.bone:16:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
 session_capability_interfaces/parse_errors.bone:20:12: error[BONE-PARSE-019]: a capability's operations either all have bodies or none has one; found identifier

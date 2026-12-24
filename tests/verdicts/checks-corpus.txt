@@ -688,6 +688,78 @@ src/ui.bone:22:18: BONE-BOUNDARY-001: function ui::matched holds capability vaul
 @ tests/programs/capability_depth_limit/main.bone ok
 @ tests/programs/capability_failure_after_output ok
 @ tests/programs/capability_failure_after_output/main.bone ok
+@corpus tests/programs/capability_fields ok
+@corpus tests/programs/capability_fields/src ok
+@corpus tests/programs/capability_fields/src/ledger.bone ok
+@corpus tests/programs/capability_fields/src/main.bone errors
+18:12: BONE-RESOLVE-002: unresolved name
+27:16: BONE-RESOLVE-002: unresolved name
+29:16: BONE-RESOLVE-002: unresolved name
+32:21: BONE-RESOLVE-002: unresolved name
+50:30: BONE-RESOLVE-002: unresolved name
+50:74: BONE-RESOLVE-002: unresolved name
+52:15: BONE-RESOLVE-002: unresolved name
+59:16: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/capability_fields_listing ok
+@corpus tests/programs/capability_fields_listing/rejected errors
+desk.bone:9:12: BONE-AUTHORITY-002: capability approval::Approver is built only in module approval; call a function of that module
+@corpus tests/programs/capability_fields_listing/rejected/approval.bone ok
+@corpus tests/programs/capability_fields_listing/rejected/desk.bone errors
+5:33: BONE-TYPE-009: capability qualifies only a direct capability declaration
+5:57: BONE-TYPE-009: capability qualifies only a direct capability declaration
+@corpus tests/programs/capability_fields_listing/src ok
+@corpus tests/programs/capability_fields_listing/src/approval.bone ok
+@corpus tests/programs/capability_fields_rejected errors
+parse.bone:7:5: BONE-PARSE-001: expected 'function'; found identifier
+parse.bone:14:14: BONE-PARSE-019: an operation of a capability with a source, an interface or a data field has a body
+parse.bone:18:14: BONE-PARSE-019: an operation of a capability with a source, an interface or a data field has a body
+parse.bone:26:14: BONE-PARSE-019: an operation of a capability with a source, an interface or a data field has a body
+parse.bone:31:11: BONE-PARSE-001: expected ':' after the field name; found identifier
+@corpus tests/programs/capability_fields_rejected/authority.bone errors
+12:9: BONE-AUTHORITY-001: an operation not declared derives_from Self must return a capability that derives from nothing
+32:5: BONE-AUTHORITY-001: a function with no authority clause must return a capability that derives from nothing
+@corpus tests/programs/capability_fields_rejected/failure.bone errors
+8:16: BONE-FAIL-002: this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
+@corpus tests/programs/capability_fields_rejected/names.bone errors
+8:21: BONE-RESOLVE-003: parameter limit has the name of a data field of Approver
+12:21: BONE-RESOLVE-003: parameter root has the name of the source of Approver
+26:12: BONE-RESOLVE-002: unresolved name
+31:25: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/capability_fields_rejected/ownership.bone errors
+11:16: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a borrow or inout parameter
+15:21: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a borrow or inout parameter
+20:21: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a borrow or inout parameter
+37:20: BONE-OWNERSHIP-001: 'budget' is used after it was moved
+43:16: BONE-OWNERSHIP-001: 'budget' is used after it was moved
+49:16: BONE-OWNERSHIP-004: a data field of a capability is not a place and cannot be passed as inout: build a new capability with 'with'
+@corpus tests/programs/capability_fields_rejected/parse.bone errors
+7:5: BONE-PARSE-001: expected 'function'; found identifier
+14:14: BONE-PARSE-019: an operation of a capability with a source, an interface or a data field has a body
+18:14: BONE-PARSE-019: an operation of a capability with a source, an interface or a data field has a body
+26:14: BONE-PARSE-019: an operation of a capability with a source, an interface or a data field has a body
+31:11: BONE-PARSE-001: expected ':' after the field name; found identifier
+@corpus tests/programs/capability_fields_rejected/types.bone errors
+8:14: BONE-TYPE-042: a data field of a capability holds data only, not capability Console
+9:13: BONE-TYPE-042: a data field of a capability holds data only, not Holder
+19:5: BONE-TYPE-013: Doubled already has a data field limit
+20:5: BONE-TYPE-013: Doubled already has a source named root
+21:5: BONE-TYPE-013: Doubled already has an operation named narrow
+35:28: BONE-TYPE-013: 'with' names data fields only, and root is the source of Approver
+40:9: BONE-TYPE-025: a data field of a capability cannot be assigned; build a new one with 'with' in module programs.capability_fields_rejected.types
+41:9: BONE-TYPE-025: a data field of a capability cannot be assigned; build a new one with 'with' in module programs.capability_fields_rejected.types
+55:57: BONE-TYPE-013: data field limit of Approver has the wrong type
+55:75: BONE-TYPE-013: Approver has no data field extra
+56:19: BONE-TYPE-013: the literal of Approver gives no name
+57:60: BONE-TYPE-013: the literal of Approver gives limit more than once
+59:5: BONE-TYPE-025: a data field of a capability cannot be assigned; build a new one with 'with' in module programs.capability_fields_rejected.types
+60:32: BONE-TYPE-013: Approver has no data field nope
+60:50: BONE-TYPE-013: data field limit of Approver has the wrong type
+61:24: BONE-TYPE-015: capability programs.capability_fields_rejected.types::Approver has no data field or operation root
+68:9: BONE-MATCH-001: record pattern head must name the exact record type
+69:16: BONE-TYPE-027: capabilities and function values have no equality, nor do values that hold one
+70:25: BONE-TYPE-015: capability programs.capability_fields_rejected.types::Clock has no data field or operation limit
+71:18: BONE-TYPE-015: an interface cannot be constructed; construct a capability that implements it
+72:18: BONE-TYPE-011: 'with' updates a record, a distinct or refined type over one, or a capability, but this value has type Int64
 @ tests/programs/capability_host_text_values ok
 @ tests/programs/capability_host_text_values/main.bone ok
 @ tests/programs/capability_inputs ok
@@ -902,11 +974,9 @@ parse.bone:28:43: BONE-PARSE-011: expected an expression; found loop
 24:16: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Failure
 25:15: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Failure
 26:34: BONE-FAIL-008: a contract predicate cannot fail, but this call can fail with Failure
-@ tests/programs/contracts_checked/scope.bone errors
+@corpus tests/programs/contracts_checked/scope.bone errors
 6:12: BONE-RESOLVE-002: unresolved name
 11:14: BONE-RESOLVE-002: unresolved name
-16:16: BONE-RESOLVE-002: unresolved name
-16:26: BONE-RESOLVE-002: unresolved name
 @ tests/programs/contracts_rejected errors
 lambdas.bone:57:1: BONE-ENTRY-002: a package may declare at most one @entry function
 let_else.bone:32:1: BONE-ENTRY-002: a package may declare at most one @entry function
@@ -2812,6 +2882,8 @@ list_element_then_entry.bone:5:18: BONE-PARSE-029: a list element cannot be foll
 @ tests/programs/memory_binding_tests/main.bone ok
 @corpus tests/programs/memory_borrowed_names ok
 @corpus tests/programs/memory_borrowed_names/main.bone ok
+@corpus tests/programs/memory_capability_fields_churn ok
+@corpus tests/programs/memory_capability_fields_churn/main.bone ok
 @ tests/programs/memory_deep_release ok
 @ tests/programs/memory_deep_release/main.bone ok
 @ tests/programs/memory_growth ok
@@ -2882,7 +2954,7 @@ main.bone:2:5: BONE-RESOLVE-010: imported declaration is private
 17:35: BONE-RESOLVE-002: unresolved name
 19:27: BONE-RESOLVE-002: unresolved name
 @ tests/programs/names_imports/accepted/types.bone ok
-@ tests/programs/names_rejected errors
+@corpus tests/programs/names_rejected errors
 bindings.bone:11:21: BONE-MATCH-003: every alternative binds the same names, but this one does not bind 'r'
 bindings.bone:21:37: BONE-RESOLVE-002: unresolved name
 bindings.bone:25:54: BONE-RESOLVE-002: unresolved name
@@ -2900,7 +2972,7 @@ main.bone:20:12: BONE-RESOLVE-002: unresolved name
 main.bone:30:12: BONE-RESOLVE-002: unresolved name
 main.bone:33:15: BONE-RESOLVE-005: duplicate generic parameter name
 main.bone:39:36: BONE-RESOLVE-003: duplicate name in the same lexical scope
-main.bone:47:16: BONE-RESOLVE-002: unresolved name
+main.bone:47:12: BONE-RESOLVE-002: unresolved name
 primitive_names.bone:3:8: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
 primitive_names.bone:7:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
 primitive_names.bone:9:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
@@ -2920,7 +2992,7 @@ primitive_names.bone:11:7: BONE-RESOLVE-001: Int64, Bool and Text name the primi
 main.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
 @ tests/programs/names_rejected/exact_module/alpha.bone ok
 @ tests/programs/names_rejected/exact_module/main.bone ok
-@ tests/programs/names_rejected/main.bone errors
+@corpus tests/programs/names_rejected/main.bone errors
 5:8: BONE-RESOLVE-001: duplicate declaration in module
 8:12: BONE-RESOLVE-002: unresolved name
 13:9: BONE-RESOLVE-003: duplicate name in the same lexical scope
@@ -2928,7 +3000,7 @@ main.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
 30:12: BONE-RESOLVE-002: unresolved name
 33:15: BONE-RESOLVE-005: duplicate generic parameter name
 39:36: BONE-RESOLVE-003: duplicate name in the same lexical scope
-47:16: BONE-RESOLVE-002: unresolved name
+47:12: BONE-RESOLVE-002: unresolved name
 @ tests/programs/names_rejected/primitive_names.bone errors
 3:8: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
 7:6: BONE-RESOLVE-001: Int64, Bool and Text name the primitive types; no type may be declared with one of these names
@@ -3801,24 +3873,24 @@ guard_moves.bone:12:33: BONE-OWNERSHIP-005: a capability or bound operation cann
 @ tests/programs/runtime_package_location/rules/numbers.bone ok
 @ tests/programs/runtime_primitives_and_places ok
 @ tests/programs/runtime_primitives_and_places/main.bone ok
-@ tests/programs/session_capability_interfaces errors
+@capability-fields tests/programs/session_capability_interfaces errors
 handle.bone:9:41: BONE-PARSE-011: expected an expression; found with
 parse_errors.bone:9:59: BONE-PARSE-019: an operation of a capability that implements an interface cannot declare requires; state the precondition on the interface's operation; found requires
-parse_errors.bone:17:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
+parse_errors.bone:16:14: BONE-PARSE-019: an operation of a capability with a source, an interface or a data field has a body
 parse_errors.bone:20:12: BONE-PARSE-019: a capability's operations either all have bodies or none has one; found identifier
 @ tests/programs/session_capability_interfaces/effect_errors.bone errors
 9:52: BONE-EFFECT-011: an operation cannot have an effect the interface's operation does not declare
 12:52: BONE-EFFECT-011: an operation cannot have an effect the interface's operation does not declare
 @ tests/programs/session_capability_interfaces/handle.bone errors
 9:41: BONE-PARSE-011: expected an expression; found with
-@ tests/programs/session_capability_interfaces/parse_errors.bone errors
+@capability-fields tests/programs/session_capability_interfaces/parse_errors.bone errors
 9:59: BONE-PARSE-019: an operation of a capability that implements an interface cannot declare requires; state the precondition on the interface's operation; found requires
-17:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
+16:14: BONE-PARSE-019: an operation of a capability with a source, an interface or a data field has a body
 20:12: BONE-PARSE-019: a capability's operations either all have bodies or none has one; found identifier
-@wording tests/programs/session_capability_interfaces/type_errors.bone errors
+@capability-fields tests/programs/session_capability_interfaces/type_errors.bone errors
 9:12: BONE-TYPE-023: capability is missing an operation of the interface it implements
 13:5: BONE-TYPE-023: operation signature does not match the interface's operation
-20:19: BONE-TYPE-023: a capability implements an interface: a capability that has no source, implements no interface and whose operations have no bodies
+20:19: BONE-TYPE-023: a capability implements an interface: a capability that has no source and no data field, implements no interface and whose operations have no bodies
 25:63: BONE-TYPE-015: an interface cannot be constructed; construct a capability that implements it
 @ tests/programs/session_capability_interfaces/unresolved_interface.bone errors
 9:19: BONE-RESOLVE-007: unresolved capability interface
@@ -4023,7 +4095,7 @@ value_of_a_type_name.bone:5:1: BONE-ENTRY-002: a package may declare at most one
 7:12: BONE-TYPE-033: a type name is not a value: write a value of the type, such as one of its variants or a record with its fields
 @ tests/programs/state_threading ok
 @ tests/programs/state_threading/main.bone ok
-@ tests/programs/syntax_contracts errors
+@capability-fields tests/programs/syntax_contracts errors
 refinement_fails_at_end.bone:5:1: BONE-PARSE-011: expected the error a failed refinement fails with; found end of file
 rejected.bone:6:5: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
 rejected.bone:17:1: BONE-PARSE-001: expected a function body; found function
@@ -4031,9 +4103,9 @@ rejected.bone:21:49: BONE-PARSE-009: function clauses must be ordered as authori
 rejected.bone:26:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 rejected.bone:30:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 rejected.bone:35:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-rejected.bone:38:20: BONE-PARSE-001: expected 'function'; found identifier
+rejected.bone:38:30: BONE-PARSE-001: expected ':' after the field name; found identifier
 rejected.bone:40:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-rejected.bone:43:20: BONE-PARSE-001: expected 'function'; found identifier
+rejected.bone:43:30: BONE-PARSE-001: expected ':' after the field name; found identifier
 rejected.bone:49:17: BONE-PARSE-008: duplicate function clause
 rejected.bone:52:56: BONE-PARSE-017: expected a newline or ',' between contract conditions; found when
 rejected.bone:55:53: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =>
@@ -4044,23 +4116,23 @@ rejected.bone:67:1: BONE-PARSE-011: expected the error a failed refinement fails
 7:15: BONE-TYPE-002: invalid operand types for binary operator
 @ tests/programs/syntax_contracts/refinement_fails_at_end.bone errors
 5:1: BONE-PARSE-011: expected the error a failed refinement fails with; found end of file
-@ tests/programs/syntax_contracts/rejected.bone errors
+@capability-fields tests/programs/syntax_contracts/rejected.bone errors
 6:5: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
 17:1: BONE-PARSE-001: expected a function body; found function
 21:49: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 26:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 30:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 35:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-38:20: BONE-PARSE-001: expected 'function'; found identifier
+38:30: BONE-PARSE-001: expected ':' after the field name; found identifier
 40:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-43:20: BONE-PARSE-001: expected 'function'; found identifier
+43:30: BONE-PARSE-001: expected ':' after the field name; found identifier
 49:17: BONE-PARSE-008: duplicate function clause
 52:56: BONE-PARSE-017: expected a newline or ',' between contract conditions; found when
 55:53: BONE-PARSE-017: expected a newline or ',' between contract conditions; found =>
 59:41: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
 63:1: BONE-PARSE-011: expected the error a failed refinement fails with; found function
 67:1: BONE-PARSE-011: expected the error a failed refinement fails with; found type
-@ tests/programs/syntax_declarations errors
+@capability-fields tests/programs/syntax_declarations errors
 missing_module.bone:2:1: BONE-PARSE-004: a Bone source file must begin with a module declaration; found record
 rejected.bone:4:5: BONE-PARSE-001: an import path must include a module and symbol; found identifier
 rejected.bone:11:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
@@ -4069,7 +4141,7 @@ rejected.bone:18:534: BONE-PARSE-010: type nesting exceeds the compiler limit of
 rejected.bone:22:1: BONE-PARSE-001: expected a type name; found function
 rejected.bone:25:50: BONE-PARSE-001: expected 'effects' after function return type; found )
 rejected.bone:30:11: BONE-PARSE-001: expected ':' after the parameter name; found identifier
-rejected.bone:39:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
+rejected.bone:38:14: BONE-PARSE-019: an operation of a capability with a source, an interface or a data field has a body
 rejected.bone:44:33: BONE-PARSE-001: expected a type name; found effects
 rejected.bone:51:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier
 rejected.bone:55:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier
@@ -4096,7 +4168,7 @@ rejected.bone:87:51: BONE-PARSE-021: borrow and inout are allowed only as callab
 @ tests/programs/syntax_declarations/imports.bone ok
 @ tests/programs/syntax_declarations/missing_module.bone errors
 2:1: BONE-PARSE-004: a Bone source file must begin with a module declaration; found record
-@ tests/programs/syntax_declarations/rejected.bone errors
+@capability-fields tests/programs/syntax_declarations/rejected.bone errors
 4:5: BONE-PARSE-001: an import path must include a module and symbol; found identifier
 11:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 15:1: BONE-PARSE-001: expected ',' between entries; found function
@@ -4104,7 +4176,7 @@ rejected.bone:87:51: BONE-PARSE-021: borrow and inout are allowed only as callab
 22:1: BONE-PARSE-001: expected a type name; found function
 25:50: BONE-PARSE-001: expected 'effects' after function return type; found )
 30:11: BONE-PARSE-001: expected ':' after the parameter name; found identifier
-39:1: BONE-PARSE-001: an operation of a capability that implements an interface or is built on a source must have a body; found }
+38:14: BONE-PARSE-019: an operation of a capability with a source, an interface or a data field has a body
 44:33: BONE-PARSE-001: expected a type name; found effects
 51:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier
 55:35: BONE-PARSE-019: trait and implementation methods cannot declare authority clauses; found identifier
@@ -5046,18 +5118,17 @@ traits.bone:113:17: BONE-TYPE-021: no trait method candidate for receiver type
 101:5: BONE-TYPE-004: return type mismatch: expected UserId, found Int64
 105:12: BONE-TYPE-021: no trait method candidate for receiver type
 113:17: BONE-TYPE-021: no trait method candidate for receiver type
-@follow-on tests/programs/types_capabilities_rejected errors
+@capability-fields tests/programs/types_capabilities_rejected errors
 main.bone:8:25: BONE-TYPE-005: function argument type does not match parameter type
-main.bone:12:18: BONE-TYPE-015: capability has no operation with this name
+main.bone:12:18: BONE-TYPE-015: capability types_capabilities_rejected::Clock has no data field or operation missing
 main.bone:15:30: BONE-TYPE-009: capability type qualifier does not match the declaration
 main.bone:26:14: BONE-TYPE-015: capability declares the same operation more than once
 main.bone:27:32: BONE-TYPE-009: unresolved declared type
 main.bone:27:44: BONE-TYPE-009: unresolved declared type
 main.bone:47:38: BONE-TYPE-015: derived capability source has the wrong capability type
-main.bone:51:12: BONE-TYPE-015: derived capability construction requires exactly one source
-main.bone:51:42: BONE-TYPE-015: derived capability construction only accepts its private source
+main.bone:51:42: BONE-TYPE-013: ReadFileSystem has no data field extra
 main.bone:55:12: BONE-TYPE-015: derived capability construction requires exactly one source
-main.bone:60:23: BONE-TYPE-015: capability has no operation with this name
+main.bone:60:23: BONE-TYPE-015: capability types_capabilities_rejected::ReadFileSystem has no data field or operation source
 main.bone:64:5: BONE-TYPE-004: return type mismatch: expected ReadFileSystem, found FileSystem
 main.bone:69:39: BONE-TYPE-015: derived capability source has the wrong capability type
 main.bone:72:12: BONE-TYPE-015: derived capability source cycle
@@ -5066,20 +5137,19 @@ main.bone:83:5: BONE-AUTHORITY-001: an assignment cannot replace a capability wh
 main.bone:94:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
 main.bone:100:5: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 main.bone:105:12: BONE-TYPE-015: an interface cannot be constructed; construct a capability that implements it
-main.bone:110:16: BONE-TYPE-015: capability has no operation with this name
+main.bone:110:16: BONE-TYPE-015: capability ReadDirectory has no data field or operation write_text
 main.bone:115:12: BONE-FAIL-001: this call can fail with FileError: mark it with 'try'
-@follow-on tests/programs/types_capabilities_rejected/main.bone errors
+@capability-fields tests/programs/types_capabilities_rejected/main.bone errors
 8:25: BONE-TYPE-005: function argument type does not match parameter type
-12:18: BONE-TYPE-015: capability has no operation with this name
+12:18: BONE-TYPE-015: capability types_capabilities_rejected::Clock has no data field or operation missing
 15:30: BONE-TYPE-009: capability type qualifier does not match the declaration
 26:14: BONE-TYPE-015: capability declares the same operation more than once
 27:32: BONE-TYPE-009: unresolved declared type
 27:44: BONE-TYPE-009: unresolved declared type
 47:38: BONE-TYPE-015: derived capability source has the wrong capability type
-51:12: BONE-TYPE-015: derived capability construction requires exactly one source
-51:42: BONE-TYPE-015: derived capability construction only accepts its private source
+51:42: BONE-TYPE-013: ReadFileSystem has no data field extra
 55:12: BONE-TYPE-015: derived capability construction requires exactly one source
-60:23: BONE-TYPE-015: capability has no operation with this name
+60:23: BONE-TYPE-015: capability types_capabilities_rejected::ReadFileSystem has no data field or operation source
 64:5: BONE-TYPE-004: return type mismatch: expected ReadFileSystem, found FileSystem
 69:39: BONE-TYPE-015: derived capability source has the wrong capability type
 72:12: BONE-TYPE-015: derived capability source cycle
@@ -5088,7 +5158,7 @@ main.bone:115:12: BONE-FAIL-001: this call can fail with FileError: mark it with
 94:5: BONE-AUTHORITY-001: an assignment cannot replace a capability whose sources are not known, as one held in a record or enum
 100:5: BONE-AUTHORITY-001: a field or tuple element that holds a capability or a bound operation cannot be assigned
 105:12: BONE-TYPE-015: an interface cannot be constructed; construct a capability that implements it
-110:16: BONE-TYPE-015: capability has no operation with this name
+110:16: BONE-TYPE-015: capability ReadDirectory has no data field or operation write_text
 115:12: BONE-FAIL-001: this call can fail with FileError: mark it with 'try'
 @follow-on tests/programs/types_collections_rejected errors
 bytes.bone:4:21: BONE-TYPE-041: 256 is not a byte (0 to 255)
@@ -5474,7 +5544,7 @@ main.bone:70:29: BONE-PARSE-031: 'inout' must be written before a whole argument
 54:22: BONE-PARSE-034: a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'
 59:13: BONE-PARSE-031: 'inout' must be written before a call argument or a method call
 70:29: BONE-PARSE-031: 'inout' must be written before a whole argument
-@ tests/programs/types_records_rejected errors
+@capability-fields tests/programs/types_records_rejected errors
 main.bone:9:12: BONE-TYPE-013: record literal is missing a required field
 main.bone:13:43: BONE-TYPE-013: record literal contains an unknown field
 main.bone:17:29: BONE-TYPE-013: record literal supplies a field more than once
@@ -5483,8 +5553,8 @@ main.bone:25:17: BONE-TYPE-021: no trait method candidate for receiver type
 main.bone:40:24: BONE-TYPE-013: record update names an unknown field
 main.bone:44:34: BONE-TYPE-013: record update names a field more than once
 main.bone:48:31: BONE-TYPE-013: record field value has the wrong type
-main.bone:52:12: BONE-TYPE-011: 'with' updates a record, or a distinct or refined type over one, but this value has type Int64
-main.bone:56:12: BONE-TYPE-011: 'with' updates a record, or a distinct or refined type over one, but this value has type Count
+main.bone:52:12: BONE-TYPE-011: 'with' updates a record, a distinct or refined type over one, or a capability, but this value has type Int64
+main.bone:56:12: BONE-TYPE-011: 'with' updates a record, a distinct or refined type over one, or a capability, but this value has type Count
 main.bone:60:27: BONE-TYPE-013: record update names an unknown field
 main.bone:64:12: BONE-TYPE-011: 'with' updates a record of data, but Holder holds a capability or a function
 main.bone:69:5: BONE-TYPE-013: record declares the same field more than once
@@ -5509,7 +5579,7 @@ representations.bone:68:5: BONE-TYPE-004: return type mismatch: expected First, 
 representations.bone:72:12: BONE-TYPE-016: a generic type is constructed with its type arguments written
 representations.bone:76:12: BONE-TYPE-024: type construction requires exactly one positional argument
 representations.bone:80:27: BONE-TYPE-024: type constructor argument does not match its representation
-@ tests/programs/types_records_rejected/main.bone errors
+@capability-fields tests/programs/types_records_rejected/main.bone errors
 9:12: BONE-TYPE-013: record literal is missing a required field
 13:43: BONE-TYPE-013: record literal contains an unknown field
 17:29: BONE-TYPE-013: record literal supplies a field more than once
@@ -5518,8 +5588,8 @@ representations.bone:80:27: BONE-TYPE-024: type constructor argument does not ma
 40:24: BONE-TYPE-013: record update names an unknown field
 44:34: BONE-TYPE-013: record update names a field more than once
 48:31: BONE-TYPE-013: record field value has the wrong type
-52:12: BONE-TYPE-011: 'with' updates a record, or a distinct or refined type over one, but this value has type Int64
-56:12: BONE-TYPE-011: 'with' updates a record, or a distinct or refined type over one, but this value has type Count
+52:12: BONE-TYPE-011: 'with' updates a record, a distinct or refined type over one, or a capability, but this value has type Int64
+56:12: BONE-TYPE-011: 'with' updates a record, a distinct or refined type over one, or a capability, but this value has type Count
 60:27: BONE-TYPE-013: record update names an unknown field
 64:12: BONE-TYPE-011: 'with' updates a record of data, but Holder holds a capability or a function
 69:5: BONE-TYPE-013: record declares the same field more than once

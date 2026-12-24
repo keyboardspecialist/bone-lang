@@ -1,0 +1,28 @@
+module approval
+
+/// Its fields change in the new version: one is added, one removed and one
+/// retyped.
+public capability Approver from root: capability Authority {
+    limit: Int64,
+    owner: Int64,
+    currency: Text,
+
+    function narrow(at_most: Int64) -> capability Approver
+    authority { result derives_from Self }
+    effects { pure }
+    {
+        return Self with { limit = min(at_most, limit) }
+    }
+}
+
+/// The same in both versions, so not reported.
+public capability Token {
+    serial: Int64,
+}
+
+public function appoint(root: borrow capability Authority, limit: Int64) -> capability Approver
+authority { result derives_from root }
+effects { pure }
+{
+    return Approver { root = root.share(), limit, owner = 7, currency = "EUR" }
+}

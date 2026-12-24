@@ -820,8 +820,8 @@ effects { pure }
     for field in fields {
         let ty = written_type(inout c, field.written)
         if holds_authority(c, ty) {
-            report_named(inout c, type_span(field.written), "BONE-TYPE-042", "a data field of a capability holds data only, not ",
-                ty, "")
+            report_named(inout c, type_span(field.written), "BONE-TYPE-042", "a data field of a capability holds data only, not "
+                + if is_capability(c, ty) { "capability " } else { "" }, ty, "")
         }
         let name = text_of(c, field.name)
         let clash = if any other in seen { other == name } {

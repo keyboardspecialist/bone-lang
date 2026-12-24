@@ -376,6 +376,10 @@ expect_report(boundaries_reordered identical.txt
 # takes one shows it in its source.
 expect_report(authority authority.txt "${FIXTURE_DIR}/authority/old" "${FIXTURE_DIR}/authority/new")
 
+# A capability's data fields are type shape, as a record's are: added,
+# removed and retyped (@bone-diff).
+expect_report(fields fields.txt "${FIXTURE_DIR}/fields/old" "${FIXTURE_DIR}/fields/new" --no-behavior)
+
 # An added and a removed declaration list all the capabilities they hold, in
 # the new version and in the old one, under the header line; one that holds
 # none has no such line. --no-source keeps the line, as it keeps every facet.

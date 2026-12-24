@@ -1,0 +1,2 @@
+capability_fields_rejected/authority.bone:12:9: error[BONE-AUTHORITY-001]: an operation not declared derives_from Self must return a capability that derives from nothing
+capability_fields_rejected/authority.bone:32:5: error[BONE-AUTHORITY-001]: a function with no authority clause must return a capability that derives from nothing

@@ -952,10 +952,15 @@ effects { pure }
             let member = member_named(c, capability_id, wanted)
             if member < 0 {
                 if method_in_doubt(c, name) { return Ty.error }
-                let module_name = module_named_from(c, c.source, c.entries[capability_id].declared.source)
-                report(inout c, name, "BONE-TYPE-015", "capability " + module_name + "::"
-                    + declared_text(c, capability_id, c.entries[capability_id].declared.span)
-                    + " has no data field or operation " + wanted)
+                // A capability of the program is named after its module, as
+                // `BONE-AUTHORITY-002` names it.
+                let capability_name = declared_text(c, capability_id, c.entries[capability_id].declared.span)
+                let shown = if in_prelude(c, capability_id) {
+                    capability_name
+                } else {
+                    module_named_from(c, c.source, c.entries[capability_id].declared.source) + "::" + capability_name
+                }
+                report(inout c, name, "BONE-TYPE-015", "capability " + shown + " has no data field or operation " + wanted)
                 return Ty.error
             }
             return Ty.operation(capability_id, member)

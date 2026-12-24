@@ -93,6 +93,9 @@ endif()
 # test that takes one is run by the module of probes, which records its calls.
 set(authority "${FIXTURE_DIR}/authority")
 expect_view(authority authority.txt "${authority}")
+# A capability is shown with its source, its data fields and its operations
+# (@bone-contracts).
+expect_view(fields fields.txt "${FIXTURE_DIR}/fields")
 run_bone(authority_evidence contracts --evidence --stats "${authority}")
 if(NOT authority_evidence_result EQUAL 0
     OR NOT authority_evidence_output MATCHES "// evidence: runtime-checked; not run \\(takes a capability\\)\npublic function approve"

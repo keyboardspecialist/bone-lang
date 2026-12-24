@@ -1,0 +1,48 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "parse",
+      "command": "check",
+      "program": "parse.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "names",
+      "command": "check",
+      "program": "names.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "types",
+      "command": "check",
+      "program": "types.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "failure",
+      "command": "check",
+      "program": "failure.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "capability_fields_rejected/failure.bone:8:16: error[BONE-FAIL-002]: this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can\n"
+    },
+    {
+      "name": "ownership",
+      "command": "check",
+      "program": "ownership.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "authority",
+      "command": "check",
+      "program": "authority.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

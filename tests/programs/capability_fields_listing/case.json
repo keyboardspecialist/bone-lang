@@ -1,0 +1,26 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "check",
+      "command": "check",
+      "status": 0,
+      "stderr": "",
+      "stdout": "checked capability_fields_listing: 1 file, 4 declarations\n"
+    },
+    {
+      "name": "tests",
+      "command": "test",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "rejected",
+      "command": "check",
+      "program": "rejected",
+      "status": 1,
+      "stdout": "",
+      "stderr": "capability_fields_listing/rejected/desk.bone:9:12: error[BONE-AUTHORITY-002]: capability approval::Approver is built only in module approval; call a function of that module\n"
+    }
+  ]
+}

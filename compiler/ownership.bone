@@ -309,6 +309,12 @@ function begin_loan(c: Checker, o: inout Own, expression: Expr, mode: Mode) -> (
         return
     }
     if mode == Mode.exclusive {
+        // A data field of a capability is not part of a place (@mutation).
+        if capability_field_in(c, expression) >= 0 {
+            own_error(inout o, at, "BONE-OWNERSHIP-004",
+                "a data field of a capability is not a place and cannot be passed as inout: build a new capability with 'with'")
+            return
+        }
         if any step in steps { step is value_of } {
             own_error(inout o, at, "BONE-OWNERSHIP-004",
                 "the underlying value of a distinct or refined value cannot be passed as inout: construct a new value instead")

@@ -364,6 +364,46 @@
 @ tests__programs__capability_failure_after_output__main.cut.bone error
 14:34: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__capability_failure_after_output__main.dropped.bone ok f4b2977534488f35
+@corpus tests__programs__capability_fields__src__ledger.cut.bone ok f683a71970c43878
+@corpus tests__programs__capability_fields__src__ledger.dropped.bone ok 78da69c3ba416881
+@corpus tests__programs__capability_fields__src__main.cut.bone error
+41:22: error[BONE-PARSE-011]: expected an expression; found end of file
+@corpus tests__programs__capability_fields__src__main.dropped.bone ok dc23cd751ab7badc
+@corpus tests__programs__capability_fields_listing__rejected__approval.cut.bone error
+23:84: error[BONE-PARSE-001]: expected a function body; found end of file
+@corpus tests__programs__capability_fields_listing__rejected__approval.dropped.bone ok 4ef8aa3b2b7426cd
+@corpus tests__programs__capability_fields_listing__rejected__desk.cut.bone error
+7:17: error[BONE-PARSE-001]: expected a function body; found end of file
+@corpus tests__programs__capability_fields_listing__rejected__desk.dropped.bone ok b4d604cf9832e63f
+@corpus tests__programs__capability_fields_listing__src__approval.cut.bone error
+23:84: error[BONE-PARSE-001]: expected a function body; found end of file
+@corpus tests__programs__capability_fields_listing__src__approval.dropped.bone ok 4ef8aa3b2b7426cd
+@corpus tests__programs__capability_fields_rejected__authority.cut.bone error
+27:47: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__capability_fields_rejected__authority.dropped.bone error
+22:1: error[BONE-PARSE-001]: expected 'function'; found capability
+@corpus tests__programs__capability_fields_rejected__failure.cut.bone error
+7:59: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__capability_fields_rejected__failure.dropped.bone ok aa6fb3906aaf010b
+@corpus tests__programs__capability_fields_rejected__names.cut.bone ok 6addb1b2b2d84e6f
+@corpus tests__programs__capability_fields_rejected__names.dropped.bone error
+17:9: error[BONE-PARSE-001]: expected 'function'; found let
+@corpus tests__programs__capability_fields_rejected__ownership.cut.bone error
+34:55: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__capability_fields_rejected__ownership.dropped.bone error
+50:1: error[BONE-PARSE-001]: expected '}' after capability members; found end of file
+@corpus tests__programs__capability_fields_rejected__parse.cut.bone error
+7:5: error[BONE-PARSE-001]: expected 'function'; found identifier
+14:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
+18:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
+22:46: error[BONE-PARSE-001]: expected '}' after capability members; found end of file
+@corpus tests__programs__capability_fields_rejected__parse.dropped.bone error
+7:5: error[BONE-PARSE-001]: expected 'function'; found identifier
+14:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
+25:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
+30:11: error[BONE-PARSE-001]: expected ':' after the field name; found identifier
+@corpus tests__programs__capability_fields_rejected__types.cut.bone ok 0065f648aae13721
+@corpus tests__programs__capability_fields_rejected__types.dropped.bone ok f56591666ec05041
 @ tests__programs__capability_host_text_values__main.cut.bone error
 22:18: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__capability_host_text_values__main.dropped.bone ok 47fe1a91315e7694
@@ -602,7 +642,7 @@
 @ tests__programs__contracts_checked__rejected.cut.bone ok bcf0a5563b4d037f
 @ tests__programs__contracts_checked__rejected.dropped.bone error
 15:1: error[BONE-PARSE-001]: expected a function body; found function
-@ tests__programs__contracts_checked__scope.cut.bone ok 99af6d924449102a
+@corpus tests__programs__contracts_checked__scope.cut.bone ok 8574e0c3edf2ba18
 @ tests__programs__contracts_checked__scope.dropped.bone error
 10:1: error[BONE-PARSE-001]: expected a function body; found identifier
 @ tests__programs__contracts_rejected__guards.cut.bone error
@@ -2336,6 +2376,10 @@
 @corpus tests__programs__memory_borrowed_names__main.cut.bone error
 104:13: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @corpus tests__programs__memory_borrowed_names__main.dropped.bone ok 34883bbc0c1a9b00
+@corpus tests__programs__memory_capability_fields_churn__main.cut.bone error
+37:47: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__memory_capability_fields_churn__main.dropped.bone error
+29:9: error[BONE-PARSE-001]: expected 'function'; found return
 @ tests__programs__memory_deep_release__main.cut.bone error
 25:31: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__memory_deep_release__main.dropped.bone error
@@ -2435,9 +2479,8 @@
 5:44: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__names_rejected__exact_module__main.dropped.bone error
 5:5: error[BONE-PARSE-003]: expected a declaration; found return
-@ tests__programs__names_rejected__main.cut.bone error
-33:19: error[BONE-PARSE-001]: expected a name; found end of file
-@ tests__programs__names_rejected__main.dropped.bone ok 54795fb33098900e
+@corpus tests__programs__names_rejected__main.cut.bone ok b0f12e69ed6bc481
+@corpus tests__programs__names_rejected__main.dropped.bone ok 57b99850a6e06d56
 @ tests__programs__names_rejected__primitive_names.cut.bone error
 14:13: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__names_rejected__primitive_names.dropped.bone ok c799e7b70554270f
@@ -3363,12 +3406,12 @@
 8:86: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__session_capability_interfaces__handle.dropped.bone error
 8:41: error[BONE-PARSE-011]: expected an expression; found with
-@ tests__programs__session_capability_interfaces__parse_errors.cut.bone error
+@capability-fields tests__programs__session_capability_interfaces__parse_errors.cut.bone error
 9:59: error[BONE-PARSE-019]: an operation of a capability that implements an interface cannot declare requires; state the precondition on the interface's operation; found requires
-16:58: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found end of file
-@ tests__programs__session_capability_interfaces__parse_errors.dropped.bone error
+16:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
+@capability-fields tests__programs__session_capability_interfaces__parse_errors.dropped.bone error
 9:59: error[BONE-PARSE-019]: an operation of a capability that implements an interface cannot declare requires; state the precondition on the interface's operation; found requires
-16:1: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found }
+15:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
 19:12: error[BONE-PARSE-019]: a capability's operations either all have bodies or none has one; found identifier
 @ tests__programs__session_capability_interfaces__type_errors.cut.bone error
 17:26: error[BONE-PARSE-001]: expected '}' after capability members; found end of file
@@ -3576,26 +3619,26 @@
 @ tests__programs__syntax_contracts__refinement_fails_at_end.cut.bone ok 6b93d4db55e7b6e2
 @ tests__programs__syntax_contracts__refinement_fails_at_end.dropped.bone error
 4:1: error[BONE-PARSE-011]: expected the error a failed refinement fails with; found end of file
-@ tests__programs__syntax_contracts__rejected.cut.bone error
+@capability-fields tests__programs__syntax_contracts__rejected.cut.bone error
 6:5: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
 17:1: error[BONE-PARSE-001]: expected a function body; found function
 21:49: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 26:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 30:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 35:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-38:20: error[BONE-PARSE-001]: expected 'function'; found identifier
+38:30: error[BONE-PARSE-001]: expected ':' after the field name; found identifier
 40:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-43:20: error[BONE-PARSE-001]: expected 'function'; found identifier
-@ tests__programs__syntax_contracts__rejected.dropped.bone error
+43:30: error[BONE-PARSE-001]: expected ':' after the field name; found identifier
+@capability-fields tests__programs__syntax_contracts__rejected.dropped.bone error
 6:5: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
 17:1: error[BONE-PARSE-001]: expected a function body; found function
 21:49: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 26:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 30:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 37:1: error[BONE-PARSE-001]: expected a function body; found capability
-37:20: error[BONE-PARSE-001]: expected 'function'; found identifier
+37:30: error[BONE-PARSE-001]: expected ':' after the field name; found identifier
 39:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-42:20: error[BONE-PARSE-001]: expected 'function'; found identifier
+42:30: error[BONE-PARSE-001]: expected ':' after the field name; found identifier
 48:17: error[BONE-PARSE-008]: duplicate function clause
 51:56: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found when
 54:53: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found =>
@@ -3606,7 +3649,7 @@
 @ tests__programs__syntax_declarations__accepted.dropped.bone ok 1c11f1eec2cd41d8
 @ tests__programs__syntax_declarations__imports.cut.bone ok fdb003dded49c786
 @ tests__programs__syntax_declarations__imports.dropped.bone ok 2bfd2eb9bd7cec7c
-@ tests__programs__syntax_declarations__rejected.cut.bone error
+@capability-fields tests__programs__syntax_declarations__rejected.cut.bone error
 4:5: error[BONE-PARSE-001]: an import path must include a module and symbol; found identifier
 11:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 15:1: error[BONE-PARSE-001]: expected ',' between entries; found function
@@ -3614,11 +3657,11 @@
 22:1: error[BONE-PARSE-001]: expected a type name; found function
 25:50: error[BONE-PARSE-001]: expected 'effects' after function return type; found )
 30:11: error[BONE-PARSE-001]: expected ':' after the parameter name; found identifier
-39:1: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found }
+38:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
 44:33: error[BONE-PARSE-001]: expected a type name; found effects
 51:35: error[BONE-PARSE-019]: trait and implementation methods cannot declare authority clauses; found identifier
 55:35: error[BONE-PARSE-019]: trait and implementation methods cannot declare authority clauses; found identifier
-@ tests__programs__syntax_declarations__rejected.dropped.bone error
+@capability-fields tests__programs__syntax_declarations__rejected.dropped.bone error
 4:5: error[BONE-PARSE-001]: an import path must include a module and symbol; found identifier
 11:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
 15:1: error[BONE-PARSE-001]: expected ',' between entries; found function
@@ -3626,7 +3669,7 @@
 22:1: error[BONE-PARSE-001]: expected a type name; found function
 25:50: error[BONE-PARSE-001]: expected 'effects' after function return type; found )
 30:11: error[BONE-PARSE-001]: expected ':' after the parameter name; found identifier
-39:1: error[BONE-PARSE-001]: an operation of a capability that implements an interface or is built on a source must have a body; found }
+38:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
 44:33: error[BONE-PARSE-001]: expected a type name; found effects
 50:35: error[BONE-PARSE-019]: trait and implementation methods cannot declare authority clauses; found identifier
 54:35: error[BONE-PARSE-019]: trait and implementation methods cannot declare authority clauses; found identifier

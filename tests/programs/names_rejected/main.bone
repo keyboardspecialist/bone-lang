@@ -42,8 +42,7 @@ function choose(value: Int64) -> Int64 {
 
 capability Root {}
 
-capability Wrapper from source: capability Root {
-    function invalid() -> capability Root effects { pure } {
-        return Self
-    }
+// `Self` is a value only in an operation with a body.
+function invalid() -> capability Root effects { pure } {
+    return Self
 }

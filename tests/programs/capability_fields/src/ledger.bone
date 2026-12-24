@@ -1,0 +1,149 @@
+module ledger
+
+/// The kinds of a budget.
+public enum Kind { daily, monthly(months: Int64) }
+
+public record Owner { name: Text, id: Int64 }
+
+/// An interface that a capability with data implements.
+public capability Spender {
+    function spend(cents: Int64) -> Bool effects { pure }
+}
+
+/// A capability built from nothing but its data, of every data kind.
+public capability Budget: Spender {
+    limit: Int64,
+    open: Bool,
+    label: Text,
+    owner: Owner,
+    kind: Kind,
+    tags: List<Text>,
+
+    function spend(cents: Int64) -> Bool effects { pure } {
+        return open && cents <= limit
+    }
+
+    /// `Self` and the fields in a contract.
+    function describe() -> Text effects { pure }
+    ensures { byte_length(result) > byte_length(Self.label) && starts_with(result, label) }
+    {
+        let kind_text = match kind {
+            daily => "daily"
+            monthly(months) => "every " + to_text(months) + " months"
+        }
+        return label + " of " + owner.name + " (" + to_text(owner.id) + "), " + kind_text + ", "
+            + to_text(length(tags)) + " tags, limit " + to_text(Self.limit)
+    }
+
+    /// Self as a value: read, passed borrow, the left side of with.
+    function halved() -> capability Budget effects { pure }
+    ensures { result.limit == limit / 2 && result.limit == (Self with { limit = limit / 2 }).limit }
+    {
+        let half = Self with { limit = limit / 2, tags = tags + ["halved"] }
+        return half
+    }
+
+    function twice_described() -> Text effects { pure } {
+        return describe_budget(Self) + " / " + Self.describe()
+    }
+}
+
+public function budget(limit: Int64, label: Text) -> capability Budget effects { pure } {
+    return Budget {
+        label,
+        limit,
+        open = true,
+        owner = Owner { name = "ada", id = 7 },
+        kind = Kind.monthly(3),
+        tags = ["a", "b"],
+    }
+}
+
+public function closed(budget: borrow capability Budget) -> capability Budget
+authority { result derives_from budget }
+effects { pure }
+{
+    return budget with { open = false }
+}
+
+public function describe_budget(budget: borrow capability Budget) -> Text effects { pure } {
+    return budget.describe()
+}
+
+/// A wrapper over a host capability with data: it writes each line after
+/// its prefix, and no line longer than its width.
+public capability Prefixed from console: capability Console {
+    prefix: Text,
+    width: Int64,
+
+    function line(text: Text) -> () effects { console.write<Self> }
+    requires { byte_length(text) <= width }
+    {
+        console.write(prefix + text + "\n")
+    }
+
+    function renamed(other: Text) -> capability Prefixed
+    authority { result derives_from Self }
+    effects { pure }
+    ensures { result.prefix == other }
+    {
+        return Self with { prefix = other }
+    }
+}
+
+public function prefixed(console: capability Console, prefix: Text) -> capability Prefixed
+authority { result derives_from console }
+effects { pure }
+{
+    return Prefixed { console, prefix, width = 120 }
+}
+
+/// A field may hold a function value, which is data.
+public capability Scaled {
+    scale: function(Int64) -> Int64 effects { pure },
+    offset: Int64,
+
+    function apply(value: Int64) -> Int64 effects { pure } {
+        return scale(value) + offset
+    }
+}
+
+public function tripled(offset: Int64) -> capability Scaled effects { pure } {
+    return Scaled {
+        offset,
+        scale = function(value: Int64) -> Int64 effects { pure } { value * 3 },
+    }
+}
+
+/// `with` reads its left side, so the budget can still be used after it,
+/// passed borrow and moved last.
+public function reads_keep() -> Int64 effects { pure } {
+    let base = budget(1, "a")
+    let copy = base with { limit = 2 }
+    let total = base.limit + copy.limit + spent(base)
+    return total + spent_owned(base)
+}
+
+function spent(budget: borrow capability Budget) -> Int64 effects { pure } {
+    return budget.limit
+}
+
+function spent_owned(budget: capability Budget) -> Int64 effects { pure } {
+    return budget.limit * 10
+}
+
+test "with copies and keeps the original" {
+    let home = budget(1_000, "home")
+    let half = home.halved()
+    home.limit == 1_000 && half.limit == 500 && half.tags == ["a", "b", "halved"] && half.label == home.label
+}
+
+test "fields of every data kind are read" {
+    let home = budget(7, "home")
+    home.open && home.owner == Owner { name = "ada", id = 7 } && home.kind == Kind.monthly(3)
+        && home.describe() == "home of ada (7), every 3 months, 2 tags, limit 7"
+}
+
+test "a field holds a function" tripled(1).apply(4) == 13
+
+test "with reads its left side" reads_keep() == 14

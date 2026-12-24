@@ -1,0 +1,40 @@
+module programs.capability_fields_rejected.authority
+
+// `x with { … }` has the sources of `x`, and `Self` those of the
+// capability's source: an operation that returns `Self with { … }` declares
+// `derives_from Self`, and a function that returns a copy of a parameter
+// declares `derives_from` it (BONE-AUTHORITY-001). A capability without a
+// source derives from nothing, and so does a copy of `Self` in it.
+capability Gate from root: capability Authority {
+    level: Int64,
+
+    function lowered() -> capability Gate effects { pure } {
+        return Self with { level = level - 1 }
+    }
+
+    function raised() -> capability Gate
+    authority { result derives_from Self }
+    effects { pure }
+    {
+        return Self with { level = level + 1 }
+    }
+}
+
+capability Plain {
+    level: Int64,
+
+    function copied() -> capability Plain effects { pure } {
+        return Self with { level = level + 1 }
+    }
+}
+
+function copy_gate(gate: borrow capability Gate) -> capability Gate effects { pure } {
+    return gate with { level = 0 }
+}
+
+function copy_gate_declared(gate: borrow capability Gate) -> capability Gate
+authority { result derives_from gate }
+effects { pure }
+{
+    return gate with { level = 0 }
+}

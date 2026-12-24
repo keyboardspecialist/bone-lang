@@ -6,8 +6,8 @@ types_records_rejected/main.bone:25:17: error[BONE-TYPE-021]: no trait method ca
 types_records_rejected/main.bone:40:24: error[BONE-TYPE-013]: record update names an unknown field
 types_records_rejected/main.bone:44:34: error[BONE-TYPE-013]: record update names a field more than once
 types_records_rejected/main.bone:48:31: error[BONE-TYPE-013]: record field value has the wrong type
-types_records_rejected/main.bone:52:12: error[BONE-TYPE-011]: 'with' updates a record, or a distinct or refined type over one, but this value has type Int64
-types_records_rejected/main.bone:56:12: error[BONE-TYPE-011]: 'with' updates a record, or a distinct or refined type over one, but this value has type Count
+types_records_rejected/main.bone:52:12: error[BONE-TYPE-011]: 'with' updates a record, a distinct or refined type over one, or a capability, but this value has type Int64
+types_records_rejected/main.bone:56:12: error[BONE-TYPE-011]: 'with' updates a record, a distinct or refined type over one, or a capability, but this value has type Count
 types_records_rejected/main.bone:60:27: error[BONE-TYPE-013]: record update names an unknown field
 types_records_rejected/main.bone:64:12: error[BONE-TYPE-011]: 'with' updates a record of data, but Holder holds a capability or a function
 types_records_rejected/main.bone:69:5: error[BONE-TYPE-013]: record declares the same field more than once

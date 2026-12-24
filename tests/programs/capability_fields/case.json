@@ -1,0 +1,23 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "default",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "tests",
+      "command": "test",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "fmt_ledger",
+      "command": "fmt",
+      "program": "src/ledger.bone",
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}
