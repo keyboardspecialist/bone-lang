@@ -601,7 +601,13 @@ with `<effects E>` returns it instead (@callbacks)."
 
 **After stage 3** (a seed update first): the loader's wrapper of
 `ReadDirectory` with the package directories as data, and the probe wrapper
-carrying `CallLimits`, each narrowed with `Self with { … }`. **After stage
+carrying `CallLimits`, each narrowed with `Self with { … }`. The loader's
+wrapper was not built, decided by the owner on 2026-12-24: a wrapper has one
+source, `prelude` and `package_paths` must still reach `load` through `report`,
+`tools`, `contract_view`, `patch`, `merge` and `wasm_build`, and the dependency
+directories are known only after `load` reads the manifests, so a wrapper
+could not narrow anything. It waits until a wrapper can carry more than one
+capability. **After stage
 5:** the helpers of `report.bone` and `wasm_build.bone` that take `console`
 or `errors` only to write (ten `borrow` parameters of `Console` and
 `ErrorConsole` across `main`, `report`, `tools`, `wasm_build`) can take

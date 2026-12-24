@@ -9,7 +9,7 @@ use lexer.{Kind, Token}
 use load.{Build, Naming}
 use report.{check_program, human, json, json_string}
 use resolved.DeclarationKind
-use syntax.{Clause, Declaration, Item, Mode, Span, Type, Visibility}
+use syntax.{Clause, Declaration, Function, Item, Mode, Span, Type, Visibility}
 use tools.{Operand, err, exit, operand_at, out}
 
 /// What `bone contracts` is asked for: every declaration rather than the
@@ -295,6 +295,7 @@ function scan(index: Index, names: Map<Text, List<Int64>>, selection: inout Sele
     let file = index.files[entry.file]
     let bodies = selection.calls[position]
     let end = if bodies { entry.end } else { shown_end(index, entry) }
+    let declared = declared_names(declaration_of(index, entry))
     var changed = false
     var at = token_at(file.tokens, entry.start)
     var hole = 0
@@ -309,14 +310,44 @@ function scan(index: Index, names: Map<Text, List<Int64>>, selection: inout Sele
                 continue
             }
         }
-        if token.kind == Kind.identifier {
+        if token.kind == Kind.identifier && get(declared, token.start) is none {
             let name = text_of(file.bytes, token.start, token.end)
-            let (newly, _) = show_named(index, names, inout selection, name, called(file.tokens, at), true)
+            let call = called(file.tokens, at) && !after_dot(file.tokens, at)
+            let (newly, _) = show_named(index, names, inout selection, name, call, true)
             if newly { changed = true }
         }
         at += 1
     }
     return changed
+}
+
+/// Where the names a declaration declares start: its function's, and those
+/// of its operations, methods and variants. Such a name is not a call.
+function declared_names(declaration: Declaration) -> Map<Int64, ()> effects { pure } {
+    var functions: List<Function> = []
+    var declared: Map<Int64, ()> = [:]
+    match declaration.item {
+        function_item(function_) => { functions = [function_] }
+        capability_item(_, _, _, _, operations) => { functions = operations }
+        trait_item(_, methods) | implementation_item(_, _, methods) => { functions = methods }
+        enum_item(_, _, variants) => {
+            for variant in variants { declared[variant.name.start] = () }
+        }
+        _ => ()
+    }
+    for function_ in functions { declared[function_.name.start] = () }
+    return declared
+}
+
+/// Whether the token before position that is not layout or a comment is
+/// `.`: the name of a member, an operation, a method or a variant, not of
+/// a function.
+function after_dot(tokens: List<Token>, position: Int64) -> Bool effects { pure } {
+    var at = position - 1
+    while at >= 0 && tokens[at].kind is whitespace | newline | line_comment | block_comment decreases { at } {
+        at -= 1
+    }
+    return at >= 0 && tokens[at].kind == Kind.dot
 }
 
 /// The name a type is declared by: the last name of a named type, else

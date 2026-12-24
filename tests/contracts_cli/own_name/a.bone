@@ -1,0 +1,33 @@
+// A declared name is not a call, and a call names what it calls: neither the
+// header of a::go nor that of the operation Gate::check, nor the call
+// gate.check of that operation, brings the private b::go or b::check into
+// the view, while the helper a::positive that a::go's requires calls is shown.
+module a
+
+public capability Gate from root: capability Authority {
+    function check(n: Int64) -> Bool
+    effects { pure }
+    {
+        return n > 0
+    }
+}
+
+public function go(n: Int64) -> Int64
+effects { pure }
+requires { positive(n) }
+ensures { result > n }
+{
+    return n + 1
+}
+
+function positive(n: Int64) -> Bool effects { pure } {
+    return n > 0
+}
+
+// gate.check names the operation, not b::check.
+public function admit(gate: borrow capability Gate, n: Int64) -> Bool
+effects { pure }
+requires { gate.check(n) }
+{
+    return true
+}
