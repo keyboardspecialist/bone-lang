@@ -7,8 +7,6 @@ effects_rejected/main.bone:27:31: error[BONE-EFFECT-008]: an effect parameter mu
 effects_rejected/main.bone:29:27: error[BONE-EFFECT-008]: an effect parameter cannot occur in a result type
 effects_rejected/main.bone:41:24: error[BONE-EFFECT-008]: an effect parameter must occur in its owning function's explicit row
 effects_rejected/main.bone:41:96: error[BONE-EFFECT-008]: an unresolved callee row must be present in the caller's declared row
-effects_rejected/main.bone:43:95: error[BONE-EFFECT-007]: effect-row arguments must be authority-independent closed sets
-effects_rejected/main.bone:43:95: error[BONE-EFFECT-007]: function value has authority-dependent effects that a closed callback type cannot represent
 effects_rejected/main.bone:47:46: error[BONE-EFFECT-002]: call performs panic, which quiet does not declare
 effects_rejected/main.bone:55:61: error[BONE-EFFECT-006]: function value performs effects not permitted by the expected callback type
 effects_rejected/main.bone:58:15: error[BONE-EFFECT-002]: panic statement performs an effect not declared by the caller

@@ -682,6 +682,43 @@ src/ui.bone:22:18: BONE-BOUNDARY-001: function ui::matched holds capability vaul
 @ tests/programs/call_recursion_fibonacci/main.bone ok
 @ tests/programs/call_unit_function ok
 @ tests/programs/call_unit_function/main.bone ok
+@corpus tests/programs/callbacks_capabilities ok
+@corpus tests/programs/callbacks_capabilities/src ok
+@corpus tests/programs/callbacks_capabilities/src/ledger.bone ok
+@corpus tests/programs/callbacks_capabilities/src/lines.bone ok
+@corpus tests/programs/callbacks_capabilities/src/log.bone ok
+@corpus tests/programs/callbacks_capabilities/src/main.bone errors
+9:5: BONE-RESOLVE-002: unresolved name
+10:5: BONE-RESOLVE-002: unresolved name
+15:5: BONE-RESOLVE-002: unresolved name
+30:5: BONE-RESOLVE-002: unresolved name
+32:5: BONE-RESOLVE-002: unresolved name
+33:5: BONE-RESOLVE-002: unresolved name
+35:5: BONE-RESOLVE-002: unresolved name
+37:18: BONE-RESOLVE-002: unresolved name
+40:5: BONE-RESOLVE-002: unresolved name
+41:17: BONE-RESOLVE-002: unresolved name
+49:18: BONE-RESOLVE-002: unresolved name
+50:5: BONE-RESOLVE-002: unresolved name
+54:5: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/callbacks_capabilities_rejected errors
+ownership.bone:33:1: BONE-ENTRY-002: a package may declare at most one @entry function
+rows.bone:57:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@corpus tests/programs/callbacks_capabilities_rejected/escape.bone errors
+8:21: BONE-TYPE-013: record field value has the wrong type
+12:15: BONE-TYPE-032: a type argument must be data, but function(Text) -> () effects E is or holds a capability or a function
+@corpus tests/programs/callbacks_capabilities_rejected/ownership.bone errors
+16:5: BONE-OWNERSHIP-001: 'console' is used after it was moved
+20:11: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a borrow or inout parameter
+25:17: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a borrow or inout parameter
+30:11: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a borrow or inout parameter
+@corpus tests/programs/callbacks_capabilities_rejected/rows.bone errors
+13:35: BONE-EFFECT-008: an effect-row parameter cannot occur in the type of an inout parameter
+19:27: BONE-EFFECT-008: an effect parameter cannot occur in a result type
+37:27: BONE-EFFECT-007: log performs console.write<c> on its own parameter c, which E cannot name
+41:5: BONE-EFFECT-002: call performs console.write<console>, which undeclared does not declare
+47:45: BONE-EFFECT-007: a function value whose effects depend on a capability is given for E only as the argument of a call, which infers it
+54:12: BONE-EFFECT-007: function value has authority-dependent effects that a closed callback type cannot represent
 @ tests/programs/capability_console_control_flow ok
 @ tests/programs/capability_console_control_flow/main.bone ok
 @ tests/programs/capability_depth_limit ok
@@ -1041,7 +1078,7 @@ recovery.bone:3:6: BONE-PARSE-001: expected a text literal as the test label; fo
 @ tests/programs/distinct_types/main.bone ok
 @ tests/programs/dropped_values ok
 @ tests/programs/dropped_values/main.bone ok
-@ tests/programs/effects_rejected errors
+@callbacks tests/programs/effects_rejected errors
 main.bone:10:5: BONE-EFFECT-005: capability members must declare an explicit effects clause
 main.bone:18:61: BONE-EFFECT-011: an operation cannot have an effect the interface's operation does not declare
 main.bone:21:48: BONE-EFFECT-001: duplicate effect in function row
@@ -1051,8 +1088,6 @@ main.bone:27:31: BONE-EFFECT-008: an effect parameter must be determined by a ca
 main.bone:29:27: BONE-EFFECT-008: an effect parameter cannot occur in a result type
 main.bone:41:24: BONE-EFFECT-008: an effect parameter must occur in its owning function's explicit row
 main.bone:41:96: BONE-EFFECT-008: an unresolved callee row must be present in the caller's declared row
-main.bone:43:95: BONE-EFFECT-007: effect-row arguments must be authority-independent closed sets
-main.bone:43:95: BONE-EFFECT-007: function value has authority-dependent effects that a closed callback type cannot represent
 main.bone:47:46: BONE-EFFECT-002: call performs panic, which quiet does not declare
 main.bone:55:61: BONE-EFFECT-006: function value performs effects not permitted by the expected callback type
 main.bone:58:15: BONE-EFFECT-002: panic statement performs an effect not declared by the caller
@@ -1063,7 +1098,7 @@ main.bone:79:49: BONE-EFFECT-009: an implementation method cannot have an effect
 main.bone:83:50: BONE-EFFECT-009: trait method effects cannot depend on parameters or Self
 main.bone:83:59: BONE-EFFECT-010: static authority is unavailable; use a lexical capability parameter
 main.bone:89:11: BONE-EFFECT-008: an effect-row parameter cannot have an authority argument
-@ tests/programs/effects_rejected/main.bone errors
+@callbacks tests/programs/effects_rejected/main.bone errors
 10:5: BONE-EFFECT-005: capability members must declare an explicit effects clause
 18:61: BONE-EFFECT-011: an operation cannot have an effect the interface's operation does not declare
 21:48: BONE-EFFECT-001: duplicate effect in function row
@@ -1073,8 +1108,6 @@ main.bone:89:11: BONE-EFFECT-008: an effect-row parameter cannot have an authori
 29:27: BONE-EFFECT-008: an effect parameter cannot occur in a result type
 41:24: BONE-EFFECT-008: an effect parameter must occur in its owning function's explicit row
 41:96: BONE-EFFECT-008: an unresolved callee row must be present in the caller's declared row
-43:95: BONE-EFFECT-007: effect-row arguments must be authority-independent closed sets
-43:95: BONE-EFFECT-007: function value has authority-dependent effects that a closed callback type cannot represent
 47:46: BONE-EFFECT-002: call performs panic, which quiet does not declare
 55:61: BONE-EFFECT-006: function value performs effects not permitted by the expected callback type
 58:15: BONE-EFFECT-002: panic statement performs an effect not declared by the caller

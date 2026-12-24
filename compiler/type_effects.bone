@@ -3,7 +3,7 @@ module typecheck
 use lexer.Diagnostic
 use load.Located
 use resolved.{DeclarationKind, Target}
-use syntax.{Argument, Arm, Block, Effect, Expr, Function, Parameter, Span, Statement, Type, type_span}
+use syntax.{Argument, Arm, Block, Effect, Expr, Function, Mode, Parameter, Span, Statement, Type, type_span}
 use types.{Atom, Ty}
 
 // The effect checker, run on a build whose types check: the rows functions,
@@ -13,9 +13,10 @@ use types.{Atom, Ty}
 
 /// An effect of a row. Its kind is 0 for an effect with no argument, 1 for
 /// one whose argument is a static path, 2 for one on a capability parameter,
-/// 3 for one on `Self`, 4 for `fails<E>`. Names and static paths are compared
-/// without layout; a parameter is known by its source and the start of its
-/// name.
+/// 3 for one on `Self`, 4 for `fails<E>`, and 5 for one on a capability of
+/// the caller that a call infers for its effect-row parameter (call_row).
+/// Names and static paths are compared without layout; a parameter is known
+/// by its source and the start of its name.
 public record EffectAtom {
     kind: Int64,
     name: Text,
@@ -59,6 +60,9 @@ record EffectState {
     /// The row each call of a function with an effect parameter performs,
     /// with the function, by the key of the call.
     instantiations: Map<(Int64, Int64, Int64), (Int64, EffectRow)>,
+    /// The arguments from which a call infers its effect-row parameter, by
+    /// source and span.
+    inferred: Map<(Int64, Int64, Int64), ()>,
 }
 
 function effect_error(e: inout EffectState, span: Span, code: Text, message: Text) -> () effects { pure } {
@@ -70,7 +74,7 @@ function same_atom(left: EffectAtom, right: EffectAtom) -> Bool effects { pure }
     if left.kind != right.kind || left.name != right.name { return false }
     return match left.kind {
         1 => left.argument == right.argument
-        2 => left.parameter == right.parameter
+        2 | 5 => left.parameter == right.parameter
         _ => true
     }
 }
@@ -325,6 +329,13 @@ function declared_rows(c: Checker, e: inout EffectState, item_order: List<Int64>
                 } else {
                     "an effect parameter must be determined by a callback parameter"
                 })
+            }
+            // A value written back to the caller is a result too.
+            for parameter in declared.parameters {
+                if parameter.mode == Mode.exclusive && uses_parameter(written_at(c, source, parameter.written), index) {
+                    effect_error(inout e, type_span(parameter.written), "BONE-EFFECT-008",
+                        "an effect-row parameter cannot occur in the type of an inout parameter")
+                }
             }
         }
         if c.entries[index].declared.exported && !has_effect_clause(declared) {
@@ -581,12 +592,28 @@ effects { pure }
         let some(actual) = actual_argument(parameters, source, root_of(source, parameter), arguments) else { continue }
         let some((atoms, actual_tail, _)) = value_row(c, e, actual) else { continue }
         determined = true
+        let actual_at = c_span(c, actual)
+        if e.mode == 3 { e.inferred[(e.source, actual_at.start, actual_at.end)] = () }
         let fixed_atoms = callback_atoms(fixed, Span { start = 0, end = 0 })
+        var own_reported = false
         for atom in atoms {
-            if atom.kind == 2 || atom.kind == 3 {
-                if e.mode == 3 {
-                    effect_error(inout e, c_span(c, actual), "BONE-EFFECT-007",
-                        "effect-row arguments must be authority-independent closed sets")
+            if atom.kind == 2 {
+                // An effect on the function value's own parameter: the
+                // caller has no name for it.
+                if e.mode == 3 && !own_reported {
+                    effect_error(inout e, actual_at, "BONE-EFFECT-007",
+                        source_text(c, e.source, actual_at) + " performs " + spelled_atom(atom) + " on its own parameter "
+                        + atom.parameter_name + ", which " + row_parameter(c, function_id) + " cannot name")
+                    own_reported = true
+                }
+                continue
+            }
+            if atom.kind == 3 {
+                // An effect on the capability of a bound operation is the
+                // caller's effect on that capability.
+                let some(roots) = origin_at(c, key_of(c, actual), false) else { continue }
+                for root in roots {
+                    row = with_atom(row, atom with { kind = 5, parameter = root, parameter_name = parameter_named(c, root) })
                 }
                 continue
             }
@@ -692,6 +719,9 @@ function effect_call(c: Checker, e: inout EffectState, expression: Expr) -> () e
         if atom.kind == 3 {
             instance = atom with { kind = 2 }
             if receiver is some(found) { roots = found }
+        } else if atom.kind == 5 {
+            instance = atom with { kind = 2 }
+            roots = [atom.parameter]
         } else if atom.kind == 2 {
             let some(actual) = actual_argument(parameters, parameter_source, atom.parameter, arguments) else { continue }
             let actual_key = key_of(c, actual)
@@ -754,7 +784,7 @@ function effect_call(c: Checker, e: inout EffectState, expression: Expr) -> () e
 function spelled_atom(atom: EffectAtom) -> Text effects { pure } {
     return match atom.kind {
         1 => atom.name + "<" + atom.argument + ">"
-        2 => atom.name + "<" + atom.parameter_name + ">"
+        2 | 5 => atom.name + "<" + atom.parameter_name + ">"
         3 => atom.name + "<Self>"
         _ => atom.name
     }
@@ -1097,6 +1127,9 @@ function effect_coercions(c: Checker, e: inout EffectState) -> () effects { pure
         }
         let signature(_, _, _, row, expected_tail) = expected else { continue }
         let allowed = callback_atoms(row, at)
+        // A call infers its effect-row parameter from this value, and
+        // call_row has judged its effects on capabilities.
+        let inferred = expected_tail >= 0 && get(e.inferred, (source, at.start, at.end)) is some(_)
         var reported = false
         if actual_tail >= 0 && expected_tail < 0 {
             effect_error(inout e, at, "BONE-EFFECT-006",
@@ -1105,9 +1138,13 @@ function effect_coercions(c: Checker, e: inout EffectState) -> () effects { pure
         }
         for atom in atoms {
             if atom.kind == 2 || atom.kind == 3 {
-                if !reported {
-                    effect_error(inout e, at, "BONE-EFFECT-007",
-                        "function value has authority-dependent effects that a closed callback type cannot represent")
+                if !reported && !inferred {
+                    effect_error(inout e, at, "BONE-EFFECT-007", if expected_tail >= 0 {
+                        "a function value whose effects depend on a capability is given for "
+                            + row_parameter(c, expected_tail) + " only as the argument of a call, which infers it"
+                    } else {
+                        "function value has authority-dependent effects that a closed callback type cannot represent"
+                    })
                     reported = true
                 }
                 continue
@@ -1150,6 +1187,7 @@ function effect_state(c: inout Checker) -> EffectState effects { pure } {
         mode = 0,
         source = 0,
         instantiations = [:],
+        inferred = [:],
     }
     let item_order = c_order(c)
     declared_rows(c, inout e, item_order)
@@ -1157,7 +1195,6 @@ function effect_state(c: inout Checker) -> EffectState effects { pure } {
         if has_row(c, index) { walk_routine(inout c, inout e, index, 0) }
     }
     infer_rows(inout c, inout e)
-    effect_coercions(c, inout e)
     for node in c.survey.nodes {
         if node.kind != 3 { continue }
         let (source, _, _) = node.key
@@ -1170,6 +1207,7 @@ function effect_state(c: inout Checker) -> EffectState effects { pure } {
         e.source = source
         effect_call(c, inout e, expression)
     }
+    effect_coercions(c, inout e)
     for index in item_order {
         if kind_of(c, index) == DeclarationKind.function_ && has_effect_clause(function_of(c, index)) {
             walk_routine(inout c, inout e, index, 2)

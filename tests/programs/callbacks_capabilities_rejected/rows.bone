@@ -1,0 +1,60 @@
+module rows
+
+function each<effects E>(lines: List<Text>, write: borrow function(Text) -> () effects E) -> ()
+effects { E }
+{
+    for line in lines {
+        write(line)
+    }
+}
+
+// Written back, f could hold errors.write where the caller tracks
+// console.write<console>.
+function swap<effects E>(f: inout function(Text) -> () effects E, g: function(Text) -> () effects E) -> ()
+effects { E }
+{
+    f = g
+}
+
+function returned<effects E>(write: function(Text) -> () effects E) -> function(Text) -> () effects E
+effects { E }
+{
+    return write
+}
+
+function with_console<effects E>(console: borrow capability Console,
+    write: function(borrow capability Console, Text) -> () effects E) -> ()
+effects { E }
+{
+    write(console, "x")
+}
+
+function log(c: borrow capability Console, line: Text) -> () effects { console.write<c> } {
+    c.write(line)
+}
+
+function own_parameter(console: borrow capability Console) -> () effects { console.write<console> } {
+    with_console(console, log)
+}
+
+function undeclared(console: borrow capability Console) -> () effects { pure } {
+    each(["a"], console.write)
+}
+
+function local_in_callee<effects E>(console: capability Console, write: function(Text) -> () effects E) -> ()
+effects { E }
+{
+    let g: function(Text) -> () effects E = console.write
+    g("x")
+}
+
+function closed(write: function(Text) -> () effects { pure }) -> () effects { pure } { write("x") }
+
+function closed_row(console: capability Console) -> () effects { pure } {
+    closed(console.write)
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    console.write("done\n")
+}

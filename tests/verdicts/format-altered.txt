@@ -62,7 +62,7 @@
 @ examples__word_count__tests.dropped.bone ok 0d613869ca3245b7
 @authority prelude__prelude.cut.bone error
 538:14: error[BONE-PARSE-001]: expected a function body; found end of file
-@authority prelude__prelude.dropped.bone ok 8a981b53bf9e1f76
+@callbacks prelude__prelude.dropped.bone ok d74e12b42f58e3ca
 @ tests__programs__arith_add__main.cut.bone error
 9:79: error[BONE-PARSE-001]: expected a function body; found end of file
 @ tests__programs__arith_add__main.dropped.bone ok fa40666bff777b5a
@@ -356,6 +356,28 @@
 11:1: error[BONE-PARSE-011]: expected an expression; found @
 @ tests__programs__call_unit_function__main.cut.bone ok bc7f9dced192886a
 @ tests__programs__call_unit_function__main.dropped.bone ok 8fab8ac5b7863421
+@corpus tests__programs__callbacks_capabilities__src__ledger.cut.bone error
+11:77: error[BONE-PARSE-001]: expected a function body; found end of file
+@corpus tests__programs__callbacks_capabilities__src__ledger.dropped.bone error
+10:1: error[BONE-PARSE-001]: expected 'function'; found public
+@corpus tests__programs__callbacks_capabilities__src__lines.cut.bone error
+25:14: error[BONE-PARSE-001]: expected a function body; found end of file
+@corpus tests__programs__callbacks_capabilities__src__lines.dropped.bone ok 11060ac251db0eeb
+@corpus tests__programs__callbacks_capabilities__src__log.cut.bone ok b11ee781646f3bd4
+@corpus tests__programs__callbacks_capabilities__src__log.dropped.bone ok b3314607bf1bae8c
+@corpus tests__programs__callbacks_capabilities__src__main.cut.bone error
+37:28: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__callbacks_capabilities__src__main.dropped.bone error
+29:5: error[BONE-PARSE-001]: expected a function body; found identifier
+@corpus tests__programs__callbacks_capabilities_rejected__escape.cut.bone error
+12:22: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__callbacks_capabilities_rejected__escape.dropped.bone ok edbd0134ba5e3260
+@corpus tests__programs__callbacks_capabilities_rejected__ownership.cut.bone error
+25:30: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__callbacks_capabilities_rejected__ownership.dropped.bone ok b1dc4edfc413e1ec
+@corpus tests__programs__callbacks_capabilities_rejected__rows.cut.bone error
+40:81: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__callbacks_capabilities_rejected__rows.dropped.bone ok 182b2ff5543ac836
 @ tests__programs__capability_console_control_flow__main.cut.bone ok cc1a5386ebdcb410
 @ tests__programs__capability_console_control_flow__main.dropped.bone error
 23:1: error[BONE-PARSE-011]: expected an expression; found @

@@ -363,7 +363,7 @@ function atom_within(c: Checker, l: inout IrBuilder, atom: EffectAtom, depth: In
 decreases { depth }
 {
     if atom.kind == 4 { return IrEffect { name = "fails", authority = IrAuthority.none, error = type_within(c, inout l, atom.failure, depth - 1) } }
-    let authority = if atom.kind == 2 {
+    let authority = if atom.kind == 2 || atom.kind == 5 {
         match get(c.local_at, atom.parameter) {
             some(local) => IrAuthority.local(local)
             none => IrAuthority.none

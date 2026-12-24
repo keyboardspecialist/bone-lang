@@ -1,0 +1,20 @@
+module log
+
+/// A wrapper whose operation is passed as a callback.
+public capability Logger from sink: capability Console {
+    function info(text: Text) -> () effects { console.write<Self> } {
+        sink.write("[info] " + text)
+    }
+
+    function measured(text: Text) -> Int64 effects { console.write<Self> } {
+        sink.write("[measured] " + text + "\n")
+        return byte_length(text)
+    }
+}
+
+public function wrap(console: capability Console) -> capability Logger
+authority { result derives_from console }
+effects { pure }
+{
+    return Logger { sink = console }
+}

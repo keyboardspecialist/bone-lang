@@ -915,6 +915,68 @@ main.bone:20:17: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:22:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/call_unit_function/main.bone errors
 22:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/callbacks_capabilities errors
+src/ledger.bone:18:17: BONE-RESOLVE-001: duplicate declaration in module
+src/lines.bone:39:17: BONE-RESOLVE-001: duplicate declaration in module
+src/log.bone:22:17: BONE-RESOLVE-001: duplicate declaration in module
+src/main.bone:3:21: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+src/main.bone:4:33: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+src/main.bone:5:18: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+src/main.bone:37:18: BONE-RESOLVE-002: unresolved name
+src/main.bone:49:18: BONE-RESOLVE-002: unresolved name
+src/main.bone:54:5: BONE-RESOLVE-002: unresolved name
+src/main.bone:57:10: BONE-RESOLVE-001: duplicate declaration in module
+src/main.bone:58:18: BONE-RESOLVE-002: unresolved name
+src/main.bone:63:5: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/callbacks_capabilities/src errors
+ledger.bone:18:17: BONE-RESOLVE-001: duplicate declaration in module
+lines.bone:39:17: BONE-RESOLVE-001: duplicate declaration in module
+log.bone:22:17: BONE-RESOLVE-001: duplicate declaration in module
+main.bone:3:21: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+main.bone:4:33: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+main.bone:5:18: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+main.bone:37:18: BONE-RESOLVE-002: unresolved name
+main.bone:49:18: BONE-RESOLVE-002: unresolved name
+main.bone:54:5: BONE-RESOLVE-002: unresolved name
+main.bone:57:10: BONE-RESOLVE-001: duplicate declaration in module
+main.bone:58:18: BONE-RESOLVE-002: unresolved name
+main.bone:63:5: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/callbacks_capabilities/src/ledger.bone errors
+18:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/callbacks_capabilities/src/lines.bone errors
+39:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/callbacks_capabilities/src/log.bone errors
+22:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/callbacks_capabilities/src/main.bone errors
+9:5: BONE-RESOLVE-002: unresolved name
+10:5: BONE-RESOLVE-002: unresolved name
+15:5: BONE-RESOLVE-002: unresolved name
+30:5: BONE-RESOLVE-002: unresolved name
+32:5: BONE-RESOLVE-002: unresolved name
+33:5: BONE-RESOLVE-002: unresolved name
+35:5: BONE-RESOLVE-002: unresolved name
+37:18: BONE-RESOLVE-002: unresolved name
+40:5: BONE-RESOLVE-002: unresolved name
+41:17: BONE-RESOLVE-002: unresolved name
+49:18: BONE-RESOLVE-002: unresolved name
+50:5: BONE-RESOLVE-002: unresolved name
+54:5: BONE-RESOLVE-002: unresolved name
+57:10: BONE-RESOLVE-001: duplicate declaration in module
+58:18: BONE-RESOLVE-002: unresolved name
+59:5: BONE-RESOLVE-002: unresolved name
+63:5: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/callbacks_capabilities_rejected errors
+escape.bone:21:17: BONE-RESOLVE-001: duplicate declaration in module
+ownership.bone:33:1: BONE-ENTRY-002: a package may declare at most one @entry function
+ownership.bone:40:17: BONE-RESOLVE-001: duplicate declaration in module
+rows.bone:57:1: BONE-ENTRY-002: a package may declare at most one @entry function
+rows.bone:63:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/callbacks_capabilities_rejected/escape.bone errors
+21:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/callbacks_capabilities_rejected/ownership.bone errors
+40:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/callbacks_capabilities_rejected/rows.bone errors
+63:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/capability_console_control_flow errors
 main.bone:37:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/capability_console_control_flow/main.bone errors

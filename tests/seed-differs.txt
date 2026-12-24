@@ -1,2 +1,5 @@
 # Where the seed and the current compiler differ on purpose, as
 # seed_differs.py describes. scripts/update-seed.sh empties this list.
+programs callbacks_capabilities: an effect-row parameter carries effects on capabilities, a bound operation given for a borrow parameter borrows its capability, and a bound operation infers type arguments (@callbacks, @value-semantics)
+programs callbacks_capabilities_rejected: BONE-EFFECT-007 only for effects on a callback's own parameters, and BONE-EFFECT-008 for E in the type of an inout parameter (@callbacks)
+programs effects_rejected: apply(1, clock.read) passes a bound operation of a by-value parameter for an effect-row parameter, which is accepted (@callbacks)

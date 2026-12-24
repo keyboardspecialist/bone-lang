@@ -477,7 +477,7 @@ uses a stage's feature only after a seed update (`scripts/update-seed.sh`).
 | 2 | `Authority` and test parameters (3.4, question 7) | | built |
 | 3 | Data on capabilities, `with`, `Self` as a value (3.3, 4, questions 8, 9) | 1 | 5 |
 | 4 | Narrowing in the tools (5) | 3 | 5, 6 |
-| 5 | Row parameter carrying capability effects (7) | | 1 to 4 |
+| 5 | Row parameter carrying capability effects (7) | | built |
 | 6 | Lambdas capturing capabilities (7, questions 10, 11) | 5 | 4 |
 | 7 | `bone contracts --authority`, guarantees (8, 9) | 3, 4 | 6 |
 
@@ -544,13 +544,21 @@ uses a stage's feature only after a seed update (`scripts/update-seed.sh`).
    Tests: `tests/diff_cli`, `tests/contracts_cli`. Size: about 300 lines.
    Risk: low. `compiler/` gains: a weakened narrowing in its own code shows
    in review.
-5. **Row parameter carrying capability effects** (7). Specification:
-   `@callbacks`, `@rows`, `@not-part`. Code: `type_effects.bone`,
-   `type_calls.bone` (`E` inferred in the caller's terms), `type_survey.bone`,
-   `recursion.bone`, `lower.bone`. Back end: none expected. Tests: corpus
-   programs passing a bound operation, `console.write`, as a callback. Size:
-   400 to 600 lines. Risk: medium. Independent of 1 to 4. `compiler/` gains:
-   helpers that take an output operation as a callback.
+5. **Row parameter carrying capability effects** (7). Built on 2026-12-23,
+   with the text and every recommendation of section 8 of
+   [internal-authority-spec-3-5.md](internal-authority-spec-3-5.md).
+   Specification: `@rows`, `@callbacks`, `@value-semantics`, `@lambdas`,
+   `@prelude`, `@not-part`, the guarantees, the codes (`BONE-EFFECT-007`,
+   `-008`). Code: `type_effects.bone` (`call_row` infers `E` in the caller's
+   terms; `BONE-EFFECT-007` for effects on a callback's own parameters;
+   `-008` for `inout`), `ownership.bone` (a bound operation given for a
+   `borrow` parameter borrows its capability), `type_rules.bone` (a bound
+   operation infers type arguments as a function does), `lower.bone`;
+   `prelude/prelude.bone` (`map`, `filter`, `fold` and `sort_by` take their
+   callbacks `borrow`). Back end, recursion, host: none. Tests: corpus
+   programs passing host and Bone operations as callbacks, in both hosts,
+   and the rejected forms. `compiler/` gains: helpers that take an output
+   operation as a callback, after a seed update.
 6. **Lambdas capturing capabilities** (7). Specification: `@lambdas`,
    `@value-semantics` (calling a bound operation or lambda held in a local
    borrows it, question 10), `@recursion`. Code: `type_survey.bone`,

@@ -1,0 +1,25 @@
+{
+  "program": "rows.bone",
+  "runs": [
+    {
+      "name": "rows",
+      "command": "check",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "escape",
+      "command": "check",
+      "program": "escape.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "ownership",
+      "command": "check",
+      "program": "ownership.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

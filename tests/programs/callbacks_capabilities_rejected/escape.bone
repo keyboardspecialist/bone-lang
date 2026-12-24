@@ -1,0 +1,18 @@
+module escape
+
+// A callback cannot leave its call through a field or a type argument.
+
+record Holder { write: function(Text) -> () effects { pure } }
+
+function stored<effects E>(write: function(Text) -> () effects E) -> Holder effects { E } {
+    return Holder { write }
+}
+
+function listed<effects E>(write: function(Text) -> () effects E) -> () effects { E } {
+    let all = [write]
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    console.write("done\n")
+}
