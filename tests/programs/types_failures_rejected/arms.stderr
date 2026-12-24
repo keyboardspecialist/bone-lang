@@ -8,8 +8,8 @@ types_failures_rejected/arms.bone:49:49: error[BONE-FAIL-006]: the arms of a rec
 types_failures_rejected/arms.bone:65:12: error[BONE-FAIL-001]: this call can fail with MoneyError: mark it with 'try'
 types_failures_rejected/arms.bone:69:12: error[BONE-FAIL-002]: this call cannot fail, so it must not be marked with 'try'
 types_failures_rejected/arms.bone:73:12: error[BONE-FAIL-003]: this call's error propagates, but the enclosing function does not declare it: add fails<MoneyError> to its effects, or recover from it
-types_failures_rejected/arms.bone:99:12: error[BONE-FAIL-002]: this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
-types_failures_rejected/arms.bone:103:12: error[BONE-FAIL-002]: this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
-types_failures_rejected/arms.bone:107:12: error[BONE-FAIL-002]: this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
+types_failures_rejected/arms.bone:99:12: error[BONE-FAIL-002]: this update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
+types_failures_rejected/arms.bone:103:12: error[BONE-FAIL-002]: this update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
+types_failures_rejected/arms.bone:107:12: error[BONE-FAIL-002]: this update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can
 types_failures_rejected/arms.bone:111:16: error[BONE-FAIL-001]: this call can fail with LoadError: mark it with its own 'try'; the 'try' before the update covers only the update, as in 'try (try load(id)) with { ... }'
 types_failures_rejected/arms.bone:115:12: error[BONE-FAIL-003]: this call's error propagates, but the enclosing function does not declare it: add fails<BankError> to its effects, or recover from it

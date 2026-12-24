@@ -1126,33 +1126,34 @@ function effect_coercions(c: Checker, e: inout EffectState) -> () effects { pure
             _ => ([], -1)
         }
         let signature(_, _, _, row, expected_tail) = expected else { continue }
+        if expected_tail >= 0 {
+            // Only a call infers its effect-row parameter, from the values
+            // given as its arguments, and call_row has judged those.
+            if get(e.inferred, (source, at.start, at.end)) is none {
+                let lambda = actual is function_value(declaration) && c.entries[declaration].declared.lambda
+                let given = if lambda { "a lambda" } else { source_text(c, source, at) }
+                effect_error(inout e, at, "BONE-EFFECT-007",
+                    given + " is given for a type whose row is " + row_parameter(c, expected_tail)
+                    + " other than as the argument of a call, where no call infers " + row_parameter(c, expected_tail))
+            }
+            continue
+        }
         let allowed = callback_atoms(row, at)
-        // A call infers its effect-row parameter from this value, and
-        // call_row has judged its effects on capabilities.
-        let inferred = expected_tail >= 0 && get(e.inferred, (source, at.start, at.end)) is some(_)
-        var reported = false
-        if actual_tail >= 0 && expected_tail < 0 {
+        if actual_tail >= 0 {
             effect_error(inout e, at, "BONE-EFFECT-006",
                 "function value performs effects not permitted by the expected callback type")
-            reported = true
+            continue
         }
         for atom in atoms {
             if atom.kind == 2 || atom.kind == 3 {
-                if !reported && !inferred {
-                    effect_error(inout e, at, "BONE-EFFECT-007", if expected_tail >= 0 {
-                        "a function value whose effects depend on a capability is given for "
-                            + row_parameter(c, expected_tail) + " only as the argument of a call, which infers it"
-                    } else {
-                        "function value has authority-dependent effects that a closed callback type cannot represent"
-                    })
-                    reported = true
-                }
-                continue
+                effect_error(inout e, at, "BONE-EFFECT-007",
+                    "function value has authority-dependent effects that a closed callback type cannot represent")
+                break
             }
-            if !contains_atom(allowed, atom) && expected_tail < 0 && !reported {
+            if !contains_atom(allowed, atom) {
                 effect_error(inout e, at, "BONE-EFFECT-006",
                     "function value performs effects not permitted by the expected callback type")
-                reported = true
+                break
             }
         }
     }

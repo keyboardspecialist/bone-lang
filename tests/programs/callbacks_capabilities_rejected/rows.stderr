@@ -2,5 +2,8 @@ callbacks_capabilities_rejected/rows.bone:13:35: error[BONE-EFFECT-008]: an effe
 callbacks_capabilities_rejected/rows.bone:19:27: error[BONE-EFFECT-008]: an effect parameter cannot occur in a result type
 callbacks_capabilities_rejected/rows.bone:37:27: error[BONE-EFFECT-007]: log performs console.write<c> on its own parameter c, which E cannot name
 callbacks_capabilities_rejected/rows.bone:41:5: error[BONE-EFFECT-002]: call performs console.write<console>, which undeclared does not declare
-callbacks_capabilities_rejected/rows.bone:47:45: error[BONE-EFFECT-007]: a function value whose effects depend on a capability is given for E only as the argument of a call, which infers it
-callbacks_capabilities_rejected/rows.bone:54:12: error[BONE-EFFECT-007]: function value has authority-dependent effects that a closed callback type cannot represent
+callbacks_capabilities_rejected/rows.bone:47:45: error[BONE-EFFECT-007]: console.write is given for a type whose row is E other than as the argument of a call, where no call infers E
+callbacks_capabilities_rejected/rows.bone:58:45: error[BONE-EFFECT-007]: quiet is given for a type whose row is E other than as the argument of a call, where no call infers E
+callbacks_capabilities_rejected/rows.bone:64:9: error[BONE-EFFECT-007]: loud is given for a type whose row is E other than as the argument of a call, where no call infers E
+callbacks_capabilities_rejected/rows.bone:70:45: error[BONE-EFFECT-007]: a lambda is given for a type whose row is E other than as the argument of a call, where no call infers E
+callbacks_capabilities_rejected/rows.bone:77:12: error[BONE-EFFECT-007]: function value has authority-dependent effects that a closed callback type cannot represent

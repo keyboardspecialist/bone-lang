@@ -28,7 +28,7 @@
       "program": "failure.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "capability_fields_rejected/failure.bone:8:16: error[BONE-FAIL-002]: this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can\n"
+      "stderr": "capability_fields_rejected/failure.bone:8:16: error[BONE-FAIL-002]: this update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can\n"
     },
     {
       "name": "ownership",

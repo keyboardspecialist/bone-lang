@@ -6,10 +6,23 @@ public function welcome(console: borrow capability Console) -> () effects { cons
     console.write("hello\n")
 }
 
-/// Added; it holds its source.
+/// Added; it holds its source, and not itself: no operation uses Self.
 public capability Log from console: capability Console {
     function note(message: Text) -> () effects { console.write<Self> } {
         console.write("log: " + message + "\n")
+    }
+}
+
+/// Added; one operation uses Self, so it holds itself as well as its
+/// source.
+public capability Echo from console: capability Console {
+    function note(message: Text) -> () effects { console.write<Self> } {
+        console.write(message + "\n")
+    }
+
+    function twice(message: Text) -> () effects { console.write<Self> } {
+        Self.note(message)
+        Self.note(message)
     }
 }
 

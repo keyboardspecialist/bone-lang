@@ -44,37 +44,37 @@ public function module_file(path: Text) -> Text effects { pure } {
 /// with 3 when a path is not below the directory or a module cannot be
 /// written, with 2 when an option is unknown, and with 4 when the back end
 /// fails itself.
-public function build_paths(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    package_paths: borrow capability PackagePaths, out: borrow capability Directory, console: borrow capability Console,
-    errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
+public function build_paths<effects E>(source: borrow capability ReadDirectory,
+    prelude: borrow capability ReadDirectory, package_paths: borrow capability PackagePaths,
+    out: borrow capability Directory, write: borrow function(Text) -> () effects E,
+    write_error: borrow function(Text) -> () effects E, arguments: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
     package_paths.resolve<package_paths>,
     filesystem.write<out>,
-    console.write<console>,
-    error_console.write<errors>,
+    E,
 }
 {
     let some((options, paths)) = options_of(arguments) else {
-        errors.write("compiler: unknown option\n")
+        write_error("compiler: unknown option\n")
         return 2
     }
     let tests = arguments[0] == "--build-tests"
     let probed = arguments[0] == "--build-probes"
     for path in paths {
         if !valid_path(path) || (path == "" && !naming_of(options, path).rooted) {
-            errors.write("compiler: " + path + ": not a path below the directory\n")
+            write_error("compiler: " + path + ": not a path below the directory\n")
             return 3
         }
-        let some((build, lowered)) = checked_for_build(source, prelude, package_paths, console, options, path) else { continue }
+        let some((build, lowered)) = checked_for_build(source, prelude, package_paths, write, options, path) else { continue }
         let (named, sources) = renamed(lowered, build.sources, options)
         let tried = if probed { Option.some(probed_of(lowered)) } else { Option.none }
         let built = match tried {
             some(chosen) => build_probes(named, chosen)
             none => if tests { build_tests(named, sources) } else { build_module(named) }
         }
-        let status = written(out, console, errors, path, built, lowered, build, tests, tried)
+        let status = written(out, write, write_error, path, built, lowered, build, tests, tried)
         if status != 0 { return status }
     }
     return 0
@@ -84,31 +84,32 @@ effects {
 /// first of arguments, as build_paths does after `--build`, but lets the
 /// entry point take a capability the host serves to the module `bone` embeds
 /// alone (host.bone), as permission allows. Only the build of `bone` uses it.
-public function build_host_only_paths(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    package_paths: borrow capability PackagePaths, out: borrow capability Directory, console: borrow capability Console,
-    errors: borrow capability ErrorConsole, permission: borrow capability HostOnlyEntry, arguments: List<Text>) -> Int64
+public function build_host_only_paths<effects E>(source: borrow capability ReadDirectory,
+    prelude: borrow capability ReadDirectory, package_paths: borrow capability PackagePaths,
+    out: borrow capability Directory, write: borrow function(Text) -> () effects E,
+    write_error: borrow function(Text) -> () effects E, permission: borrow capability HostOnlyEntry,
+    arguments: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
     package_paths.resolve<package_paths>,
     filesystem.write<out>,
-    console.write<console>,
-    error_console.write<errors>,
+    E,
 }
 {
     let some((options, paths)) = options_of(arguments) else {
-        errors.write("compiler: unknown option\n")
+        write_error("compiler: unknown option\n")
         return 2
     }
     for path in paths {
         if !valid_path(path) || (path == "" && !naming_of(options, path).rooted) {
-            errors.write("compiler: " + path + ": not a path below the directory\n")
+            write_error("compiler: " + path + ": not a path below the directory\n")
             return 3
         }
-        let some((build, lowered)) = checked_for_build(source, prelude, package_paths, console, options, path) else { continue }
+        let some((build, lowered)) = checked_for_build(source, prelude, package_paths, write, options, path) else { continue }
         let (named, _) = renamed(lowered, build.sources, options)
         let built = build_host_only_module(named, permission)
-        let status = written(out, console, errors, path, built, lowered, build, false, Option.none)
+        let status = written(out, write, write_error, path, built, lowered, build, false, Option.none)
         if status != 0 { return status }
     }
     return 0
@@ -117,16 +118,18 @@ effects {
 /// The program at path checked and lowered for a module, with what was read
 /// to build it; none, having printed why, when there is no program to build
 /// (see build_paths).
-function checked_for_build(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    package_paths: borrow capability PackagePaths, console: borrow capability Console, options: Options,
-    path: Text) -> Option<(Build, Ir)> {
+function checked_for_build<effects E>(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    package_paths: borrow capability PackagePaths, write: borrow function(Text) -> () effects E, options: Options,
+    path: Text) -> Option<(Build, Ir)>
+effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths>, E }
+{
     return match check_program(source, prelude, package_paths, path, naming_of(options, path), true) {
         unloadable(message) => {
-            console.write(section(path, "load", [message]))
+            write(section(path, "load", [message]))
             Option.none
         }
         rejected(diagnostics) => {
-            console.write(section(path, "errors", if options.json { [json(diagnostics)] } else { human(diagnostics) }))
+            write(section(path, "errors", if options.json { [json(diagnostics)] } else { human(diagnostics) }))
             Option.none
         }
         accepted(build, ir, _, _) => {
@@ -140,23 +143,25 @@ function checked_for_build(source: borrow capability ReadDirectory, prelude: bor
 /// with its tests or the exports tried when it is a module of tests or of
 /// probes, or reports why there is none (see build_paths). The exit status
 /// to stop with, or 0 to go on.
-function written(out: borrow capability Directory, console: borrow capability Console,
-    errors: borrow capability ErrorConsole, path: Text, built: Built, lowered: Ir, build: Build, tests: Bool,
-    tried: Option<Probed>) -> Int64 {
+function written<effects E>(out: borrow capability Directory, write: borrow function(Text) -> () effects E,
+    write_error: borrow function(Text) -> () effects E, path: Text, built: Built, lowered: Ir, build: Build, tests: Bool,
+    tried: Option<Probed>) -> Int64
+effects { filesystem.write<out>, E }
+{
     match built {
         module_(bytes) => {
             try out.write_bytes(module_file(path), bytes) recover {
                 _: FileError => {
-                    errors.write("compiler: " + module_file(path) + ": cannot be written\n")
+                    write_error("compiler: " + module_file(path) + ": cannot be written\n")
                     return 3
                 }
             }
             var report = "@@ " + path + " built " + to_text(length(bytes)) + "\n"
             if tests { report += section(path, "tests", test_lines(lowered, build)) }
             if tried is some(chosen) { report += section(path, "probes", probe_lines(lowered, chosen)) }
-            console.write(report)
+            write(report)
         }
-        rejected(code, reason) => console.write(if code == "" {
+        rejected(code, reason) => write(if code == "" {
             section(path, "rejected", [reason])
         } else {
             section(path, "application", [code, reason])
@@ -166,10 +171,10 @@ function written(out: borrow capability Directory, console: borrow capability Co
             for item in found {
                 lines += [located(lowered, build, item.span.start) + ": " + item.what]
             }
-            console.write(section(path, "unsupported", lines))
+            write(section(path, "unsupported", lines))
         }
         internal(message) => {
-            errors.write("compiler: " + path + ": the back end failed: " + message + "\n")
+            write_error("compiler: " + path + ": the back end failed: " + message + "\n")
             return 4
         }
     }

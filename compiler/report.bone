@@ -261,35 +261,35 @@ public function json_string(text: Text) -> Text effects { pure } {
 /// file(s), D declaration(s)` for a package, `checked SHOWN: D
 /// declaration(s)` for a file, or `[]` with `--json`. Exits with 3 when a path
 /// is not below the directory, and with 2 when an option is unknown.
-public function check_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    package_paths: borrow capability PackagePaths, console: borrow capability Console,
-    errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
+public function check_main<effects E>(source: borrow capability ReadDirectory,
+    prelude: borrow capability ReadDirectory, package_paths: borrow capability PackagePaths,
+    write: borrow function(Text) -> () effects E, write_error: borrow function(Text) -> () effects E,
+    arguments: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
     package_paths.resolve<package_paths>,
-    console.write<console>,
-    error_console.write<errors>,
+    E,
 }
 {
     let some((options, paths)) = options_of(arguments) else {
-        errors.write("compiler: unknown option\n")
+        write_error("compiler: unknown option\n")
         return 2
     }
     for path in paths {
         let naming = naming_of(options, path)
         if !valid_path(path) || (path == "" && !naming.rooted) {
-            errors.write("compiler: " + path + ": not a path below the directory\n")
+            write_error("compiler: " + path + ": not a path below the directory\n")
             return 3
         }
         let lines = match check_program(source, prelude, package_paths, path, naming, false) {
             unloadable(message) => {
-                console.write("@@ " + path + " load 1\n" + message + "\n")
+                write("@@ " + path + " load 1\n" + message + "\n")
                 continue
             }
             rejected(diagnostics) => {
                 let lines = if options.json { [json(diagnostics)] } else { human(diagnostics) }
-                console.write(section(path, "errors", lines))
+                write(section(path, "errors", lines))
                 continue
             }
             accepted(build, _, declarations, _) => {
@@ -308,7 +308,7 @@ effects {
                 }
             }
         }
-        console.write(section(path, "checked", lines))
+        write(section(path, "checked", lines))
     }
     return 0
 }
@@ -320,44 +320,44 @@ effects {
 /// and the names, types and effect rows of its files in JSON (see
 /// inspection_json). Exits with 3 when a path is not below the directory,
 /// and with 2 when an option is unknown.
-public function inspect_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    package_paths: borrow capability PackagePaths, console: borrow capability Console,
-    errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
+public function inspect_main<effects E>(source: borrow capability ReadDirectory,
+    prelude: borrow capability ReadDirectory, package_paths: borrow capability PackagePaths,
+    write: borrow function(Text) -> () effects E, write_error: borrow function(Text) -> () effects E,
+    arguments: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
     package_paths.resolve<package_paths>,
-    console.write<console>,
-    error_console.write<errors>,
+    E,
 }
 {
     let some((options, paths)) = options_of(arguments) else {
-        errors.write("compiler: unknown option\n")
+        write_error("compiler: unknown option\n")
         return 2
     }
     for path in paths {
         let naming = naming_of(options, path)
         if !valid_path(path) || (path == "" && !naming.rooted) {
-            errors.write("compiler: " + path + ": not a path below the directory\n")
+            write_error("compiler: " + path + ": not a path below the directory\n")
             return 3
         }
         let build = match load(source, prelude, package_paths, path, naming) {
             unreadable(message) => {
-                console.write("@@ " + path + " load 1\n" + message + "\n")
+                write("@@ " + path + " load 1\n" + message + "\n")
                 continue
             }
             rejected(reads, diagnostics) => {
-                console.write(section(path, "errors", [json(reported_reads(reads, diagnostics, naming.shown))]))
+                write(section(path, "errors", [json(reported_reads(reads, diagnostics, naming.shown))]))
                 continue
             }
             built(found) => found
         }
         let resolved = resolve(build)
         if length(resolved.diagnostics) != 0 {
-            console.write(section(path, "errors", [json(reported_sources(build, resolved.diagnostics))]))
+            write(section(path, "errors", [json(reported_sources(build, resolved.diagnostics))]))
             continue
         }
-        console.write(match inspect_build(build, resolved) {
+        write(match inspect_build(build, resolved) {
             rejected(diagnostics, boundaries) => section(path, "errors",
                 [json(reported_sources(build, diagnostics) + reported_boundaries(boundaries))])
             accepted(inspection) => section(path, "checked", [inspection_json(build, resolved, inspection, naming.shown)])
@@ -394,34 +394,34 @@ public function escaped_field(text: Text) -> Text effects { pure } {
 /// or, for the last, `error K NAME` and the K lines of the errors that stop
 /// the formatter. Exits with 3 when a path is not below the directory, and
 /// with 2 when an option is unknown.
-public function format_main(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
-    package_paths: borrow capability PackagePaths, console: borrow capability Console,
-    errors: borrow capability ErrorConsole, arguments: List<Text>) -> Int64
+public function format_main<effects E>(source: borrow capability ReadDirectory,
+    prelude: borrow capability ReadDirectory, package_paths: borrow capability PackagePaths,
+    write: borrow function(Text) -> () effects E, write_error: borrow function(Text) -> () effects E,
+    arguments: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
     package_paths.resolve<package_paths>,
-    console.write<console>,
-    error_console.write<errors>,
+    E,
 }
 {
     let some((options, paths)) = options_of(arguments) else {
-        errors.write("compiler: unknown option\n")
+        write_error("compiler: unknown option\n")
         return 2
     }
     for path in paths {
         let naming = naming_of(options, path)
         if !valid_path(path) || (path == "" && !naming.rooted) {
-            errors.write("compiler: " + path + ": not a path below the directory\n")
+            write_error("compiler: " + path + ": not a path below the directory\n")
             return 3
         }
         let build = match load(source, prelude, package_paths, path, naming) {
             unreadable(message) => {
-                console.write("@@ " + path + " load 1\n" + message + "\n")
+                write("@@ " + path + " load 1\n" + message + "\n")
                 continue
             }
             rejected(reads, diagnostics) => {
-                console.write(section(path, "errors", human(reported_reads(reads, diagnostics, naming.shown))))
+                write(section(path, "errors", human(reported_reads(reads, diagnostics, naming.shown))))
                 continue
             }
             built(found) => found
@@ -451,8 +451,8 @@ effects {
                     + file.text + text]
             }
         }
-        console.write("@@ " + path + " formatted " + to_text(length(entries)) + "\n")
-        for entry in entries { console.write(entry) }
+        write("@@ " + path + " formatted " + to_text(length(entries)) + "\n")
+        for entry in entries { write(entry) }
     }
     return 0
 }

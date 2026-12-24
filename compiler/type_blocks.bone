@@ -1343,7 +1343,7 @@ function settle_site(c: inout Checker, site: Site) -> () effects { pure } {
         let tried_at = Span { start = try_start, end = try_start + byte_length("try") }
         if update {
             report(inout c, tried_at, "BONE-FAIL-002",
-                "this record update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can")
+                "this update cannot fail, so it must not be marked with 'try': only an update of a refined type that names an error with 'fails' can")
             return
         }
         // A callback with an open effect row fails with whatever the row

@@ -1624,7 +1624,7 @@ function increment(x: Int64) -> Int64 effects { pure } {
 test "apply passes the argument" apply(increment, 2) == 3
 ```)
 
-The row parameter can carry every effect: `panic`, `diverge`, `fails<E>` and effects on capabilities. A call through a callback with an open row is written without `try` (Chapter 7). A call infers `E` in the caller's terms: for each function value it passes for a parameter whose type's row is `E`, the effects a direct call of that value would perform in the caller. So `each(lines, console.write)` infers `console.write<console>`, which the caller's row must contain (`BONE-EFFECT-002`), and `each(lines, files.read)` where `files` is a `ReadOnlyFiles` restricted from a parameter `source` infers `filesystem.read<source>` (@mutation). Inside the callee `E` names no capability: the callee performs `E` when it calls the callback and knows nothing more about it. A function value whose effects are on its own parameters, such as a function given for `function(borrow capability Console, Text) -> () effects E`, has effects the caller cannot name, and is `BONE-EFFECT-007`. So is a function value whose effects depend on a capability given for a type whose row is `E` other than as the argument of a call, such as a local of that type in the callee, where no call infers `E`.
+The row parameter can carry every effect: `panic`, `diverge`, `fails<E>` and effects on capabilities. A call through a callback with an open row is written without `try` (Chapter 7). A call infers `E` in the caller's terms: for each function value it passes for a parameter whose type's row is `E`, the effects a direct call of that value would perform in the caller. So `each(lines, console.write)` infers `console.write<console>`, which the caller's row must contain (`BONE-EFFECT-002`), and `each(lines, files.read)` where `files` is a `ReadOnlyFiles` restricted from a parameter `source` infers `filesystem.read<source>` (@mutation). Inside the callee `E` names no capability: the callee performs `E` when it calls the callback and knows nothing more about it. A function value whose effects are on its own parameters, such as a function given for `function(borrow capability Console, Text) -> () effects E`, has effects the caller cannot name, and is `BONE-EFFECT-007`. So is any function, bound operation or lambda given for a type whose row is `E` other than as the argument of a call, whatever its effects, `panic`, `diverge` and `fails<E>` among them, such as one assigned to a local of that type in the callee, since no call infers `E` there; a value whose type's row is already `E`, such as the callee's callback or a copy of it, is not given for it. Decided by the owner on 2026-12-24.
 
 - *Inside the callee* a value whose type's row is `E` is a function value (@value-semantics): it may be copied and called any number of times. It cannot leave the call: `E` occurs in no result type, no type argument and no field, and not in the type of an `inout` parameter (`BONE-EFFECT-008`), whose value is written back to the caller.
 - *In the caller* a bound operation is passed as any value is: for a by-value parameter it moves its capability, and for a `borrow` parameter it borrows it for the call (@value-semantics), so a callback that the callee only calls is declared `borrow`, and the caller keeps its capability.
@@ -2535,6 +2535,7 @@ A declaration _lies in_ a module place when its module is that module, or, for `
 - a local, however bound: by `let` or `var`, by a pattern of `let`, `for`, `match`, `recover` or `is`, including the parts of a pattern written `_`;
 - an expression in its body, its contracts or its clauses: the result of a call, a field read, a capability literal, an argument passed onward (`f(g())` holds what `g` returns), the receiver of an operation call;
 - for a capability, its source: `capability W from s: capability C { … }` holds `C` at its `from` clause.
+- for a capability, `Self` in its operations (@capabilities) where an expression uses it: reading a field of it, calling its operation, passing it or updating it with `with` holds the capability. `Self` is in scope in every operation with a body but is not a parameter, so an operation that does not use it does not hold the capability for it. Decided by the owner on 2026-12-24.
 
 `C` _occurs in_ a type when the type is `capability C`, a bound operation of a `C`, or a record, enum or tuple type with a field or payload in which `C` occurs. Type arguments are data (@generics), so a generic type hides nothing, and a function type holds nothing, since its callers supply what it takes. Records, enums, distinct and refined types, traits and interfaces hold nothing themselves: the declarations that handle their values do.
 
@@ -4300,7 +4301,7 @@ Failure as an effect has its own family of codes:
   ([Code], [Meaning]),
   (
     ([`BONE-FAIL-001`], [A call that can fail is not marked with `try`.]),
-    ([`BONE-FAIL-002`], [`try` on a call or record update that cannot fail.]),
+    ([`BONE-FAIL-002`], [`try` on a call or update that cannot fail.]),
     ([`BONE-FAIL-003`], [An error propagates out of a function that does not declare it.]),
     ([`BONE-FAIL-004`], [`fail`, or the error of a `fails` guard, with a type the function does not declare.]),
     ([`BONE-FAIL-005`], [`recover` arms are not exhaustive for an error type they mention.]),
@@ -4585,7 +4586,7 @@ Every code a command reports is listed here once, with the phase that reports it
     ([`BONE-MATCH-003`], [names; types], [Alternatives of a pattern that bind different names (names) or one name with different types (types).]),
     ([`BONE-MATCH-004`], [types], [A pattern that can fail to match where only an irrefutable one is allowed.]),
     ([`BONE-FAIL-001`], [types], [A call that can fail not marked with `try` (@failure).]),
-    ([`BONE-FAIL-002`], [types], [`try` on a call or record update that cannot fail.]),
+    ([`BONE-FAIL-002`], [types], [`try` on a call or update that cannot fail.]),
     ([`BONE-FAIL-003`], [types], [An error that propagates out of a function that does not declare it.]),
     ([`BONE-FAIL-004`], [types], [`fail`, or the error of a `fails` guard, with a type the function does not declare.]),
     ([`BONE-FAIL-005`], [types], [`recover` arms not exhaustive for an error type they mention.]),
@@ -4610,7 +4611,7 @@ Every code a command reports is listed here once, with the phase that reports it
     ([`BONE-EFFECT-004`], [effects], [Expressions nested deeper than the compiler's limit of 256.]),
     ([`BONE-EFFECT-005`], [effects], [A public function, a capability operation, or a trait or implementation method without an `effects` clause (@rows).]),
     ([`BONE-EFFECT-006`], [effects], [A function value whose row is not contained in the row its expected type allows (@callbacks).]),
-    ([`BONE-EFFECT-007`], [effects], [A function value given for a function type with a closed row whose effects depend on a capability; for an effect-row parameter, a function value with effects on its own parameters, or one whose effects depend on a capability given other than as a call's argument (@callbacks).]),
+    ([`BONE-EFFECT-007`], [effects], [A function value given for a function type with a closed row whose effects depend on a capability; for an effect-row parameter, a function value with effects on its own parameters, or any function value given other than as a call's argument (@callbacks).]),
     ([`BONE-EFFECT-008`], [effects], [A misused effect-row parameter: in a result type or the type of an `inout` parameter, not in its function's row, given an authority, not determined or inferable from a parameter of function type; a callee's row that is still unknown and not in the caller's declared row (@callbacks).]),
     ([`BONE-EFFECT-009`], [effects], [An implementation method with an effect its trait's method does not declare; a trait method whose effects depend on its parameters or `Self`.]),
     ([`BONE-EFFECT-010`], [types; effects], [An effect whose authority is missing or is not a capability parameter, such as a path to a declaration.]),

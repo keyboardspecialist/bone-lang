@@ -382,7 +382,8 @@ expect_report(fields fields.txt "${FIXTURE_DIR}/fields/old" "${FIXTURE_DIR}/fiel
 
 # An added and a removed declaration list all the capabilities they hold, in
 # the new version and in the old one, under the header line; one that holds
-# none has no such line. --no-source keeps the line, as it keeps every facet.
+# none has no such line. A capability holds itself only where an operation
+# uses Self. --no-source keeps the line, as it keeps every facet.
 expect_report(holding holding.txt "${FIXTURE_DIR}/holding/old" "${FIXTURE_DIR}/holding/new" --no-behavior)
 run_bone(holding_no_source diff --no-behavior --no-source "${FIXTURE_DIR}/holding/old" "${FIXTURE_DIR}/holding/new")
 if(NOT holding_no_source_result EQUAL 0
