@@ -375,9 +375,8 @@
 @corpus tests__programs__callbacks_capabilities_rejected__ownership.cut.bone error
 25:30: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @corpus tests__programs__callbacks_capabilities_rejected__ownership.dropped.bone ok b1dc4edfc413e1ec
-@corpus tests__programs__callbacks_capabilities_rejected__rows.cut.bone error
-40:81: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@corpus tests__programs__callbacks_capabilities_rejected__rows.dropped.bone ok 182b2ff5543ac836
+@corpus tests__programs__callbacks_capabilities_rejected__rows.cut.bone ok 1995c813947b04eb
+@corpus tests__programs__callbacks_capabilities_rejected__rows.dropped.bone ok 301b388b43ec2969
 @ tests__programs__capability_console_control_flow__main.cut.bone ok cc1a5386ebdcb410
 @ tests__programs__capability_console_control_flow__main.dropped.bone error
 23:1: error[BONE-PARSE-011]: expected an expression; found @
@@ -3211,9 +3210,10 @@
 @ tests__programs__recursion_lambda_nodes_rejected__escaped.cut.bone ok 3bca4c75fe5d1cd0
 @ tests__programs__recursion_lambda_nodes_rejected__escaped.dropped.bone error
 10:5: error[BONE-PARSE-003]: expected a declaration; found return
-@ tests__programs__recursion_lambda_nodes_rejected__open_row_lambda.cut.bone error
-13:13: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ tests__programs__recursion_lambda_nodes_rejected__open_row_lambda.dropped.bone ok 0d70f4599b524a6c
+@corpus tests__programs__recursion_lambda_nodes_rejected__open_row_lambda.cut.bone error
+14:52: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__recursion_lambda_nodes_rejected__open_row_lambda.dropped.bone error
+13:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
 @ tests__programs__recursion_lambda_nodes_rejected__self_call.cut.bone error
 12:23: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__recursion_lambda_nodes_rejected__self_call.dropped.bone error

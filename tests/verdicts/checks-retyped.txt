@@ -6809,11 +6809,11 @@ main.bone:21:57: BONE-TYPE-014: variant payload has the wrong type
 21:28: BONE-TYPE-014: variant payload has the wrong type
 21:42: BONE-TYPE-014: variant payload has the wrong type
 21:57: BONE-TYPE-014: variant payload has the wrong type
-@ tests/programs/recursion_lambda_nodes_rejected errors
+@corpus tests/programs/recursion_lambda_nodes_rejected errors
 bound_interface.bone:29:1: BONE-ENTRY-002: a package may declare at most one @entry function
 bound_value.bone:21:1: BONE-ENTRY-002: a package may declare at most one @entry function
 escaped.bone:14:1: BONE-ENTRY-002: a package may declare at most one @entry function
-open_row_lambda.bone:16:1: BONE-ENTRY-002: a package may declare at most one @entry function
+open_row_lambda.bone:18:1: BONE-ENTRY-002: a package may declare at most one @entry function
 self_call.bone:15:1: BONE-ENTRY-002: a package may declare at most one @entry function
 wrapper_value.bone:22:1: BONE-ENTRY-002: a package may declare at most one @entry function
 @ tests/programs/recursion_lambda_nodes_rejected/bound_callback.bone errors
@@ -6831,10 +6831,10 @@ wrapper_value.bone:22:1: BONE-ENTRY-002: a package may declare at most one @entr
 11:25: BONE-TYPE-013: record field value has the wrong type
 11:67: BONE-TYPE-005: function argument type does not match parameter type
 16:24: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/recursion_lambda_nodes_rejected/open_row_lambda.bone errors
-8:41: BONE-TYPE-005: function argument type does not match parameter type
-9:14: BONE-TYPE-005: function argument type does not match parameter type
-18:14: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/recursion_lambda_nodes_rejected/open_row_lambda.bone errors
+7:17: BONE-TYPE-005: function argument type does not match parameter type
+7:52: BONE-TYPE-005: function argument type does not match parameter type
+20:14: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/recursion_lambda_nodes_rejected/self_call.bone errors
 11:25: BONE-TYPE-013: record field value has the wrong type
 11:72: BONE-TYPE-005: function argument type does not match parameter type

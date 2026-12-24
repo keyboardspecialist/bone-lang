@@ -48,6 +48,29 @@ effects { E }
     g("x")
 }
 
+function quiet(line: Text) -> () effects { pure } {}
+
+function loud(line: Text) -> () effects { panic } { panic line }
+
+// No call infers E for a value given other than as an argument, whatever
+// its effects.
+function pure_local<effects E>(write: function(Text) -> () effects E) -> () effects { E } {
+    let g: function(Text) -> () effects E = quiet
+    g("x")
+}
+
+function panic_local<effects E>(write: function(Text) -> () effects E) -> () effects { E } {
+    var g = write
+    g = loud
+    g("x")
+}
+
+function lambda_local<effects E>(write: function(Text) -> () effects E) -> () effects { E } {
+    let copy = write
+    let g: function(Text) -> () effects E = function(line: Text) -> () { copy(line) }
+    g("x")
+}
+
 function closed(write: function(Text) -> () effects { pure }) -> () effects { pure } { write("x") }
 
 function closed_row(console: capability Console) -> () effects { pure } {

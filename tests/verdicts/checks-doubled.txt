@@ -969,14 +969,14 @@ main.bone:63:5: BONE-RESOLVE-002: unresolved name
 escape.bone:21:17: BONE-RESOLVE-001: duplicate declaration in module
 ownership.bone:33:1: BONE-ENTRY-002: a package may declare at most one @entry function
 ownership.bone:40:17: BONE-RESOLVE-001: duplicate declaration in module
-rows.bone:57:1: BONE-ENTRY-002: a package may declare at most one @entry function
-rows.bone:63:17: BONE-RESOLVE-001: duplicate declaration in module
+rows.bone:80:1: BONE-ENTRY-002: a package may declare at most one @entry function
+rows.bone:86:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/callbacks_capabilities_rejected/escape.bone errors
 21:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/callbacks_capabilities_rejected/ownership.bone errors
 40:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/callbacks_capabilities_rejected/rows.bone errors
-63:17: BONE-RESOLVE-001: duplicate declaration in module
+86:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/capability_console_control_flow errors
 main.bone:37:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/capability_console_control_flow/main.bone errors
@@ -4791,7 +4791,7 @@ main.bone:58:17: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:27:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/recursion_helper_wide/main.bone errors
 27:17: BONE-RESOLVE-001: duplicate declaration in module
-@ tests/programs/recursion_lambda_nodes_rejected errors
+@corpus tests/programs/recursion_lambda_nodes_rejected errors
 bound_callback.bone:26:17: BONE-RESOLVE-001: duplicate declaration in module
 bound_interface.bone:29:1: BONE-ENTRY-002: a package may declare at most one @entry function
 bound_interface.bone:35:17: BONE-RESOLVE-001: duplicate declaration in module
@@ -4799,8 +4799,8 @@ bound_value.bone:21:1: BONE-ENTRY-002: a package may declare at most one @entry 
 bound_value.bone:27:17: BONE-RESOLVE-001: duplicate declaration in module
 escaped.bone:14:1: BONE-ENTRY-002: a package may declare at most one @entry function
 escaped.bone:20:17: BONE-RESOLVE-001: duplicate declaration in module
-open_row_lambda.bone:16:1: BONE-ENTRY-002: a package may declare at most one @entry function
-open_row_lambda.bone:22:17: BONE-RESOLVE-001: duplicate declaration in module
+open_row_lambda.bone:18:1: BONE-ENTRY-002: a package may declare at most one @entry function
+open_row_lambda.bone:24:17: BONE-RESOLVE-001: duplicate declaration in module
 self_call.bone:15:1: BONE-ENTRY-002: a package may declare at most one @entry function
 self_call.bone:21:17: BONE-RESOLVE-001: duplicate declaration in module
 wrapper_value.bone:22:1: BONE-ENTRY-002: a package may declare at most one @entry function
@@ -4813,8 +4813,8 @@ wrapper_value.bone:30:17: BONE-RESOLVE-001: duplicate declaration in module
 27:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/recursion_lambda_nodes_rejected/escaped.bone errors
 20:17: BONE-RESOLVE-001: duplicate declaration in module
-@ tests/programs/recursion_lambda_nodes_rejected/open_row_lambda.bone errors
-22:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/recursion_lambda_nodes_rejected/open_row_lambda.bone errors
+24:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/recursion_lambda_nodes_rejected/self_call.bone errors
 21:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/recursion_lambda_nodes_rejected/wrapper_value.bone errors

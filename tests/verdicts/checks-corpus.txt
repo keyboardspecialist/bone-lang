@@ -703,7 +703,7 @@ src/ui.bone:22:18: BONE-BOUNDARY-001: function ui::matched holds capability vaul
 54:5: BONE-RESOLVE-002: unresolved name
 @corpus tests/programs/callbacks_capabilities_rejected errors
 ownership.bone:33:1: BONE-ENTRY-002: a package may declare at most one @entry function
-rows.bone:57:1: BONE-ENTRY-002: a package may declare at most one @entry function
+rows.bone:80:1: BONE-ENTRY-002: a package may declare at most one @entry function
 @corpus tests/programs/callbacks_capabilities_rejected/escape.bone errors
 8:21: BONE-TYPE-013: record field value has the wrong type
 12:15: BONE-TYPE-032: a type argument must be data, but function(Text) -> () effects E is or holds a capability or a function
@@ -717,8 +717,11 @@ rows.bone:57:1: BONE-ENTRY-002: a package may declare at most one @entry functio
 19:27: BONE-EFFECT-008: an effect parameter cannot occur in a result type
 37:27: BONE-EFFECT-007: log performs console.write<c> on its own parameter c, which E cannot name
 41:5: BONE-EFFECT-002: call performs console.write<console>, which undeclared does not declare
-47:45: BONE-EFFECT-007: a function value whose effects depend on a capability is given for E only as the argument of a call, which infers it
-54:12: BONE-EFFECT-007: function value has authority-dependent effects that a closed callback type cannot represent
+47:45: BONE-EFFECT-007: console.write is given for a type whose row is E other than as the argument of a call, where no call infers E
+58:45: BONE-EFFECT-007: quiet is given for a type whose row is E other than as the argument of a call, where no call infers E
+64:9: BONE-EFFECT-007: loud is given for a type whose row is E other than as the argument of a call, where no call infers E
+70:45: BONE-EFFECT-007: a lambda is given for a type whose row is E other than as the argument of a call, where no call infers E
+77:12: BONE-EFFECT-007: function value has authority-dependent effects that a closed callback type cannot represent
 @ tests/programs/capability_console_control_flow ok
 @ tests/programs/capability_console_control_flow/main.bone ok
 @ tests/programs/capability_depth_limit ok
@@ -3655,11 +3658,11 @@ uncalled_methods.bone:61:1: BONE-ENTRY-002: a package may declare at most one @e
 @ tests/programs/recursion_helper_part/main.bone ok
 @ tests/programs/recursion_helper_wide ok
 @ tests/programs/recursion_helper_wide/main.bone ok
-@ tests/programs/recursion_lambda_nodes_rejected errors
+@corpus tests/programs/recursion_lambda_nodes_rejected errors
 bound_interface.bone:29:1: BONE-ENTRY-002: a package may declare at most one @entry function
 bound_value.bone:21:1: BONE-ENTRY-002: a package may declare at most one @entry function
 escaped.bone:14:1: BONE-ENTRY-002: a package may declare at most one @entry function
-open_row_lambda.bone:16:1: BONE-ENTRY-002: a package may declare at most one @entry function
+open_row_lambda.bone:18:1: BONE-ENTRY-002: a package may declare at most one @entry function
 self_call.bone:15:1: BONE-ENTRY-002: a package may declare at most one @entry function
 wrapper_value.bone:22:1: BONE-ENTRY-002: a package may declare at most one @entry function
 @ tests/programs/recursion_lambda_nodes_rejected/bound_callback.bone errors

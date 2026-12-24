@@ -4,8 +4,10 @@ module programs.recursion_lambda_nodes_rejected.open_row_lambda
 /// callback, whose call has no edge: `g` gets an edge to the lambda where
 /// it creates it, and the lambda calls `g`.
 function g<effects E>(n: Int64, cb: function(Int64) -> Int64 effects { E }) -> Int64 effects { E } {
-    var h: function(Int64) -> Int64 effects { E } = cb
-    h = function(x: Int64) -> Int64 { g(x, cb) }
+    return call(n, function(x: Int64) -> Int64 { g(x, cb) })
+}
+
+function call<effects E>(n: Int64, h: function(Int64) -> Int64 effects { E }) -> Int64 effects { E } {
     return h(n)
 }
 
