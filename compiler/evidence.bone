@@ -7,7 +7,7 @@ use ir.{ClauseKind, Ir}
 use load.Build
 use probe_inputs.{function_literals, material_of}
 use probe_values.Shape
-use probes.{TestCalls, definition_of, not_run, recording_of}
+use probes.{TestCalls, definition_of, limited, not_run, probe_limits, recording_of, test_limits}
 use trials.{Tally, Trial, Version, cut, probes_module, shown, test_calls, tried}
 use wasm.Probed
 
@@ -52,9 +52,10 @@ effects { probe_modules.load<probe_modules>, probe_modules.call<probe_modules>, 
     var run: Map<Int64, ()> = [:]
     for callable in functions + makers { run[callable] = () }
     let probed = Probed { functions = keys(run), predicated = keys(predicated), tests, recorded }
-    let module_ = try probe_modules.load(try probes_module(ir, build, probed))
+    let tested = limited(try probe_modules.load(try probes_module(ir, build, probed)), test_limits())
     let version = Version { ir, build }
-    let made = try test_calls(module_, tests)
+    let made = try test_calls(tested, tests)
+    let module_ = tested.narrow(probe_limits())
     evidence.recording = unfinished_recordings(length(made.unfinished))
     let (material, _) = material_of(ir, functions, made)
     for place in places {

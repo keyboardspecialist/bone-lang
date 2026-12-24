@@ -1,7 +1,7 @@
 module probes
 
 use declarations.{Index, Indexed}
-use host.{CallLimits, Called, Ending, Phase}
+use host.{CallLimits, Called, Ending, Phase, ProbeModule, Refused}
 use ir.{CallableKind, DefinitionKind, Ir, IrDefinition, IrType}
 use load.Build
 use wasm.calls_kept
@@ -129,6 +129,58 @@ public function probe_limits() -> CallLimits effects { pure } {
 /// takes steps of them.
 public function test_limits() -> CallLimits effects { pure } {
     return CallLimits { steps = 160000000, other_steps = 16000000, call_depth = 10000, memory = 268435456 }
+}
+
+/// Whether each of asked's limits is at most most's.
+public function within(asked: CallLimits, most: CallLimits) -> Bool effects { pure } {
+    return asked.steps <= most.steps && asked.other_steps <= most.other_steps && asked.call_depth <= most.call_depth
+        && asked.memory <= most.memory
+}
+
+/// The limits of each of given at least, and of test_limits: what a module
+/// that runs its tests and then calls with each of given may need.
+public function widest(given: List<CallLimits>) -> CallLimits effects { pure } {
+    var most = test_limits()
+    for limits in given {
+        most = CallLimits {
+            steps = max(most.steps, limits.steps),
+            other_steps = max(most.other_steps, limits.other_steps),
+            call_depth = max(most.call_depth, limits.call_depth),
+            memory = max(most.memory, limits.memory),
+        }
+    }
+    return most
+}
+
+/// A module of probes whose calls take at most limits.
+public capability LimitedModule from module_: capability ProbeModule {
+    limits: CallLimits,
+
+    /// Calls the export name with input under asked, as ProbeModule.call does.
+    function call(name: Text, input: Text, asked: CallLimits) -> Called
+    effects { probe_modules.call<Self>, fails<Refused> }
+    requires { within(asked, limits) }
+    {
+        return try module_.call(name, input, asked)
+    }
+
+    /// The same module, whose calls take at most to.
+    function narrow(to: CallLimits) -> capability LimitedModule
+    authority { result derives_from Self }
+    effects { pure }
+    requires { within(to, limits) }
+    {
+        return Self with { limits = to }
+    }
+}
+
+/// module_, whose calls take at most limits.
+public function limited(module_: capability ProbeModule, limits: CallLimits) -> capability LimitedModule
+authority { result derives_from module_ }
+effects { pure }
+requires { limits.call_depth <= 10000 }
+{
+    return LimitedModule { module_, limits }
 }
 
 /// A runtime error a call stopped with.

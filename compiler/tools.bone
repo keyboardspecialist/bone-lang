@@ -9,7 +9,8 @@ use ir.{DefinitionKind, Ir}
 use load.{Build, Naming}
 use patch.{Asked, apply}
 use merge.{merge_file, merge_packages}
-use probes.{Stop, Verdict, definition_of, not_run, predicate_type, probe_limits, recording_of, verdict_of}
+use probes.{Stop, Verdict, definition_of, limited, not_run, predicate_type, probe_limits, recording_of, test_limits, verdict_of,
+    widest}
 use report.{check_program, human}
 use trials.{Version, probes_module, test_calls}
 use typecheck.BoundaryFacts
@@ -308,8 +309,11 @@ effects {
     var functions: Map<Int64, ()> = [:]
     var predicated: Map<Int64, ()> = [:]
     var recording = false
+    var asked: List<CallLimits> = []
     for at in 0 .. length(calls) / 2 {
         if calls[2 * at] == "--limits" {
+            let some(limits) = limits_of(calls[2 * at + 1]) else { return err("bone: --limits takes four numbers\n") + exit(2) }
+            asked += [limits]
             exports += [("", "")]
             continue
         }
@@ -342,10 +346,11 @@ effects {
     let contents = try probes_module(ir, build, probed) recover {
         Refused { reason } => { return err("bone: " + reason + "\n") + exit(1) }
     }
-    let module_ = try probe_modules.load(contents) recover {
+    let loaded = try probe_modules.load(contents) recover {
         Refused { reason } => { return err("bone: a module of probes cannot be loaded: " + reason + "\n") + exit(1) }
     }
-    let made = try test_calls(module_, tests) recover {
+    let module_ = limited(loaded, widest(asked))
+    let made = try test_calls(module_.narrow(test_limits()), tests) recover {
         Refused { reason } => { return err("bone: a test cannot be run: " + reason + "\n") + exit(1) }
     }
     var report = ""
@@ -353,12 +358,8 @@ effects {
     for at in 0 .. length(exports) {
         let (name, reason) = exports[at]
         if calls[2 * at] == "--limits" {
-            var given: List<Int64> = []
-            for number in split(calls[2 * at + 1], ", ") {
-                if to_int(number) is some(value) { given += [value] }
-            }
-            if length(given) != 4 { return err("bone: --limits takes four numbers\n") + exit(2) }
-            limits = CallLimits { steps = given[0], other_steps = given[1], call_depth = given[2], memory = given[3] }
+            let some(given) = limits_of(calls[2 * at + 1]) else { unreachable }
+            limits = given
             continue
         }
         if calls[2 * at] == "--recorded" {
@@ -386,6 +387,16 @@ effects {
         } + "\n"
     }
     return out(report) + exit(0)
+}
+
+/// The limits `--limits` gives, four numbers separated by `, `, or none.
+function limits_of(text: Text) -> Option<CallLimits> effects { pure } {
+    var given: List<Int64> = []
+    for number in split(text, ", ") {
+        if to_int(number) is some(value) { given += [value] }
+    }
+    if length(given) != 4 { return Option.none }
+    return Option.some(CallLimits { steps = given[0], other_steps = given[1], call_depth = given[2], memory = given[3] })
 }
 
 function phase_text(phase: Phase) -> Text effects { pure } {

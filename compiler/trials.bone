@@ -1,12 +1,12 @@
 module trials
 
-use host.{Phase, ProbeModule, Refused}
+use host.{Phase, Refused}
 use ir.{CallableKind, Ir}
 use load.Build
 use probe_inputs.{Generator, Literals, Material, combination, combinations, few, generated_input, generator, parameters_of,
     part_type, smallest_variant}
 use probe_values.{Parameters, Shape, Value, part_at, read_arguments, with_part, write_arguments}
-use probes.{Stop, TestCalls, Verdict, add_calls, probe_limits, test_limits, verdict_of}
+use probes.{LimitedModule, Stop, TestCalls, Verdict, add_calls, probe_limits, test_limits, verdict_of, within}
 use syntax.Span
 use wasm.{Probed, build_probes}
 use wasm_build.located
@@ -31,8 +31,9 @@ public function probes_module(ir: Ir, build: Build, probed: Probed) -> Bytes eff
 /// the calls they made. Fails when a test cannot be run or the module is wrong.
 /// Tests may use more memory than other calls, and a module that once had more
 /// is made anew to have less, so tests are best run before anything else.
-public function test_calls(module_: borrow capability ProbeModule, tests: List<Int64>) -> TestCalls
+public function test_calls(module_: borrow capability LimitedModule, tests: List<Int64>) -> TestCalls
 effects { probe_modules.call<module_>, fails<Refused> }
+requires { within(test_limits(), module_.limits) }
 {
     var found = TestCalls { calls = [:], unfinished = [] }
     for test_ in tests {
@@ -258,7 +259,7 @@ function shows_same(t: Trial, known: Example, other: Example) -> Bool effects { 
 // Running.
 
 /// Calls a function on an input. Fails when no program can do what it did.
-function run(module_: borrow capability ProbeModule, callable: Int64, input: Text, loose: Bool, steps: inout Int64) -> Verdict
+function run(module_: borrow capability LimitedModule, callable: Int64, input: Text, loose: Bool, steps: inout Int64) -> Verdict
 effects { probe_modules.call<module_>, fails<Refused> }
 {
     let called = try module_.call("probe:" + to_text(callable), input, probe_limits())
@@ -273,7 +274,7 @@ effects { probe_modules.call<module_>, fails<Refused> }
 
 /// Gives an input to the first version and, when there is something to tell by
 /// it, to the other.
-function run_both(module_: borrow capability ProbeModule, other: borrow capability ProbeModule, t: Trial, input: Text, steps: inout Int64) -> (Verdict, Option<Verdict>)
+function run_both(module_: borrow capability LimitedModule, other: borrow capability LimitedModule, t: Trial, input: Text, steps: inout Int64) -> (Verdict, Option<Verdict>)
 effects { probe_modules.call<module_>, probe_modules.call<other>, fails<Refused> }
 {
     let first = try run(module_, t.callable, input, false, inout steps)
@@ -300,7 +301,7 @@ record Inputs {
 /// The next input, or none after the last or when the module could not be called
 /// (Generator.refusal). It cannot fail: what a call that can fail takes
 /// `inout` is copied when it changes.
-function next_input(module_: borrow capability ProbeModule, m: Material, inputs: inout Inputs, known: inout Map<Text, ()>,
+function next_input(module_: borrow capability LimitedModule, m: Material, inputs: inout Inputs, known: inout Map<Text, ()>,
     g: inout Generator) -> Option<Input>
 effects { probe_modules.call<module_> }
 {
@@ -333,9 +334,10 @@ effects { probe_modules.call<module_> }
 /// Tries a function on the calls the tests make to it, then on generated
 /// inputs, all for the first version, and shrinks the example. The second value
 /// says why there was no input to count.
-public function tried(module_: borrow capability ProbeModule, other: borrow capability ProbeModule, t: Trial, m: Material, local: Literals,
+public function tried(module_: borrow capability LimitedModule, other: borrow capability LimitedModule, t: Trial, m: Material, local: Literals,
     identity: Text, seed: Text, calls: Map<Text, ()>) -> (Tally, Text)
 effects { probe_modules.call<module_>, probe_modules.call<other>, fails<Refused> }
+requires { within(probe_limits(), module_.limits) && within(probe_limits(), other.limits) }
 {
     let parameters = parameters_of(t.version.ir, m.shapes, t.callable)
     var tally = no_tally()
@@ -436,7 +438,7 @@ record Shrinking {
 
 function most_shrinking() -> Int64 effects { pure } { return 500 }
 
-function shrunk(module_: borrow capability ProbeModule, other: borrow capability ProbeModule, t: Trial, m: Material, parameters: Parameters,
+function shrunk(module_: borrow capability LimitedModule, other: borrow capability LimitedModule, t: Trial, m: Material, parameters: Parameters,
     g: Generator, example: Example) -> Example
 effects { probe_modules.call<module_>, probe_modules.call<other>, fails<Refused> }
 {
@@ -466,7 +468,7 @@ function part_of(s: Shrinking, path: List<Int64>) -> Value effects { pure } {
 
 /// Keeps the input with another value at the path when it shows the same.
 /// Whether it was kept.
-function shrink_to(module_: borrow capability ProbeModule, other: borrow capability ProbeModule, m: Material, s: inout Shrinking, path: List<Int64>, value: Value) -> Bool
+function shrink_to(module_: borrow capability LimitedModule, other: borrow capability LimitedModule, m: Material, s: inout Shrinking, path: List<Int64>, value: Value) -> Bool
 effects { probe_modules.call<module_>, probe_modules.call<other> }
 {
     if finished_shrinking(s) { return false }
@@ -491,7 +493,7 @@ effects { probe_modules.call<module_>, probe_modules.call<other> }
 }
 
 /// Makes the value at the path, and then the values in it, smaller.
-function shrink_part(module_: borrow capability ProbeModule, other: borrow capability ProbeModule, m: Material, s: inout Shrinking, path: List<Int64>, ty: Int64) -> ()
+function shrink_part(module_: borrow capability LimitedModule, other: borrow capability LimitedModule, m: Material, s: inout Shrinking, path: List<Int64>, ty: Int64) -> ()
 effects { probe_modules.call<module_>, probe_modules.call<other> }
 decreases { 1000 - length(path) }
 {
@@ -547,7 +549,7 @@ function part_count(value: Value) -> Int64 effects { pure } {
 }
 
 /// Moves an integer toward 0.
-function shrink_integer(module_: borrow capability ProbeModule, other: borrow capability ProbeModule, m: Material, s: inout Shrinking, path: List<Int64>, number: Int64) -> ()
+function shrink_integer(module_: borrow capability LimitedModule, other: borrow capability LimitedModule, m: Material, s: inout Shrinking, path: List<Int64>, number: Int64) -> ()
 effects { probe_modules.call<module_>, probe_modules.call<other> }
 {
     if number == 0 || shrink_to(module_, other, m, inout s, path, Value.integer(0)) { return }
@@ -564,7 +566,7 @@ effects { probe_modules.call<module_>, probe_modules.call<other> }
 
 /// Leaves out ever smaller runs of the characters, bytes, items or entries of
 /// a value, first all of them.
-function shrink_length(module_: borrow capability ProbeModule, other: borrow capability ProbeModule, m: Material, s: inout Shrinking, path: List<Int64>, count: Int64) -> ()
+function shrink_length(module_: borrow capability LimitedModule, other: borrow capability LimitedModule, m: Material, s: inout Shrinking, path: List<Int64>, count: Int64) -> ()
 effects { probe_modules.call<module_>, probe_modules.call<other> }
 {
     var left = count
@@ -602,7 +604,7 @@ function items_without(values: List<Value>, from: Int64, count: Int64) -> List<V
 }
 
 /// Tries the variants with fewer fields.
-function shrink_variant(module_: borrow capability ProbeModule, other: borrow capability ProbeModule, m: Material, s: inout Shrinking, path: List<Int64>, ty: Int64, index: Int64) -> ()
+function shrink_variant(module_: borrow capability LimitedModule, other: borrow capability LimitedModule, m: Material, s: inout Shrinking, path: List<Int64>, ty: Int64, index: Int64) -> ()
 effects { probe_modules.call<module_>, probe_modules.call<other> }
 {
     let enum_(_, _, fields) = m.shapes.list[ty] else { unreachable }
