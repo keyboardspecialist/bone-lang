@@ -524,6 +524,13 @@ function loaned_argument(c: Checker, mode: Mode, value: Expr) -> Bool effects { 
     return mode == Mode.exclusive || (mode == Mode.shared && borrowed_place(c, value))
 }
 
+/// Whether an argument is a bound operation given for a `borrow` parameter
+/// whose capability is a place: the call borrows the capability, as it would
+/// the capability given `borrow` (@value-semantics).
+function lent_operation(c: Checker, mode: Mode, value: Expr) -> Bool effects { pure } {
+    return mode == Mode.shared && !borrowed_place(c, value) && bound_operation(c, value) && borrowed_receiver(c, value)
+}
+
 /// Whether a receiver taken by `borrow` is a place the call takes.
 function borrowed_receiver(c: Checker, callee: Expr) -> Bool effects { pure } {
     return match callee {
@@ -554,6 +561,7 @@ function own_call(c: Checker, o: inout Own, expression: Expr) -> () effects { pu
     for position in shape.order {
         let value = arguments[position].value
         if loaned_argument(c, shape.modes[position], value) { begin_loan(c, inout o, value, shape.modes[position]) }
+        if lent_operation(c, shape.modes[position], value) { loan_receiver(c, inout o, value, Mode.shared) }
     }
     if direct && !loaned_operation { own_receiver(c, inout o, callee) }
     if !direct && (shape.kind == 1 || shape.kind == 2) { own_expression(c, inout o, callee) }
@@ -561,7 +569,9 @@ function own_call(c: Checker, o: inout Own, expression: Expr) -> () effects { pu
     for position in shape.order {
         if !o.reachable { break }
         let value = arguments[position].value
-        if !loaned_argument(c, shape.modes[position], value) { own_expression(c, inout o, value) }
+        if !loaned_argument(c, shape.modes[position], value) && !lent_operation(c, shape.modes[position], value) {
+            own_expression(c, inout o, value)
+        }
     }
     o.call_loans = enclosing
     o.loans = slice(o.loans, 0, loan_base)

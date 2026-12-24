@@ -1,0 +1,16 @@
+module ledger
+
+/// A logical permission: its operation is pure, and holding it is what
+/// asking takes.
+public capability Ledger from root: capability Authority {
+    function allows(cents: Int64) -> Bool effects { pure } {
+        return cents <= 500
+    }
+}
+
+public function open(root: borrow capability Authority) -> capability Ledger
+authority { result derives_from root }
+effects { pure }
+{
+    return Ledger { root = root.share() }
+}

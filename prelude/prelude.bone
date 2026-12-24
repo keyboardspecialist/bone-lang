@@ -533,7 +533,7 @@ ensures { length(result) == end - start }
 }
 
 /// The list of transform applied to each element of list, in order.
-public function map<T, U, effects E>(list: List<T>, transform: function(T) -> U effects E)
+public function map<T, U, effects E>(list: List<T>, transform: borrow function(T) -> U effects E)
     -> List<U>
 effects { E }
 ensures { length(result) == length(list) }
@@ -546,7 +546,7 @@ ensures { length(result) == length(list) }
 }
 
 /// The elements of list for which keep holds, in order.
-public function filter<T, effects E>(list: List<T>, keep: function(T) -> Bool effects E)
+public function filter<T, effects E>(list: List<T>, keep: borrow function(T) -> Bool effects E)
     -> List<T>
 effects { E }
 ensures { length(result) <= length(list) }
@@ -563,7 +563,7 @@ ensures { length(result) <= length(list) }
 /// initial combined with each element of list in turn, from the first:
 /// fold([a, b], initial, combine) is combine(combine(initial, a), b).
 public function fold<T, A, effects E>(list: List<T>, initial: A,
-    combine: function(A, T) -> A effects E) -> A
+    combine: borrow function(A, T) -> A effects E) -> A
 effects { E }
 {
     var combined = initial
@@ -577,7 +577,7 @@ effects { E }
 /// argument comes before its second. Stable: elements for which neither comes
 /// before the other keep their order. A bottom-up merge sort: O(n log n)
 /// calls of before, in an order fixed by the elements' positions alone.
-public function sort_by<T, effects E>(list: List<T>, before: function(T, T) -> Bool effects E)
+public function sort_by<T, effects E>(list: List<T>, before: borrow function(T, T) -> Bool effects E)
     -> List<T>
 effects { E }
 ensures { length(result) == length(list) }

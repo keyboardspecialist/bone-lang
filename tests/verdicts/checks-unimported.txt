@@ -412,6 +412,24 @@ app.bone:5:13: BONE-RESOLVE-002: unresolved name
 11:23: BONE-RESOLVE-002: unresolved name
 16:37: BONE-RESOLVE-002: unresolved name
 21:18: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/callbacks_capabilities errors
+src/main.bone:36:18: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/callbacks_capabilities/src errors
+main.bone:36:18: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/callbacks_capabilities/src/main.bone errors
+8:5: BONE-RESOLVE-002: unresolved name
+9:5: BONE-RESOLVE-002: unresolved name
+14:5: BONE-RESOLVE-002: unresolved name
+29:5: BONE-RESOLVE-002: unresolved name
+31:5: BONE-RESOLVE-002: unresolved name
+32:5: BONE-RESOLVE-002: unresolved name
+34:5: BONE-RESOLVE-002: unresolved name
+36:18: BONE-RESOLVE-002: unresolved name
+39:5: BONE-RESOLVE-002: unresolved name
+40:17: BONE-RESOLVE-002: unresolved name
+48:18: BONE-RESOLVE-002: unresolved name
+49:5: BONE-RESOLVE-002: unresolved name
+53:5: BONE-RESOLVE-002: unresolved name
 @ tests/programs/cli_package errors
 main.bone:5:12: BONE-RESOLVE-002: unresolved name
 @ tests/programs/cli_package/main.bone errors

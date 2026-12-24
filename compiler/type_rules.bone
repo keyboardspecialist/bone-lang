@@ -727,6 +727,27 @@ effects { pure }
                         return false
                     }
                 }
+                operation(capability_id, index) => {
+                    // A bound operation infers as the function it is taken as.
+                    let operation = members_of(c, capability_id)[index]
+                    let source = c.entries[capability_id].declared.source
+                    if length(operation.parameters) != length(parameters) {
+                        conflict = true
+                        return false
+                    }
+                    for position in 0 .. length(parameters) {
+                        if operation.parameters[position].mode != modes[position] {
+                            conflict = true
+                            return false
+                        }
+                        let given_type = written_in(inout c, source, operation.parameters[position].written)
+                        if !infer_argument(inout c, parameters[position], given_type, owner, inout arguments, inout conflict) {
+                            return false
+                        }
+                    }
+                    let given_result = written_in(inout c, source, operation.result)
+                    if !infer_argument(inout c, result, given_result, owner, inout arguments, inout conflict) { return false }
+                }
                 _ => ()
             }
         }

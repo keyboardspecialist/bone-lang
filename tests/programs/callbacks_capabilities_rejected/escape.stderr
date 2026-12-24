@@ -1,0 +1,2 @@
+callbacks_capabilities_rejected/escape.bone:8:21: error[BONE-TYPE-013]: record field value has the wrong type
+callbacks_capabilities_rejected/escape.bone:12:15: error[BONE-TYPE-032]: a type argument must be data, but function(Text) -> () effects E is or holds a capability or a function

@@ -1,0 +1,37 @@
+module ownership
+
+function each<effects E>(lines: List<Text>, write: borrow function(Text) -> () effects E) -> ()
+effects { E }
+{
+    for line in lines {
+        write(line)
+    }
+}
+
+function spend<effects E>(write: function(Text) -> () effects E) -> () effects { E } { write("x") }
+
+// A by-value parameter takes the capability with the operation.
+function moved(console: capability Console) -> () effects { console.write<console> } {
+    spend(console.write)
+    console.write("again")
+}
+
+function from_borrow(console: borrow capability Console) -> () effects { console.write<console> } {
+    spend(console.write)
+}
+
+// Only an operation written as the argument is lent.
+function taken(console: borrow capability Console) -> () effects { console.write<console> } {
+    let write = console.write
+    each(["a"], write)
+}
+
+function from_inout(console: inout capability Console) -> () effects { console.write<console> } {
+    spend(console.write)
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    each(["lent"], console.write)
+    console.write("kept\n")
+}

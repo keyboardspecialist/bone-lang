@@ -1,0 +1,37 @@
+module lines
+
+/// Writes each line through write, which the caller lends.
+public function each<effects E>(lines: List<Text>, write: borrow function(Text) -> () effects E) -> ()
+effects { E }
+{
+    for line in lines {
+        write(line + "\n")
+    }
+}
+
+/// Calls each twice through its own open callback, and once through a copy.
+public function framed<effects E>(lines: List<Text>, write: borrow function(Text) -> () effects E) -> ()
+effects { E }
+{
+    let copy = write
+    copy("[\n")
+    each(lines, write)
+    each(map(lines, function(line: Text) -> Text { "  " + line }), function(line: Text) -> () { write(line) })
+    copy("]\n")
+}
+
+/// The first element for which keep holds, for any element type.
+public function first<T, effects E>(values: List<T>, keep: borrow function(T) -> Bool effects E) -> Option<T>
+effects { E }
+{
+    for value in values {
+        if keep(value) { return Option.some(value) }
+    }
+    return Option.none
+}
+
+/// Writes a line through a callback it takes by value, which spends what
+/// the caller gives.
+public function once<effects E>(line: Text, write: function(Text) -> () effects E) -> () effects { E } {
+    write(line + "\n")
+}

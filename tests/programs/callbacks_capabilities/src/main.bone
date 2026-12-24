@@ -1,0 +1,55 @@
+module main
+
+use ledger.{Ledger, open}
+use lines.{each, first, framed, once}
+use log.{Logger, wrap}
+
+/// Borrows console, and passes its operation twice.
+function report(console: borrow capability Console, lines: List<Text>) -> () effects { console.write<console> } {
+    each(lines, console.write)
+    each(lines, console.write)
+}
+
+/// A private function: its row, inferred, names the capability.
+function inferred(errors: borrow capability ErrorConsole) -> () {
+    each(["to errors"], errors.write)
+}
+
+function cents(value: Int64) -> Text effects { pure } { to_text(value) }
+
+function shout(line: Text) -> Text effects { pure } { line + "!" }
+
+function approved(ledger: borrow capability Ledger, amounts: List<Int64>) -> List<Int64> effects { pure } {
+    return filter(amounts, ledger.allows)
+}
+
+@entry
+public function main(console: capability Console, errors: capability ErrorConsole, root: capability Authority) -> ()
+effects { console.write<console>, error_console.write<errors> }
+{
+    each(["one", "two"], console.write)
+    report(console, ["borrowed"])
+    framed(["nested"], console.write)
+    each(map(["mapped"], shout), console.write)
+    let total = fold(["four", "three"], 0, function(sum: Int64, line: Text) -> Int64 { sum + byte_length(line) })
+    each(["total " + to_text(total)], console.write)
+    inferred(errors)
+    let ledger = open(root)
+    let kept = approved(ledger, [100, 900, 500])
+    let more = filter([501, 20], ledger.allows)
+    each(map(kept + more, cents), console.write)
+    let found = first([700, 300], ledger.allows)
+    if found is some(value) { console.write("first " + to_text(value) + "\n") }
+    finish(console)
+}
+
+/// Takes console by value: the wrapper's operations go through each, map and
+/// sort_by, and once spends the wrapper.
+function finish(console: capability Console) -> () effects { console.write<console> } {
+    let logger = wrap(console)
+    each(["wrapped"], logger.info)
+    let sizes = map(["ab", "abc"], logger.measured)
+    let sorted = sort_by(sizes, function(a: Int64, b: Int64) -> Bool { a > b })
+    logger.info(join(map(sorted, cents), ", ") + "\n")
+    once("spent", logger.info)
+}

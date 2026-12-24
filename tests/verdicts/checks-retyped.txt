@@ -1076,6 +1076,52 @@ main.bone:10:12: BONE-TYPE-005: function argument type does not match parameter 
 @ tests/programs/call_unit_function/main.bone errors
 9:26: BONE-TYPE-005: function argument type does not match parameter type
 10:12: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/callbacks_capabilities errors
+src/ledger.bone:7:16: BONE-TYPE-002: invalid operand types for binary operator
+src/log.bone:11:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+src/main.bone:18:56: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+src/main.bone:23:28: BONE-TYPE-005: function argument type does not match parameter type
+src/main.bone:23:28: BONE-TYPE-017: generic argument inference produced conflicting exact types
+src/main.bone:39:34: BONE-TYPE-005: function argument type does not match parameter type
+src/main.bone:39:34: BONE-TYPE-017: generic argument inference produced conflicting exact types
+src/main.bone:40:10: BONE-TYPE-018: generic call has an uninferred type argument
+src/main.bone:40:27: BONE-TYPE-017: generic argument inference produced conflicting exact types
+src/main.bone:41:35: BONE-TYPE-005: function argument type does not match parameter type
+src/main.bone:41:35: BONE-TYPE-017: generic argument inference produced conflicting exact types
+src/main.bone:52:33: BONE-TYPE-005: function argument type does not match parameter type
+src/main.bone:52:33: BONE-TYPE-017: generic argument inference produced conflicting exact types
+@corpus tests/programs/callbacks_capabilities/src errors
+ledger.bone:7:16: BONE-TYPE-002: invalid operand types for binary operator
+log.bone:11:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+main.bone:18:56: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+main.bone:23:28: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:23:28: BONE-TYPE-017: generic argument inference produced conflicting exact types
+main.bone:39:34: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:39:34: BONE-TYPE-017: generic argument inference produced conflicting exact types
+main.bone:40:10: BONE-TYPE-018: generic call has an uninferred type argument
+main.bone:40:27: BONE-TYPE-017: generic argument inference produced conflicting exact types
+main.bone:41:35: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:41:35: BONE-TYPE-017: generic argument inference produced conflicting exact types
+main.bone:52:33: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:52:33: BONE-TYPE-017: generic argument inference produced conflicting exact types
+@corpus tests/programs/callbacks_capabilities/src/ledger.bone errors
+7:16: BONE-TYPE-002: invalid operand types for binary operator
+@corpus tests/programs/callbacks_capabilities/src/log.bone errors
+11:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+@corpus tests/programs/callbacks_capabilities/src/main.bone errors
+9:5: BONE-RESOLVE-002: unresolved name
+10:5: BONE-RESOLVE-002: unresolved name
+15:5: BONE-RESOLVE-002: unresolved name
+30:5: BONE-RESOLVE-002: unresolved name
+32:5: BONE-RESOLVE-002: unresolved name
+33:5: BONE-RESOLVE-002: unresolved name
+35:5: BONE-RESOLVE-002: unresolved name
+37:18: BONE-RESOLVE-002: unresolved name
+40:5: BONE-RESOLVE-002: unresolved name
+41:17: BONE-RESOLVE-002: unresolved name
+49:18: BONE-RESOLVE-002: unresolved name
+50:5: BONE-RESOLVE-002: unresolved name
+54:5: BONE-RESOLVE-002: unresolved name
 @ tests/programs/capability_console_control_flow errors
 main.bone:4:8: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:5:8: BONE-TYPE-002: invalid operand types for binary operator
