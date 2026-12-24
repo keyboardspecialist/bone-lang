@@ -1452,7 +1452,8 @@ void bone_wasm_cli_compile_path(BoneWasmCliMode mode, const char *path, bool jso
         strcat(module_name, ".wasm");
     }
     /* The compiler's entry: main(source, prelude, out, console, errors,
-       package_paths, probe_modules, paths) (compiler/embedded/main.bone). */
+       package_paths, probe_modules, root, paths) (compiler/embedded/main.bone);
+       root, an Authority, needs no grant, since the module implements share. */
     const char *const prelude_path[] = {"prelude.bone"};
     const uint8_t *const prelude_bytes[] = {(const uint8_t *)bone_prelude_source};
     const size_t prelude_length[] = {bone_prelude_source_length};

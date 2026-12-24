@@ -3,10 +3,10 @@ module wasm_build
 use host.PackagePaths
 use ir.{DefinitionKind, Ir, IrFile}
 use load.{Build, Source, normalized, prelude_path}
-use main.line_and_column
+use main.{HostOnlyEntry, line_and_column}
 use probes.{names_function, not_run, predicate_type, recording_of}
 use report.{Options, check_program, escaped_field, human, json, naming_of, options_of, section}
-use wasm.{Probed, build_module, build_probes, build_tests}
+use wasm.{Built, Probed, build_host_only_module, build_module, build_probes, build_tests}
 
 /// The file of the module built from path: path with each `/` made `_`,
 /// then `.wasm`.
@@ -21,10 +21,8 @@ public function module_file(path: Text) -> Text effects { pure } {
 /// of arguments, as `bone build` does, or its module of tests after
 /// `--build-tests`, as `bone test` does, or a module of probes of every
 /// function, refined type and test of it after `--build-probes`, and writes
-/// the module to out (see module_file). `--build-embedded` builds as `--build` does, but lets the
-/// entry point take any capability; only the build of `bone` uses it, for the
-/// module `bone` embeds. The options options_of reads come right after the
-/// mode.
+/// the module to out (see module_file). The options options_of reads come
+/// right after the mode.
 /// The module names each file of the program by its path below source,
 /// with `--prefix=P` by P followed by that path, as `bone build` did when
 /// the directory it granted as source was not the working directory (P
@@ -63,59 +61,116 @@ effects {
         return 2
     }
     let tests = arguments[0] == "--build-tests"
+    let probed = arguments[0] == "--build-probes"
     for path in paths {
-        let naming = naming_of(options, path)
-        if !valid_path(path) || (path == "" && !naming.rooted) {
+        if !valid_path(path) || (path == "" && !naming_of(options, path).rooted) {
             errors.write("compiler: " + path + ": not a path below the directory\n")
             return 3
         }
-        let (build, lowered) = match check_program(source, prelude, package_paths, path, naming, true) {
-            unloadable(message) => {
-                console.write(section(path, "load", [message]))
-                continue
-            }
-            rejected(diagnostics) => {
-                console.write(section(path, "errors", if options.json { [json(diagnostics)] } else { human(diagnostics) }))
-                continue
-            }
-            accepted(build, ir, _, _) => {
-                let some(built) = ir else { unreachable }
-                (build, built)
-            }
-        }
+        let some((build, lowered)) = checked_for_build(source, prelude, package_paths, console, options, path) else { continue }
         let (named, sources) = renamed(lowered, build.sources, options)
-        let probed = arguments[0] == "--build-probes"
-        let tried = if probed { probed_of(lowered) } else { Probed { functions = [], predicated = [], tests = [], recorded = [] } }
-        let built = if tests { build_tests(named, sources) } else if probed { build_probes(named, tried) } else { build_module(named, arguments[0] == "--build-embedded") }
-        match built {
-            module_(bytes) => {
-                try out.write_bytes(module_file(path), bytes) recover {
-                    _: FileError => {
-                        errors.write("compiler: " + module_file(path) + ": cannot be written\n")
-                        return 3
-                    }
+        let tried = if probed { Option.some(probed_of(lowered)) } else { Option.none }
+        let built = match tried {
+            some(chosen) => build_probes(named, chosen)
+            none => if tests { build_tests(named, sources) } else { build_module(named) }
+        }
+        let status = written(out, console, errors, path, built, lowered, build, tests, tried)
+        if status != 0 { return status }
+    }
+    return 0
+}
+
+/// Builds each package directory or file named after `--build-embedded`, the
+/// first of arguments, as build_paths does after `--build`, but lets the
+/// entry point take a capability the host serves to the module `bone` embeds
+/// alone (host.bone), as permission allows. Only the build of `bone` uses it.
+public function build_host_only_paths(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    package_paths: borrow capability PackagePaths, out: borrow capability Directory, console: borrow capability Console,
+    errors: borrow capability ErrorConsole, permission: borrow capability HostOnlyEntry, arguments: List<Text>) -> Int64
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    package_paths.resolve<package_paths>,
+    filesystem.write<out>,
+    console.write<console>,
+    error_console.write<errors>,
+}
+{
+    let some((options, paths)) = options_of(arguments) else {
+        errors.write("compiler: unknown option\n")
+        return 2
+    }
+    for path in paths {
+        if !valid_path(path) || (path == "" && !naming_of(options, path).rooted) {
+            errors.write("compiler: " + path + ": not a path below the directory\n")
+            return 3
+        }
+        let some((build, lowered)) = checked_for_build(source, prelude, package_paths, console, options, path) else { continue }
+        let (named, _) = renamed(lowered, build.sources, options)
+        let built = build_host_only_module(named, permission)
+        let status = written(out, console, errors, path, built, lowered, build, false, Option.none)
+        if status != 0 { return status }
+    }
+    return 0
+}
+
+/// The program at path checked and lowered for a module, with what was read
+/// to build it; none, having printed why, when there is no program to build
+/// (see build_paths).
+function checked_for_build(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
+    package_paths: borrow capability PackagePaths, console: borrow capability Console, options: Options,
+    path: Text) -> Option<(Build, Ir)> {
+    return match check_program(source, prelude, package_paths, path, naming_of(options, path), true) {
+        unloadable(message) => {
+            console.write(section(path, "load", [message]))
+            Option.none
+        }
+        rejected(diagnostics) => {
+            console.write(section(path, "errors", if options.json { [json(diagnostics)] } else { human(diagnostics) }))
+            Option.none
+        }
+        accepted(build, ir, _, _) => {
+            let some(built) = ir else { unreachable }
+            Option.some((build, built))
+        }
+    }
+}
+
+/// Writes the module built for the program at path to out and reports it,
+/// with its tests or the exports tried when it is a module of tests or of
+/// probes, or reports why there is none (see build_paths). The exit status
+/// to stop with, or 0 to go on.
+function written(out: borrow capability Directory, console: borrow capability Console,
+    errors: borrow capability ErrorConsole, path: Text, built: Built, lowered: Ir, build: Build, tests: Bool,
+    tried: Option<Probed>) -> Int64 {
+    match built {
+        module_(bytes) => {
+            try out.write_bytes(module_file(path), bytes) recover {
+                _: FileError => {
+                    errors.write("compiler: " + module_file(path) + ": cannot be written\n")
+                    return 3
                 }
-                var report = "@@ " + path + " built " + to_text(length(bytes)) + "\n"
-                if tests { report += section(path, "tests", test_lines(lowered, build)) }
-                if probed { report += section(path, "probes", probe_lines(lowered, tried)) }
-                console.write(report)
             }
-            rejected(code, reason) => console.write(if code == "" {
-                section(path, "rejected", [reason])
-            } else {
-                section(path, "application", [code, reason])
-            })
-            unsupported(found) => {
-                var lines: List<Text> = []
-                for item in found {
-                    lines += [located(lowered, build, item.span.start) + ": " + item.what]
-                }
-                console.write(section(path, "unsupported", lines))
+            var report = "@@ " + path + " built " + to_text(length(bytes)) + "\n"
+            if tests { report += section(path, "tests", test_lines(lowered, build)) }
+            if tried is some(chosen) { report += section(path, "probes", probe_lines(lowered, chosen)) }
+            console.write(report)
+        }
+        rejected(code, reason) => console.write(if code == "" {
+            section(path, "rejected", [reason])
+        } else {
+            section(path, "application", [code, reason])
+        })
+        unsupported(found) => {
+            var lines: List<Text> = []
+            for item in found {
+                lines += [located(lowered, build, item.span.start) + ": " + item.what]
             }
-            internal(message) => {
-                errors.write("compiler: " + path + ": the back end failed: " + message + "\n")
-                return 4
-            }
+            console.write(section(path, "unsupported", lines))
+        }
+        internal(message) => {
+            errors.write("compiler: " + path + ": the back end failed: " + message + "\n")
+            return 4
         }
     }
     return 0

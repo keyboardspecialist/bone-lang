@@ -6,7 +6,7 @@ use lexer.{Diagnostic, in_source_order}
 use load.normalized
 use report.{check_main, format_main, inspect_main}
 use tools.tool_main
-use wasm_build.build_paths
+use wasm_build.{build_host_only_paths, build_paths}
 
 /// The line and column of a byte offset, both from 1: a line ends at `\n`,
 /// `\r\n` or `\r`, and a column counts bytes.
@@ -49,11 +49,12 @@ public function describe(source: Bytes, diagnostic: Diagnostic) -> Text effects 
 /// format_main). With `--show`, `--contracts`, `--diff`, `--patch`, `--merge`
 /// or `--merge-file` first, it runs that contract tool (see tools.bone), and
 /// with `--probe` functions on given inputs. package_paths resolves the paths
-/// of packages when source is `/` (see load.bone), and probe_modules runs the
-/// modules of probes.
+/// of packages when source is `/` (see load.bone), probe_modules runs the
+/// modules of probes, and root mints the HostOnlyEntry of `--build-embedded`.
 public function run(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     out: borrow capability Directory, console: borrow capability Console, errors: borrow capability ErrorConsole,
-    package_paths: borrow capability PackagePaths, probe_modules: borrow capability ProbeModules, paths: List<Text>) -> Int64
+    package_paths: borrow capability PackagePaths, probe_modules: borrow capability ProbeModules,
+    root: borrow capability Authority, paths: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
@@ -73,7 +74,11 @@ effects {
         return tool_main(source, prelude, package_paths, probe_modules, console, errors, paths)
     }
     if length(paths) > 0 && paths[0] == "--format" { return format_main(source, prelude, package_paths, console, errors, paths) }
-    if length(paths) > 0 && paths[0] is "--build" | "--build-tests" | "--build-probes" | "--build-embedded" { return build_paths(source, prelude, package_paths, out, console, errors, paths) }
+    if length(paths) > 0 && paths[0] is "--build" | "--build-tests" | "--build-probes" { return build_paths(source, prelude, package_paths, out, console, errors, paths) }
+    if length(paths) > 0 && paths[0] == "--build-embedded" {
+        let permission = HostOnlyEntry { root = root.share() }
+        return build_host_only_paths(source, prelude, package_paths, out, console, errors, permission, paths)
+    }
     for path in paths {
         if !valid_path(path) || path == "" {
             errors.write("compiler: " + path + ": not a path to a file below the directory\n")
@@ -100,6 +105,11 @@ effects {
     return 0
 }
 
+/// The permission to build a module whose entry point takes a capability the
+/// host serves to the module `bone` embeds alone (host.bone): run mints it for
+/// `--build-embedded` only.
+public capability HostOnlyEntry from root: capability Authority {}
+
 /// Resolves a path as text alone, without the operating system: the compiler
 /// run as a program.
 capability WrittenPaths: PackagePaths {
@@ -121,7 +131,7 @@ capability NoProbeModules: ProbeModules {
 /// embeds has an entry point of its own (compiler/embedded/).
 @entry
 public function main(source: capability ReadDirectory, prelude: capability ReadDirectory, out: capability Directory,
-    console: capability Console, errors: capability ErrorConsole, paths: List<Text>) -> Int64
+    console: capability Console, errors: capability ErrorConsole, root: capability Authority, paths: List<Text>) -> Int64
 effects {
     filesystem.read<source>,
     filesystem.read<prelude>,
@@ -130,5 +140,5 @@ effects {
     error_console.write<errors>,
 }
 {
-    return run(source, prelude, out, console, errors, WrittenPaths {}, NoProbeModules {}, paths)
+    return run(source, prelude, out, console, errors, WrittenPaths {}, NoProbeModules {}, root, paths)
 }
