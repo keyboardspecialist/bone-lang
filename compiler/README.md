@@ -91,7 +91,8 @@ them in memory:
   (`wasm_emit_tests.bone`).
 - `--build-embedded`: `--build` for the module `bone` embeds, whose entry
   point takes a capability no other program is given. Only the build of
-  `bone` uses it.
+  `bone` uses it; `run` mints the `HostOnlyEntry` that lets `wasm_emit.bone`
+  build such a module from its `Authority`, and the manifest confines both.
 - `--build-probes`: the module of probes of every function and refined type
   that can be tried ([docs/wasm-backend.md](../docs/wasm-backend.md), Modules
   of probes), for `tests/probes/probes.py`, which looks at the module.

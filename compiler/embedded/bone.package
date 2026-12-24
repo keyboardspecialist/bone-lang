@@ -1,1 +1,2 @@
 dependency compiler = ".."
+confine Authority to main, compiler.main
