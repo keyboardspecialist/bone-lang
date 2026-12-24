@@ -343,7 +343,7 @@ function assignment_effect(c: inout Checker, statement: Statement) -> (Ty, Bool)
     }
     var through_capability = capability_field_in(c, target)
     if root is some((id, _)) {
-        if through_capability < 0 { through_capability = data_field_local(c, id) }
+        if through_capability < 0 && !valid_target { through_capability = data_field_local(c, id) }
     }
     if through_capability >= 0 {
         valid_target = false
