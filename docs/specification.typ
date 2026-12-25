@@ -4013,6 +4013,7 @@ These are neither designed nor planned for now. Each line says what the item is 
     ([Record invariants], [A predicate over a record's fields, checked at construction, like a refined type. `.value` and refined `fails` exist; waits on a design for construction and field assignment.]),
     ([Effect aliases], [One name for a group of effects. Waits on signatures becoming long in real programs.]),
     ([Package capability policy], [Allowing or denying effects per dependency. Boundaries confine capabilities to modules and directories, dependencies included (@boundaries); waits on programs that depend on code their authors do not control.]),
+    ([Wrappers of several sources], [A capability built from several capabilities, for code that needs them together, such as a loader that resolves and reads. Waits on a program the host's narrowing does not serve.]),
     ([Static proof], [Proving contracts for all executions instead of checking them in each. Waits on the contract surface settling; no prover is planned.]),
     ([Structured concurrency], [Concurrent child tasks with a bounded lifetime, and suspension as an effect. Waits on a WebAssembly host that needs asynchrony.]),
     ([Dependency-qualified identities], [Declaration identities that span forks and vendored copies. A dependency's identities are qualified by its directory relative to the root (@identity); waits on a package registry.]),
