@@ -1,0 +1,50 @@
+module programs.lambda_capabilities_rejected.rows
+
+// A function value that carries authority is given only for a type whose
+// row is an effect-row parameter, or as a result that says what it derives
+// from, whatever its row.
+
+capability Approver {
+    function allows(amount: Int64) -> Bool effects { pure } { return amount < 100 }
+}
+
+record Gate { check: function(Int64) -> Bool effects { pure } }
+
+function closed(check: function(Int64) -> Bool effects { pure }) -> Bool effects { pure } {
+    return check(5)
+}
+
+/// A pure lambda that captures a permission, for a closed row.
+function given(approver: capability Approver) -> Bool effects { pure } {
+    return closed(function(amount: Int64) -> Bool { approver.allows(amount) })
+}
+
+/// A bound operation in a record field: it would be copied with the record.
+function stored(approver: capability Approver) -> Gate effects { pure } {
+    return Gate { check = approver.allows }
+}
+
+/// A lambda in a record field.
+function stored_lambda(approver: capability Approver) -> Gate effects { pure } {
+    return Gate { check = function(amount: Int64) -> Bool { approver.allows(amount) } }
+}
+
+/// A local's declared type.
+function declared(approver: capability Approver) -> Bool effects { pure } {
+    let check: function(Int64) -> Bool effects { pure } = function(amount: Int64) -> Bool { approver.allows(amount) }
+    return check(1)
+}
+
+/// A lambda's own result.
+function nested(approver: capability Approver) -> Bool effects { pure } {
+    let make = function() -> function(Int64) -> Bool effects { pure } { approver.allows }
+    let made = function() -> function(Int64) -> Bool effects { pure } {
+        return approver.allows
+    }
+    return true
+}
+
+@entry
+public function main() -> () effects { pure } {
+    return ()
+}

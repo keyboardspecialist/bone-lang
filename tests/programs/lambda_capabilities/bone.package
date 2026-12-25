@@ -1,0 +1,3 @@
+confine Console to main, report
+confine ErrorConsole to main, log
+confine approval::Approver to main, approval

@@ -1,0 +1,8 @@
+lambda_capabilities_rejected/types.bone:12:26: error[BONE-TYPE-042]: a lambda cannot take a capability or a value that holds one, but this parameter has type Approver
+lambda_capabilities_rejected/types.bone:17:30: error[BONE-TYPE-042]: a lambda cannot return a capability or a value that holds one, but its result type is Approver
+lambda_capabilities_rejected/types.bone:23:5: error[BONE-AUTHORITY-001]: the returned function value carries authority from approver, which no authority clause names
+lambda_capabilities_rejected/types.bone:31:5: error[BONE-AUTHORITY-001]: the returned function value carries authority from second, which the authority clause does not name
+lambda_capabilities_rejected/types.bone:39:5: error[BONE-AUTHORITY-001]: the returned function value does not derive from the parameter its authority clause names, or its sources are not known
+lambda_capabilities_rejected/types.bone:43:124: error[BONE-EFFECT-010]: the row of a function type names no capability, but this one names console
+lambda_capabilities_rejected/types.bone:62:22: error[BONE-TYPE-015]: a function value that derives from a capability is made from one whose sources are known
+lambda_capabilities_rejected/types.bone:67:101: error[BONE-EFFECT-010]: the row of a function type names no capability, but this one names console

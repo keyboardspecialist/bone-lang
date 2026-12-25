@@ -2864,6 +2864,90 @@ main.bone:140:17: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:40:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/lambda_basic/main.bone errors
 40:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/lambda_capabilities errors
+src/approval.bone:28:17: BONE-RESOLVE-001: duplicate declaration in module
+src/lines.bone:35:17: BONE-RESOLVE-001: duplicate declaration in module
+src/log.bone:40:17: BONE-RESOLVE-001: duplicate declaration in module
+src/main.bone:3:15: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+src/main.bone:4:12: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+src/main.bone:5:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+src/main.bone:6:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+src/main.bone:29:5: BONE-RESOLVE-002: unresolved name
+src/main.bone:30:17: BONE-RESOLVE-002: unresolved name
+src/main.bone:31:40: BONE-RESOLVE-002: unresolved name
+src/main.bone:32:38: BONE-RESOLVE-002: unresolved name
+src/main.bone:43:15: BONE-RESOLVE-002: unresolved name
+src/main.bone:78:10: BONE-RESOLVE-001: duplicate declaration in module
+src/report.bone:14:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/lambda_capabilities/src errors
+approval.bone:28:17: BONE-RESOLVE-001: duplicate declaration in module
+lines.bone:35:17: BONE-RESOLVE-001: duplicate declaration in module
+log.bone:40:17: BONE-RESOLVE-001: duplicate declaration in module
+main.bone:3:15: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+main.bone:4:12: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+main.bone:5:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+main.bone:6:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
+main.bone:29:5: BONE-RESOLVE-002: unresolved name
+main.bone:30:17: BONE-RESOLVE-002: unresolved name
+main.bone:31:40: BONE-RESOLVE-002: unresolved name
+main.bone:32:38: BONE-RESOLVE-002: unresolved name
+main.bone:43:15: BONE-RESOLVE-002: unresolved name
+main.bone:78:10: BONE-RESOLVE-001: duplicate declaration in module
+report.bone:14:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/lambda_capabilities/src/approval.bone errors
+28:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/lambda_capabilities/src/lines.bone errors
+35:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/lambda_capabilities/src/log.bone errors
+16:9: BONE-RESOLVE-002: unresolved name
+40:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/lambda_capabilities/src/main.bone errors
+29:5: BONE-RESOLVE-002: unresolved name
+30:17: BONE-RESOLVE-002: unresolved name
+30:22: BONE-RESOLVE-002: unresolved name
+31:40: BONE-RESOLVE-002: unresolved name
+32:38: BONE-RESOLVE-002: unresolved name
+43:15: BONE-RESOLVE-002: unresolved name
+49:5: BONE-RESOLVE-002: unresolved name
+58:5: BONE-RESOLVE-002: unresolved name
+59:5: BONE-RESOLVE-002: unresolved name
+67:9: BONE-RESOLVE-002: unresolved name
+73:5: BONE-RESOLVE-002: unresolved name
+75:5: BONE-RESOLVE-002: unresolved name
+78:10: BONE-RESOLVE-001: duplicate declaration in module
+82:5: BONE-RESOLVE-002: unresolved name
+83:5: BONE-RESOLVE-002: unresolved name
+91:9: BONE-RESOLVE-002: unresolved name
+97:5: BONE-RESOLVE-002: unresolved name
+99:5: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/lambda_capabilities/src/report.bone errors
+10:5: BONE-RESOLVE-002: unresolved name
+14:17: BONE-RESOLVE-001: duplicate declaration in module
+17:5: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/lambda_capabilities_rejected errors
+clause.bone:7:1: BONE-PARSE-016: return authority requires a capability or a function type as the result type; found identifier
+@corpus tests/programs/lambda_capabilities_rejected/clause.bone errors
+7:1: BONE-PARSE-016: return authority requires a capability or a function type as the result type; found identifier
+@corpus tests/programs/lambda_capabilities_rejected/ownership.bone errors
+89:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/lambda_capabilities_rejected/recursion.bone errors
+27:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/lambda_capabilities_rejected/rows.bone errors
+53:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/lambda_capabilities_rejected/types.bone errors
+79:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/lambda_capability_listings errors
+prefixes.bone:18:17: BONE-RESOLVE-001: duplicate declaration in module
+report.bone:20:1: BONE-ENTRY-002: a package may declare at most one @entry function
+report.bone:27:17: BONE-RESOLVE-001: duplicate declaration in module
+returned.bone:36:1: BONE-ENTRY-002: a package may declare at most one @entry function
+returned.bone:55:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/lambda_capability_listings/prefixes.bone errors
+18:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/lambda_capability_listings/report.bone errors
+27:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/lambda_capability_listings/returned.bone errors
+55:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/lambda_capture_snapshot errors
 main.bone:50:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/lambda_capture_snapshot/main.bone errors
@@ -3717,6 +3801,10 @@ main.bone:32:17: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:50:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/memory_inout_append/main.bone errors
 50:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/memory_lambda_capabilities_churn errors
+main.bone:65:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/memory_lambda_capabilities_churn/main.bone errors
+65:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/memory_last_use errors
 main.bone:94:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/memory_last_use/main.bone errors

@@ -1,0 +1,76 @@
+module main
+
+use approval.{gate, open}
+use lines.{allowed, each, once, twice}
+use log.logger
+use report.indented
+
+/// A capability built from nothing, whose gate is pure.
+capability Meter {
+    function under(n: Int64) -> Bool effects { pure } { return n < 100 }
+}
+
+/// Recursion through a lambda moved into another name: the call through
+/// `step` runs `check`, which calls `countdown`.
+function countdown(n: Int64) -> Int64 effects { pure } decreases { n } {
+    if n <= 0 { return 0 }
+    let meter = Meter {}
+    let check = function(amount: Int64) -> Int64 {
+        if meter.under(amount) { countdown(amount - 1) + 1 } else { 0 }
+    }
+    let step = check
+    return step(n)
+}
+
+@entry
+public function main(console: capability Console, errors: capability ErrorConsole, root: capability Authority) -> ()
+effects { console.write<console>, error_console.write<errors> }
+{
+    indented(console, ["a", "b"])
+    let check = gate(open(root, 500), 100)
+    console.write("allowed " + to_text(allowed([100, 600, 700], check)) + "\n")
+    console.write("again " + to_text(allowed([550], check)) + "\n")
+    let held = (check, 1)
+    let shown = if held.0(600) { "600 yes" } else { "600 no" }
+    console.write("held " + shown + ", 601 " + if held.0(601) { "yes\n" } else { "no\n" })
+    console.write("countdown " + to_text(countdown(5)) + "\n")
+    logged(errors)
+    rest(console)
+}
+
+/// A wrapper's lambdas, called twice and passed on.
+function logged(errors: capability ErrorConsole) -> () effects { error_console.write<errors> } {
+    let log = logger(errors, "log")
+    log.info("start")
+    log.info("size " + to_text(log.all(["x", "yz"])))
+    let shout = log.tagged("shout")
+    shout("one")
+    shout("two")
+    each(["three"], shout)
+}
+
+/// Takes console by value: it moves into the lambda that captures it, and
+/// that into the lambdas that capture the lambda.
+function rest(console: capability Console) -> () effects { console.write<console> } {
+    let say = function(line: Text) -> () { console.write("say " + line + "\n") }
+    say("one")
+    say("two")
+    each(["three", "four"], say)
+    twice("five", say)
+    let sizes = map(["six", "seven"], function(line: Text) -> Int64 {
+        say(line)
+        byte_length(line)
+    })
+    say("total " + to_text(fold(sizes, 0, function(sum: Int64, size: Int64) -> Int64 { sum + size })))
+    for index in 0 .. 2 {
+        let numbered = to_text(index)
+        twice(numbered, function(line: Text) -> () { say("loop " + line) })
+    }
+    let louder = function(line: Text) -> () { say(line + "!") }
+    louder("eight")
+    let pair = (louder, "nine")
+    pair.0(pair.1)
+    twice("ten", pair.0)
+    let (last, word) = pair
+    once("eleven " + word, last)
+}

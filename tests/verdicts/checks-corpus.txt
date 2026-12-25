@@ -2381,6 +2381,66 @@ with_body.bone:8:1: BONE-ENTRY-002: a package may declare at most one @entry fun
 @ tests/programs/is_binding/main.bone ok
 @ tests/programs/lambda_basic ok
 @ tests/programs/lambda_basic/main.bone ok
+@corpus tests/programs/lambda_capabilities ok
+@corpus tests/programs/lambda_capabilities/src ok
+@corpus tests/programs/lambda_capabilities/src/approval.bone ok
+@corpus tests/programs/lambda_capabilities/src/lines.bone ok
+@corpus tests/programs/lambda_capabilities/src/log.bone errors
+16:9: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/lambda_capabilities/src/main.bone errors
+29:5: BONE-RESOLVE-002: unresolved name
+30:17: BONE-RESOLVE-002: unresolved name
+30:22: BONE-RESOLVE-002: unresolved name
+31:40: BONE-RESOLVE-002: unresolved name
+32:38: BONE-RESOLVE-002: unresolved name
+43:15: BONE-RESOLVE-002: unresolved name
+49:5: BONE-RESOLVE-002: unresolved name
+58:5: BONE-RESOLVE-002: unresolved name
+59:5: BONE-RESOLVE-002: unresolved name
+67:9: BONE-RESOLVE-002: unresolved name
+73:5: BONE-RESOLVE-002: unresolved name
+75:5: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/lambda_capabilities/src/report.bone errors
+10:5: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/lambda_capabilities_rejected errors
+clause.bone:7:1: BONE-PARSE-016: return authority requires a capability or a function type as the result type; found identifier
+@corpus tests/programs/lambda_capabilities_rejected/clause.bone errors
+7:1: BONE-PARSE-016: return authority requires a capability or a function type as the result type; found identifier
+@corpus tests/programs/lambda_capabilities_rejected/ownership.bone errors
+17:5: BONE-OWNERSHIP-001: 'console' is used after it was moved
+24:5: BONE-OWNERSHIP-001: 'say' is used after it was moved
+31:48: BONE-OWNERSHIP-001: 'console' is used after it was moved
+39:44: BONE-OWNERSHIP-006: a lambda cannot capture console, a borrow parameter, unless it is written as the argument for a borrow parameter
+46:40: BONE-OWNERSHIP-006: a lambda cannot capture console, an inout parameter, unless it is written as the argument for a borrow parameter
+53:21: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of what a lambda captures: every call of the lambda borrows it
+65:16: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a wrapper's source in its operations, which use it as they use Self
+69:21: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a wrapper's source in its operations, which use it as they use Self
+74:48: BONE-OWNERSHIP-006: a lambda cannot capture sink, the source, unless it is written as the argument for a borrow parameter
+79:44: BONE-OWNERSHIP-006: a lambda cannot capture Self unless it is written as the argument for a borrow parameter
+@corpus tests/programs/lambda_capabilities_rejected/recursion.bone errors
+11:1: BONE-CONTRACT-006: a recursive function needs 'decreases' unless it declares the 'diverge' effect
+@corpus tests/programs/lambda_capabilities_rejected/rows.bone errors
+19:19: BONE-EFFECT-007: a lambda carries authority and is given for function(Int64) -> Bool effects { pure }; declare the parameter with <effects E>
+24:27: BONE-EFFECT-007: approver.allows carries authority and is given for function(Int64) -> Bool effects { pure }; declare the parameter with <effects E>
+29:27: BONE-EFFECT-007: a lambda carries authority and is given for function(Int64) -> Bool effects { pure }; declare the parameter with <effects E>
+34:59: BONE-EFFECT-007: a lambda carries authority and is given for function(Int64) -> Bool effects { pure }; declare the parameter with <effects E>
+40:71: BONE-EFFECT-007: { approver.allows } carries authority and is given for function(Int64) -> Bool effects { pure }; declare the parameter with <effects E>
+42:16: BONE-EFFECT-007: approver.allows carries authority and is given for function(Int64) -> Bool effects { pure }; declare the parameter with <effects E>
+@corpus tests/programs/lambda_capabilities_rejected/types.bone errors
+12:26: BONE-TYPE-042: a lambda cannot take a capability or a value that holds one, but this parameter has type Approver
+17:30: BONE-TYPE-042: a lambda cannot return a capability or a value that holds one, but its result type is Approver
+23:5: BONE-AUTHORITY-001: the returned function value carries authority from approver, which no authority clause names
+31:5: BONE-AUTHORITY-001: the returned function value carries authority from second, which the authority clause does not name
+39:5: BONE-AUTHORITY-001: the returned function value does not derive from the parameter its authority clause names, or its sources are not known
+43:124: BONE-EFFECT-010: the row of a function type names no capability, but this one names console
+62:22: BONE-TYPE-015: a function value that derives from a capability is made from one whose sources are known
+67:101: BONE-EFFECT-010: the row of a function type names no capability, but this one names console
+@corpus tests/programs/lambda_capability_listings errors
+report.bone:20:1: BONE-ENTRY-002: a package may declare at most one @entry function
+returned.bone:36:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@corpus tests/programs/lambda_capability_listings/prefixes.bone ok
+@corpus tests/programs/lambda_capability_listings/report.bone ok
+@corpus tests/programs/lambda_capability_listings/returned.bone ok
 @ tests/programs/lambda_capture_snapshot ok
 @ tests/programs/lambda_capture_snapshot/main.bone ok
 @ tests/programs/lambda_captured_callback ok
@@ -2926,6 +2986,8 @@ list_element_then_entry.bone:5:18: BONE-PARSE-029: a list element cannot be foll
 @ tests/programs/memory_growth/main.bone ok
 @ tests/programs/memory_inout_append ok
 @ tests/programs/memory_inout_append/main.bone ok
+@corpus tests/programs/memory_lambda_capabilities_churn ok
+@corpus tests/programs/memory_lambda_capabilities_churn/main.bone ok
 @ tests/programs/memory_last_use ok
 @ tests/programs/memory_last_use/main.bone ok
 @ tests/programs/memory_list_churn ok

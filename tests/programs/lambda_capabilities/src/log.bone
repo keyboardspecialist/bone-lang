@@ -1,0 +1,38 @@
+module log
+
+use lines.each
+
+/// A wrapper whose operations hand out lambdas.
+public capability Logger from sink: capability ErrorConsole {
+    tag: Text,
+
+    function info(text: Text) -> () effects { error_console.write<Self> } {
+        sink.write("[" + tag + "] " + text + "\n")
+    }
+
+    /// Lambdas written for a borrow parameter may capture the source and
+    /// Self: the operation borrows both.
+    function all(lines: List<Text>) -> Int64 effects { error_console.write<Self> } {
+        each(lines, function(line: Text) -> () { sink.write("<" + line + ">\n") })
+        return fold(lines, 0, function(total: Int64, line: Text) -> Int64 {
+            Self.info(line)
+            total + byte_length(line)
+        })
+    }
+
+    /// Returns a lambda that captures a copy of Self with another tag.
+    function tagged(other: Text) -> function(Text) -> () effects { error_console.write<Self> }
+    authority { result derives_from Self }
+    effects { pure }
+    {
+        let copy = Self with { tag = other }
+        return function(text: Text) -> () { copy.info(text) }
+    }
+}
+
+public function logger(errors: capability ErrorConsole, tag: Text) -> capability Logger
+authority { result derives_from errors }
+effects { pure }
+{
+    return Logger { sink = errors, tag }
+}

@@ -1,0 +1,12 @@
+module report
+
+use lines.each
+
+/// The listing of @callbacks: a lambda written for a borrow parameter
+/// borrows the borrowed console it captures.
+public function indented(console: borrow capability Console, lines: List<Text>) -> ()
+effects { console.write<console> }
+{
+    each(lines, function(line: Text) -> () { console.write("    " + line + "\n") })
+    console.write("end\n")
+}

@@ -601,6 +601,33 @@ line_ends.bone:16:3: BONE-RESOLVE-002: unresolved name
 98:10: BONE-RESOLVE-001: duplicate declaration in module
 105:12: BONE-RESOLVE-002: unresolved name
 112:12: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/lambda_capabilities errors
+src/log.bone:15:9: BONE-RESOLVE-002: unresolved name
+src/main.bone:29:17: BONE-RESOLVE-002: unresolved name
+src/main.bone:29:22: BONE-RESOLVE-002: unresolved name
+src/report.bone:9:5: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/lambda_capabilities/src errors
+log.bone:15:9: BONE-RESOLVE-002: unresolved name
+main.bone:29:17: BONE-RESOLVE-002: unresolved name
+main.bone:29:22: BONE-RESOLVE-002: unresolved name
+report.bone:9:5: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/lambda_capabilities/src/log.bone errors
+15:9: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/lambda_capabilities/src/main.bone errors
+28:5: BONE-RESOLVE-002: unresolved name
+29:17: BONE-RESOLVE-002: unresolved name
+29:22: BONE-RESOLVE-002: unresolved name
+30:40: BONE-RESOLVE-002: unresolved name
+31:38: BONE-RESOLVE-002: unresolved name
+42:15: BONE-RESOLVE-002: unresolved name
+48:5: BONE-RESOLVE-002: unresolved name
+57:5: BONE-RESOLVE-002: unresolved name
+58:5: BONE-RESOLVE-002: unresolved name
+66:9: BONE-RESOLVE-002: unresolved name
+72:5: BONE-RESOLVE-002: unresolved name
+74:5: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/lambda_capabilities/src/report.bone errors
+9:5: BONE-RESOLVE-002: unresolved name
 @ tests/programs/literal_text_raw errors
 main.bone:31:23: BONE-RESOLVE-002: unresolved name
 main.bone:31:81: BONE-RESOLVE-002: unresolved name

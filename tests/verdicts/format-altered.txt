@@ -1698,6 +1698,47 @@
 @ tests__programs__lambda_basic__main.cut.bone error
 25:52: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__lambda_basic__main.dropped.bone ok 5deeb23f00310f6d
+@corpus tests__programs__lambda_capabilities__src__approval.cut.bone ok 2aa9f60d2dd8092f
+@corpus tests__programs__lambda_capabilities__src__approval.dropped.bone ok d80e32438ed451ed
+@corpus tests__programs__lambda_capabilities__src__lines.cut.bone ok 031310b5a6d1b5ae
+@corpus tests__programs__lambda_capabilities__src__lines.dropped.bone ok 83405cd6a7b5603a
+@corpus tests__programs__lambda_capabilities__src__log.cut.bone error
+24:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
+@corpus tests__programs__lambda_capabilities__src__log.dropped.bone error
+23:5: error[BONE-PARSE-001]: expected ',' between arguments; found function
+@corpus tests__programs__lambda_capabilities__src__main.cut.bone ok 1f9c07f408449a74
+@corpus tests__programs__lambda_capabilities__src__main.dropped.bone error
+41:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+@corpus tests__programs__lambda_capabilities__src__report.cut.bone error
+8:35: error[BONE-PARSE-001]: expected a function body; found end of file
+@corpus tests__programs__lambda_capabilities__src__report.dropped.bone error
+7:1: error[BONE-PARSE-003]: expected a declaration; found effects
+@corpus tests__programs__lambda_capabilities_rejected__clause.cut.bone error
+7:1: error[BONE-PARSE-016]: return authority requires a capability or a function type as the result type; found identifier
+@corpus tests__programs__lambda_capabilities_rejected__clause.dropped.bone error
+7:1: error[BONE-PARSE-016]: return authority requires a capability or a function type as the result type; found identifier
+@corpus tests__programs__lambda_capabilities_rejected__ownership.cut.bone ok 0df1e220f6f3beb0
+@corpus tests__programs__lambda_capabilities_rejected__ownership.dropped.bone error
+44:5: error[BONE-PARSE-003]: expected a declaration; found identifier
+@corpus tests__programs__lambda_capabilities_rejected__recursion.cut.bone error
+16:6: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__lambda_capabilities_rejected__recursion.dropped.bone ok b7fe09db3ee4ca67
+@corpus tests__programs__lambda_capabilities_rejected__rows.cut.bone error
+34:118: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__lambda_capabilities_rejected__rows.dropped.bone ok a4d4f59fa0ccef08
+@corpus tests__programs__lambda_capabilities_rejected__types.cut.bone error
+51:89: error[BONE-PARSE-001]: expected a function body; found end of file
+@corpus tests__programs__lambda_capabilities_rejected__types.dropped.bone ok 7996ea293fa0a36f
+@corpus tests__programs__lambda_capability_listings__prefixes.cut.bone error
+10:7: error[BONE-PARSE-003]: expected a declaration; found end of file
+@corpus tests__programs__lambda_capability_listings__prefixes.dropped.bone ok 915f643d8fce40ca
+@corpus tests__programs__lambda_capability_listings__report.cut.bone error
+16:84: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__lambda_capability_listings__report.dropped.bone error
+13:1: error[BONE-PARSE-003]: expected a declaration; found effects
+@corpus tests__programs__lambda_capability_listings__returned.cut.bone ok 6c7ec154a4085793
+@corpus tests__programs__lambda_capability_listings__returned.dropped.bone error
+27:5: error[BONE-PARSE-003]: expected a declaration; found identifier
 @ tests__programs__lambda_capture_snapshot__main.cut.bone error
 32:53: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__lambda_capture_snapshot__main.dropped.bone ok 42b71e2ca5c78f15
@@ -2412,6 +2453,10 @@
 32:18: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__memory_inout_append__main.dropped.bone error
 26:1: error[BONE-PARSE-011]: expected an expression; found @
+@corpus tests__programs__memory_lambda_capabilities_churn__main.cut.bone error
+42:43: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__memory_lambda_capabilities_churn__main.dropped.bone error
+32:5: error[BONE-PARSE-001]: expected a function body; found return
 @ tests__programs__memory_last_use__main.cut.bone error
 61:42: error[BONE-PARSE-001]: expected '}' after recover arms; found end of file
 @ tests__programs__memory_last_use__main.dropped.bone ok fcec98d226c518ef

@@ -1,0 +1,76 @@
+module programs.lambda_capabilities_rejected.types
+
+// A lambda's parameters and result hold no capability; a returned function
+// value carries only the authority its clause names; a function type's row
+// names no capability but in such a result type.
+
+capability Approver {
+    function allows(amount: Int64) -> Bool effects { pure } { return amount < 100 }
+}
+
+function taken() -> () effects { pure } {
+    let check = function(approver: capability Approver) -> Bool { approver.allows(1) }
+    return ()
+}
+
+function made() -> () effects { pure } {
+    let make = function() -> capability Approver { Approver {} }
+    return ()
+}
+
+/// Returned without an authority clause.
+function leaked(approver: capability Approver) -> function(Int64) -> Bool effects { pure } effects { pure } {
+    return function(amount: Int64) -> Bool { approver.allows(amount) }
+}
+
+/// Returned from another source than the one the clause names.
+function swapped(first: capability Approver, second: capability Approver) -> function(Int64) -> Bool effects { pure }
+authority { result derives_from first }
+effects { pure }
+{
+    return second.allows
+}
+
+/// Returned with no authority at all.
+function empty(approver: capability Approver) -> function(Int64) -> Bool effects { pure }
+authority { result derives_from approver }
+effects { pure }
+{
+    return function(amount: Int64) -> Bool { amount < 3 }
+}
+
+/// The result's row names another capability.
+function other(console: capability Console, approver: capability Approver) -> function(Text) -> () effects { console.write<console> }
+authority { result derives_from approver }
+effects { pure }
+{
+    return function(line: Text) -> () { let allowed = approver.allows(byte_length(line)) }
+}
+
+/// A gate that keeps its permission.
+function gate(approver: capability Approver) -> function(Int64) -> Bool effects { pure }
+authority { result derives_from approver }
+effects { pure }
+{
+    return function(amount: Int64) -> Bool { approver.allows(amount) }
+}
+
+record Holder { approver: capability Approver }
+
+/// Made from a capability whose sources are not known.
+function unknown(holder: Holder) -> Bool effects { pure } {
+    let check = gate(holder.approver)
+    return check(1)
+}
+
+/// A parameter's row names one.
+function parameter(console: capability Console, write: function(Text) -> () effects { console.write<console> }) -> ()
+effects { pure }
+{
+    return ()
+}
+
+@entry
+public function main() -> () effects { pure } {
+    return ()
+}

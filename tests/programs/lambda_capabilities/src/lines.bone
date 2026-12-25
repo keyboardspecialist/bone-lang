@@ -1,0 +1,33 @@
+module lines
+
+/// Calls write for each line. The lambdas given for it carry authority, but
+/// this module holds none: it holds a function value.
+public function each<effects E>(lines: List<Text>, write: borrow function(Text) -> () effects E) -> ()
+effects { E }
+{
+    for line in lines {
+        write(line)
+    }
+}
+
+/// Calls write twice: each call borrows it.
+public function twice<effects E>(line: Text, write: borrow function(Text) -> () effects E) -> () effects { E } {
+    write(line + " (1)")
+    write(line + " (2)")
+}
+
+/// Takes write by value, which spends what the caller gives.
+public function once<effects E>(line: Text, write: function(Text) -> () effects E) -> () effects { E } {
+    write(line)
+}
+
+/// Counts the amounts check allows.
+public function allowed<effects E>(amounts: List<Int64>, check: borrow function(Int64) -> Bool effects E) -> Int64
+effects { E }
+{
+    var found = 0
+    for amount in amounts {
+        if check(amount) { found += 1 }
+    }
+    return found
+}

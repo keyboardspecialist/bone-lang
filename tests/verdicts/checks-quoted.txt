@@ -679,6 +679,10 @@ two_indexes.bone:6:16: BONE-PARSE-001: expected ']' after the index; found ,
 main.bone:106:25: BONE-PARSE-001: expected a newline between statements; found true
 @ tests/programs/is_binding/main.bone errors
 106:25: BONE-PARSE-001: expected a newline between statements; found true
+@corpus tests/programs/lambda_capabilities_rejected errors
+clause.bone:7:1: BONE-PARSE-016: return authority requires a capability or a function type as the result type; found identifier
+@corpus tests/programs/lambda_capabilities_rejected/rows.bone errors
+44:5: BONE-TYPE-004: return type mismatch: expected Bool, found Text
 @ tests/programs/let_destructure_tuple ok
 @ tests/programs/let_destructure_tuple/main.bone ok
 @ tests/programs/limits_nesting errors

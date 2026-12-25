@@ -1,0 +1,62 @@
+module programs.memory_lambda_capabilities_churn
+
+// Builds `count` capabilities whose data fields hold a new 64 KiB text,
+// captures each in lambdas, one written for a borrow parameter, one held in
+// a local and a tuple and called twice, one moved into a callback, and one
+// returned under derives_from, and keeps none of them: freeing a lambda
+// releases what it captured. For 2,048 that is 384 MiB of text in all, six
+// times the memory limit its run is given, while only one round is alive at
+// a time.
+
+capability Store {
+    text: Text,
+
+    function size() -> Int64 effects { pure } {
+        return byte_length(text)
+    }
+}
+
+function each<effects E>(values: List<Int64>, add: borrow function(Int64) -> Int64 effects E) -> Int64 effects { E } {
+    var total = 0
+    for value in values { total += add(value) }
+    return total
+}
+
+function spend<effects E>(add: function(Int64) -> Int64 effects E) -> Int64 effects { E } {
+    return add(1)
+}
+
+function measure(store: capability Store) -> function(Int64) -> Int64 effects { pure }
+authority { result derives_from store }
+effects { pure }
+{
+    return function(value: Int64) -> Int64 { store.size() + value }
+}
+
+function round(chunk: Text, index: Int64) -> Int64 effects { pure } {
+    let piece = chunk + to_text(index)
+    let first = Store { text = piece }
+    let lent = each([1, 2], function(value: Int64) -> Int64 { first.size() + value })
+    let held = function(value: Int64) -> Int64 { first.size() * value }
+    let pair = (held, 3)
+    let twice = pair.0(1) + pair.0(pair.1)
+    let second = Store { text = piece + "!" }
+    let moved = spend(function(value: Int64) -> Int64 { second.size() - value })
+    let returned = measure(Store { text = chunk + "?" })
+    return lent + twice + moved + returned(index) + returned(1)
+}
+
+@entry
+public function main(console: capability Console, count: Int64) -> Int64
+effects { console.write<console> } {
+    var chunk = "x"
+    for doubling in 0 .. 16 {
+        chunk = chunk + chunk
+    }
+    var total = 0
+    for index in 0 .. count {
+        total = (total + round(chunk, index)) % 1000003
+    }
+    console.write(to_text(total) + "\n")
+    return 0
+}
