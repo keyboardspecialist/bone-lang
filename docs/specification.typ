@@ -3710,7 +3710,7 @@ When the root's manifest has boundary lines (@boundaries), every view begins wit
 - `wrapped by: W, …`, the capabilities whose source has its type;
 - `minted by:` and `narrowed by:` (@wrappers), each followed by the functions and operations that do so, in package and source order, each shown as the contract view shows it, without its documentation and with its name qualified, `module::name` or `module::Capability.operation`, indented by four spaces.
 
-So the chain of wrappers reads both ways: a wrapper names its source, and the source names its wrappers. A name that names no capability of the program is reported as `bone show` reports a target that names nothing, `bone: no capability matches 'NAME'`, with the capabilities of that name as candidates, with status 1 and no entries. `--authority` takes none of the other options (status 2). Decided by the owner on 2026-12-25.
+So the chain of wrappers reads both ways: a wrapper names its source, and the source names its wrappers. A name that names no capability of the program is reported as `bone show` reports a target that names nothing, `bone: no capability matches 'NAME'`, with the capabilities of that name as candidates, with status 1 and no entries. `--authority` takes none of the other options but `--diagnostic-format=human`, the default (status 2). Decided by the owner on 2026-12-25.
 
 For a package `shop` with the listing of @capabilities ("A logical permission that carries data") as module `billing.approval`, a module `billing.invoices` whose `approve` takes a `borrow capability Approver`, an entry module `app` that takes an `Authority`, and the manifest lines `confine Authority to app, billing.approval` and `confine billing.approval::Approver to app, billing.invoices`:
 
