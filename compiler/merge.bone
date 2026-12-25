@@ -925,7 +925,14 @@ function parsed_source(shown: Text, bytes: Bytes, file: File) -> Source effects 
 /// writes the result over ours, which it read as texts[1]. Exits with 0
 /// when the merge is clean, 1 on conflicts, 2 when a side does not parse
 /// or ours cannot be written.
-public function merge_file(shown: List<Text>, texts: List<Bytes>, name: Text) -> Text effects { pure } {
+public function merge_file(shown: List<Text>, texts: List<Bytes>, name: Text) -> Text effects { pure }
+requires { length(shown) == 3 && length(texts) == 3 }
+ensures {
+    ends_with(result, "@@ exit 0\n") || ends_with(result, "@@ exit 1\n") || ends_with(result, "@@ exit 2\n")
+    ends_with(result, "@@ exit 2\n") == starts_with(result, "@@ err ")
+    ends_with(result, "@@ exit 2\n") || starts_with(result, "@@ write ") && contains(result, "@@ commit 2\n")
+}
+{
     var problems = ""
     var sides: List<Side> = []
     for side in 0 .. 3 {
@@ -1114,6 +1121,7 @@ function remove_record(path: Text, original: Text) -> Text effects { pure } {
 public function merge_packages(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     package_paths: borrow capability PackagePaths, operands: List<Operand>, output: Text, mode: Text) -> Text
 effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
+ensures nothing
 {
     var programs: List<Program> = []
     var problems = ""

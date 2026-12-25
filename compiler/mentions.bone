@@ -20,12 +20,27 @@ public record Mentioned {
     types: Map<Int64, ()>,
 }
 
-public function nothing_mentioned() -> Mentioned effects { pure } {
+public function nothing_mentioned() -> Mentioned effects { pure }
+ensures nothing
+{
     return Mentioned { integers = [:], texts = [:], callables = [:], members = [:], definitions = [:], types = [:] }
 }
 
 /// Adds what an expression mentions.
-public function mention(expression: IrExpr, found: inout Mentioned) -> () effects { pure } {
+public function mention(expression: IrExpr, found: inout Mentioned) -> () effects { pure }
+writes { found.integers, found.texts, found.callables, found.members, found.definitions, found.types }
+ensures {
+    get(found.types, expression.ty) != Option.none
+    match expression.kind {
+        integer(value) => get(found.integers, value) != Option.none
+        text(value) => get(found.texts, value) != Option.none
+        _ => true
+    }
+    length(found.integers) >= old(length(found.integers)) && length(found.texts) >= old(length(found.texts))
+    length(found.callables) >= old(length(found.callables)) && length(found.members) >= old(length(found.members))
+    length(found.definitions) >= old(length(found.definitions)) && length(found.types) >= old(length(found.types))
+}
+{
     found.types[expression.ty] = ()
     match expression.kind {
         integer(value) => { found.integers[value] = () }
@@ -154,13 +169,39 @@ function mention_pattern(pattern: IrPattern, found: inout Mentioned) -> () effec
 }
 
 /// Adds what a callable's contract and body mention.
-public function mention_callable(ir: Ir, callable: Int64, found: inout Mentioned) -> () effects { pure } {
+public function mention_callable(ir: Ir, callable: Int64, found: inout Mentioned) -> () effects { pure }
+writes { found.integers, found.texts, found.callables, found.members, found.definitions, found.types }
+requires {
+    callable >= 0 && callable < length(ir.callables)
+    all clause in ir.callables[callable].contracts { clause >= 0 && clause < length(ir.obligations) }
+}
+ensures {
+    match ir.callables[callable].body {
+        some(body) => get(found.types, body.ty) != Option.none
+        none => true
+    }
+    length(found.integers) >= old(length(found.integers)) && length(found.texts) >= old(length(found.texts))
+    length(found.callables) >= old(length(found.callables)) && length(found.members) >= old(length(found.members))
+    length(found.definitions) >= old(length(found.definitions)) && length(found.types) >= old(length(found.types))
+}
+{
     for clause in ir.callables[callable].contracts { mention_obligation(ir.obligations[clause], inout found) }
     if ir.callables[callable].body is some(body) { mention(body, inout found) }
 }
 
 /// Adds what a line of a contract mentions.
-public function mention_obligation(obligation: Obligation, found: inout Mentioned) -> () effects { pure } {
+public function mention_obligation(obligation: Obligation, found: inout Mentioned) -> () effects { pure }
+writes { found.integers, found.texts, found.callables, found.members, found.definitions, found.types }
+ensures {
+    match obligation.predicate {
+        some(predicate) => get(found.types, predicate.ty) != Option.none
+        none => true
+    }
+    length(found.integers) >= old(length(found.integers)) && length(found.texts) >= old(length(found.texts))
+    length(found.callables) >= old(length(found.callables)) && length(found.members) >= old(length(found.members))
+    length(found.definitions) >= old(length(found.definitions)) && length(found.types) >= old(length(found.types))
+}
+{
     if obligation.predicate is some(predicate) { mention(predicate, inout found) }
     if obligation.error is some(error) { mention(error, inout found) }
     if obligation.pattern is some(pattern) { mention_pattern(pattern, inout found) }

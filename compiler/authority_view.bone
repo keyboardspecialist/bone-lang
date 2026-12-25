@@ -1,6 +1,6 @@
 module authority_view
 
-use declarations.{ViewFile, boundary_line_text, token_at, view_file}
+use declarations.{ViewFile, boundary_line_text, file_within, line_within, token_at, view_file}
 use lexer.Kind
 use load.Build
 use narrowing.{GivesOut, Giving}
@@ -19,7 +19,32 @@ use typecheck.{BoundaryFacts, CapabilityFacts}
 /// `bone contracts --authority`, of a program that checks, for the
 /// capabilities named, or every one a declaration of the program declares
 /// or holds. What the host is to do, as records (see tool_main).
-public function authority_view(build: Build, facts: BoundaryFacts, names: List<Text>) -> Text effects { pure } {
+public function authority_view(build: Build, facts: BoundaryFacts, names: List<Text>) -> Text effects { pure }
+requires {
+    all placed in facts.placed_lines {
+        placed.package >= 0 && placed.package < length(build.packages)
+            && match build.packages[placed.package].manifest {
+                some(manifest) => placed.line >= 0 && placed.line < length(manifest.boundaries)
+                    && line_within(manifest, manifest.boundaries[placed.line])
+                none => true
+            }
+    }
+    all given in facts.gives_out {
+        given.source >= 0 && given.source < length(build.sources) && given.source < length(facts.files)
+            && to_bytes(build.sources[given.source].text) == build.sources[given.source].bytes
+            && file_within(build.sources[given.source].bytes, build.sources[given.source].file) && given.index >= 0
+            && given.index < length(build.sources[given.source].file.declarations)
+            && match build.sources[given.source].file.declarations[given.index].item {
+                capability_item(_, _, _, _, operations) => given.operation >= 0 && given.operation < length(operations)
+                _ => true
+            }
+    }
+}
+ensures {
+    ends_with(result, "@@ exit 0\n") && !starts_with(result, "@@ err ") || ends_with(result, "@@ exit 1\n") && starts_with(result, "@@ err ")
+    length(names) != 0 || ends_with(result, "@@ exit 0\n")
+}
+{
     var chosen: List<CapabilityFacts> = []
     var message = ""
     if length(names) == 0 {
