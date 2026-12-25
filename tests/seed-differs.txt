@@ -1,7 +1,2 @@
 # Where the seed and the current compiler differ on purpose, as
 # seed_differs.py describes. scripts/update-seed.sh empties this list.
-programs contract_ensures_nothing: `ensures nothing` and empty requires and ensures blocks (BONE-PARSE-017), which the seed does not know (@preconditions)
-programs contract_writes: `writes` clauses and BONE-CONTRACT-013, which the seed does not know (@write-sets)
-programs failure_rejected_syntax: BONE-PARSE-009 names writes among the clauses in order (@grammar)
-programs syntax_contracts: BONE-PARSE-009 names writes among the clauses in order (@grammar)
-programs syntax_declarations: BONE-PARSE-009 names writes among the clauses in order (@grammar)
