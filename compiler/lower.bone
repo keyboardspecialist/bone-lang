@@ -67,20 +67,23 @@ public enum Lowered { rejected(diagnostics: List<Located>, boundaries: List<Boun
 
 /// What the checks of a build that resolved without errors give
 /// (check_phases): the errors of the first that reports any, or the state of
-/// the effect checker and the call graph.
+/// the effect checker, the call graph and the write sets the contract tools
+/// show.
 enum Phases {
     failed(diagnostics: List<Located>),
-    passed(state: EffectState, recursion: Recursion),
+    passed(state: EffectState, recursion: Recursion, written: List<InferredWrites>),
 }
 
 /// Runs the checks `bone check` runs on a build once its types and its
-/// boundaries check: its effects, its contracts, then dropped values,
-/// ownership and recursion.
-function check_phases(c: inout Checker) -> Phases effects { pure } {
+/// boundaries check: its effects, its contracts and write sets (with
+/// require_writes, BONE-CONTRACT-011 too), then dropped values, ownership
+/// and recursion.
+function check_phases(c: inout Checker, require_writes: Bool) -> Phases effects { pure } {
     var e = effect_state(inout c)
     let effected = effected_of(inout c, inout e)
     if length(effected.diagnostics) != 0 { return Phases.failed(effected.diagnostics) }
-    if length(effected.contracts) != 0 { return Phases.failed(effected.contracts) }
+    let (unwritten, written) = write_sets(inout c, e, require_writes)
+    if length(effected.contracts) + length(unwritten) != 0 { return Phases.failed(effected.contracts + unwritten) }
     let rows = Rows { functions = e.functions, members = e.members }
     var w = Lowering { dropped = [], invalid = [], rows, source = 0 }
     for index in 0 .. length(c.entries) {
@@ -95,19 +98,23 @@ function check_phases(c: inout Checker) -> Phases effects { pure } {
     if length(owned) != 0 { return Phases.failed(owned) }
     let (found, recursion) = recursion_of(inout c, rows)
     if length(found) != 0 { return Phases.failed(found) }
-    return Phases.passed(e, recursion)
+    return Phases.passed(e, recursion, written)
 }
 
 /// Checks a build that resolved without errors as `bone check` does (its
 /// types and its boundaries, then check_phases), and with wanted lowers it,
-/// which reports nothing. path is what the build was named by.
-public function lower_build(build: Build, resolution: Resolution, path: Text, wanted: Bool) -> Lowered effects { pure } {
+/// which reports nothing. path is what the build was named by;
+/// require_writes asks for BONE-CONTRACT-011 (see writes_required()).
+public function lower_build(build: Build, resolution: Resolution, path: Text, wanted: Bool, require_writes: Bool) -> Lowered
+effects { pure }
+{
     var c = checked_build(build, resolution)
     if length(c.diagnostics) != 0 || length(c.boundaries) != 0 { return Lowered.rejected(c.diagnostics, c.boundaries) }
-    let facts = boundary_facts(c)
-    return match check_phases(inout c) {
+    let bounded = boundary_facts(c)
+    return match check_phases(inout c, require_writes) {
         failed(diagnostics) => Lowered.rejected(diagnostics, [])
-        passed(e, recursion) => {
+        passed(e, recursion, written) => {
+            let facts = bounded with { written }
             if !wanted { return Lowered.lowered(Option.none, facts) }
             let rows = Rows { functions = e.functions, members = e.members }
             Lowered.lowered(Option.some(lowered_ir(inout c, rows, e.instantiations, recursion, path)), facts)

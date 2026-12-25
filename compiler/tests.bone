@@ -124,7 +124,7 @@ test "the percentage of bone contracts --stats rounds as printf rounds the neare
 /// diagnostics as `bone check` prints them.
 function checked_text(source: Text, standard: Text) -> Text effects { pure } {
     let file = Given { path = "shop/main.bone", shown = "shop/main.bone", bytes = to_bytes(source) }
-    return match check_sources("shop", [file], to_bytes(standard), true) {
+    return match check_sources("shop", [file], to_bytes(standard), true, false) {
         unloadable(message) => "unloadable: " + message
         rejected(diagnostics) => join(human(diagnostics), "\n")
         accepted(_, ir, declarations, _) => "accepted, " + to_text(declarations) + " declarations"
