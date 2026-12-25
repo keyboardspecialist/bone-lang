@@ -172,7 +172,7 @@ Three properties make that work, and every feature in this document is judged by
 - *Effects are part of a function's type.* Public functions declare what they may do; private ones have it inferred.
 - *Data has value semantics.* Values are copied, aggregates are immutable, and mutation is local (Chapter 5). There are no references, lifetimes or destructors.
 - *Failure is an effect.* A function that can fail says so in its effect row; callers mark the call (Chapter 7).
-- *Contracts are checked at run time*, in every execution. Static proof is not part of the language.
+- *Contracts are checked at run time*, in every execution. Static proof is not part of the language. What a function may write, like what it may do, is part of its signature and is checked when the program is checked (@write-sets). Decided by the owner on 2026-12-25.
 - *One spelling.* There is one formatter and one canonical form, so diffs, fingerprints and merges are about meaning.
 - *One target.* Programs compile to WebAssembly and run there.
 
@@ -185,7 +185,7 @@ The words MUST, MUST NOT, SHOULD and MAY have their usual normative meaning. Eve
   ([Status], [Meaning]),
   (
     ([Implemented], [The compiler accepts it and the WebAssembly back end runs it; the program corpus checks its observable behavior. Exceptions are stated where they apply.]),
-    ([Agreed, not yet implemented], [The design is decided and written here; the implementation is in progress. No feature has this status at present.]),
+    ([Agreed, not yet implemented], [The design is decided and written here; the implementation is in progress. The status tables name the features that have this status.]),
     ([Planned], [The intent is decided; the syntax and details are not. This document says what is intended and does not invent syntax.]),
     ([Scheduled for removal], [The current compiler accepts it, but it is not part of the language. No feature has this status at present; Appendix B lists what was removed and what replaced it.]),
     ([Later], [Not designed and not planned for now. Chapter 12 lists these with what each waits on.]),
@@ -1300,7 +1300,7 @@ Record update, `p with { field = value }`, builds a new record equal to an exist
 
 *The places a call takes.* A call evaluates its arguments from left to right; then it takes the places of its `inout` and `borrow` arguments and of an `inout` receiver, and runs. An argument passed `borrow` that is not a place, or is an element of a list or map, is a copy, and the call takes no place for it (@mutation). While the arguments are evaluated, any of them may read a place the call takes, wherever the `inout` argument is written: in `report(inout p, found(code, current(p), message))`, `found` receives the token `p` holds before the call. The read is a value (@value-semantics); nothing the callee does to `p` reaches it. A call inside an argument may also borrow the place, which reads it. A lambda written as an argument may capture the local, and receives the same value. An argument MUST NOT change or move a place the call takes: passing an overlapping place `inout` to a call inside an argument, as in `put(inout p, bump(inout p))` or `put(bump(inout p), inout p)`, is `BONE-OWNERSHIP-002`; assigning to an overlapping place inside an argument, or moving a capability out of it, is `BONE-OWNERSHIP-003`. Decided by the owner on 2026-12-15.
 
-Two arguments of one call MUST NOT name overlapping places if either is `inout` (`BONE-OWNERSHIP-002`): `swap(inout pair.0, inout pair.1)` is allowed, `swap(inout pair.0, inout pair.0)` is not, and neither is `f(inout p, inout p.at)` or `f(inout p, borrow p)`. A capability or bound capability operation cannot be moved out of a `borrow` or `inout` parameter (`BONE-OWNERSHIP-006`), nor in a `match` or `recover` guard (`BONE-OWNERSHIP-005`). An `inout` parameter is visible in the callee's `ensures` clause with its final value, and `old(…)` gives its value on entry. Decided by the owner on 2026-12-15.
+Two arguments of one call MUST NOT name overlapping places if either is `inout` (`BONE-OWNERSHIP-002`): `swap(inout pair.0, inout pair.1)` is allowed, `swap(inout pair.0, inout pair.0)` is not, and neither is `f(inout p, inout p.at)` or `f(inout p, borrow p)`. A capability or bound capability operation cannot be moved out of a `borrow` or `inout` parameter (`BONE-OWNERSHIP-006`), nor in a `match` or `recover` guard (`BONE-OWNERSHIP-005`). An `inout` parameter is visible in the callee's `ensures` clause with its final value, and `old(…)` gives its value on entry. Decided by the owner on 2026-12-15. Which parts of an `inout` parameter the callee may change is its write set (@write-sets). Decided by the owner on 2026-12-25.
 
 #listing([`inout` and disjoint places.], ```bone
 module swapping
@@ -2119,13 +2119,32 @@ A block that recovers from several calls at once; deriving the effect row from t
 
 = Contracts
 
-== Preconditions and postconditions
+== Preconditions and postconditions <preconditions>
 
 `requires { … }` lists conditions the caller MUST establish; `ensures { … }` lists conditions the function guarantees on normal return. Conditions are separated by newlines or commas, and each MUST have type `Bool`. Each is resolved on its own in the scope of the signature: parameters and other declarations are visible, the body's locals are not.
 
 In `ensures`, `result` is the returned value, an `inout` parameter has its final value, and `old(e)` is the value of `e` on entry. Each `old(e)` is evaluated once, on entry, after the preconditions have passed, so `e` may mention only names that exist then: parameters, declarations and names `e` binds itself. A name the condition binds outside `old(…)`, by a quantifier, a `let` in a block or a `match` arm, does not exist on entry (`BONE-CONTRACT-003`): write `old(pair).0`, not `old(a)` after `let (a, b) = pair`. `old` is allowed only in `ensures` and does not nest.
 
 A declaration has at most one `requires` and one `ensures` block (`BONE-PARSE-008`). A block holds any number of conditions, one per line, which are checked in the order written, and a violation names the condition that was false. One block per clause gives `bone contracts` and `bone diff` one place to read each kind of condition. Decided by the owner on 2026-12-15.
+
+A block holds at least one condition (`BONE-PARSE-017`). Instead of a block, `ensures nothing` says that the function guarantees nothing beyond its types, its effects and its write set (@write-sets): it is a clause with no condition, shown by `bone contracts` and compared by `bone diff` like any other, and `nothing` has this meaning only directly after `ensures`. A public top-level function MUST have an `ensures` clause, a block or `ensures nothing`, when its result type is not `()` or it has an `inout` parameter, unless it is the entry point (@entry), whose result is the exit status: a missing clause is `BONE-CONTRACT-008`, at the function's name, with the message `public function f states no ensures: write ensures { … } or ensures nothing`. Any other declaration may state `ensures nothing`, and need not state an `ensures` clause. So a reader of the contract view knows, for every public function, whether it promises something about its result, and a function that promises nothing says so where a reviewer sees it. Decided by the owner on 2026-12-25.
+
+== What a function writes <write-sets>
+
+A function's _write set_ says which parts of its `inout` parameters it may change. It is written `writes { … }` after the function's `effects` clause, a list of paths separated by commas or newlines, each the name of an `inout` parameter followed by any number of field names and tuple element numbers: `writes { e.globals, e.global_ids, out }`. A path that does not start with an `inout` parameter, or names a field or element its type does not have, a path given twice, and a path that is a part of another path of the clause, as `e.failures.pending` is of `e.failures`, are `BONE-CONTRACT-013`, at the path.
+
+*Meaning.* When the function returns normally, every part of an `inout` parameter that no path covers has the value it had on entry. A path covers its own part and every part inside it, so `writes { e }` allows every change to `e`, and an `inout` parameter that no path starts with is unchanged. In `ensures`, a part the write set does not cover equals its `old` value without a condition saying so.
+
+*What a body writes.* A body _writes_ these paths, the _inferred_ write set:
+
+- an assignment or compound assignment to a place rooted in an `inout` parameter writes the place's path up to its first step that is not a field or a tuple element: `e.globals += [g]` writes `e.globals`, `e.helpers.maps[key].count = 1` writes `e.helpers.maps`, and `e = f()` writes `e`;
+- passing such a place `inout`, to a function, an operation, a method or a function value, or as the `inout` receiver of a method, writes the place followed by each path of the callee's write set for that parameter, its parameter name left out, up to the first step that is not a field or a tuple element; for a callee whose write set is not known, which is a call through a function value, a trait method called through a type parameter, a capability operation and an implementation method, it writes the place itself. So `bump(inout e.counters)` writes `e.counters.hits` when `bump` writes `c.hits`, and `apply(inout e)` through a function value writes `e`.
+
+The paths a body writes are found together for the functions of a cycle of calls, as the smallest sets that satisfy these rules. Assignments to `var` locals write nothing, whatever value they were given, and a lambda's body writes no parameter of its function (@lambdas).
+
+*Declared and inferred.* A public top-level function that has an `inout` parameter of a record or tuple type MUST declare its write set (`BONE-CONTRACT-011`, at the function's name), and the message gives the inferred one: `public function wasm::global writes e.globals, e.global_ids and declares no writes clause`. Any other function may declare one; a private function without one has its write set inferred. A declared write set MUST cover every path its body writes: a path it does not cover is `BONE-CONTRACT-012`, at the first assignment or call in source order that writes it, as `e.data += bytes writes e.data, which the writes clause of static_text does not allow`. A declared set may cover more than the body writes, as a declared row may contain more effects (@rows), so that a later version may write more without changing its callers' contract. An `inout` parameter of any other type, `inout Int64` or `inout List<Entry>`, may be named whole in a `writes` clause and is otherwise covered by the parameter's mode alone.
+
+The write set is checked when the program is checked, with no run-time cost: whatever the function does, a part it does not write is the value the caller passed (@value-semantics). Decided by the owner on 2026-12-25.
 
 == Contract purity <purity>
 
@@ -2474,7 +2493,7 @@ Every clause the compiler accepts is checked as the program runs; no clause is o
 
 A violation stops the run with the code for its kind of clause (@runtime-errors).
 
-`bone contracts --evidence` (@bone-contracts) also shows what running a function showed about its contract. Above each function that states a `requires`, `ensures` or `fails` clause it prints one line, after the line `--targets` writes. The line starts `runtime-checked` and says what happened when the function was run, with every contract checked, on the calls the package's tests make to it and on inputs generated from its parameter types that its `requires` admits (@diff-inputs). Methods of implementations are not run yet and get no line:
+`bone contracts --evidence` (@bone-contracts) also shows what running a function showed about its contract. Above each function that states a `requires`, `ensures` or `fails` clause, `ensures nothing` among them, it prints one line, after the line `--targets` writes. The line starts `runtime-checked` and says what happened when the function was run, with every contract checked, on the calls the package's tests make to it and on inputs generated from its parameter types that its `requires` admits (@diff-inputs). Methods of implementations are not run yet and get no line:
 
 ```text
 // evidence: runtime-checked; held on 1 test call and 200 generated inputs
@@ -2482,7 +2501,7 @@ A violation stops the run with the code for its kind of clause (@runtime-errors)
 // evidence: runtime-checked; stopped on a defect on 2 inputs, tried on 200 generated inputs; no test calls it; with point = Point { x = -2, y = 0 }, dx = -9223372036854775807: stopped: checked Int64 arithmetic overflow
 ```
 
-_held_ means that no input tried broke a contract or stopped the function; when the function states no `ensures`, the line says so, because then it says only that the function did not stop. When the function failed on some of them, with errors its contract allows, the line says how many it returned on, as in `held on 200 generated inputs, 69 of which returned`: a function that failed on every input showed nothing about its `ensures`. Decided by the owner on 2026-12-20. _broken_ means some input broke a contract the function is held to: its own `ensures` or `fails`, a refinement, the `requires` of something it calls, or a loop clause. When the contract is that of another function, the line names it, as in `stopped: requires contract was not satisfied (in pay_for)`. _stopped on a defect_ means that no input broke a contract and some input stopped the function on a fault no contract describes, such as an overflow. Either line shows one such input, the shortest found, and what happened. The input is written as in diagnostics, `name = value` for each parameter. It is shown after `with (from a test)` when a test makes that call, so that a reader knows the package itself produces it; any other is an input the signature admits. An input longer than 240 bytes is cut and ends in `...`. Decided by the owner on 2026-12-20.
+_held_ means that no input tried broke a contract or stopped the function; when the function states no `ensures` condition, the line says so, `(it ensures nothing)` or `(it states no ensures)`, because then it says only that the function did not stop. Decided by the owner on 2026-12-25. When the function failed on some of them, with errors its contract allows, the line says how many it returned on, as in `held on 200 generated inputs, 69 of which returned`: a function that failed on every input showed nothing about its `ensures`. Decided by the owner on 2026-12-20. _broken_ means some input broke a contract the function is held to: its own `ensures` or `fails`, a refinement, the `requires` of something it calls, or a loop clause. When the contract is that of another function, the line names it, as in `stopped: requires contract was not satisfied (in pay_for)`. _stopped on a defect_ means that no input broke a contract and some input stopped the function on a fault no contract describes, such as an overflow. Either line shows one such input, the shortest found, and what happened. The input is written as in diagnostics, `name = value` for each parameter. It is shown after `with (from a test)` when a test makes that call, so that a reader knows the package itself produces it; any other is an input the signature admits. An input longer than 240 bytes is cut and ends in `...`. Decided by the owner on 2026-12-20.
 
 A function that takes no arguments is run once: `held when run (it takes no arguments)`. _not run_ gives the reason in parentheses: the function takes a capability, a function, or a type parameter with a trait bound; no value of a parameter's type could be generated, `no value of Load could be generated`, which names the first such type; no generated input satisfied its `requires`; or it did not finish on any input. _no test calls it_ marks a function whose evidence comes from generated inputs alone. It is not said of a function with type parameters, whose test calls are not kept (@diff-inputs), nor of one that tests call only with inputs its `requires` refuses.
 
@@ -2507,6 +2526,10 @@ Inputs are generated as @diff-inputs says: boundary values first, among them tho
   ([Quantifiers `all`, `any`, `count`, `sum` in contracts and code], [Implemented]),
   ([Evidence per function (`bone contracts --evidence`), contract-driven testing on generated inputs], [Implemented]),
   ([Reports of contracts that say nothing and of public functions with no postcondition (`bone contracts --stats`)], [Implemented]),
+  ([`ensures nothing`; empty `requires` and `ensures` blocks rejected (`BONE-PARSE-017`); shown, counted and compared by `bone contracts` and `bone diff`, run by `--evidence`], [Implemented]),
+  ([Public functions state `ensures` (`BONE-CONTRACT-008`)], [Agreed, not yet implemented]),
+  ([`writes` clauses: parsed, shown, compared, paths checked (`BONE-CONTRACT-013`)], [Implemented]),
+  ([Write sets inferred, shown in the view, declared and checked (`BONE-CONTRACT-011`, `-012`)], [Agreed, not yet implemented]),
   ([Boundary values from refinements, shrinking of failing inputs, `--seed`], [Implemented]),
 ))
 
@@ -3684,7 +3707,7 @@ A declaration's text is its canonical source including the `///` comments direct
 
 == `bone contracts` <bone-contracts>
 
-`bone contracts <package>` prints the package with every implementation removed: type declarations in full; for every function, capability operation and trait method its documentation, signature, effects (including `fails<E>`), `authority`, `requires`, `ensures` and `fails`; refined types with their predicates. A capability is shown with its interface, its source, its data fields and its operations. By default it shows public declarations and what their shown text depends on (below); `--all` shows everything. It never lists the prelude, which is the same for every program (@prelude). `--stats` reports the size of the view against the source and how many public functions state a postcondition or a `fails` block, and names the contracts that say nothing (@empty-contracts). `--targets` precedes every declaration with a comment giving its target, identity and fingerprint, so a patch can be written without opening bodies:
+`bone contracts <package>` prints the package with every implementation removed: type declarations in full; for every function, capability operation and trait method its documentation, signature, effects (including `fails<E>`), `authority`, `requires`, `ensures` and `fails`; refined types with their predicates. A capability is shown with its interface, its source, its data fields and its operations. By default it shows public declarations and what their shown text depends on (below); `--all` shows everything. It never lists the prelude, which is the same for every program (@prelude). `--stats` reports the size of the view against the source how many public functions state a postcondition, how many `ensures nothing`, how many state a `fails` block and how many a `writes` clause, and names the contracts that say nothing (@empty-contracts). Decided by the owner on 2026-12-25. The view shows a declared `writes` clause as written. A function shown that has an `inout` parameter and no `writes` clause, a private one under `--all`, is preceded by its inferred write set as a comment, `// writes { x.a }`, so the frame of every function is shown whether or not it is declared. Decided by the owner on 2026-12-25. `--targets` precedes every declaration with a comment giving its target, identity and fingerprint, so a patch can be written without opening bodies:
 
 ```text
 // function bank.account::withdraw  sem:1:3eabaf7c0d73dc38fa2b0bc8233aa013  base fp:8256822041afb648
@@ -3697,7 +3720,7 @@ When the root's manifest has boundary lines (@boundaries), every view begins wit
 // deny Directory, ReadDirectory in ui.*
 ```
 
-`--evidence` runs each function shown that states a contract on its test calls and on generated inputs and precedes it with one `// evidence:` line saying whether its contract held (@evidence-status). With `--stats` it also counts the functions whose contract held, and how many of those state no `ensures`, those whose contract broke, that stopped on a defect or that were not run, and those no test calls: `contracts: 22 functions with a contract: 8 held (2 without ensures), 7 broken, 1 stopped on a defect, 6 not run; 15 not called by a test`. The rest of the view is unchanged. `--seed N` draws other generated inputs (@diff-inputs); without `--evidence` it changes nothing.
+`--evidence` runs each function shown that states a contract on its test calls and on generated inputs and precedes it with one `// evidence:` line saying whether its contract held (@evidence-status). With `--stats` it also counts the functions whose contract held, and how many of those state no `ensures` condition, those whose contract broke, that stopped on a defect or that were not run, and those no test calls: `contracts: 22 functions with a contract: 8 held (2 without ensures), 7 broken, 1 stopped on a defect, 6 not run; 15 not called by a test`. The rest of the view is unchanged. `--seed N` draws other generated inputs (@diff-inputs); without `--evidence` it changes nothing.
 
 === Who can reach a capability <contracts-authority>
 
@@ -3796,17 +3819,21 @@ Doc comments in the contract view are the package's documentation; there is no s
 
 == `bone diff` <bone-diff>
 
-`bone diff [--source|--no-source] [--no-behavior] [--seed N] <old> <new>` compares two checked packages and reports, for each declaration matched by identity, whether it was added, removed or changed. An entry starts with a header line: `added`, `removed`, `changed` or `affected` (below), `public` for a public declaration (one not so marked is private), its kind and its `module::name`, and, for a changed one, what changed besides the facets below, in parentheses: `(body)`, `(documentation)`, `(body, documentation)` or `(comments)`. Under it comes one line per facet that differs: signature, attributes, effects added and removed, capability parameters added and removed, `requires` and `ensures` clauses added and removed, type shape (fields, a capability's data fields among them, variants, representation, predicate), the interface a capability implements, added and removed, and the old name, kind or visibility, the header giving the new one (`name was: bank.account::take`). Contract changes are classified for callers:
+`bone diff [--source|--no-source] [--no-behavior] [--seed N] <old> <new>` compares two checked packages and reports, for each declaration matched by identity, whether it was added, removed or changed. An entry starts with a header line: `added`, `removed`, `changed` or `affected` (below), `public` for a public declaration (one not so marked is private), its kind and its `module::name`, and, for a changed one, what changed besides the facets below, in parentheses: `(body)`, `(documentation)`, `(body, documentation)` or `(comments)`. Under it comes one line per facet that differs: signature, attributes, effects added and removed, capability parameters added and removed, `requires` and `ensures` clauses added and removed, write set paths added and removed (`writes added: e.data`, `writes removed: e.texts`), type shape (fields, a capability's data fields among them, variants, representation, predicate), the interface a capability implements, added and removed, and the old name, kind or visibility, the header giving the new one (`name was: bank.account::take`). Contract changes are classified for callers:
 
 #spec-table(
   (1.6fr, 1.6fr),
   ([Clauses changed], [Reported as]),
   (
-    ([Only `requires` removed or `ensures` added], [guarantees more / demands less (compatible for callers)]),
-    ([Only `requires` added or `ensures` removed], [guarantees less / demands more (may break callers)]),
+    ([Only `requires` removed, `ensures` added or `writes` paths removed], [guarantees more / demands less (compatible for callers)]),
+    ([Only `requires` added, `ensures` removed or `writes` paths added], [guarantees less / demands more (may break callers)]),
     ([Anything else, including a reworded clause], [changed (unknown)]),
   ),
 )
+
+A path replaced by a part of it (`e.failures` by `e.failures.pending`) writes less, and counts as a path removed; a path replaced by one that covers it counts as a path added. Decided by the owner on 2026-12-25.
+
+`ensures nothing` is an `ensures` clause with no condition: replacing it with a block adds the block's conditions, and replacing a block with it removes them. Adding or removing `ensures nothing` alone changes no condition and is reported as the facet line `ensures nothing added` or `ensures nothing removed`, which classifies nothing. Decided by the owner on 2026-12-25.
 
 *Narrowings.* A function or operation that narrows or mints the same capability in both versions (@wrappers), and whose `ensures` or `requires` lost a clause or had one reworded (a clause the old version has and the new one does not, whatever the new one adds), gets a facet line after its `contract:` line, whatever that line says: `authority: narrowing guarantees less`, or `authority: minting guarantees less`; for an operation, after its name, `authority: narrow: narrowing guarantees less`. A `requires` removed demands less of callers, and lets the function give out more. The `authority:` line of the summary counts these declarations: `…; 1 narrowing guarantees less`. Decided by the owner on 2026-12-25.
 
@@ -4070,7 +4097,7 @@ capability      := "capability" NAME (":" NAME)? ("from" NAME ":" "capability" N
                    "{" field_list? (member authority? effects contract* (measure? block)?)* "}"
                                          (all operations have a block, or none)
 
-function        := signature authority? effects? contract* measure? block
+function        := signature authority? effects? writes? contract* measure? block
                  | signature effects contract*              (intrinsic only)
 measure         := "decreases" "{" expression "}"
 signature       := "function" NAME fn_params? "(" param_list? ")" "->" type
@@ -4085,8 +4112,10 @@ effects         := "effects" "{" effect* "}"
 effect          := "pure" | "panic" | "diverge" | NAME
                  | "fails" "<" type ">"
                  | path "<" (NAME | "Self") ">"
-contract        := "requires" "{" condition* "}"
-                 | "ensures" "{" condition* "}"
+writes          := "writes" "{" write_path (("," | NL) write_path)* "}"
+write_path      := NAME ("." (NAME | INTEGER))*
+contract        := "requires" "{" condition+ "}"
+                 | "ensures" ("{" condition+ "}" | "nothing")
                  | "fails" "{" fails_line+ "}"
 fails_line      := expression "when" expression | pattern
 condition       := expression
@@ -4165,7 +4194,7 @@ binary_op       := "||" | "&&" | "==" | "!=" | "<" | "<=" | ">" | ">="
                  | "+" | "-" | "*" | "/" | "%"
 ```
 
-Notes. A public function declares `effects`; a private function may leave it out and has its row inferred (@rows). Trait methods, implementation methods and capability operations always declare it. Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call or update alone, the outermost operation of its operand, so `try f(x) == 5` compares the call's result and `try load(id) with { x = 1 }` covers the update but not `load(id)`. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `Self` as a value only in the body and contracts of an operation with a body, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source`, where it binds more loosely than every other operator, and between the literals of a range pattern. The `(` of a call, the `[` of an index, the `{` of a record literal, and the `(` and `{` after the name in a pattern are on the line of what they follow; a `(`, `[` or `{` that begins a line never continues what is before it. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. `with` is postfix, like `.` and a call. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. A `|` that begins a line continues the pattern before it. In a `for` or quantifier header, and after `is` there, `..` after an integer literal belongs to the pattern. In a pattern, `"-" INTEGER` is one negative literal, not an operation. In the value of a `match` or `recover` arm, a `-` that begins a line outside any bracket opened in that value ends the value and begins the next arm. The pattern after `is` binds names only as a conjunct (@patterns), and `is` does not chain with another comparison. The expression after `return` begins on the same line. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block. `function` followed by `(` in an expression begins a lambda, and `result` and `old` are not valid inside one (@lambdas).
+Notes. A public function declares `effects`; a private function may leave it out and has its row inferred (@rows). Trait methods, implementation methods and capability operations always declare it. Notes. Clauses appear in the order `authority`, `effects`, `writes`, `requires`, `ensures`, `fails`, each at most once; `writes` only on a top-level function; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call or update alone, the outermost operation of its operand, so `try f(x) == 5` compares the call's result and `try load(id) with { x = 1 }` covers the update but not `load(id)`. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `Self` as a value only in the body and contracts of an operation with a body, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `nothing` is a contextual word: it is read as written above only directly after `ensures`. `writes` is read as a clause only after a signature; elsewhere it is an identifier. `..` is valid only in a `source`, where it binds more loosely than every other operator, and between the literals of a range pattern. The `(` of a call, the `[` of an index, the `{` of a record literal, and the `(` and `{` after the name in a pattern are on the line of what they follow; a `(`, `[` or `{` that begins a line never continues what is before it. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. `with` is postfix, like `.` and a call. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. A `|` that begins a line continues the pattern before it. In a `for` or quantifier header, and after `is` there, `..` after an integer literal belongs to the pattern. In a pattern, `"-" INTEGER` is one negative literal, not an operation. In the value of a `match` or `recover` arm, a `-` that begins a line outside any bracket opened in that value ends the value and begins the next arm. The pattern after `is` binds names only as a conjunct (@patterns), and `is` does not chain with another comparison. The expression after `return` begins on the same line. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block. `function` followed by `(` in an expression begins a lambda, and `result` and `old` are not valid inside one (@lambdas).
 
 = Not part of Bone <not-part>
 
@@ -4232,6 +4261,9 @@ Each line below names one change to the language or its tools since version 0.1 
 - An effect-row parameter may not occur in the type of an `inout` parameter (`BONE-EFFECT-008`); a program that passed a callback `inout` to a function with `<effects E>` returns it instead (@callbacks).
 - A bound operation given for a function type whose row is not an effect-row parameter is `BONE-EFFECT-007`, even when its row is `pure`; a program that passed one declares the parameter with `<effects E>` (@callbacks).
 - A wrapper's source is used in its operations as `Self` is: moving or returning it is `BONE-OWNERSHIP-006` (@capabilities).
+- A public function that returns a value or has an `inout` parameter, other than the entry point, states `ensures`, or `ensures nothing` (`BONE-CONTRACT-008`); an empty `requires` or `ensures` block is `BONE-PARSE-017` (@preconditions).
+- A public function with an `inout` parameter of a record or tuple type declares its write set, `writes { … }` (`BONE-CONTRACT-011`, `-012`); `writes` and `nothing` are contextual words (@write-sets).
+- `--evidence` runs a function that `ensures nothing`, and says `(it ensures nothing)` (@evidence-status).
 
 = Changes since the Sol specification v0.3 (December 13, 2026) <changes>
 
@@ -4595,15 +4627,15 @@ Every code a command reports is listed here once, with the phase that reports it
     ([`BONE-PARSE-004`], [loading and syntax], [A file that does not begin with its `module` line.]),
     ([`BONE-PARSE-006`], [loading and syntax], [An empty list of type arguments, `<>`.]),
     ([`BONE-PARSE-008`], [loading and syntax], [A clause written twice.]),
-    ([`BONE-PARSE-009`], [loading and syntax], [A function's clauses out of the order `authority`, `effects`, `requires`, `ensures`, `fails`, `decreases`.]),
+    ([`BONE-PARSE-009`], [loading and syntax], [A function's clauses out of the order `authority`, `effects`, `writes`, `requires`, `ensures`, `fails`, `decreases`.]),
     ([`BONE-PARSE-010`], [loading and syntax], [Types nested deeper than the compiler's limit of 256.]),
     ([`BONE-PARSE-011`], [loading and syntax], [An expression missing where one is required, including a refinement predicate or its error; a `for` or a range `a .. b` used as a value.]),
     ([`BONE-PARSE-012`], [loading and syntax], [An `if` used as a value without `else`.]),
     ([`BONE-PARSE-013`], [loading and syntax], [Expressions nested deeper than the compiler's limit of 256.]),
     ([`BONE-PARSE-016`], [loading and syntax; types], [A malformed pattern (@patterns); a malformed `authority` clause: written twice, on a function whose result is neither a capability nor a function type, or naming something other than a capability parameter or `Self`; a capability's source that is not a capability. The type checker reports a type name among the alternatives of a `recover` arm, and an alternative that matches none of the call's error types.]),
-    ([`BONE-PARSE-017`], [loading and syntax], [`old` or `result` outside an `ensures` clause, or in a `fails` guard; a malformed contract block, or a `fails` block with no line.]),
+    ([`BONE-PARSE-017`], [loading and syntax], [`old` or `result` outside an `ensures` clause, or in a `fails` guard; a malformed contract block, an empty `requires` or `ensures` block, or a `fails` block with no line (@preconditions).]),
     ([`BONE-PARSE-018`], [loading and syntax], [A malformed or misplaced list of type parameters (@generics).]),
-    ([`BONE-PARSE-019`], [loading and syntax], [A clause the declaration cannot have: `authority` on a trait or implementation method; `requires` on an implementation method or on an operation of a capability that implements an interface; `decreases` without a body; a trait or implementation method without `effects`; a capability some of whose operations have bodies and some not; an operation without a body in a capability that has a source, implements an interface or has a data field (@capabilities).]),
+    ([`BONE-PARSE-019`], [loading and syntax], [A clause the declaration cannot have: `authority` on a trait or implementation method; `writes` on anything but a top-level function; `requires` on an implementation method or on an operation of a capability that implements an interface; `decreases` without a body; a trait or implementation method without `effects`; a capability some of whose operations have bodies and some not; an operation without a body in a capability that has a source, implements an interface or has a data field (@capabilities).]),
     ([`BONE-PARSE-020`], [loading and syntax], [A malformed `invariant` or `decreases` clause: empty, badly separated, a measure of more than one expression, a loop with two of either, `invariant` after `decreases`; two `@stable` or two `@intrinsic` annotations on one declaration.]),
     ([`BONE-PARSE-021`], [loading and syntax], [`borrow` or `inout` anywhere but before a parameter's type; `public`, `private` or an annotation before `test`.]),
     ([`BONE-PARSE-022`], [loading and syntax], [A statement the parser rejects in a predicate (@purity).]),
@@ -4722,6 +4754,10 @@ Every code a command reports is listed here once, with the phase that reports it
     ([`BONE-CONTRACT-004`], [effects; contracts], [A predicate nested deeper than the compiler's limit of 256.]),
     ([`BONE-CONTRACT-006`], [contracts; recursion], [A loop that can repeat with neither a measure nor `diverge` (contracts); recursion with neither, or a cycle through a predicate (@loops, @recursion).]),
     ([`BONE-CONTRACT-007`], [recursion], [The recursion check's search exceeded the compiler's limit (@recursion).]),
+    ([`BONE-CONTRACT-008`], [contracts], [A public function that returns a value or has an `inout` parameter and states no `ensures` clause (@preconditions).]),
+    ([`BONE-CONTRACT-011`], [contracts], [A public function with an `inout` parameter of a record or tuple type and no `writes` clause (@write-sets).]),
+    ([`BONE-CONTRACT-012`], [contracts], [A write that the declared write set does not cover (@write-sets).]),
+    ([`BONE-CONTRACT-013`], [types], [A malformed `writes` path: not an `inout` parameter, no such field or element, given twice, or inside another path (@write-sets).]),
     ([`BONE-OWNERSHIP-001`], [dropped values and ownership], [A use of a local after its value was moved, or a moved local given a value again (@value-semantics).]),
     ([`BONE-OWNERSHIP-002`], [dropped values and ownership], [Overlapping places in one call where one is `inout` (@parameter-modes).]),
     ([`BONE-OWNERSHIP-003`], [dropped values and ownership], [An argument that assigns to, or moves a capability out of, a place its call takes.]),
