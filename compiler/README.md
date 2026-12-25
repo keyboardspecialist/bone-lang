@@ -32,6 +32,8 @@ the ones after it.
   `ReadDirectory` of that package's directory, made with `subdirectory`;
   only `gather` and `add_dependencies`, which read manifests and resolve
   dependencies, and `load_files`, which makes those, hold the whole one.
+  `parsed` builds what was read; `report::check_sources` uses it to check
+  source texts and a prelude text a test holds, reading nothing.
 - **Resolution.** `resolver.bone` and `resolve_bodies.bone` find what each
   name means. `resolved.bone` is the result, flat lists that refer to one
   another by index: the declarations, the locals, and each name written in
