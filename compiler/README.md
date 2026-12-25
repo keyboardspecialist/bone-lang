@@ -9,6 +9,8 @@ is only the host that runs it. What it accepts and reports is given by
 `bone.package` confines the host's capabilities to the modules that load
 programs, print reports and write modules: the lexer, the parser, the
 resolver, the type checker and the back end can hold none of them.
+`bone contracts --authority compiler ReadDirectory` lists the modules that
+read files, and `Directory` those that write them.
 
 ## Modules
 
@@ -49,7 +51,9 @@ the ones after it.
   and `deny` lines and reports what holds a capability where a line does not
   allow it, and gathers what the contract tools need of authority:
   `narrowing.bone` says which functions and operations narrow or mint a
-  capability, by the declarations their types resolve to.
+  capability, by the declarations their types resolve to, and
+  `authority_view.bone` prints it per capability for `bone contracts
+  --authority`.
 - **Effects and contracts.** `type_effects.bone` infers and checks the
   effect rows, component by component of the call graph.
   `type_contracts.bone` checks what a predicate may do and which loops need
@@ -108,7 +112,7 @@ them in memory:
   text that is no value or other limits.
 - `--show`, `--contracts`, `--diff`, `--patch`, `--merge`, `--merge-file`:
   the contract tools (`tools.bone`, over `declarations.bone`,
-  `contract_view.bone`, `contract_vacuity.bone`, `narrowing.bone`, `evidence.bone`,
+  `contract_view.bone`, `authority_view.bone`, `contract_vacuity.bone`, `narrowing.bone`, `evidence.bone`,
   `contract_diff.bone`, `behavior.bone`,
   `patch.bone`, `merge.bone` and `digest.bone`).
 - None: each file named is formatted, one report after another.

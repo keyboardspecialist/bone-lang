@@ -3,10 +3,15 @@
 Status: decided by the owner on 2026-12-19: decisions A to D below, and every
 recommendation in section 11, including the rule that a capability is built
 and copied only in the module that declares it. Boundaries (section 6) and
-`Authority` (stage 2) are built; the rest is staged in section 10. Stages
-0, 1, 2, 3 and 5 are built; the specification text of stages 4, 6 and 7 is
-drafted, for approval, in
-[internal-authority-spec-4-6-7.md](internal-authority-spec-4-6-7.md).
+`Authority` (stage 2) are built; the rest is staged in section 10. Every
+stage, 0 to 7, is built (2026-12-25), with the specification text of
+[internal-authority-spec.md](internal-authority-spec.md),
+[internal-authority-spec-3-5.md](internal-authority-spec-3-5.md) and
+[internal-authority-spec-4-6-7.md](internal-authority-spec-4-6-7.md). Left
+for later: the loader of `compiler/` narrowing each package's reads with
+the host's `subdirectory` (section 12 of that document), wrappers of several
+sources (its question 11.1, a row of `@later`), and whether a contract may
+move a capability (its section 11).
 
 Changed on 2026-12-23, nothing else: section 10 is rewritten for the code
 after v0.1, which has one front end and one back end, and moves `with` on
@@ -483,7 +488,7 @@ uses a stage's feature only after a seed update (`scripts/update-seed.sh`).
 | 4 | Narrowing in the tools (5) | 3 | built |
 | 5 | Row parameter carrying capability effects (7) | | built |
 | 6 | Lambdas capturing capabilities (7, questions 10, 11) | 5 | built |
-| 7 | `bone contracts --authority`, guarantees (8, 9) | 3, 4 | 6 |
+| 7 | `bone contracts --authority`, guarantees (8, 9) | 3, 4 | built |
 
 1. **Minting in the declaring module** (3.2). Built on 2026-12-23, with
    question 1 (a) of that document: a function that returns a capability
@@ -593,11 +598,21 @@ uses a stage's feature only after a seed update (`scripts/update-seed.sh`).
    programs in both hosts, the rejected forms, a memory test. `compiler/`
    gains nothing it needs (section 12 of that document).
 7. **`bone contracts --authority`** and the guarantees (8, 9), with `bone
-   diff`'s new-minting-function facet. Code: `contract_view.bone`,
-   `tools.bone`, `contract_diff.bone`, reusing what `type_boundaries.bone`
-   collects. Tests: `tests/contracts_cli`, `tests/diff_cli`. Size: 400 to 600
-   lines. Risk: low. `compiler/` gains: "who can write files" answered for
-   the compiler by one command.
+   diff`'s new-minting-function facet. Built on 2026-12-25, with the text and
+   every recommendation of sections 8 and 10 of
+   [internal-authority-spec-4-6-7.md](internal-authority-spec-4-6-7.md):
+   every capability declared or held, the prelude's included; modules with
+   counts; names as arguments; a changed `authority` clause as its own
+   facet; new mintings and narrowings and those no longer so. Specification:
+   `@bone-contracts` (`@contracts-authority`), `@bone-diff`, the summary, the
+   guarantees, the status table. Code: a new `authority_view.bone`, from
+   what `type_boundaries.bone` collects (the boundary check now hands its
+   bounds and holds on, so they are found once), `contract_view.bone`,
+   `contract_diff.bone`, `merge.bone`, the host's command line. Tests:
+   `tests/contracts_cli`, `tests/diff_cli`, `tests/patch_cli`,
+   `tests/merge_cli`. `compiler/` gains: "who can write files" answered for
+   the compiler by one command, `bone contracts --authority compiler
+   Directory`.
 
 ## 11. Questions decided on 2026-12-19
 

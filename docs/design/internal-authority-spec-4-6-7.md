@@ -3,9 +3,9 @@
 Status: approved by the owner on 2026-12-25: the text of stages 4, 6 and 7,
 every recommendation of its questions (4.1 to 4.4, 6.1 to 6.8, 7.1 to 7.5
 and 11.1), a wrapper of `LimitedModule` that only runs probes in place of
-probes taking a function, and the fix of example (d). Stage 4 is built
-(2026-12-25; [internal-authority.md](internal-authority.md), section 10).
-Written on 2026-12-24,
+probes taking a function, and the fix of example (d). Stages 4, 6 and 7
+are built (2026-12-25; [internal-authority.md](internal-authority.md),
+section 10). Written on 2026-12-24,
 it gives the
 text of stage 4 (narrowing in the tools: design 5), stage 6 (lambdas
 capturing capabilities: design 7, with questions 10 and 11) and stage 7

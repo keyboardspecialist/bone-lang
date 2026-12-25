@@ -1759,10 +1759,19 @@ test "lambdas capture values" {
 == What the capability model guarantees
 
 - Code cannot perform a host operation without holding the capability for it, and every capability that holds authority derives from what the entry point or a test received: a host capability or an `Authority`.
-- Every public signature shows the effects a call may have and the capability each one is performed on. Pure code cannot log, read a clock or consult configuration.
+- Every public signature shows the effects a call may have, the capability each one is performed on, and what a returned capability or function value derives from (@wrappers). Pure code cannot log, read a clock or consult configuration.
 - Imports grant names, never authority: importing a capability grants its name and the reading of its data, not the power to build or copy one (@capabilities). There is no hidden clock, locale, environment or global state.
-- Contracts, including those on capability operations, are checked on every call.
-- No declaration outside a capability's boundary holds it (@boundaries). The compiler checks this for every path through the program, without running it. It does not promise that code outside a boundary cannot _cause_ the capability's operations to run: a holder may expose them through a wrapper, an interface or a callback, and the boundary makes the holder's code the place to review. Decided by the owner on 2026-12-19.
+- Contracts, including those of narrowings and mintings (@wrappers) and those on capability operations, are checked on every call.
+- No declaration outside a capability's boundary holds it (@boundaries). The compiler checks this for every path through the program, without running it, and `bone contracts --authority` lists, per capability, where it may be held, where it is, and what mints and narrows it (@contracts-authority).
+
+It does not promise:
+
+- That code outside a boundary cannot _cause_ the capability's operations to run: a holder may expose them through a wrapper, an interface, a callback or a function value it returns, and the boundary makes the holder's code the place to review.
+- More about the data on a capability than its contracts state: a narrowing or minting with no `ensures` narrows nothing that is checked, and `bone contracts --stats` names it (@empty-contracts).
+- Cumulative limits. Capabilities are immutable, so a limit holds per call; a budget across calls is state, which belongs to a host capability.
+- Anything about a permission typed as an interface: any capability can implement one. A permission meant to be unforgeable is a concrete capability with a source.
+
+Decided by the owner on 2026-12-19.
 
 #status-table((
   ([Effect rows, `pure`, `panic`, `diverge`, capability-parameterized effects], [Implemented]),
@@ -3689,6 +3698,41 @@ When the root's manifest has boundary lines (@boundaries), every view begins wit
 
 `--evidence` runs each function shown that states a contract on its test calls and on generated inputs and precedes it with one `// evidence:` line saying whether its contract held (@evidence-status). With `--stats` it also counts the functions whose contract held, and how many of those state no `ensures`, those whose contract broke, that stopped on a defect or that were not run, and those no test calls: `contracts: 22 functions with a contract: 8 held (2 without ensures), 7 broken, 1 stopped on a defect, 6 not run; 15 not called by a test`. The rest of the view is unchanged. `--seed N` draws other generated inputs (@diff-inputs); without `--evidence` it changes nothing.
 
+=== Who can reach a capability <contracts-authority>
+
+`bone contracts --authority <package> [capability…]` prints, instead of the view, one entry per capability that a declaration of the program declares or holds (@boundaries), the prelude's among them, or per capability named, each named as a manifest line names it (@boundaries). Entries are in byte order of their names. Each entry is a line `capability NAME`, then these lines, indented by two spaces, each left out when it does not apply:
+
+- `declared in: module`, or `declared in: the prelude`;
+- `source: capability S` for a wrapper, `implements: I` for an implementation, `implemented by: C, …` for an interface, and `data: f: T, …` for a capability with data fields;
+- `boundary:` and each manifest line that names it, with its place (`bone.package:3: confine Directory to app`), or `boundary: none` when no line names it;
+- `held in:` the modules of every package of the program but the prelude in which a declaration holds it, in byte order, each followed by the number of its declarations that do, in parentheses;
+- `wrapped by: W, …`, the capabilities whose source has its type;
+- `minted by:` and `narrowed by:` (@wrappers), each followed by the functions and operations that do so, in package and source order, each shown as the contract view shows it, without its documentation and with its name qualified, `module::name` or `module::Capability.operation`, indented by four spaces.
+
+So the chain of wrappers reads both ways: a wrapper names its source, and the source names its wrappers. A name that names no capability of the program is reported as `bone show` reports a target that names nothing, `bone: no capability matches 'NAME'`, with the capabilities of that name as candidates, with status 1 and no entries. `--authority` takes none of the other options (status 2). Decided by the owner on 2026-12-25.
+
+For a package `shop` with the listing of @capabilities ("A logical permission that carries data") as module `billing.approval`, a module `billing.invoices` whose `approve` takes a `borrow capability Approver`, an entry module `app` that takes an `Authority`, and the manifest lines `confine Authority to app, billing.approval` and `confine billing.approval::Approver to app, billing.invoices`:
+
+```text
+$ bone contracts --authority shop billing.approval::Approver
+capability billing.approval::Approver
+  declared in: billing.approval
+  source: capability Authority
+  data: limit: Int64
+  boundary: bone.package:2: confine billing.approval::Approver to app, billing.invoices
+  held in: app (1), billing.approval (4), billing.invoices (1)
+  minted by:
+    public function billing.approval::appoint(root: borrow capability Authority, limit: Int64) -> capability Approver
+    authority { result derives_from root }
+    effects { pure }
+    ensures { result.limit == limit }
+  narrowed by:
+    function billing.approval::Approver.narrow(at_most: Int64) -> capability Approver
+    authority { result derives_from Self }
+    effects { pure }
+    ensures { result.limit <= limit }
+```
+
 === One declaration and what it depends on <contracts-selection>
 
 `bone contracts <package> <target>…` shows only the declarations the targets name, written as for `bone show` (`module.path::name`, `stable:<token>` or `sem:1:<hex>`, @declaration-targets), together with the contracts of what they depend on, so that a reviewer or agent working on one function reads exactly the context it needs. A declaration depends on what its shown text, everything but its bodies, refers to by name:
@@ -3768,6 +3812,8 @@ Doc comments in the contract view are the package's documentation; there is no s
 *Boundaries.* The boundary lines of the two root manifests are compared too (@boundaries). A capability is _widened_ when some module or file of either version may hold it under the new lines and not under the old ones, and _narrowed_ when the reverse is true. Both are judged on the modules and files of both versions, so lines reordered, or rewritten with the same meaning, report nothing. When a capability is widened or narrowed, the report begins with an entry `changed manifest bone.package`: the lines only the new manifest has, each as `boundary added:` in canonical form (@bone-contracts), those only the old one has as `boundary removed:`, then a line `widened: C (modules)` or `narrowed: C (modules)` for each capability, in the order the lines name them, with the modules in byte order whose files changed. A capability may be both, in different modules. Decided by the owner on 2026-12-19.
 
 *Holding.* Each declaration has a facet for the capabilities it holds (@boundaries): `holds added:` and `holds removed:` list the capabilities it holds only in the new version and only in the old one. A declaration whose name changed (`name was:`) and that holds capabilities lists them all as `holds:`, so that a reviewer sees authority move. An added declaration that holds capabilities lists them all as `holds:` too, those it holds in the new version, and a removed one those it held in the old version; the line follows the header line. Decided by the owner on 2026-12-20. A capability is named as the root's manifest would name it: bare for the prelude's, `module::Name` for the root's own, with the dependency's name as the first segment of the module for a direct dependency's, and for a package the root does not name, `module::Name` after the package's directory relative to the root and a colon (`../money:coin::Coins`). Decided by the owner on 2026-12-19.
+
+*Minting and narrowing.* A function or operation that mints or narrows a capability in the new version (@wrappers), and did not do the same in the old one, an added one included, gets a facet line `authority: mints C from S` (`S` the capability it derives from, or `nothing`) or `authority: narrows C`; one that did and no longer does, a removed one included, `authority: no longer mints C from S` or `authority: no longer narrows C`. For an operation the line names it after the label, as other facets do: `authority: narrow: narrows approval::Approver`. A changed `authority` clause is a facet of its own, `derives from was: p` and `derives from now: q`. The summary's `authority:` line counts the declarations that mint or narrow and did not: `…; 1 minting added`. Capabilities are named as in *Holding*. Decided by the owner on 2026-12-25.
 
 Error types and `fails` lines added and removed, compared as text, are reported as a facet of their own, `failure:`: a change that only removes them is `fails less (compatible for callers)`, one that only adds them is `fails more (may break callers)`, and any other is `changed (unknown)`. Guards are tried in order, so two more changes are `changed (unknown)`: the guards both versions have are in a different order (reported as `fails order: guards reordered`), or a guard was removed from before a guard that stays, which now takes the cases the removed guard took.
 
@@ -3878,7 +3924,7 @@ A function's changed body is settled when the two versions behaved the same on t
 
 === Summary
 
-A summary ends the report, with a line for each facet callers depend on that changed: public API, effects, authority, contracts and failure (each as compatible, may break callers, unknown). The `authority:` line counts the capability parameters and the holds added and removed, and the narrowings and mintings that guarantee less (@bone-diff). A line `boundaries:` follows it when the boundaries changed, naming each capability widened or narrowed and the modules: `boundaries: widened for Directory (web.upload); narrowed for Console (ui)`. Facets that did not change, and what the entries alone show, such as how many bodies, documentation comments or tests changed, get no line. Two lines are about the runs. `honored:` counts the changed, added and affected functions, and the unchanged ones checked because a type they take may accept more values, that honor their contracts on the inputs tried and, where there are any, those that break one, that break one only as before the change, that state no `ensures`, that stop on a defect, and that were not checked. `behavior:` counts the functions that differ, how many of those differ only where the contract is silent, and the functions that are the same and, where there are any, those that agreed on the inputs both finished on but finished on fewer in the new version (`1 finishes on fewer inputs`), that were not compared, and that were not run, past the limit of 100 functions (`214 not run`). `same behavior, contract kept, not listed:` names the changed functions whose entries were left out. When a test did not finish while its calls were recorded, in either version, a line says so: `recording the calls of 2 tests did not finish; calls they would have made are not among the inputs`. With `--seed N` other than 0, a last line `seed: N` names the seed the inputs were drawn from (@diff-inputs). Without the runs, with `--no-behavior`, the summary says `behavior: unknown (not analyzed)`. Two packages with the same declarations, those of their dependencies included, and the same boundaries give the one line `no declaration changes` and no summary. When the functions cannot be run at all, `bone diff` prints the reason and no report, and exits with status 1. Anything the tool cannot decide is reported as unknown, never as compatible.
+A summary ends the report, with a line for each facet callers depend on that changed: public API, effects, authority, contracts and failure (each as compatible, may break callers, unknown). The `authority:` line counts the capability parameters and the holds added and removed, the narrowings and mintings that guarantee less, and those added (@bone-diff). A line `boundaries:` follows it when the boundaries changed, naming each capability widened or narrowed and the modules: `boundaries: widened for Directory (web.upload); narrowed for Console (ui)`. Facets that did not change, and what the entries alone show, such as how many bodies, documentation comments or tests changed, get no line. Two lines are about the runs. `honored:` counts the changed, added and affected functions, and the unchanged ones checked because a type they take may accept more values, that honor their contracts on the inputs tried and, where there are any, those that break one, that break one only as before the change, that state no `ensures`, that stop on a defect, and that were not checked. `behavior:` counts the functions that differ, how many of those differ only where the contract is silent, and the functions that are the same and, where there are any, those that agreed on the inputs both finished on but finished on fewer in the new version (`1 finishes on fewer inputs`), that were not compared, and that were not run, past the limit of 100 functions (`214 not run`). `same behavior, contract kept, not listed:` names the changed functions whose entries were left out. When a test did not finish while its calls were recorded, in either version, a line says so: `recording the calls of 2 tests did not finish; calls they would have made are not among the inputs`. With `--seed N` other than 0, a last line `seed: N` names the seed the inputs were drawn from (@diff-inputs). Without the runs, with `--no-behavior`, the summary says `behavior: unknown (not analyzed)`. Two packages with the same declarations, those of their dependencies included, and the same boundaries give the one line `no declaration changes` and no summary. When the functions cannot be run at all, `bone diff` prints the reason and no report, and exits with status 1. Anything the tool cannot decide is reported as unknown, never as compatible.
 
 == `bone show`
 
@@ -3946,6 +3992,7 @@ Diagnostics have a stable code, a severity, a message and source locations, in h
   ([Diagnostic codes, human and JSON output], [Implemented]),
   ([Boundaries in `bone contracts`, `bone diff`, `bone patch` and `bone merge`], [Implemented]),
   ([Narrowings and mintings in `bone contracts --stats` and `bone diff`], [Implemented]),
+  ([`bone contracts --authority`; minting and narrowing in `bone diff`], [Implemented]),
 ))
 
 = Later <later>
