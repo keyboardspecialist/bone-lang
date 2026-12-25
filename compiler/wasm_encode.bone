@@ -15,8 +15,11 @@ module wasm_encode
 // Numbers.
 
 /// value as unsigned LEB128: seven bits to a byte, the lowest first, each
-/// byte but the last with its high bit set. value is at least 0.
-public function unsigned(out: inout Bytes, value: Int64) -> () effects { pure } {
+/// byte but the last with its high bit set.
+public function unsigned(out: inout Bytes, value: Int64) -> () effects { pure }
+requires { value >= 0 }
+ensures { read_unsigned(out, old(length(out))) == (value, length(out)) }
+{
     var rest = value
     while rest >= 128 decreases { rest } {
         out += [bit_or(bit_and(rest, 127), 128)]
@@ -27,7 +30,12 @@ public function unsigned(out: inout Bytes, value: Int64) -> () effects { pure } 
 
 /// value as signed LEB128: as unsigned, until the bits left are those of
 /// the sign the last byte's bit 6 already carries.
-public function signed(out: inout Bytes, value: Int64) -> () effects { pure } {
+public function signed(out: inout Bytes, value: Int64) -> () effects { pure }
+ensures {
+    read_signed(out, old(length(out))) == (value, length(out))
+    length(out) - old(length(out)) <= 10
+}
+{
     var rest = value
     for _ in 0 .. 10 {
         let low = bit_and(rest, 127)
@@ -43,7 +51,10 @@ public function signed(out: inout Bytes, value: Int64) -> () effects { pure } {
 
 /// value as unsigned LEB128 in exactly five bytes, which holds any value
 /// below 2^35.
-public function padded(out: inout Bytes, value: Int64) -> () effects { pure } {
+public function padded(out: inout Bytes, value: Int64) -> () effects { pure }
+requires { value >= 0 && value < 34_359_738_368 }
+ensures { read_unsigned(out, old(length(out))) == (value, old(length(out)) + 5) && length(out) == old(length(out)) + 5 }
+{
     var rest = value
     for _ in 0 .. 4 {
         out += [bit_or(bit_and(rest, 127), 128)]
@@ -53,24 +64,105 @@ public function padded(out: inout Bytes, value: Int64) -> () effects { pure } {
 }
 
 /// The eight bytes of value, the lowest first.
-public function little_endian(out: inout Bytes, value: Int64) -> () effects { pure } {
+public function little_endian(out: inout Bytes, value: Int64) -> () effects { pure }
+ensures {
+    length(out) == old(length(out)) + 8
+    read_little_endian(out, old(length(out))) == value
+}
+{
     for at in 0 .. 8 { out += [bit_and(shift_right_logical(value, 8 * at), 255)] }
 }
 
 /// A name: its UTF-8 byte length, then its bytes.
-public function name(out: inout Bytes, text: Text) -> () effects { pure } {
+public function name(out: inout Bytes, text: Text) -> () effects { pure }
+ensures {
+    read_unsigned(out, old(length(out))) == (byte_length(text), length(out) - byte_length(text))
+    to_text(slice(out, length(out) - byte_length(text), length(out))) == Option.some(text)
+}
+{
     let bytes = to_bytes(text)
     unsigned(inout out, length(bytes))
     out += bytes
+}
+
+// Readings, for the contracts: the second definition of each encoding.
+
+/// The unsigned LEB128 number that starts at at in bytes, and the offset
+/// after its last byte; the offset is -1 when bytes end first or the number
+/// has more than ten bytes.
+function read_unsigned(bytes: Bytes, at: Int64) -> (Int64, Int64) effects { pure } {
+    var value = 0
+    var shift = 0
+    var next = at
+    while next >= 0 && next < length(bytes) && shift <= 63 decreases { length(bytes) - next } {
+        let byte = bytes[next]
+        value = bit_or(value, shift_left(bit_and(byte, 127), shift))
+        next += 1
+        if byte < 128 { return (value, next) }
+        shift += 7
+    }
+    return (0, -1)
+}
+
+/// The signed LEB128 number that starts at at in bytes, and the offset after
+/// its last byte, as `read_unsigned` reads one.
+function read_signed(bytes: Bytes, at: Int64) -> (Int64, Int64) effects { pure } {
+    var value = 0
+    var shift = 0
+    var next = at
+    while next >= 0 && next < length(bytes) && shift <= 63 decreases { length(bytes) - next } {
+        let byte = bytes[next]
+        value = bit_or(value, shift_left(bit_and(byte, 127), shift))
+        next += 1
+        shift += 7
+        if byte < 128 {
+            if shift < 64 && bit_and(byte, 64) != 0 { value = bit_or(value, shift_left(-1, shift)) }
+            return (value, next)
+        }
+    }
+    return (0, -1)
+}
+
+/// The number whose eight bytes, the lowest first, start at at in bytes.
+function read_little_endian(bytes: Bytes, at: Int64) -> Int64 effects { pure } {
+    var value = 0
+    for i in 0 .. 8 { value = bit_or(value, shift_left(bytes[at + i], 8 * i)) }
+    return value
+}
+
+/// Whether bytes is start bytes followed by tail: its length is start plus
+/// tail's, and its bytes from start on are tail's.
+function appended(bytes: Bytes, start: Int64, tail: Bytes) -> Bool effects { pure } {
+    return length(bytes) == start + length(tail) && all i in 0 .. length(tail) { bytes[start + i] == tail[i] }
+}
+
+/// Whether bytes from start on are exactly the instruction opcode followed
+/// by index as unsigned LEB128.
+function instruction(bytes: Bytes, start: Int64, opcode: Int64, index: Int64) -> Bool effects { pure } {
+    return length(bytes) > start && bytes[start] == opcode && read_unsigned(bytes, start + 1) == (index, length(bytes))
+}
+
+/// Whether bytes from start on are exactly the load or store opcode followed
+/// by align and offset, each as unsigned LEB128.
+function memory_instruction(bytes: Bytes, start: Int64, opcode: Int64, align: Int64, offset: Int64) -> Bool effects { pure } {
+    if length(bytes) <= start || bytes[start] != opcode { return false }
+    let (read_align, after) = read_unsigned(bytes, start + 1)
+    return read_align == align && after >= 0 && read_unsigned(bytes, after) == (offset, length(bytes))
 }
 
 // Types.
 
 /// The value types the back end uses, and the block type of a block that
 /// leaves no value.
-public function i32() -> Int64 effects { pure } { return 0x7F }
-public function i64() -> Int64 effects { pure } { return 0x7E }
-public function empty() -> Int64 effects { pure } { return 0x40 }
+public function i32() -> Int64 effects { pure } ensures nothing { return 0x7F }
+public function i64() -> Int64 effects { pure } ensures nothing { return 0x7E }
+public function empty() -> Int64 effects { pure } ensures nothing { return 0x40 }
+
+/// Whether block_type is a block type the back end writes: `empty`, `i32`
+/// or `i64`.
+function is_block_type(block_type: Int64) -> Bool effects { pure } {
+    return block_type == empty() || block_type == i32() || block_type == i64()
+}
 
 // Code.
 
@@ -78,12 +170,23 @@ public function empty() -> Int64 effects { pure } { return 0x40 }
 /// offset of each call's five-byte target and the target it names.
 public record Code { bytes: Bytes, calls: List<(Int64, Int64)> }
 
-public function code() -> Code effects { pure } {
+public function code() -> Code effects { pure } ensures nothing {
     return Code { bytes = [], calls = [] }
 }
 
 /// Appends the code of piece, its calls moved with it.
-public function append(code: inout Code, piece: Code) -> () effects { pure } {
+public function append(code: inout Code, piece: Code) -> () effects { pure }
+writes { code.bytes, code.calls }
+requires { calls_in_place(piece) }
+ensures {
+    length(code.bytes) == old(length(code.bytes)) + length(piece.bytes)
+    slice(code.bytes, old(length(code.bytes)), length(code.bytes)) == piece.bytes
+    length(code.calls) == old(length(code.calls)) + length(piece.calls)
+    all i in 0 .. length(piece.calls) {
+        code.calls[old(length(code.calls)) + i] == (old(length(code.bytes)) + piece.calls[i].0, piece.calls[i].1)
+    }
+}
+{
     let base = length(code.bytes)
     for (offset, target) in piece.calls { code.calls += [(base + offset, target)] }
     code.bytes += piece.bytes
@@ -109,25 +212,68 @@ function memory_op(code: inout Code, opcode: Int64, align: Int64, offset: Int64)
 // Control instructions. A branch names its target by depth: 0 for the
 // innermost enclosing block, loop or if.
 
-public function unreachable_(code: inout Code) -> () effects { pure } { op(inout code, 0x00) }
-public function nop(code: inout Code) -> () effects { pure } { op(inout code, 0x01) }
-public function block(code: inout Code, block_type: Int64) -> () effects { pure } {
+public function unreachable_(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x00]) }
+{ op(inout code, 0x00) }
+public function nop(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x01]) }
+{ op(inout code, 0x01) }
+public function block(code: inout Code, block_type: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { is_block_type(block_type) }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x02, block_type]) }
+{
     code.bytes += [0x02, block_type]
 }
-public function loop_(code: inout Code, block_type: Int64) -> () effects { pure } {
+public function loop_(code: inout Code, block_type: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { is_block_type(block_type) }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x03, block_type]) }
+{
     code.bytes += [0x03, block_type]
 }
-public function if_(code: inout Code, block_type: Int64) -> () effects { pure } {
+public function if_(code: inout Code, block_type: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { is_block_type(block_type) }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x04, block_type]) }
+{
     code.bytes += [0x04, block_type]
 }
-public function else_(code: inout Code) -> () effects { pure } { op(inout code, 0x05) }
-public function end(code: inout Code) -> () effects { pure } { op(inout code, 0x0B) }
-public function br(code: inout Code, depth: Int64) -> () effects { pure } { op_index(inout code, 0x0C, depth) }
-public function br_if(code: inout Code, depth: Int64) -> () effects { pure } { op_index(inout code, 0x0D, depth) }
-public function return_(code: inout Code) -> () effects { pure } { op(inout code, 0x0F) }
+public function else_(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x05]) }
+{ op(inout code, 0x05) }
+public function end(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x0B]) }
+{ op(inout code, 0x0B) }
+public function br(code: inout Code, depth: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { depth >= 0 }
+ensures { instruction(code.bytes, old(length(code.bytes)), 0x0C, depth) }
+{ op_index(inout code, 0x0C, depth) }
+public function br_if(code: inout Code, depth: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { depth >= 0 }
+ensures { instruction(code.bytes, old(length(code.bytes)), 0x0D, depth) }
+{ op_index(inout code, 0x0D, depth) }
+public function return_(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x0F]) }
+{ op(inout code, 0x0F) }
 
 /// A call of target, whose index `encode` writes.
-public function call(code: inout Code, target: Int64) -> () effects { pure } {
+public function call(code: inout Code, target: Int64) -> () effects { pure }
+writes { code.bytes, code.calls }
+ensures {
+    length(code.bytes) == old(length(code.bytes)) + 6
+    code.bytes[old(length(code.bytes))] == 0x10
+    length(code.calls) == old(length(code.calls)) + 1
+    code.calls[length(code.calls) - 1] == (old(length(code.bytes)) + 1, target)
+}
+{
     code.bytes += [0x10]
     code.calls += [(length(code.bytes), target)]
     padded(inout code.bytes, 0)
@@ -135,7 +281,16 @@ public function call(code: inout Code, target: Int64) -> () effects { pure } {
 
 /// `call_indirect` through table 0 with a function of the type at
 /// type_index; the operand on top of the stack is the i32 table index.
-public function call_indirect(code: inout Code, type_index: Int64) -> () effects { pure } {
+public function call_indirect(code: inout Code, type_index: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { type_index >= 0 }
+ensures {
+    length(code.bytes) > old(length(code.bytes)) + 1
+    code.bytes[old(length(code.bytes))] == 0x11
+    read_unsigned(code.bytes, old(length(code.bytes)) + 1) == (type_index, length(code.bytes) - 1)
+    code.bytes[length(code.bytes) - 1] == 0x00
+}
+{
     code.bytes += [0x11]
     unsigned(inout code.bytes, type_index)
     code.bytes += [0x00]
@@ -143,83 +298,284 @@ public function call_indirect(code: inout Code, type_index: Int64) -> () effects
 
 // Parametric instructions.
 
-public function drop(code: inout Code) -> () effects { pure } { op(inout code, 0x1A) }
-public function select(code: inout Code) -> () effects { pure } { op(inout code, 0x1B) }
+public function drop(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x1A]) }
+{ op(inout code, 0x1A) }
+public function select(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x1B]) }
+{ op(inout code, 0x1B) }
 
 // Variable instructions.
 
-public function local_get(code: inout Code, index: Int64) -> () effects { pure } { op_index(inout code, 0x20, index) }
-public function local_set(code: inout Code, index: Int64) -> () effects { pure } { op_index(inout code, 0x21, index) }
-public function local_tee(code: inout Code, index: Int64) -> () effects { pure } { op_index(inout code, 0x22, index) }
-public function global_get(code: inout Code, index: Int64) -> () effects { pure } { op_index(inout code, 0x23, index) }
-public function global_set(code: inout Code, index: Int64) -> () effects { pure } { op_index(inout code, 0x24, index) }
+public function local_get(code: inout Code, index: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { index >= 0 }
+ensures { instruction(code.bytes, old(length(code.bytes)), 0x20, index) }
+{ op_index(inout code, 0x20, index) }
+public function local_set(code: inout Code, index: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { index >= 0 }
+ensures { instruction(code.bytes, old(length(code.bytes)), 0x21, index) }
+{ op_index(inout code, 0x21, index) }
+public function local_tee(code: inout Code, index: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { index >= 0 }
+ensures { instruction(code.bytes, old(length(code.bytes)), 0x22, index) }
+{ op_index(inout code, 0x22, index) }
+public function global_get(code: inout Code, index: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { index >= 0 }
+ensures { instruction(code.bytes, old(length(code.bytes)), 0x23, index) }
+{ op_index(inout code, 0x23, index) }
+public function global_set(code: inout Code, index: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { index >= 0 }
+ensures { instruction(code.bytes, old(length(code.bytes)), 0x24, index) }
+{ op_index(inout code, 0x24, index) }
 
 // Memory instructions, each at its natural alignment.
 
-public function i32_load(code: inout Code, offset: Int64) -> () effects { pure } { memory_op(inout code, 0x28, 2, offset) }
-public function i64_load(code: inout Code, offset: Int64) -> () effects { pure } { memory_op(inout code, 0x29, 3, offset) }
-public function i32_load8_u(code: inout Code, offset: Int64) -> () effects { pure } { memory_op(inout code, 0x2D, 0, offset) }
-public function i64_load8_u(code: inout Code, offset: Int64) -> () effects { pure } { memory_op(inout code, 0x31, 0, offset) }
-public function i64_load32_u(code: inout Code, offset: Int64) -> () effects { pure } { memory_op(inout code, 0x35, 2, offset) }
-public function i32_store(code: inout Code, offset: Int64) -> () effects { pure } { memory_op(inout code, 0x36, 2, offset) }
-public function i64_store(code: inout Code, offset: Int64) -> () effects { pure } { memory_op(inout code, 0x37, 3, offset) }
-public function i32_store8(code: inout Code, offset: Int64) -> () effects { pure } { memory_op(inout code, 0x3A, 0, offset) }
-public function i64_store8(code: inout Code, offset: Int64) -> () effects { pure } { memory_op(inout code, 0x3C, 0, offset) }
-public function i64_store32(code: inout Code, offset: Int64) -> () effects { pure } { memory_op(inout code, 0x3E, 2, offset) }
-public function memory_size(code: inout Code) -> () effects { pure } { code.bytes += [0x3F, 0x00] }
-public function memory_grow(code: inout Code) -> () effects { pure } { code.bytes += [0x40, 0x00] }
+public function i32_load(code: inout Code, offset: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { offset >= 0 }
+ensures { memory_instruction(code.bytes, old(length(code.bytes)), 0x28, 2, offset) }
+{ memory_op(inout code, 0x28, 2, offset) }
+public function i64_load(code: inout Code, offset: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { offset >= 0 }
+ensures { memory_instruction(code.bytes, old(length(code.bytes)), 0x29, 3, offset) }
+{ memory_op(inout code, 0x29, 3, offset) }
+public function i32_load8_u(code: inout Code, offset: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { offset >= 0 }
+ensures { memory_instruction(code.bytes, old(length(code.bytes)), 0x2D, 0, offset) }
+{ memory_op(inout code, 0x2D, 0, offset) }
+public function i64_load8_u(code: inout Code, offset: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { offset >= 0 }
+ensures { memory_instruction(code.bytes, old(length(code.bytes)), 0x31, 0, offset) }
+{ memory_op(inout code, 0x31, 0, offset) }
+public function i64_load32_u(code: inout Code, offset: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { offset >= 0 }
+ensures { memory_instruction(code.bytes, old(length(code.bytes)), 0x35, 2, offset) }
+{ memory_op(inout code, 0x35, 2, offset) }
+public function i32_store(code: inout Code, offset: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { offset >= 0 }
+ensures { memory_instruction(code.bytes, old(length(code.bytes)), 0x36, 2, offset) }
+{ memory_op(inout code, 0x36, 2, offset) }
+public function i64_store(code: inout Code, offset: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { offset >= 0 }
+ensures { memory_instruction(code.bytes, old(length(code.bytes)), 0x37, 3, offset) }
+{ memory_op(inout code, 0x37, 3, offset) }
+public function i32_store8(code: inout Code, offset: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { offset >= 0 }
+ensures { memory_instruction(code.bytes, old(length(code.bytes)), 0x3A, 0, offset) }
+{ memory_op(inout code, 0x3A, 0, offset) }
+public function i64_store8(code: inout Code, offset: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { offset >= 0 }
+ensures { memory_instruction(code.bytes, old(length(code.bytes)), 0x3C, 0, offset) }
+{ memory_op(inout code, 0x3C, 0, offset) }
+public function i64_store32(code: inout Code, offset: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { offset >= 0 }
+ensures { memory_instruction(code.bytes, old(length(code.bytes)), 0x3E, 2, offset) }
+{ memory_op(inout code, 0x3E, 2, offset) }
+public function memory_size(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x3F, 0x00]) }
+{ code.bytes += [0x3F, 0x00] }
+public function memory_grow(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x40, 0x00]) }
+{ code.bytes += [0x40, 0x00] }
 /// (destination, source, count), all i32.
-public function memory_copy(code: inout Code) -> () effects { pure } { code.bytes += [0xFC, 0x0A, 0x00, 0x00] }
+public function memory_copy(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0xFC, 0x0A, 0x00, 0x00]) }
+{ code.bytes += [0xFC, 0x0A, 0x00, 0x00] }
 /// (destination, byte, count), all i32.
-public function memory_fill(code: inout Code) -> () effects { pure } { code.bytes += [0xFC, 0x0B, 0x00] }
+public function memory_fill(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0xFC, 0x0B, 0x00]) }
+{ code.bytes += [0xFC, 0x0B, 0x00] }
 
 // Numeric instructions.
 
-public function i32_const(code: inout Code, value: Int64) -> () effects { pure } {
+public function i32_const(code: inout Code, value: Int64) -> () effects { pure }
+writes { code.bytes }
+requires { value >= -2_147_483_648 && value <= 2_147_483_647 }
+ensures {
+    length(code.bytes) > old(length(code.bytes))
+    code.bytes[old(length(code.bytes))] == 0x41
+    read_signed(code.bytes, old(length(code.bytes)) + 1) == (value, length(code.bytes))
+}
+{
     code.bytes += [0x41]
     signed(inout code.bytes, value)
 }
-public function i64_const(code: inout Code, value: Int64) -> () effects { pure } {
+public function i64_const(code: inout Code, value: Int64) -> () effects { pure }
+writes { code.bytes }
+ensures {
+    length(code.bytes) > old(length(code.bytes))
+    code.bytes[old(length(code.bytes))] == 0x42
+    read_signed(code.bytes, old(length(code.bytes)) + 1) == (value, length(code.bytes))
+}
+{
     code.bytes += [0x42]
     signed(inout code.bytes, value)
 }
 
-public function i32_eqz(code: inout Code) -> () effects { pure } { op(inout code, 0x45) }
-public function i32_eq(code: inout Code) -> () effects { pure } { op(inout code, 0x46) }
-public function i32_ne(code: inout Code) -> () effects { pure } { op(inout code, 0x47) }
-public function i32_lt_u(code: inout Code) -> () effects { pure } { op(inout code, 0x49) }
-public function i32_ge_u(code: inout Code) -> () effects { pure } { op(inout code, 0x4F) }
-public function i64_eqz(code: inout Code) -> () effects { pure } { op(inout code, 0x50) }
-public function i64_eq(code: inout Code) -> () effects { pure } { op(inout code, 0x51) }
-public function i64_ne(code: inout Code) -> () effects { pure } { op(inout code, 0x52) }
-public function i64_lt_s(code: inout Code) -> () effects { pure } { op(inout code, 0x53) }
-public function i64_lt_u(code: inout Code) -> () effects { pure } { op(inout code, 0x54) }
-public function i64_gt_s(code: inout Code) -> () effects { pure } { op(inout code, 0x55) }
-public function i64_gt_u(code: inout Code) -> () effects { pure } { op(inout code, 0x56) }
-public function i64_le_s(code: inout Code) -> () effects { pure } { op(inout code, 0x57) }
-public function i64_le_u(code: inout Code) -> () effects { pure } { op(inout code, 0x58) }
-public function i64_ge_s(code: inout Code) -> () effects { pure } { op(inout code, 0x59) }
-public function i64_ge_u(code: inout Code) -> () effects { pure } { op(inout code, 0x5A) }
-public function i32_add(code: inout Code) -> () effects { pure } { op(inout code, 0x6A) }
-public function i32_and(code: inout Code) -> () effects { pure } { op(inout code, 0x71) }
-public function i32_or(code: inout Code) -> () effects { pure } { op(inout code, 0x72) }
-public function i64_clz(code: inout Code) -> () effects { pure } { op(inout code, 0x79) }
-public function i64_ctz(code: inout Code) -> () effects { pure } { op(inout code, 0x7A) }
-public function i64_add(code: inout Code) -> () effects { pure } { op(inout code, 0x7C) }
-public function i64_sub(code: inout Code) -> () effects { pure } { op(inout code, 0x7D) }
-public function i64_mul(code: inout Code) -> () effects { pure } { op(inout code, 0x7E) }
-public function i64_div_s(code: inout Code) -> () effects { pure } { op(inout code, 0x7F) }
-public function i64_div_u(code: inout Code) -> () effects { pure } { op(inout code, 0x80) }
-public function i64_rem_s(code: inout Code) -> () effects { pure } { op(inout code, 0x81) }
-public function i64_rem_u(code: inout Code) -> () effects { pure } { op(inout code, 0x82) }
-public function i64_and(code: inout Code) -> () effects { pure } { op(inout code, 0x83) }
-public function i64_or(code: inout Code) -> () effects { pure } { op(inout code, 0x84) }
-public function i64_xor(code: inout Code) -> () effects { pure } { op(inout code, 0x85) }
-public function i64_shl(code: inout Code) -> () effects { pure } { op(inout code, 0x86) }
-public function i64_shr_s(code: inout Code) -> () effects { pure } { op(inout code, 0x87) }
-public function i64_shr_u(code: inout Code) -> () effects { pure } { op(inout code, 0x88) }
-public function i32_wrap_i64(code: inout Code) -> () effects { pure } { op(inout code, 0xA7) }
-public function i64_extend_i32_u(code: inout Code) -> () effects { pure } { op(inout code, 0xAD) }
+public function i32_eqz(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x45]) }
+{ op(inout code, 0x45) }
+public function i32_eq(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x46]) }
+{ op(inout code, 0x46) }
+public function i32_ne(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x47]) }
+{ op(inout code, 0x47) }
+public function i32_lt_u(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x49]) }
+{ op(inout code, 0x49) }
+public function i32_ge_u(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x4F]) }
+{ op(inout code, 0x4F) }
+public function i64_eqz(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x50]) }
+{ op(inout code, 0x50) }
+public function i64_eq(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x51]) }
+{ op(inout code, 0x51) }
+public function i64_ne(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x52]) }
+{ op(inout code, 0x52) }
+public function i64_lt_s(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x53]) }
+{ op(inout code, 0x53) }
+public function i64_lt_u(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x54]) }
+{ op(inout code, 0x54) }
+public function i64_gt_s(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x55]) }
+{ op(inout code, 0x55) }
+public function i64_gt_u(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x56]) }
+{ op(inout code, 0x56) }
+public function i64_le_s(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x57]) }
+{ op(inout code, 0x57) }
+public function i64_le_u(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x58]) }
+{ op(inout code, 0x58) }
+public function i64_ge_s(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x59]) }
+{ op(inout code, 0x59) }
+public function i64_ge_u(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x5A]) }
+{ op(inout code, 0x5A) }
+public function i32_add(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x6A]) }
+{ op(inout code, 0x6A) }
+public function i32_and(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x71]) }
+{ op(inout code, 0x71) }
+public function i32_or(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x72]) }
+{ op(inout code, 0x72) }
+public function i64_clz(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x79]) }
+{ op(inout code, 0x79) }
+public function i64_ctz(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x7A]) }
+{ op(inout code, 0x7A) }
+public function i64_add(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x7C]) }
+{ op(inout code, 0x7C) }
+public function i64_sub(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x7D]) }
+{ op(inout code, 0x7D) }
+public function i64_mul(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x7E]) }
+{ op(inout code, 0x7E) }
+public function i64_div_s(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x7F]) }
+{ op(inout code, 0x7F) }
+public function i64_div_u(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x80]) }
+{ op(inout code, 0x80) }
+public function i64_rem_s(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x81]) }
+{ op(inout code, 0x81) }
+public function i64_rem_u(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x82]) }
+{ op(inout code, 0x82) }
+public function i64_and(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x83]) }
+{ op(inout code, 0x83) }
+public function i64_or(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x84]) }
+{ op(inout code, 0x84) }
+public function i64_xor(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x85]) }
+{ op(inout code, 0x85) }
+public function i64_shl(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x86]) }
+{ op(inout code, 0x86) }
+public function i64_shr_s(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x87]) }
+{ op(inout code, 0x87) }
+public function i64_shr_u(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0x88]) }
+{ op(inout code, 0x88) }
+public function i32_wrap_i64(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0xA7]) }
+{ op(inout code, 0xA7) }
+public function i64_extend_i32_u(code: inout Code) -> () effects { pure }
+writes { code.bytes }
+ensures { appended(code.bytes, old(length(code.bytes)), [0xAD]) }
+{ op(inout code, 0xAD) }
 
 // Modules.
 
@@ -313,8 +669,97 @@ function function_body(out: inout Bytes, function_: Function, imports: Int64) ->
     out += body
 }
 
+/// Whether value_type is a value type the back end uses, `i32` or `i64`.
+function is_value_type(value_type: Int64) -> Bool effects { pure } {
+    return value_type == i32() || value_type == i64()
+}
+
+/// Whether target is a call target of a module with imports imports and
+/// functions functions defined: the position of a function defined, or -1
+/// less the position of an import.
+function is_target(target: Int64, imports: Int64, functions: Int64) -> Bool effects { pure } {
+    return target >= -imports && target < functions
+}
+
+/// Whether the five-byte target of each call of code lies inside its bytes,
+/// after the previous call's.
+function calls_in_place(code: Code) -> Bool effects { pure } {
+    var at = 0
+    for (offset, _) in code.calls {
+        if offset < at || offset + 5 > length(code.bytes) { return false }
+        at = offset + 5
+    }
+    return true
+}
+
+/// The sections of the binary module bytes, after its eight-byte header, as
+/// (id, start, end) of each one's contents; a last id of -1 when a section's
+/// length runs past the end of bytes.
+function sections(bytes: Bytes) -> List<(Int64, Int64, Int64)> effects { pure } {
+    var found: List<(Int64, Int64, Int64)> = []
+    var at = 8
+    while at < length(bytes) decreases { length(bytes) - at } {
+        let (size, start) = read_unsigned(bytes, at + 1)
+        if start < 0 || start + size > length(bytes) { return found + [(-1, at, at)] }
+        found += [(bytes[at], start, start + size)]
+        at = start + size
+    }
+    return found
+}
+
+/// Whether the ids of sections are those of a module's sections in the
+/// order WebAssembly requires: each known id but custom (0) at most once and
+/// in increasing order, the custom sections last.
+function in_order(sections: List<(Int64, Int64, Int64)>) -> Bool effects { pure } {
+    var last = 0
+    for (id, _, _) in sections {
+        if id < 0 || id > 12 { return false }
+        if id == 0 {
+            last = 13
+        } else {
+            if id <= last { return false }
+            last = id
+        }
+    }
+    return true
+}
+
+/// The count of entries the first section with id in the binary module
+/// bytes starts with, or -1 when it has none.
+function entries(bytes: Bytes, id: Int64) -> Int64 effects { pure } {
+    for (section_id, start, _) in sections(bytes) {
+        if section_id == id { return read_unsigned(bytes, start).0 }
+    }
+    return -1
+}
+
 /// The binary module.
-public function encode(module_: Module) -> Bytes effects { pure } {
+public function encode(module_: Module) -> Bytes effects { pure }
+requires {
+    all type_ in module_.types { all v in type_.parameters { is_value_type(v) } && all v in type_.results { is_value_type(v) } }
+    all import_ in module_.imports { import_.type_index >= 0 && import_.type_index < length(module_.types) }
+    all function_ in module_.functions {
+        function_.type_index >= 0 && function_.type_index < length(module_.types)
+            && all v in function_.locals { is_value_type(v) }
+            && calls_in_place(function_.code)
+            && all call in function_.code.calls { is_target(call.1, length(module_.imports), length(module_.functions)) }
+    }
+    module_.memory_minimum >= 0 && module_.memory_minimum <= module_.memory_maximum && module_.memory_maximum <= 65_536
+    all global in module_.globals { is_value_type(global.value_type) }
+    all export in module_.exports { export.index >= 0 }
+    all target in module_.table { is_target(target, length(module_.imports), length(module_.functions)) }
+}
+ensures {
+    slice(result, 0, 8) == [0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00]
+    in_order(sections(result))
+    count section in sections(result) { section.0 == 0 } == length(module_.custom)
+    entries(result, 1) == length(module_.types)
+    entries(result, 2) == if length(module_.imports) == 0 { -1 } else { length(module_.imports) }
+    entries(result, 3) == length(module_.functions)
+    entries(result, 7) == length(module_.exports)
+    entries(result, 10) == length(module_.functions)
+}
+{
     var out: Bytes = [0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00]
     let imports = length(module_.imports)
 
