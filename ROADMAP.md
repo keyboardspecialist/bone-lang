@@ -27,10 +27,10 @@ layer (attestations, evidence envelopes, `bone verify`; Appendix B).
 
 ## Order of work (owner, 2026-12-22)
 
-1. **Contracts that carry meaning**, starting in `compiler/` (2 of 36 public
+1. **Contracts that carry meaning**, starting in `compiler/` (8 of 413 public
    functions state one): public functions state `ensures` or say `ensures
    nothing`; an `inout` record's write set inferred, shown and declared;
-   vacuous contracts are errors. Not designed yet.
+   vacuous contracts are errors ([design](docs/design/contracts-that-carry-meaning.md), proposed).
 2. **Static checks** ([docs/static-checks.md](docs/static-checks.md)): show
    call-site `requires` and ranges hold at compile time, no SMT, so that
    `diff` and `--evidence` stop flagging inputs no caller produces.
