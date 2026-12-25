@@ -46,19 +46,26 @@ record WriteSite { span: Span, path: WrittenPath, cut: Bool, callee: Int64, para
 /// parameters that is `inout` ("" for the others), and the sites found.
 record SiteWalk { owner: Int64, parameters: List<Text>, sites: List<WriteSite> }
 
-/// By declaration: the sites of each function's body, its write set, and
-/// whether that set is fixed, declared or, for a function with no body,
-/// every `inout` parameter whole.
-record Writes { sites: List<List<WriteSite>>, sets: List<List<WrittenPath>>, fixed: List<Bool> }
+/// By declaration: the sites of each function's body, in source order, and
+/// those that differ in what they write, its write set, and whether that set
+/// is fixed, declared or, for a function with no body, every `inout`
+/// parameter whole.
+record Writes {
+    sites: List<List<WriteSite>>,
+    differing: List<List<WriteSite>>,
+    sets: List<List<WrittenPath>>,
+    fixed: List<Bool>,
+}
 
 /// The write sets of a build whose effects and contracts check, e the
 /// effect checker's state: the errors BONE-CONTRACT-012 and, when required
 /// is set, BONE-CONTRACT-011, and the sets the contract tools show.
 function write_sets(c: inout Checker, e: EffectState, required: Bool) -> (List<Located>, List<InferredWrites>) effects { pure } {
     let count = length(c.entries)
-    var w = Writes { sites = [], sets = [], fixed = [] }
+    var w = Writes { sites = [], differing = [], sets = [], fixed = [] }
     for _ in 0 .. count {
         w.sites += [[]]
+        w.differing += [[]]
         w.sets += [[]]
         w.fixed += [false]
     }
@@ -80,6 +87,13 @@ function write_sets(c: inout Checker, e: EffectState, required: Bool) -> (List<L
         w.sites[index] = sort_by(walk.sites, function(a: WriteSite, b: WriteSite) -> Bool effects { pure } {
             a.span.start < b.span.start
         })
+        var seen: Map<(Text, Bool, Int64, Text), ()> = [:]
+        for site in w.sites[index] {
+            let key = (site.path.text, site.cut, site.callee, site.parameter)
+            if get(seen, key) is some(_) { continue }
+            seen[key] = ()
+            w.differing[index] += [site]
+        }
     }
     infer_writes(c, e, inout w)
     var errors: List<Located> = []
@@ -425,7 +439,8 @@ function site_statement(c: Checker, w: inout SiteWalk, statement: Statement) -> 
 
 /// Whether path covers other: it is other, or other lies inside it.
 function covers(path: Text, other: Text) -> Bool effects { pure } {
-    return other == path || starts_with(other, path + ".")
+    let size = byte_length(path)
+    return starts_with(other, path) && (byte_length(other) == size || matches_at(other, size, "."))
 }
 
 /// Whether a key orders before another: by its first step that differs,
@@ -435,6 +450,21 @@ function key_before(a: List<Int64>, b: List<Int64>) -> Bool effects { pure } {
         if a[at] != b[at] { return a[at] < b[at] }
     }
     return length(a) < length(b)
+}
+
+/// The paths of a set, with a path added unless a path of the set covers it,
+/// and without the paths it covers; in no order.
+function joined(set: inout List<WrittenPath>, path: WrittenPath) -> () effects { pure } {
+    if any known in set { covers(known.text, path.text) } { return }
+    if any known in set { covers(path.text, known.text) } {
+        set = filter(set, function(known: WrittenPath) -> Bool effects { pure } { !covers(path.text, known.text) })
+    }
+    set += [path]
+}
+
+/// A set in order (see WrittenPath).
+function ordered(set: List<WrittenPath>) -> List<WrittenPath> effects { pure } {
+    return sort_by(set, function(a: WrittenPath, b: WrittenPath) -> Bool effects { pure } { key_before(a.key, b.key) })
 }
 
 /// A set with a path added, in order: nothing when a path of the set covers
@@ -471,6 +501,11 @@ function site_paths(w: Writes, site: WriteSite) -> List<WrittenPath> effects { p
     for path in w.sets[site.callee] {
         if !covers(site.parameter, path.text) { continue }
         if site.cut { return [site.path] }
+        if site.path.text == site.parameter && site.path.key[0] == path.key[0] {
+            // The parameter passed on whole as one of the same name and place.
+            paths += [path]
+            continue
+        }
         paths += [WrittenPath {
             text = site.path.text + slice(path.text, byte_length(site.parameter), byte_length(path.text)),
             key = site.path.key + slice(path.key, 1, length(path.key)),
@@ -482,10 +517,10 @@ function site_paths(w: Writes, site: WriteSite) -> List<WrittenPath> effects { p
 /// The paths a function's body writes.
 function body_writes(w: Writes, index: Int64) -> List<WrittenPath> effects { pure } {
     var set: List<WrittenPath> = []
-    for site in w.sites[index] {
-        for path in site_paths(w, site) { set = with_path(set, path) }
+    for site in w.differing[index] {
+        for path in site_paths(w, site) { joined(inout set, path) }
     }
-    return set
+    return ordered(set)
 }
 
 /// The write sets of the functions that declare none: the strongly connected
@@ -493,7 +528,8 @@ function body_writes(w: Writes, index: Int64) -> List<WrittenPath> effects { pur
 /// longer grow.
 function infer_writes(c: Checker, e: EffectState, w: inout Writes) -> () effects { pure } {
     let item_order = c_order(c)
-    let (component, count) = components(e, item_order)
+    let component = e.component_of
+    let count = e.component_count
     var members: List<List<Int64>> = []
     for _ in 0 .. count { members += [[]] }
     for index in item_order {
