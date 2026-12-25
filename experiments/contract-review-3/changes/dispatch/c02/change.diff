@@ -140,11 +140,10 @@ diff -ruN before/pricing.bone after/pricing.bone
  public function quote(tariff: Tariff, depot: Point, order: Order) -> Quote
  effects { fails<PricingError> }
  requires { length(order.parcels) <= max_parcels_per_order() }
-@@ -204,14 +246,16 @@
+@@ -204,14 +246,15 @@
      length(result.value.lines) == length(order.parcels)
      result.value.total >= tariff.value.minimum
      result.value.total % 5 == 0
-+    all p in order.parcels { p.priority != Priority.same_day || same_day_served(zone_of(depot, p.destination)) }
  }
 -fails { PricingError.empty_order(order.id) when length(order.parcels) == 0 }
 +fails {
@@ -162,7 +161,7 @@ diff -ruN before/pricing.bone after/pricing.bone
          subtotal += line.total
      }
      let discount = percent_of(subtotal, volume_discount(length(order.parcels)))
-@@ -219,6 +263,28 @@
+@@ -219,6 +262,28 @@
      let fuel = percent_of(discounted, Percent(tariff.value.fuel_percent))
      let total = larger(round_to_nickel(discounted + fuel), tariff.value.minimum)
      return Quote(RawQuote { order = order.id, lines = lines, subtotal = subtotal, discount = discount, fuel = fuel, total = total })
