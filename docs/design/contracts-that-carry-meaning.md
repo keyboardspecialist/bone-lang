@@ -1,7 +1,7 @@
 # Design: contracts that carry meaning
 
-Status: proposal, for the owner's decision (2026-12-25). Nothing here is
-built. It designs step 2 of the roadmap: "public functions state `ensures`
+Status: decided by the owner on 2026-12-25: the specification text of
+section 3 and every recommendation of section 5. Nothing here is built yet. It designs step 2 of the roadmap: "public functions state `ensures`
 or say `ensures nothing`; an `inout` record's write set inferred, shown and
 declared; vacuous contracts are errors", starting in `compiler/`, and says
 what the v0.2 criterion "Public functions of `compiler/` state real
