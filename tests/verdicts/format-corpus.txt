@@ -129,7 +129,7 @@
 @ tests/programs/capability_console_control_flow/main.bone ok d728e4bb1bd5bcfb
 @ tests/programs/capability_depth_limit/main.bone ok bd53caa4324c5ffa
 @ tests/programs/capability_failure_after_output/main.bone ok c52803d5e1227057
-@corpus tests/programs/capability_fields/src/ledger.bone ok 3f4bc347d30365a3
+@corpus tests/programs/capability_fields/src/ledger.bone ok 6111565405d6cb7a
 @corpus tests/programs/capability_fields/src/main.bone ok 06046159e17ece35
 @corpus tests/programs/capability_fields_listing/rejected/approval.bone ok 62aaf4eb89810903
 @corpus tests/programs/capability_fields_listing/rejected/desk.bone ok f8a9c4ec4a22c7ae
@@ -137,7 +137,7 @@
 @corpus tests/programs/capability_fields_rejected/authority.bone ok 6d480217acf28658
 @corpus tests/programs/capability_fields_rejected/failure.bone ok 0a5fed1fe2a8c6bf
 @corpus tests/programs/capability_fields_rejected/names.bone ok 2e3ca0b80ec9edc8
-@corpus tests/programs/capability_fields_rejected/ownership.bone ok 5ab08d4dc377a3c8
+@corpus tests/programs/capability_fields_rejected/ownership.bone ok 5fe575cb677dc4c3
 @corpus tests/programs/capability_fields_rejected/parse.bone error
 7:5: error[BONE-PARSE-001]: expected 'function'; found identifier
 14:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
@@ -158,7 +158,7 @@
 @ tests/programs/cli_console/console.bone ok 9c9b506264053dfe
 @ tests/programs/cli_console_one/console_one.bone ok 8ff6df7167fb795d
 @ tests/programs/cli_console_two/console_two.bone ok aede86dae2e1ccaa
-@ tests/programs/cli_contract_failure/contract_failure.bone ok 1274264f45f8f09f
+@corpus tests/programs/cli_contract_failure/contract_failure.bone ok ac85a5520bffae08
 @ tests/programs/cli_deep_recursion/deep_recursion.bone ok d1f01d1cc74f3df9
 @ tests/programs/cli_exit_256/exit_256.bone ok 0e362e51c30e2494
 @ tests/programs/cli_exit_42/exit_42.bone ok 2b4db2f750e6b674
@@ -184,7 +184,7 @@
 @ tests/programs/conformance_e6/domain.bone ok 2c0ec87bd543f146
 @ tests/programs/conformance_e6/main.bone ok ed46ec317f76b056
 @ tests/programs/contract_ensures/main.bone ok b3db0a1d42220ae1
-@ tests/programs/contract_ensures_constructs_refined_value/main.bone ok 1edb19b30873b200
+@corpus tests/programs/contract_ensures_constructs_refined_value/main.bone ok cbd5e6137976f9b1
 @corpus tests/programs/contract_ensures_nothing/main.bone ok 27d7ce309262ba90
 @corpus tests/programs/contract_ensures_nothing/rejected.bone error
 4:72: error[BONE-PARSE-017]: a requires block needs at least one condition; found }
@@ -193,12 +193,12 @@
 18:68: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 @ tests/programs/contract_ensures_on_every_return/main.bone ok bf0f49c98adb4e89
 @ tests/programs/contract_ensures_predicate_failure/main.bone ok 1426d4cf5c75bb79
-@ tests/programs/contract_ensures_skipped_when_body_fails/main.bone ok 11509e18488c4757
-@ tests/programs/contract_ensures_stops_at_first_false/main.bone ok 24d2581574c7da6d
+@corpus tests/programs/contract_ensures_skipped_when_body_fails/main.bone ok 6dcbd965150f6d4e
+@corpus tests/programs/contract_ensures_stops_at_first_false/main.bone ok e366d84e3e23b49a
 @ tests/programs/contract_in_recursion/main.bone ok 07f8a7c699a50c72
 @ tests/programs/contract_nested_violation/main.bone ok c93690f6846712d9
 @ tests/programs/contract_old/main.bone ok 149ceef408506fa9
-@ tests/programs/contract_old_binds_its_own_names/main.bone ok 5aef0b2bd852d3c9
+@corpus tests/programs/contract_old_binds_its_own_names/main.bone ok 0fedc17a56f65258
 @ tests/programs/contract_old_expression/main.bone ok 000ec93cc6d233a2
 @ tests/programs/contract_old_length/main.bone ok f709c12dab42628d
 @ tests/programs/contract_old_rejected/destructured_let.bone ok e46f20fe34e0eb9b
@@ -206,7 +206,7 @@
 @ tests/programs/contract_old_rejected/match_arm_binding.bone ok ff545bec18871c17
 @ tests/programs/contract_old_two_snapshots/main.bone ok ad6d2d9d87ac9452
 @ tests/programs/contract_on_entry/main.bone ok 2ddb56150c871cf7
-@ tests/programs/contract_predicate_calls_checked_helper/main.bone ok d56f65e4a56c3271
+@corpus tests/programs/contract_predicate_calls_checked_helper/main.bone ok d352b2978990e4a1
 @ tests/programs/contract_predicate_calls_function/main.bone ok 10940f76e8ec497b
 @ tests/programs/contract_qualified_ensures_result_discarded/main.bone ok 7e8f701e54b951fc
 @ tests/programs/contract_requires/main.bone ok b0a74620353b9cd5
@@ -215,6 +215,13 @@
 @ tests/programs/contract_requires_predicate_failure/main.bone ok a3f119cbce8ab171
 @ tests/programs/contract_requires_then_snapshot/main.bone ok 88ad588b4afa8cfa
 @ tests/programs/contract_unit_function/main.bone ok f30a685e5c7a40e5
+@corpus tests/programs/contract_vacuity/accepted.bone ok 30a2fe446e56e8ae
+@corpus tests/programs/contract_vacuity/arguments.bone ok 7d0e9260af6d3b2d
+@corpus tests/programs/contract_vacuity/constant.bone ok 72d5182cc24309e4
+@corpus tests/programs/contract_vacuity/narrowing/approval.bone ok cc4025c6fb2bb985
+@corpus tests/programs/contract_vacuity/narrowing/desk.bone ok 436059153b746aaa
+@corpus tests/programs/contract_vacuity/refinement.bone ok a0b1118cc90feddf
+@corpus tests/programs/contract_vacuity/types.bone ok eece632aeaf0d365
 @ tests/programs/contract_with_aggregates/main.bone ok 3482062a271605f6
 @corpus tests/programs/contract_writes/accepted.bone ok 4b0151b191fd6756
 @corpus tests/programs/contract_writes/dot.bone error
@@ -228,7 +235,7 @@
 15:61: error[BONE-PARSE-019]: only a top-level function declares writes
 18:80: error[BONE-PARSE-024]: tuple projection indices cannot contain leading zeros; found integer
 22:82: error[BONE-PARSE-001]: expected a newline or ',' between the paths of writes; found identifier
-@ tests/programs/contracts_checked/accepted.bone ok 842fef8b81317051
+@corpus tests/programs/contracts_checked/accepted.bone ok 9b41b8e741b9db49
 @ tests/programs/contracts_checked/parse.bone error
 11:26: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
 14:9: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
@@ -240,7 +247,7 @@
 24:36: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
 27:45: error[BONE-PARSE-011]: expected an expression; found loop
 28:43: error[BONE-PARSE-011]: expected an expression; found loop
-@ tests/programs/contracts_checked/predicates.bone ok 66c10e4a7bba6a56
+@corpus tests/programs/contracts_checked/predicates.bone ok 1adc3618777c7063
 @ tests/programs/contracts_checked/quantifiers.bone ok 8c1c6eaa65a2afbf
 @ tests/programs/contracts_checked/rejected.bone ok 907b24043a3db270
 @corpus tests/programs/contracts_checked/scope.bone ok 854a34d43b134c1f
@@ -249,7 +256,7 @@
 @ tests/programs/contracts_rejected/let_else.bone ok 67d880b705a9a2d2
 @ tests/programs/contracts_rejected/loops.bone ok 90a9b4719efb8009
 @ tests/programs/contracts_rejected/nested.bone ok b43839afef6b9f3e
-@ tests/programs/contracts_rejected/predicates.bone ok 3933c2ec11ec191e
+@corpus tests/programs/contracts_rejected/predicates.bone ok 9702fb4c7c0da82b
 @ tests/programs/control_block_updates_outer_var/main.bone ok b6a4cdf099be066f
 @ tests/programs/control_block_value/main.bone ok 82b37cb38a992568
 @ tests/programs/control_block_value_trailing_statement/main.bone ok fbc970f3feea6ad7
@@ -547,7 +554,7 @@
 @ tests/programs/generic_function_value_rejected/tuple_element.bone ok a578a910c5b0b274
 @ tests/programs/generic_functions/main.bone ok 554bc5e24839734c
 @ tests/programs/generic_inference_rejected/main.bone ok e5f3fe2048a0408c
-@ tests/programs/generic_option_result/main.bone ok ba904e02ba24f01c
+@corpus tests/programs/generic_option_result/main.bone ok e1493a09dd0f739b
 @ tests/programs/generic_parameters_rejected/capability.bone error
 3:17: error[BONE-PARSE-018]: a capability is not generic; found <
 @ tests/programs/generic_parameters_rejected/default.bone error
@@ -622,9 +629,9 @@
 @ tests/programs/intrinsic_outside_prelude/with_body.bone ok f8bd3c14abcc532f
 @ tests/programs/is_binding/main.bone ok 4b66c757913fbc4b
 @ tests/programs/lambda_basic/main.bone ok 4c37ba9613bbe226
-@corpus tests/programs/lambda_capabilities/src/approval.bone ok e0ecc8ad2cb2eb1c
+@corpus tests/programs/lambda_capabilities/src/approval.bone ok 6b369d028655af2a
 @corpus tests/programs/lambda_capabilities/src/lines.bone ok 42250736feba06b8
-@corpus tests/programs/lambda_capabilities/src/log.bone ok 5e9844d8b699b505
+@corpus tests/programs/lambda_capabilities/src/log.bone ok 52584b42c8156dd6
 @corpus tests/programs/lambda_capabilities/src/main.bone ok 3d96ba1b7ef2ddfb
 @corpus tests/programs/lambda_capabilities/src/report.bone ok 321245a3750592be
 @corpus tests/programs/lambda_capabilities_rejected/clause.bone error
@@ -819,7 +826,7 @@
 @ tests/programs/literal_text_raw_rejected/unterminated.bone error
 4:12: error[BONE-LEX-002]: unterminated raw text literal
 @ tests/programs/loop_clauses/main.bone ok 5336052c5db2a0f0
-@corpus tests/programs/lowering_accepted/main.bone ok 570616d5f5fb85ec
+@corpus tests/programs/lowering_accepted/main.bone ok 3ab2e6cfe6b016b8
 @ tests/programs/lowering_rejected/ambiguous.bone ok 720f567bc3ed9dd9
 @corpus tests/programs/lowering_rejected/branch_move.bone ok c66b20e024d54b53
 @ tests/programs/lowering_rejected/field_moves_parent.bone ok 38091ab1bb23f204
@@ -902,7 +909,7 @@
 @ tests/programs/match_wildcard_and_binding/main.bone ok de8a0cca3df7c402
 @ tests/programs/memory_binding_tests/main.bone ok d3094f64cff7c332
 @corpus tests/programs/memory_borrowed_names/main.bone ok 5d29b6422739239b
-@corpus tests/programs/memory_capability_fields_churn/main.bone ok 257138829b6ace2e
+@corpus tests/programs/memory_capability_fields_churn/main.bone ok b454af36a449852e
 @ tests/programs/memory_deep_release/main.bone ok 1ce35607f41fedbd
 @ tests/programs/memory_growth/main.bone ok 719e7ad4b1f51ce4
 @ tests/programs/memory_inout_append/main.bone ok f4de8357c50c1802
@@ -993,7 +1000,7 @@
 @ tests/programs/package_dependencies/main.bone ok 349535f261b5b4ae
 @ tests/programs/package_dependencies/money/coin.bone ok 3cf09ba8a60b6dfc
 @ tests/programs/packages_directory/interfaces/display.bone ok b5d9b7f356b3b579
-@ tests/programs/packages_directory/main.bone ok 58fbc358accdd865
+@corpus tests/programs/packages_directory/main.bone ok 4e2d7a02501f37fc
 @ tests/programs/packages_directory/models/core.bone ok fa407bedd8a25886
 @ tests/programs/packages_directory/models/create.bone ok 86d9c68247682e30
 @ tests/programs/packages_directory/models/display.bone ok cc4884cda6eeaaf6
@@ -1244,9 +1251,9 @@
 @ tests/programs/runtime_blocks_and_loops/main.bone ok 35828a666384aa46
 @ tests/programs/runtime_contracts_and_guards/generic_refined.bone ok 0bcf83b32a73b836
 @ tests/programs/runtime_contracts_and_guards/generic_refined_fails.bone ok 2a31ce3b1c2ea789
-@ tests/programs/runtime_contracts_and_guards/main.bone ok e974573f70d50cfb
+@corpus tests/programs/runtime_contracts_and_guards/main.bone ok 22a42eca215f609f
 @ tests/programs/runtime_data_and_dispatch/guard_moves.bone ok 03540e221410df49
-@corpus tests/programs/runtime_data_and_dispatch/main.bone ok cdb6f4903427d15f
+@corpus tests/programs/runtime_data_and_dispatch/main.bone ok 2400256d97d89377
 @ tests/programs/runtime_inout_and_projections/main.bone ok b88a5381ea3833ef
 @ tests/programs/runtime_package_location/main.bone ok 43e8a0e3f7296890
 @ tests/programs/runtime_package_location/rules/numbers.bone ok 138cd1df9b773a5d
@@ -1600,7 +1607,7 @@
 @ tests/programs/text_large_build/main.bone ok 465ddc022da9b24c
 @ tests/programs/text_length_unicode/main.bone ok b961a0b0ad39d741
 @ tests/programs/text_long_values/main.bone ok 00e95894e5817f6d
-@ tests/programs/text_ordering/main.bone ok d07343935b682a9c
+@corpus tests/programs/text_ordering/main.bone ok 60461550bf9d9eb9
 @ tests/programs/text_ordering_unicode/main.bone ok fd6273555c230b1b
 @ tests/programs/text_pad_upper/main.bone ok 0c541b20e6039e38
 @ tests/programs/text_prelude_functions_shadowed/entry.bone ok f61ce9507da7e488
@@ -1639,7 +1646,7 @@
 @ tests/programs/trait_method_from_other_module/pkg/main.bone ok b4209a99db6e3207
 @ tests/programs/trait_method_recursion/main.bone ok 94aa325888e3c1cf
 @corpus tests/programs/trait_self_generic/main.bone ok a809f2b8e867df00
-@corpus tests/programs/trait_self_generic/ordering/ordered.bone ok 2e84c2faa210f513
+@corpus tests/programs/trait_self_generic/ordering/ordered.bone ok bb4e5d64fb6b4a6e
 @corpus tests/programs/trait_self_generic_rejected/bounds.bone ok c37a3b3936118029
 @corpus tests/programs/trait_self_generic_rejected/called_back.bone ok 3bb09532822ee14c
 @corpus tests/programs/trait_self_generic_rejected/impure.bone ok da9bfdcb27372228

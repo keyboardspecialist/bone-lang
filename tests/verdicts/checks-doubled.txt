@@ -990,13 +990,13 @@ main.bone:23:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/capability_failure_after_output/main.bone errors
 23:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/capability_fields errors
-src/ledger.bone:151:6: BONE-RESOLVE-001: duplicate test label in module
+src/ledger.bone:157:6: BONE-RESOLVE-001: duplicate test label in module
 src/main.bone:63:6: BONE-RESOLVE-001: duplicate test label in module
 @corpus tests/programs/capability_fields/src errors
-ledger.bone:151:6: BONE-RESOLVE-001: duplicate test label in module
+ledger.bone:157:6: BONE-RESOLVE-001: duplicate test label in module
 main.bone:63:6: BONE-RESOLVE-001: duplicate test label in module
 @corpus tests/programs/capability_fields/src/ledger.bone errors
-151:6: BONE-RESOLVE-001: duplicate test label in module
+157:6: BONE-RESOLVE-001: duplicate test label in module
 @corpus tests/programs/capability_fields/src/main.bone errors
 18:12: BONE-RESOLVE-002: unresolved name
 27:16: BONE-RESOLVE-002: unresolved name
@@ -1040,7 +1040,7 @@ parse.bone:35:11: BONE-PARSE-001: expected ':' after the field name; found ident
 34:12: BONE-RESOLVE-001: duplicate declaration in module
 36:25: BONE-RESOLVE-002: unresolved name
 @corpus tests/programs/capability_fields_rejected/ownership.bone errors
-52:10: BONE-RESOLVE-001: duplicate declaration in module
+54:10: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/capability_fields_rejected/parse.bone errors
 7:5: BONE-PARSE-001: expected 'function'; found identifier
 14:14: BONE-PARSE-019: an operation of a capability with a source, an interface or a data field has a body
@@ -1102,10 +1102,10 @@ console_one.bone:10:17: BONE-RESOLVE-001: duplicate declaration in module
 console_two.bone:10:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/cli_console_two/console_two.bone errors
 10:17: BONE-RESOLVE-001: duplicate declaration in module
-@ tests/programs/cli_contract_failure errors
-contract_failure.bone:12:17: BONE-RESOLVE-001: duplicate declaration in module
-@ tests/programs/cli_contract_failure/contract_failure.bone errors
-12:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/cli_contract_failure errors
+contract_failure.bone:17:10: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/cli_contract_failure/contract_failure.bone errors
+17:10: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/cli_deep_recursion errors
 deep_recursion.bone:14:6: BONE-RESOLVE-001: duplicate test label in module
 @ tests/programs/cli_deep_recursion/deep_recursion.bone errors
@@ -1349,6 +1349,35 @@ main.bone:23:17: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:24:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/contract_unit_function/main.bone errors
 24:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/contract_vacuity errors
+accepted.bone:103:17: BONE-RESOLVE-001: duplicate declaration in module
+arguments.bone:30:1: BONE-ENTRY-002: a package may declare at most one @entry function
+arguments.bone:36:17: BONE-RESOLVE-001: duplicate declaration in module
+constant.bone:67:1: BONE-ENTRY-002: a package may declare at most one @entry function
+constant.bone:73:17: BONE-RESOLVE-001: duplicate declaration in module
+narrowing/approval.bone:128:10: BONE-RESOLVE-001: duplicate declaration in module
+narrowing/desk.bone:16:17: BONE-RESOLVE-001: duplicate declaration in module
+refinement.bone:31:1: BONE-ENTRY-002: a package may declare at most one @entry function
+refinement.bone:37:17: BONE-RESOLVE-001: duplicate declaration in module
+types.bone:44:1: BONE-ENTRY-002: a package may declare at most one @entry function
+types.bone:50:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/contract_vacuity/accepted.bone errors
+103:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/contract_vacuity/arguments.bone errors
+36:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/contract_vacuity/constant.bone errors
+73:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/contract_vacuity/narrowing errors
+approval.bone:128:10: BONE-RESOLVE-001: duplicate declaration in module
+desk.bone:16:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/contract_vacuity/narrowing/approval.bone errors
+128:10: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/contract_vacuity/narrowing/desk.bone errors
+16:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/contract_vacuity/refinement.bone errors
+37:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/contract_vacuity/types.bone errors
+50:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/contract_with_aggregates errors
 main.bone:42:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/contract_with_aggregates/main.bone errors
@@ -2699,10 +2728,10 @@ main.bone:47:17: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:30:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/generic_inference_rejected/main.bone errors
 30:17: BONE-RESOLVE-001: duplicate declaration in module
-@ tests/programs/generic_option_result errors
-main.bone:54:17: BONE-RESOLVE-001: duplicate declaration in module
-@ tests/programs/generic_option_result/main.bone errors
-54:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/generic_option_result errors
+main.bone:53:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/generic_option_result/main.bone errors
+53:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/generic_parameters_rejected errors
 capability.bone:3:17: BONE-PARSE-018: a capability is not generic; found <
 default.bone:3:14: BONE-PARSE-018: a generic parameter has no default; found =
@@ -2911,9 +2940,9 @@ main.bone:40:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/lambda_basic/main.bone errors
 40:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/lambda_capabilities errors
-src/approval.bone:28:17: BONE-RESOLVE-001: duplicate declaration in module
+src/approval.bone:29:17: BONE-RESOLVE-001: duplicate declaration in module
 src/lines.bone:35:17: BONE-RESOLVE-001: duplicate declaration in module
-src/log.bone:40:17: BONE-RESOLVE-001: duplicate declaration in module
+src/log.bone:41:17: BONE-RESOLVE-001: duplicate declaration in module
 src/main.bone:3:15: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
 src/main.bone:4:12: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
 src/main.bone:5:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
@@ -2926,9 +2955,9 @@ src/main.bone:43:15: BONE-RESOLVE-002: unresolved name
 src/main.bone:78:10: BONE-RESOLVE-001: duplicate declaration in module
 src/report.bone:14:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/lambda_capabilities/src errors
-approval.bone:28:17: BONE-RESOLVE-001: duplicate declaration in module
+approval.bone:29:17: BONE-RESOLVE-001: duplicate declaration in module
 lines.bone:35:17: BONE-RESOLVE-001: duplicate declaration in module
-log.bone:40:17: BONE-RESOLVE-001: duplicate declaration in module
+log.bone:41:17: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:3:15: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
 main.bone:4:12: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
 main.bone:5:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
@@ -2941,12 +2970,12 @@ main.bone:43:15: BONE-RESOLVE-002: unresolved name
 main.bone:78:10: BONE-RESOLVE-001: duplicate declaration in module
 report.bone:14:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/lambda_capabilities/src/approval.bone errors
-28:17: BONE-RESOLVE-001: duplicate declaration in module
+29:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/lambda_capabilities/src/lines.bone errors
 35:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/lambda_capabilities/src/log.bone errors
 16:9: BONE-RESOLVE-002: unresolved name
-40:17: BONE-RESOLVE-001: duplicate declaration in module
+41:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/lambda_capabilities/src/main.bone errors
 29:5: BONE-RESOLVE-002: unresolved name
 30:17: BONE-RESOLVE-002: unresolved name
@@ -3832,9 +3861,9 @@ main.bone:158:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/memory_borrowed_names/main.bone errors
 158:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/memory_capability_fields_churn errors
-main.bone:58:17: BONE-RESOLVE-001: duplicate declaration in module
+main.bone:60:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/memory_capability_fields_churn/main.bone errors
-58:17: BONE-RESOLVE-001: duplicate declaration in module
+60:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/memory_deep_release errors
 main.bone:40:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/memory_deep_release/main.bone errors
@@ -4275,18 +4304,18 @@ book.bone:29:17: BONE-RESOLVE-001: duplicate declaration in module
 coin.bone:31:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/package_dependencies/money/coin.bone errors
 31:17: BONE-RESOLVE-001: duplicate declaration in module
-@ tests/programs/packages_directory errors
+@corpus tests/programs/packages_directory errors
 interfaces/display.bone:7:14: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:5:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
 main.bone:6:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
 main.bone:7:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
-main.bone:13:12: BONE-RESOLVE-002: unresolved name
-main.bone:16:19: BONE-RESOLVE-002: unresolved name
-main.bone:18:17: BONE-RESOLVE-002: unresolved name
-main.bone:22:10: BONE-RESOLVE-001: duplicate declaration in module
-main.bone:23:12: BONE-RESOLVE-002: unresolved name
-main.bone:26:19: BONE-RESOLVE-002: unresolved name
-main.bone:28:17: BONE-RESOLVE-002: unresolved name
+main.bone:13:11: BONE-RESOLVE-002: unresolved name
+main.bone:15:19: BONE-RESOLVE-002: unresolved name
+main.bone:17:17: BONE-RESOLVE-002: unresolved name
+main.bone:21:10: BONE-RESOLVE-001: duplicate declaration in module
+main.bone:22:11: BONE-RESOLVE-002: unresolved name
+main.bone:24:19: BONE-RESOLVE-002: unresolved name
+main.bone:26:17: BONE-RESOLVE-002: unresolved name
 models/core.bone:3:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol
 models/core.bone:11:52: BONE-RESOLVE-002: unresolved name
 models/core.bone:17:10: BONE-RESOLVE-001: duplicate declaration in module
@@ -4302,20 +4331,20 @@ services/read.bone:24:17: BONE-RESOLVE-001: duplicate declaration in module
 display.bone:7:14: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/packages_directory/interfaces/display.bone errors
 7:14: BONE-RESOLVE-001: duplicate declaration in module
-@ tests/programs/packages_directory/main.bone errors
-13:12: BONE-RESOLVE-002: unresolved name
-16:19: BONE-RESOLVE-002: unresolved name
-17:14: BONE-RESOLVE-002: unresolved name
-17:26: BONE-RESOLVE-002: unresolved name
-18:17: BONE-RESOLVE-002: unresolved name
-19:12: BONE-RESOLVE-002: unresolved name
-22:10: BONE-RESOLVE-001: duplicate declaration in module
-23:12: BONE-RESOLVE-002: unresolved name
-26:19: BONE-RESOLVE-002: unresolved name
-27:14: BONE-RESOLVE-002: unresolved name
-27:26: BONE-RESOLVE-002: unresolved name
-28:17: BONE-RESOLVE-002: unresolved name
-29:12: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/packages_directory/main.bone errors
+13:11: BONE-RESOLVE-002: unresolved name
+15:19: BONE-RESOLVE-002: unresolved name
+16:14: BONE-RESOLVE-002: unresolved name
+16:26: BONE-RESOLVE-002: unresolved name
+17:17: BONE-RESOLVE-002: unresolved name
+18:12: BONE-RESOLVE-002: unresolved name
+21:10: BONE-RESOLVE-001: duplicate declaration in module
+22:11: BONE-RESOLVE-002: unresolved name
+24:19: BONE-RESOLVE-002: unresolved name
+25:14: BONE-RESOLVE-002: unresolved name
+25:26: BONE-RESOLVE-002: unresolved name
+26:17: BONE-RESOLVE-002: unresolved name
+27:12: BONE-RESOLVE-002: unresolved name
 @ tests/programs/packages_directory/models errors
 core.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
 core.bone:11:52: BONE-RESOLVE-002: unresolved name
@@ -6421,7 +6450,7 @@ main.bone:37:17: BONE-RESOLVE-001: duplicate declaration in module
 37:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/trait_self_generic errors
 main.bone:87:17: BONE-RESOLVE-001: duplicate declaration in module
-ordering/ordered.bone:67:1: BONE-RESOLVE-001: duplicate declaration in module
+ordering/ordered.bone:66:1: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/trait_self_generic/main.bone errors
 13:16: BONE-RESOLVE-007: unresolved trait in implementation
 29:16: BONE-RESOLVE-007: unresolved trait in implementation
@@ -6429,9 +6458,9 @@ ordering/ordered.bone:67:1: BONE-RESOLVE-001: duplicate declaration in module
 48:16: BONE-RESOLVE-002: unresolved name
 87:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/trait_self_generic/ordering errors
-ordered.bone:67:1: BONE-RESOLVE-001: duplicate declaration in module
+ordered.bone:66:1: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/trait_self_generic/ordering/ordered.bone errors
-67:1: BONE-RESOLVE-001: duplicate declaration in module
+66:1: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/trait_self_generic_rejected errors
 bounds.bone:38:1: BONE-RESOLVE-001: duplicate declaration in module
 called_back.bone:45:17: BONE-RESOLVE-001: duplicate declaration in module

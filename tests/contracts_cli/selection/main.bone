@@ -12,7 +12,7 @@ function balance_of(account: Account) -> Int64 effects { pure } {
 /// Clamps an amount at zero; called only from a body.
 public function clamp(amount: Int64) -> Cents
 effects { pure }
-ensures { result.value >= 0 }
+ensures { result.value >= amount }
 {
     return Cents(floor(amount))
 }

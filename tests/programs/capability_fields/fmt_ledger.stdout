@@ -48,7 +48,9 @@ public capability Budget: Spender {
     }
 }
 
-public function budget(limit: Int64, label: Text) -> capability Budget effects { pure } {
+public function budget(limit: Int64, label: Text) -> capability Budget effects { pure }
+ensures { result.limit == limit && result.label == label && result.open }
+{
     return Budget {
         label,
         limit,
@@ -62,6 +64,7 @@ public function budget(limit: Int64, label: Text) -> capability Budget effects {
 public function closed(budget: borrow capability Budget) -> capability Budget
 authority { result derives_from budget }
 effects { pure }
+ensures { result.limit == budget.limit && !result.open }
 {
     return budget with { open = false }
 }
@@ -94,6 +97,7 @@ public capability Prefixed from console: capability Console {
 public function prefixed(console: capability Console, prefix: Text) -> capability Prefixed
 authority { result derives_from console }
 effects { pure }
+ensures { result.prefix == prefix && result.width == 120 }
 {
     return Prefixed { console, prefix, width = 120 }
 }
@@ -108,7 +112,9 @@ public capability Scaled {
     }
 }
 
-public function tripled(offset: Int64) -> capability Scaled effects { pure } {
+public function tripled(offset: Int64) -> capability Scaled effects { pure }
+ensures { result.offset == offset }
+{
     return Scaled {
         offset,
         scale = function(value: Int64) -> Int64 effects { pure } { value * 3 },

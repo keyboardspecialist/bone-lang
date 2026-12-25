@@ -7,7 +7,9 @@ module programs.capability_fields_rejected.ownership
 capability Budget {
     limit: Int64,
 
-    function kept() -> capability Budget effects { pure } {
+    function kept() -> capability Budget effects { pure }
+    ensures { result.limit == limit }
+    {
         return Self
     }
 

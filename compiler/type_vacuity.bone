@@ -1,0 +1,535 @@
+module typecheck
+
+use lexer.{Diagnostic, Kind, is_trivia, token_at}
+use load.Located
+use narrowing.{Giving, classify}
+use syntax.{Expr, Function, Mode, Span, Type, expr_span}
+
+// Conditions that say nothing (specification, @vacuity), checked in the
+// contracts phase: a `requires` or `ensures` condition of a function,
+// capability operation, trait method or implementation method that is
+// constant, that is about the arguments only, that restates a refinement or
+// that its types decide (`BONE-CONTRACT-009`), and a narrowing or minting of
+// a capability with data fields without an `ensures` block
+// (`BONE-CONTRACT-010`). The rules are syntactic: a condition they do not
+// recognize is accepted.
+
+/// What a condition is read against: its source, the routine, its name, its
+/// parameters' names and those of its `inout` parameters, whether `Self`
+/// counts as a parameter, as it does in an operation or a method, and the
+/// names that read parts of `Self` in an operation.
+record Said {
+    source: Int64,
+    bytes: Bytes,
+    package: Int64,
+    routine: Function,
+    name: Text,
+    parameters: List<Text>,
+    changed: List<Text>,
+    member: Bool,
+    parts: List<Text>,
+}
+
+/// `x.value` for x `result` or a parameter declared with a refined type of
+/// the routine's package: whether it is `result`, the parameter's name, and
+/// the type's source, name, representation and predicate.
+record Refined { is_result: Bool, name: Text, type_id: Int64, type_source: Int64, type_bytes: Bytes, type_name: Text, representation: Type, predicate: Expr }
+
+/// The errors of conditions that say nothing and of narrowings and mintings
+/// that state nothing, in the order of the declarations.
+function vacuity(c: Checker) -> List<Located> effects { pure } {
+    var found: List<Located> = []
+    for entry in c.entries {
+        if entry.declared.lambda { continue }
+        let source = entry.declared.source
+        match entry.tree.item {
+            function_item(routine) => { found += said_nothing(c, source, routine, false, []) }
+            capability_item(_, _, wrapped, fields, operations) => {
+                // An operation reads its capability's fields and source by
+                // their bare names: they are parts of `Self`.
+                var parts: List<Text> = []
+                if wrapped is some(written) { parts += [said_text(c.build.sources[source].bytes, written.name)] }
+                for field in fields { parts += [said_text(c.build.sources[source].bytes, field.name)] }
+                for operation in operations { found += said_nothing(c, source, operation, true, parts) }
+            }
+            trait_item(_, methods) | implementation_item(_, _, methods) => {
+                for method in methods { found += said_nothing(c, source, method, true, []) }
+            }
+            _ => ()
+        }
+    }
+    // A declaration's place by its source and its index there.
+    var placed: Map<(Int64, Int64), Int64> = [:]
+    for id in 0 .. length(c.entries) {
+        let declared = c.entries[id].declared
+        if !declared.lambda { placed[(declared.source, declared.index)] = id }
+    }
+    for one in classify(c.build, c.resolution.declarations, c.refs) {
+        if !one.data || one.states_ensures { continue }
+        let some(id) = get(placed, (one.source, one.index)) else { continue }
+        let item = c.build.sources[one.source].file.declarations[one.index].item
+        let at = match item {
+            function_item(routine) => routine.name
+            capability_item(_, _, _, _, operations) => operations[one.operation].name
+            _ => { continue }
+        }
+        let named = module_named(c, one.source) + "::" + c.entries[id].declared.name
+            + (if one.operation < 0 { "" } else { "." + one.operation_name })
+        let word = if one.giving == Giving.narrows { "narrowing " } else { "minting " }
+        found += [Located {
+            source = one.source,
+            diagnostic = Diagnostic {
+                code = "BONE-CONTRACT-010",
+                start = at.start,
+                end = at.end,
+                message = word + named + " states nothing about the data it gives out",
+            },
+        }]
+    }
+    return found
+}
+
+/// The module a source declares, as written without layout.
+function module_named(c: Checker, source: Int64) -> Text effects { pure } {
+    let file = c.build.sources[source].file
+    let path = file.module_path
+    if length(path) == 0 { return "" }
+    var kept: Bytes = []
+    for at in path[0].start .. path[length(path) - 1].end {
+        let byte = c.build.sources[source].bytes[at]
+        if !(byte is ' ' | '\t' | '\r' | '\n') { kept += [byte] }
+    }
+    let some(text) = to_text(kept) else { return "" }
+    return text
+}
+
+/// The errors of a routine's `requires` and `ensures` conditions that say
+/// nothing, in the order written; parts are the names an operation reads
+/// its capability's fields and source by.
+function said_nothing(c: Checker, source: Int64, routine: Function, member: Bool, parts: List<Text>) -> List<Located>
+effects { pure }
+{
+    let bytes = c.build.sources[source].bytes
+    var parameters: List<Text> = []
+    var changed: List<Text> = []
+    for parameter in routine.parameters {
+        let name = said_text(bytes, parameter.name)
+        parameters += [name]
+        if parameter.mode == Mode.exclusive { changed += [name] }
+    }
+    let said = Said {
+        source,
+        bytes,
+        package = c.build.sources[source].package,
+        routine,
+        name = said_text(bytes, routine.name),
+        parameters,
+        changed,
+        member,
+        parts,
+    }
+    var subjects: List<Refined> = []
+    var refined_found: Option<Refined> = refined_of(c, said, routine.result, true, "")
+    if refined_found is some(subject) { subjects += [subject] }
+    for position in 0 .. length(routine.parameters) {
+        refined_found = refined_of(c, said, routine.parameters[position].written, false, parameters[position])
+        if refined_found is some(subject) { subjects += [subject] }
+    }
+    var found: List<Located> = []
+    for clause in routine.clauses {
+        let (is_ensures, conditions) = match clause {
+            precondition(_, written) => (false, written)
+            postcondition(_, written) => (true, written)
+            _ => { continue }
+        }
+        for condition in conditions {
+            let span = expr_span(condition)
+            let (any_named, outcome_named) = mentioned_in(said, span)
+            let shown = (if is_ensures { "ensures " } else { "requires " }) + said_spaced(bytes, span) + " says nothing"
+            var message = ""
+            if !any_named {
+                message = shown + (if is_ensures { ": it mentions no parameter, result or old" } else { ": it mentions no parameter" })
+            } else if is_ensures && !outcome_named {
+                message = shown + " about what " + said.name + " did: it mentions neither result nor an inout parameter"
+            } else {
+                let (implied, first, named) = restated(c, said, subjects, condition, true, -1)
+                if implied {
+                    message = shown + (if first || named < 0 { ": the types of its operands state it" } else {
+                        ": the type " + subjects[named].type_name + " states it"
+                    })
+                } else if decided(c, said, condition) {
+                    message = shown + ": its types decide it"
+                }
+            }
+            if message == "" { continue }
+            found += [Located { source, diagnostic = Diagnostic { code = "BONE-CONTRACT-009", start = span.start, end = span.end, message } }]
+        }
+    }
+    return found
+}
+
+function said_text(bytes: Bytes, span: Span) -> Text effects { pure } {
+    let some(text) = to_text(slice(bytes, span.start, span.end)) else { return "" }
+    return text
+}
+
+/// The bytes of span with each run of layout one space; layout at the
+/// start is a space, at the end none.
+function said_spaced(bytes: Bytes, span: Span) -> Text effects { pure } {
+    var kept: Bytes = []
+    var space = false
+    for at in span.start .. span.end {
+        let byte = bytes[at]
+        if byte is ' ' | '\t' | '\r' | '\n' {
+            space = true
+            continue
+        }
+        if space { kept += [' '] }
+        space = false
+        kept += [byte]
+    }
+    let some(text) = to_text(kept) else { return "" }
+    return text
+}
+
+/// Whether a parameter, `result` or `old` appears in span, `Self` counting
+/// as a parameter of a member; and whether `result` or an `inout` parameter
+/// appears outside `old(…)`. A word after `.` or before `=` names a field or
+/// an argument, not a parameter.
+function mentioned_in(said: Said, span: Span) -> (Bool, Bool) effects { pure } {
+    let bytes = said.bytes
+    var any_named = false
+    var outcome_named = false
+    // The depth of the parentheses of an old(…) the walk is in, and whether
+    // the last word was `old`.
+    var depth = 0
+    var after_old = false
+    var previous = Kind.eof
+    var at = span.start
+    while at < span.end decreases { span.end - at } {
+        let token = token_at(bytes, at)
+        at = token.end
+        if is_trivia(token.kind) { continue }
+        let kind = token.kind
+        if kind == Kind.left_paren {
+            if after_old { depth = 1 } else if depth > 0 { depth += 1 }
+        } else if kind == Kind.right_paren && depth > 0 {
+            depth -= 1
+        }
+        after_old = false
+        if kind == Kind.identifier && previous != Kind.dot && !followed_by_equal(bytes, token.end, span.end) {
+            let word = said_text(bytes, Span { start = token.start, end = token.end })
+            if word == "old" {
+                any_named = true
+                after_old = true
+            } else if word == "result" {
+                any_named = true
+                if depth == 0 { outcome_named = true }
+            } else if (said.member && word == "Self") || any each in said.parameters { each == word }
+                || any each in said.parts { each == word } {
+                    any_named = true
+                    if depth == 0 && any each in said.changed { each == word } { outcome_named = true }
+                }
+        }
+        previous = kind
+    }
+    return (any_named, outcome_named)
+}
+
+/// Whether the next token after offset, before end, is `=`.
+function followed_by_equal(bytes: Bytes, offset: Int64, end: Int64) -> Bool effects { pure } {
+    var at = offset
+    while at < end decreases { end - at } {
+        let token = token_at(bytes, at)
+        if !is_trivia(token.kind) { return token.kind == Kind.equal }
+        at = token.end
+    }
+    return false
+}
+
+/// An expression without the parentheses around it.
+function unwrapped(value: Expr) -> Expr effects { pure } {
+    return match value {
+        parenthesized(_, inner) => unwrapped(inner)
+        _ => value
+    }
+}
+
+// Decided by its types.
+
+/// Whether each `&&` operand of a condition compares an expression with
+/// itself, or compares `length(e)` or `byte_length(e)` with an Int64
+/// literal that every length satisfies or none does.
+function decided(c: Checker, said: Said, condition: Expr) -> Bool effects { pure } {
+    let node = unwrapped(condition)
+    let binary(_, operator, left, right) = node else { return false }
+    if operator == Kind.amp_amp { return decided(c, said, left) && decided(c, said, right) }
+    if !is_comparison(operator) { return false }
+    if same_tokens(said.bytes, expr_span(left), expr_span(right)) { return true }
+    if is_length(c, said, left) {
+        if said_literal(said.bytes, right) is some(number) { return length_decided(operator, number) }
+    }
+    if is_length(c, said, right) {
+        if said_literal(said.bytes, left) is some(number) { return length_decided(flipped(operator), number) }
+    }
+    return false
+}
+
+function is_comparison(operator: Kind) -> Bool effects { pure } {
+    return operator is less | greater | less_equal | greater_equal | equal_equal | bang_equal
+}
+
+/// The comparison with its operands swapped.
+function flipped(kind: Kind) -> Kind effects { pure } {
+    return match kind {
+        less => Kind.greater
+        greater => Kind.less
+        less_equal => Kind.greater_equal
+        greater_equal => Kind.less_equal
+        _ => kind
+    }
+}
+
+/// Whether `length op number` holds for every length, 0 to the largest
+/// Int64, or for none.
+function length_decided(operator: Kind, number: Int64) -> Bool effects { pure } {
+    let largest = 9223372036854775807
+    return match operator {
+        greater_equal => number <= 0
+        greater => number < 0 || number == largest
+        less_equal => number < 0 || number == largest
+        less => number <= 0
+        equal_equal => number < 0
+        bang_equal => number < 0
+        _ => false
+    }
+}
+
+/// Whether an expression is a call of the prelude's `length` or
+/// `byte_length` with one argument.
+function is_length(c: Checker, said: Said, value: Expr) -> Bool effects { pure } {
+    let call(_, callee, arguments, _) = unwrapped(value) else { return false }
+    if length(arguments) != 1 { return false }
+    let name(span) = callee else { return false }
+    let word = said_text(said.bytes, span)
+    if word != "length" && word != "byte_length" { return false }
+    let some(declaration(id)) = get(c.refs, (said.source, span.start)) else { return false }
+    return in_prelude(c, id)
+}
+
+/// Whether two spans hold the same tokens, layout and comments aside.
+function same_tokens(bytes: Bytes, first: Span, second: Span) -> Bool effects { pure } {
+    var left = first.start
+    var right = second.start
+    while left < first.end || right < second.end decreases { first.end - left + second.end - right } {
+        while left < first.end && is_trivia(token_at(bytes, left).kind) decreases { first.end - left } { left = token_at(bytes, left).end }
+        while right < second.end && is_trivia(token_at(bytes, right).kind) decreases { second.end - right } {
+            right = token_at(bytes, right).end
+        }
+        if left >= first.end || right >= second.end { return left >= first.end && right >= second.end }
+        let a = token_at(bytes, left)
+        let b = token_at(bytes, right)
+        if a.kind != b.kind || slice(bytes, a.start, a.end) != slice(bytes, b.start, b.end) { return false }
+        left = a.end
+        right = b.end
+    }
+    return true
+}
+
+/// The Int64 an expression is when it is a decimal literal, `7` or `-7`.
+function said_literal(bytes: Bytes, value: Expr) -> Option<Int64> effects { pure } {
+    var node = unwrapped(value)
+    var negative = false
+    if node is unary(_, operator, operand) {
+        if operator != Kind.minus { return Option.none }
+        negative = true
+        node = unwrapped(operand)
+    }
+    let integer(span) = node else { return Option.none }
+    // The magnitude is gathered as a negative number, which reaches the
+    // smallest Int64.
+    var gathered = 0
+    for at in span.start .. span.end {
+        let digit = bytes[at]
+        if digit == '_' { continue }
+        if digit < '0' || digit > '9' { return Option.none }
+        let units = digit - '0'
+        if gathered < -922337203685477580 || (gathered == -922337203685477580 && units > 8) { return Option.none }
+        gathered = gathered * 10 - units
+    }
+    if negative { return Option.some(gathered) }
+    if gathered == -9223372036854775807 - 1 { return Option.none }
+    return Option.some(-gathered)
+}
+
+// Restates a refinement.
+
+/// The refined type of the routine's package a written type is, when it is
+/// one with no type parameters.
+function refined_of(c: Checker, said: Said, written: Type, is_result: Bool, name: Text) -> Option<Refined> effects { pure } {
+    let nominal(id) = written_at(c, said.source, written) else { return Option.none }
+    let declared = c.entries[id].declared
+    if said.package < 0 || c.build.sources[declared.source].package != said.package { return Option.none }
+    let type_item(_, generics, refined_type(representation, predicate, _)) = c.entries[id].tree.item else { return Option.none }
+    if length(generics) != 0 { return Option.none }
+    return Option.some(Refined {
+        is_result,
+        name,
+        type_id = id,
+        type_source = declared.source,
+        type_bytes = c.build.sources[declared.source].bytes,
+        type_name = declared.name,
+        representation,
+        predicate,
+    })
+}
+
+/// Whether an expression of the routine is `x.value` for the subject x.
+function is_value_of(said: Said, subject: Refined, value: Expr) -> Bool effects { pure } {
+    let field(_, base, field_name) = unwrapped(value) else { return false }
+    if said_text(said.bytes, field_name) != "value" { return false }
+    return match unwrapped(base) {
+        result(_) => subject.is_result
+        name(span) => !subject.is_result && said_text(said.bytes, span) == subject.name
+        _ => false
+    }
+}
+
+/// Whether an expression of the type's predicate is `self`.
+function is_refined_self(subject: Refined, value: Expr) -> Bool effects { pure } {
+    let name(span) = unwrapped(value) else { return false }
+    return said_text(subject.type_bytes, span) == "self"
+}
+
+/// Whether a condition of the routine is the predicate with `x.value` for
+/// `self`. Only operators, literals, fields and names are compared; two
+/// names are the same when they refer to the same declaration.
+function restates(c: Checker, said: Said, subject: Refined, condition: Expr, predicate: Expr) -> Bool effects { pure } {
+    if is_value_of(said, subject, condition) { return is_refined_self(subject, predicate) }
+    if is_refined_self(subject, predicate) { return false }
+    let left = unwrapped(condition)
+    let right = unwrapped(predicate)
+    return match left {
+        integer(_) => right is integer(_) && (match (said_literal(said.bytes, left), said_literal(subject.type_bytes, right)) {
+            (some(a), some(b)) => a == b
+            _ => false
+        })
+        boolean(_, value) => match right {
+            boolean(_, other) => value == other
+            _ => false
+        }
+        name(span) => match right {
+            name(other) => match (get(c.refs, (said.source, span.start)), get(c.refs, (subject.type_source, other.start))) {
+                (some(declaration(a)), some(declaration(b))) => a == b
+                _ => false
+            }
+            _ => false
+        }
+        unary(_, operator, operand) => match right {
+            unary(_, other, other_operand) => operator == other && restates(c, said, subject, operand, other_operand)
+            _ => false
+        }
+        binary(_, operator, first, second) => match right {
+            binary(_, other, other_first, other_second) => operator == other
+                && restates(c, said, subject, first, other_first) && restates(c, said, subject, second, other_second)
+            _ => false
+        }
+        field(_, base, field_name) => match right {
+            field(_, other_base, other_name) => said_text(said.bytes, field_name) == said_text(subject.type_bytes, other_name)
+                && restates(c, said, subject, base, other_base)
+            _ => false
+        }
+        _ => false
+    }
+}
+
+/// `s op c` or `c op s` for the subject s and an Int64 literal c, as `s op
+/// c`: in the routine's condition, or with in_predicate in the type's
+/// predicate, where the subject is `self`.
+function refined_bound(said: Said, subject: Refined, value: Expr, in_predicate: Bool) -> Option<(Kind, Int64)> effects { pure } {
+    let binary(_, operator, first, second) = unwrapped(value) else { return Option.none }
+    if !is_comparison(operator) { return Option.none }
+    let bytes = if in_predicate { subject.type_bytes } else { said.bytes }
+    let operands = [first, second]
+    for side in 0 .. 2 {
+        let here = if in_predicate { is_refined_self(subject, operands[side]) } else { is_value_of(said, subject, operands[side]) }
+        if !here { continue }
+        if said_literal(bytes, operands[1 - side]) is some(number) {
+            return Option.some((if side == 0 { operator } else { flipped(operator) }, number))
+        }
+    }
+    return Option.none
+}
+
+/// [low, high] narrowed by the predicate's Int64 bounds on `self`.
+function refined_bounds(said: Said, subject: Refined, value: Expr, low: Int64, high: Int64) -> (Int64, Int64) effects { pure } {
+    let node = unwrapped(value)
+    if node is binary(_, operator, first, second) {
+        if operator == Kind.amp_amp {
+            let (left_low, left_high) = refined_bounds(said, subject, first, low, high)
+            return refined_bounds(said, subject, second, left_low, left_high)
+        }
+    }
+    let some((kind, number)) = refined_bound(said, subject, node, true) else { return (low, high) }
+    var narrowed_low = low
+    var narrowed_high = high
+    if kind is greater_equal | equal_equal && number > narrowed_low { narrowed_low = number }
+    if kind == Kind.greater && number != 9223372036854775807 && number + 1 > narrowed_low { narrowed_low = number + 1 }
+    if kind is less_equal | equal_equal && number < narrowed_high { narrowed_high = number }
+    if kind == Kind.less && number != -9223372036854775807 - 1 && number - 1 < narrowed_high { narrowed_high = number - 1 }
+    return (narrowed_low, narrowed_high)
+}
+
+/// Whether the condition is one `&&` operand of the predicate, or the
+/// predicate.
+function restates_operand(c: Checker, said: Said, subject: Refined, condition: Expr, predicate: Expr) -> Bool effects { pure } {
+    if unwrapped(predicate) is binary(_, operator, first, second) {
+        if operator == Kind.amp_amp {
+            return restates_operand(c, said, subject, condition, first) || restates_operand(c, said, subject, condition, second)
+        }
+    }
+    return restates(c, said, subject, condition, predicate)
+}
+
+/// Whether every value of the subject's type satisfies the condition.
+function stated_by(c: Checker, said: Said, subject: Refined, condition: Expr) -> Bool effects { pure } {
+    if restates_operand(c, said, subject, condition, subject.predicate) { return true }
+    if !(written_at(c, subject.type_source, subject.representation) is int64) { return false }
+    let some((kind, number)) = refined_bound(said, subject, condition, false) else { return false }
+    let (low, high) = refined_bounds(said, subject, subject.predicate, -9223372036854775807 - 1, 9223372036854775807)
+    return match kind {
+        greater_equal => number <= low
+        greater => number < low
+        less_equal => number >= high
+        less => number > high
+        equal_equal => low == number && high == number
+        bang_equal => number < low || number > high
+        _ => false
+    }
+}
+
+/// Whether each `&&` operand of the condition is stated by one subject's
+/// type, with first and named carried from operand to operand: first while
+/// no operand was stated yet, and named the subject whose type stated the
+/// first operand, or -1 once two operands needed different types.
+function restated(c: Checker, said: Said, subjects: List<Refined>, condition: Expr, first: Bool, named: Int64) -> (Bool, Bool, Int64)
+effects { pure }
+{
+    if unwrapped(condition) is binary(_, operator, left, right) {
+        if operator == Kind.amp_amp {
+            let (left_stated, left_first, left_named) = restated(c, said, subjects, left, first, named)
+            if !left_stated { return (false, left_first, left_named) }
+            return restated(c, said, subjects, right, left_first, left_named)
+        }
+    }
+    var position = 0
+    for subject in subjects {
+        if stated_by(c, said, subject, condition) {
+            if first { return (true, false, position) }
+            if named >= 0 && subjects[named].type_id != subject.type_id { return (true, false, -1) }
+            return (true, false, named)
+        }
+        position += 1
+    }
+    return (false, first, named)
+}

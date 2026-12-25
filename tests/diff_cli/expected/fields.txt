@@ -4,9 +4,9 @@ changed public capability approval::Approver
   field added: currency: Text
   field removed: region: Text
 changed public function approval::appoint (body)
- public function appoint(root: borrow capability Authority, limit: Int64) -> capability Approver
- authority { result derives_from root }
+  (2 unchanged lines)
  effects { pure }
+ ensures { result.limit == limit }
  {
 -    return Approver { root = root.share(), limit, owner = "desk", region = "north" }
 +    return Approver { root = root.share(), limit, owner = 7, currency = "EUR" }

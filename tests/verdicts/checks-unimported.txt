@@ -492,6 +492,17 @@ main.bone:50:26: BONE-RESOLVE-002: unresolved name
 25:23: BONE-RESOLVE-002: unresolved name
 45:9: BONE-RESOLVE-002: unresolved name
 50:26: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/contract_vacuity errors
+arguments.bone:30:1: BONE-ENTRY-002: a package may declare at most one @entry function
+constant.bone:67:1: BONE-ENTRY-002: a package may declare at most one @entry function
+refinement.bone:31:1: BONE-ENTRY-002: a package may declare at most one @entry function
+types.bone:44:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@corpus tests/programs/contract_vacuity/narrowing errors
+desk.bone:6:36: BONE-TYPE-009: capability qualifies only a direct capability declaration
+desk.bone:6:76: BONE-TYPE-009: capability qualifies only a direct capability declaration
+@corpus tests/programs/contract_vacuity/narrowing/desk.bone errors
+6:36: BONE-TYPE-009: capability qualifies only a direct capability declaration
+6:76: BONE-TYPE-009: capability qualifies only a direct capability declaration
 @ tests/programs/example_expense_policy errors
 main.bone:49:17: BONE-RESOLVE-002: unresolved name
 policy.bone:14:20: BONE-RESOLVE-002: unresolved name
@@ -709,13 +720,13 @@ book.bone:11:15: BONE-RESOLVE-002: unresolved name
 models/core.bone:10:52: BONE-RESOLVE-002: unresolved name
 models/display.bone:4:16: BONE-RESOLVE-007: unresolved trait in implementation
 models/display.bone:10:27: BONE-RESOLVE-007: unresolved trait bound
-@ tests/programs/packages_directory/main.bone errors
-12:12: BONE-RESOLVE-002: unresolved name
-15:19: BONE-RESOLVE-002: unresolved name
-16:14: BONE-RESOLVE-002: unresolved name
-16:26: BONE-RESOLVE-002: unresolved name
-17:17: BONE-RESOLVE-002: unresolved name
-18:12: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/packages_directory/main.bone errors
+12:11: BONE-RESOLVE-002: unresolved name
+14:19: BONE-RESOLVE-002: unresolved name
+15:14: BONE-RESOLVE-002: unresolved name
+15:26: BONE-RESOLVE-002: unresolved name
+16:17: BONE-RESOLVE-002: unresolved name
+17:12: BONE-RESOLVE-002: unresolved name
 @ tests/programs/packages_directory/models errors
 core.bone:10:52: BONE-RESOLVE-002: unresolved name
 display.bone:4:16: BONE-RESOLVE-007: unresolved trait in implementation

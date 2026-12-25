@@ -48,8 +48,8 @@ requires { clock.read() == 1 }
 ensures { result == old(clock.read()) }
 { return 1 }
 
-function forbidden() -> Bool effects { pure }
-requires { if true { true } else { unreachable } }
+function forbidden(flag: Bool) -> Bool effects { pure }
+requires { if flag { true } else { unreachable } }
 ensures { if result { true } else { require false else { unreachable }
 true } }
 { return true }
@@ -69,14 +69,14 @@ fails { 1 when bump(inout x), next(inout x) when x > 0 }
 // A method call performs the method's effects.
 trait Load { function load(self: Self) -> Text effects { panic } }
 implementation Load for Int64 { function load(self: Self) -> Text effects { panic } { return "ok" } }
-function method_checked(value: Int64) -> Text effects { panic } requires { value.load() == value.load() } { return value.load() }
+function method_checked(value: Int64) -> Text effects { panic } requires { value.load() == "ok" } { return value.load() }
 
 // Refinement predicates, tuples, nested blocks, loop invariants and
 // measures follow the same rules.
 function noisy() -> Int64 effects { panic } { return 1 }
 type Effectful = refined Int64 where noisy() > 0
-function tuple_effect() -> Bool requires { (noisy(), true).0 == 1 } { return true }
-function nested_var() -> Bool requires { if true { var value = true
+function tuple_effect(flag: Bool) -> Bool requires { (noisy(), flag).0 == 1 } { return true }
+function nested_var(flag: Bool) -> Bool requires { if flag { var value = true
 value } else { true } } { return true }
 function loop_firewall() -> () effects { pure } { loop invariant { noisy() == 1 } { break } }
 function erased_run(flag: Bool) -> () effects { pure } { while flag invariant { noisy() == 1 } decreases { noisy() } { break } }

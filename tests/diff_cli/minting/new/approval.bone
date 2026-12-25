@@ -15,6 +15,7 @@ public capability Approver from root: capability Authority {
     function reset(to: Int64) -> capability Approver
     authority { result derives_from Self }
     effects { pure }
+    ensures { result.limit == to }
     {
         return Approver { root = root.share(), limit = to }
     }

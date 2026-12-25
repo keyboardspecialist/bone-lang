@@ -15,7 +15,6 @@ function both<A, B>(left: Option<A>, right: Option<B>) -> Option<(A, B)> effects
 }
 
 function checked<T>(value: T, valid: Bool) -> T effects { fails<Text> }
-ensures { valid }
 fails { "invalid" when !valid }
 {
     return value

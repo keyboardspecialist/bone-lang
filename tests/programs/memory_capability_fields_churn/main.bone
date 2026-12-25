@@ -18,7 +18,9 @@ capability Store {
         return byte_length(text) + length(pieces) + note.length
     }
 
-    function relabeled(label: Text) -> capability Store effects { pure } {
+    function relabeled(label: Text) -> capability Store effects { pure }
+    ensures { result.text == label }
+    {
         return Self with { text = label, note = Note { text = label, length = byte_length(label) } }
     }
 }

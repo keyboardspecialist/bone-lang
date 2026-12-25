@@ -109,12 +109,11 @@ public function head(text: Text, end: Int64) -> Text
 effects { pure }
 requires { end >= 0 }
 
-// evidence: runtime-checked; broken on 130 inputs, tried on 200 generated inputs; with items = NonEmpty([0]), at = 0: stopped: ensures contract was not satisfied
+// evidence: runtime-checked; broken on 130 inputs, tried on 200 generated inputs; with items = NonEmpty([0]), at = 0: stopped: requires contract was not satisfied (in before_last)
 /// A generic refined type, written as a diagnostic writes it.
 public function last<T>(items: NonEmpty<T>, at: Int64) -> T
 effects { pure }
 requires { at >= 0 }
-ensures { at < length(items.value) - 1 }
 
 // evidence: runtime-checked; broken on 4 inputs, tried on 5 generated inputs; no test calls it; with text = "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901...: stopped: ensures contract was not satisfied
 /// The input shown is long, and cut.
@@ -145,7 +144,7 @@ requires { count >= 0 }
 // evidence: runtime-checked; not run (takes a capability)
 public function rings(bell: borrow capability Bell) -> ()
 effects { bell.ring<bell> }
-requires { 1 == 1 }
+ensures nothing
 
 // evidence: runtime-checked; not run (takes a function)
 public function applied(change: function(Int64) -> Int64 effects { pure }, x: Int64) -> Int64

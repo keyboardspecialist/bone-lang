@@ -385,8 +385,8 @@
 @ tests__programs__capability_failure_after_output__main.cut.bone error
 14:34: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__capability_failure_after_output__main.dropped.bone ok f4b2977534488f35
-@corpus tests__programs__capability_fields__src__ledger.cut.bone ok f683a71970c43878
-@corpus tests__programs__capability_fields__src__ledger.dropped.bone ok 78da69c3ba416881
+@corpus tests__programs__capability_fields__src__ledger.cut.bone ok 2f0153f15c19900e
+@corpus tests__programs__capability_fields__src__ledger.dropped.bone ok b57122260f84eed0
 @corpus tests__programs__capability_fields__src__main.cut.bone error
 41:22: error[BONE-PARSE-011]: expected an expression; found end of file
 @corpus tests__programs__capability_fields__src__main.dropped.bone ok dc23cd751ab7badc
@@ -409,10 +409,9 @@
 @corpus tests__programs__capability_fields_rejected__names.cut.bone ok 6addb1b2b2d84e6f
 @corpus tests__programs__capability_fields_rejected__names.dropped.bone error
 17:9: error[BONE-PARSE-001]: expected 'function'; found let
-@corpus tests__programs__capability_fields_rejected__ownership.cut.bone error
-34:55: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__capability_fields_rejected__ownership.cut.bone ok 0da675db208dfc04
 @corpus tests__programs__capability_fields_rejected__ownership.dropped.bone error
-50:1: error[BONE-PARSE-001]: expected '}' after capability members; found end of file
+52:1: error[BONE-PARSE-001]: expected '}' after capability members; found end of file
 @corpus tests__programs__capability_fields_rejected__parse.cut.bone error
 7:5: error[BONE-PARSE-001]: expected 'function'; found identifier
 14:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
@@ -472,9 +471,9 @@
 5:37: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__cli_console_two__console_two.dropped.bone error
 5:5: error[BONE-PARSE-001]: expected a function body; found identifier
-@ tests__programs__cli_contract_failure__contract_failure.cut.bone error
-6:19: error[BONE-PARSE-001]: expected a function body; found end of file
-@ tests__programs__cli_contract_failure__contract_failure.dropped.bone ok f47673e086aec165
+@corpus tests__programs__cli_contract_failure__contract_failure.cut.bone error
+10:36: error[BONE-PARSE-001]: expected a function body; found end of file
+@corpus tests__programs__cli_contract_failure__contract_failure.dropped.bone ok 804e6e58f077e240
 @ tests__programs__cli_deep_recursion__deep_recursion.cut.bone error
 8:56: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__cli_deep_recursion__deep_recursion.dropped.bone ok 7789ddeb0afb0d62
@@ -561,8 +560,8 @@
 @ tests__programs__conformance_e6__main.dropped.bone ok 110e52de6f6c6735
 @ tests__programs__contract_ensures__main.cut.bone ok cc76e62990bd57e7
 @ tests__programs__contract_ensures__main.dropped.bone ok f8cc71db7fc2fe19
-@ tests__programs__contract_ensures_constructs_refined_value__main.cut.bone error
-7:41: error[BONE-PARSE-001]: expected '}' after contract conditions; found end of file
+@corpus tests__programs__contract_ensures_constructs_refined_value__main.cut.bone error
+7:40: error[BONE-PARSE-001]: expected '}' after contract conditions; found end of file
 @ tests__programs__contract_ensures_constructs_refined_value__main.dropped.bone error
 6:5: error[BONE-PARSE-003]: expected a declaration; found identifier
 @corpus tests__programs__contract_ensures_nothing__main.cut.bone ok 74898fde1287f2c7
@@ -581,11 +580,11 @@
 12:5: error[BONE-PARSE-003]: expected a declaration; found return
 @ tests__programs__contract_ensures_predicate_failure__main.cut.bone ok a421c80c9c4ebcc5
 @ tests__programs__contract_ensures_predicate_failure__main.dropped.bone ok 955f00afc0473d99
-@ tests__programs__contract_ensures_skipped_when_body_fails__main.cut.bone ok 69ff651f29573b15
-@ tests__programs__contract_ensures_skipped_when_body_fails__main.dropped.bone ok 4ec419e84268e966
+@corpus tests__programs__contract_ensures_skipped_when_body_fails__main.cut.bone ok 4a1b7c6572e63974
+@corpus tests__programs__contract_ensures_skipped_when_body_fails__main.dropped.bone ok 4da330e758f4f52f
 @ tests__programs__contract_ensures_stops_at_first_false__main.cut.bone error
 6:19: error[BONE-PARSE-001]: expected '}' after contract conditions; found end of file
-@ tests__programs__contract_ensures_stops_at_first_false__main.dropped.bone ok 69ceb830cef461bd
+@corpus tests__programs__contract_ensures_stops_at_first_false__main.dropped.bone ok f7ab697d323e060d
 @ tests__programs__contract_in_recursion__main.cut.bone ok 540b074062b1fef2
 @ tests__programs__contract_in_recursion__main.dropped.bone error
 12:5: error[BONE-PARSE-003]: expected a declaration; found return
@@ -597,7 +596,7 @@
 @ tests__programs__contract_old__main.dropped.bone ok 81342fc16699f30c
 @ tests__programs__contract_old_binds_its_own_names__main.cut.bone error
 16:7: error[BONE-PARSE-003]: expected a declaration; found end of file
-@ tests__programs__contract_old_binds_its_own_names__main.dropped.bone ok 53a622a70d20096d
+@corpus tests__programs__contract_old_binds_its_own_names__main.dropped.bone ok 76321f75a5918742
 @ tests__programs__contract_old_expression__main.cut.bone ok c44544146283e212
 @ tests__programs__contract_old_expression__main.dropped.bone error
 11:5: error[BONE-PARSE-003]: expected a declaration; found return
@@ -642,6 +641,27 @@
 11:5: error[BONE-PARSE-003]: expected a declaration; found return
 @ tests__programs__contract_unit_function__main.cut.bone ok c63500f6908ed842
 @ tests__programs__contract_unit_function__main.dropped.bone ok 4656cf5018256b6e
+@corpus tests__programs__contract_vacuity__accepted.cut.bone error
+67:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
+@corpus tests__programs__contract_vacuity__accepted.dropped.bone ok 8d406a77fa1bde0f
+@corpus tests__programs__contract_vacuity__arguments.cut.bone error
+22:10: error[BONE-PARSE-001]: expected '}' after contract conditions; found end of file
+@corpus tests__programs__contract_vacuity__arguments.dropped.bone error
+19:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+@corpus tests__programs__contract_vacuity__constant.cut.bone ok 8d1ad8683505cb53
+@corpus tests__programs__contract_vacuity__constant.dropped.bone ok 323a9123c37a29e3
+@corpus tests__programs__contract_vacuity__narrowing__approval.cut.bone error
+84:39: error[BONE-PARSE-001]: expected a function body; found end of file
+@corpus tests__programs__contract_vacuity__narrowing__approval.dropped.bone error
+67:1: error[BONE-PARSE-001]: expected 'function'; found public
+@corpus tests__programs__contract_vacuity__narrowing__desk.cut.bone error
+10:25: error[BONE-PARSE-001]: expected a function body; found end of file
+@corpus tests__programs__contract_vacuity__narrowing__desk.dropped.bone ok 114dab46eb7c5302
+@corpus tests__programs__contract_vacuity__refinement.cut.bone error
+23:24: error[BONE-PARSE-001]: expected '}' after contract conditions; found end of file
+@corpus tests__programs__contract_vacuity__refinement.dropped.bone ok 95eb1e0ca1fec1f5
+@corpus tests__programs__contract_vacuity__types.cut.bone ok 22d83c0f6765db6f
+@corpus tests__programs__contract_vacuity__types.dropped.bone ok 787fdce9580fbd0e
 @ tests__programs__contract_with_aggregates__main.cut.bone error
 26:71: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__contract_with_aggregates__main.dropped.bone error
@@ -672,7 +692,7 @@
 21:82: error[BONE-PARSE-001]: expected a newline or ',' between the paths of writes; found identifier
 @ tests__programs__contracts_checked__accepted.cut.bone error
 82:77: error[BONE-PARSE-001]: expected a function body; found end of file
-@ tests__programs__contracts_checked__accepted.dropped.bone ok 4c578266458325be
+@corpus tests__programs__contracts_checked__accepted.dropped.bone ok 4f9644ed5c69af27
 @ tests__programs__contracts_checked__parse.cut.bone error
 11:26: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
 14:9: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
@@ -1534,10 +1554,10 @@
 18:61: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__generic_inference_rejected__main.dropped.bone error
 16:1: error[BONE-PARSE-011]: expected an expression; found @
-@ tests__programs__generic_option_result__main.cut.bone error
-34:66: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ tests__programs__generic_option_result__main.dropped.bone error
-28:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+@corpus tests__programs__generic_option_result__main.cut.bone error
+34:13: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__generic_option_result__main.dropped.bone error
+27:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
 @ tests__programs__generic_parameters_rejected__capability.cut.bone error
 3:17: error[BONE-PARSE-018]: a capability is not generic; found <
 @ tests__programs__generic_parameters_rejected__capability.dropped.bone error
@@ -1736,14 +1756,14 @@
 @ tests__programs__lambda_basic__main.cut.bone error
 25:52: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__lambda_basic__main.dropped.bone ok 5deeb23f00310f6d
-@corpus tests__programs__lambda_capabilities__src__approval.cut.bone ok 2aa9f60d2dd8092f
-@corpus tests__programs__lambda_capabilities__src__approval.dropped.bone ok d80e32438ed451ed
+@corpus tests__programs__lambda_capabilities__src__approval.cut.bone ok c4b705cce55f4adc
+@corpus tests__programs__lambda_capabilities__src__approval.dropped.bone ok e0ecc8ad2cb2eb1c
 @corpus tests__programs__lambda_capabilities__src__lines.cut.bone ok 031310b5a6d1b5ae
 @corpus tests__programs__lambda_capabilities__src__lines.dropped.bone ok 83405cd6a7b5603a
 @corpus tests__programs__lambda_capabilities__src__log.cut.bone error
 24:14: error[BONE-PARSE-019]: an operation of a capability with a source, an interface or a data field has a body
 @corpus tests__programs__lambda_capabilities__src__log.dropped.bone error
-23:5: error[BONE-PARSE-001]: expected ',' between arguments; found function
+23:14: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
 @corpus tests__programs__lambda_capabilities__src__main.cut.bone ok 1f9c07f408449a74
 @corpus tests__programs__lambda_capabilities__src__main.dropped.bone error
 41:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
@@ -2228,7 +2248,7 @@
 @ tests__programs__loop_clauses__main.dropped.bone ok ea942672c3362b5f
 @ tests__programs__lowering_accepted__main.cut.bone error
 332:8: error[BONE-PARSE-001]: expected '}' after contract conditions; found end of file
-@corpus tests__programs__lowering_accepted__main.dropped.bone ok 57d654f7b264db97
+@corpus tests__programs__lowering_accepted__main.dropped.bone ok 1fb28f3ed0edaa8d
 @ tests__programs__lowering_rejected__ambiguous.cut.bone ok 0784caff61a75ee0
 @ tests__programs__lowering_rejected__ambiguous.dropped.bone error
 5:1: error[BONE-PARSE-001]: expected a function body; found function
@@ -2477,9 +2497,8 @@
 104:13: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @corpus tests__programs__memory_borrowed_names__main.dropped.bone ok 34883bbc0c1a9b00
 @corpus tests__programs__memory_capability_fields_churn__main.cut.bone error
-37:47: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@corpus tests__programs__memory_capability_fields_churn__main.dropped.bone error
-29:9: error[BONE-PARSE-001]: expected 'function'; found return
+38:104: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__memory_capability_fields_churn__main.dropped.bone ok b454af36a449852e
 @ tests__programs__memory_deep_release__main.cut.bone error
 25:31: error[BONE-PARSE-001]: expected '}' after match arms; found end of file
 @ tests__programs__memory_deep_release__main.dropped.bone error
@@ -2767,9 +2786,9 @@
 @ tests__programs__packages_directory__interfaces__display.cut.bone error
 4:58: error[BONE-PARSE-001]: expected '}' after methods; found end of file
 @ tests__programs__packages_directory__interfaces__display.dropped.bone ok d1693286bfad5814
-@ tests__programs__packages_directory__main.cut.bone error
-14:24: error[BONE-PARSE-001]: expected a function body; found end of file
-@ tests__programs__packages_directory__main.dropped.bone ok 2212636c73cc5d05
+@corpus tests__programs__packages_directory__main.cut.bone error
+13:32: error[BONE-PARSE-001]: expected a function body; found end of file
+@corpus tests__programs__packages_directory__main.dropped.bone ok b1d274aa2c4b3d09
 @ tests__programs__packages_directory__models__core.cut.bone ok 788d46293360b772
 @ tests__programs__packages_directory__models__core.dropped.bone ok f8acf664f5b5c9c3
 @ tests__programs__packages_directory__models__create.cut.bone error
@@ -3490,7 +3509,7 @@
 8:5: error[BONE-PARSE-003]: expected a declaration; found return
 @ tests__programs__runtime_data_and_dispatch__main.cut.bone error
 126:93: error[BONE-PARSE-001]: expected '}' after capability members; found end of file
-@corpus tests__programs__runtime_data_and_dispatch__main.dropped.bone ok 41133f3d8bb09f38
+@corpus tests__programs__runtime_data_and_dispatch__main.dropped.bone ok e36e4a2bf796ef09
 @ tests__programs__runtime_inout_and_projections__main.cut.bone error
 102:25: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__runtime_inout_and_projections__main.dropped.bone ok 7812e393131934fd
@@ -4198,7 +4217,7 @@
 34:1: error[BONE-PARSE-011]: expected an expression; found public
 @ tests__programs__text_ordering__main.cut.bone error
 27:10: error[BONE-PARSE-001]: expected '}' after effects; found end of file
-@ tests__programs__text_ordering__main.dropped.bone ok 44f91380459a3be2
+@corpus tests__programs__text_ordering__main.dropped.bone ok ef99acc58f6c5034
 @ tests__programs__text_ordering_unicode__main.cut.bone error
 34:55: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__text_ordering_unicode__main.dropped.bone ok e50a043371dc24d8
@@ -4320,9 +4339,9 @@
 56:85: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @corpus tests__programs__trait_self_generic__main.dropped.bone error
 43:5: error[BONE-PARSE-003]: expected a declaration; found var
-@corpus tests__programs__trait_self_generic__ordering__ordered.cut.bone ok cf0bf35a89de3ce6
+@corpus tests__programs__trait_self_generic__ordering__ordered.cut.bone ok e911147c099c267b
 @corpus tests__programs__trait_self_generic__ordering__ordered.dropped.bone error
-35:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+34:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
 @corpus tests__programs__trait_self_generic_rejected__bounds.cut.bone ok 0eb2a759d132d041
 @corpus tests__programs__trait_self_generic_rejected__bounds.dropped.bone ok 73985a5f60be0a8e
 @corpus tests__programs__trait_self_generic_rejected__called_back.cut.bone error

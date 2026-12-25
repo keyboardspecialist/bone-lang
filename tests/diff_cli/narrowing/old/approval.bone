@@ -18,6 +18,7 @@ public capability Approver from root: capability Authority {
     function halve() -> capability Approver
     authority { result derives_from Self }
     effects { pure }
+    ensures { result.limit <= limit }
     {
         return Self with { limit = limit / 2 }
     }
@@ -50,11 +51,14 @@ public capability Desk: Approving from root: capability Authority {
     }
 }
 
-/// A minting that loses its ensures.
+/// A minting that loses a condition of its ensures.
 public function appoint(root: borrow capability Authority, limit: Int64) -> capability Approver
 authority { result derives_from root }
 effects { pure }
-ensures { result.limit == limit }
+ensures {
+    result.limit == limit
+    result.limit <= limit
+}
 {
     return Approver { root = root.share(), limit }
 }

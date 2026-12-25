@@ -1,5 +1,5 @@
-// Narrowings and mintings with and without `ensures`, for the rule
-// "narrowing states nothing" of `bone contracts --stats`.
+// Narrowings and mintings with and without `ensures`: one of a capability
+// with data fields states an `ensures` block (BONE-CONTRACT-010, @vacuity).
 module narrowing.approval
 
 /// A logical permission that carries data.
@@ -25,7 +25,7 @@ public capability Approver from root: capability Authority {
     }
 }
 
-/// An interface has no data fields: its narrowing is never named.
+/// An interface has no data fields: its narrowing need not state anything.
 public capability Approving {
     function allows(cents: Int64) -> Bool effects { pure }
 
@@ -71,7 +71,7 @@ public capability Gate from root: capability Authority {
     }
 }
 
-/// Mints and states nothing: named once, not also under no postcondition.
+/// Mints and states nothing.
 public function appoint(root: borrow capability Authority, limit: Int64) -> capability Approver
 authority { result derives_from root }
 effects { pure }
@@ -101,7 +101,7 @@ effects { pure }
     return approver.narrow(at_most)
 }
 
-/// Mints a capability without data fields: no postcondition, as before.
+/// Mints a capability without data fields, which need not state anything.
 public function gate(root: borrow capability Authority) -> capability Gate
 authority { result derives_from root }
 effects { pure }
@@ -117,7 +117,7 @@ ensures { result.limit == limit }
     return Desk { root = root.share(), limit }
 }
 
-/// Private: named only under --all.
+/// Private, and held to the rule too.
 function quietly(approver: capability Approver) -> capability Approver
 authority { result derives_from approver }
 effects { pure }

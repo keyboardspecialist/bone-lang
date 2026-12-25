@@ -7,7 +7,7 @@ function mark(holds: Bool, name: Text) -> Text effects { pure } {
 
 // Every relation that holds between left and right.
 function relations(left: Text, right: Text) -> Text effects { pure }
-ensures {
+requires {
     // Exactly one of <, == and > holds.
     left < right == !(left >= right)
     left > right == !(left <= right)

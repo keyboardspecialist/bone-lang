@@ -90,11 +90,11 @@ main.bone:4:21: BONE-TYPE-004: return type mismatch: expected Bool, found Text
 @ tests/programs/call_mutual_recursion/main.bone errors
 4:21: BONE-TYPE-004: return type mismatch: expected Bool, found Text
 @corpus tests/programs/capability_fields errors
-src/ledger.bone:55:16: BONE-TYPE-013: data field open of Budget has the wrong type
+src/ledger.bone:57:16: BONE-TYPE-013: data field open of Budget has the wrong type
 @corpus tests/programs/capability_fields/src errors
-ledger.bone:55:16: BONE-TYPE-013: data field open of Budget has the wrong type
+ledger.bone:57:16: BONE-TYPE-013: data field open of Budget has the wrong type
 @corpus tests/programs/capability_fields/src/ledger.bone errors
-55:16: BONE-TYPE-013: data field open of Budget has the wrong type
+57:16: BONE-TYPE-013: data field open of Budget has the wrong type
 @corpus tests/programs/capability_fields_rejected errors
 parse.bone:7:5: BONE-PARSE-001: expected 'function'; found identifier
 parse.bone:14:14: BONE-PARSE-019: an operation of a capability with a source, an interface or a data field has a body
@@ -161,6 +161,17 @@ main.bone:11:31: BONE-TYPE-005: function argument type does not match parameter 
 main.bone:14:32: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/contract_ensures_skipped_when_body_fails/main.bone errors
 14:32: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/contract_vacuity errors
+arguments.bone:30:1: BONE-ENTRY-002: a package may declare at most one @entry function
+constant.bone:67:1: BONE-ENTRY-002: a package may declare at most one @entry function
+refinement.bone:31:1: BONE-ENTRY-002: a package may declare at most one @entry function
+types.bone:44:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@corpus tests/programs/contract_vacuity/constant.bone errors
+23:5: BONE-CONTRACT-001: contract predicate must have type Bool
+@corpus tests/programs/contract_vacuity/narrowing errors
+approval.bone:70:9: BONE-TYPE-004: return type mismatch: expected Bool, found Text
+@corpus tests/programs/contract_vacuity/narrowing/approval.bone errors
+70:9: BONE-TYPE-004: return type mismatch: expected Bool, found Text
 @ tests/programs/contracts_checked errors
 parse.bone:11:26: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
 parse.bone:14:9: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
@@ -185,8 +196,8 @@ parse.bone:28:43: BONE-PARSE-011: expected an expression; found loop
 24:36: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
 27:45: BONE-PARSE-011: expected an expression; found loop
 28:43: BONE-PARSE-011: expected an expression; found loop
-@ tests/programs/contracts_checked/predicates.bone errors
-52:15: BONE-TYPE-003: if condition must have type Bool
+@corpus tests/programs/contracts_checked/predicates.bone errors
+52:12: BONE-CONTRACT-001: contract predicate must have type Bool
 @ tests/programs/contracts_checked/quantifiers.bone errors
 10:62: BONE-TYPE-004: return type mismatch: expected Bool, found Text
 @ tests/programs/contracts_checked/rejected.bone errors

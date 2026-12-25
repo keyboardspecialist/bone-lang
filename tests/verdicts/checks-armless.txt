@@ -1138,11 +1138,11 @@ main.bone:10:9: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/text_to_int_beside_lambda/main.bone errors
 10:9: BONE-MATCH-001: match expression is not exhaustive
 @corpus tests/programs/trait_self_generic errors
-ordering/ordered.bone:47:12: BONE-MATCH-001: match expression is not exhaustive
+ordering/ordered.bone:46:12: BONE-MATCH-001: match expression is not exhaustive
 @corpus tests/programs/trait_self_generic/ordering errors
-ordered.bone:47:12: BONE-MATCH-001: match expression is not exhaustive
+ordered.bone:46:12: BONE-MATCH-001: match expression is not exhaustive
 @corpus tests/programs/trait_self_generic/ordering/ordered.bone errors
-47:12: BONE-MATCH-001: match expression is not exhaustive
+46:12: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/trait_self_result errors
 main.bone:42:12: BONE-MATCH-001: match expression is not exhaustive
 @ tests/programs/trait_self_result/main.bone errors

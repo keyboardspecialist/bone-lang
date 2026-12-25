@@ -1,2 +1,3 @@
 # Where the seed and the current compiler differ on purpose, as
 # seed_differs.py describes. scripts/update-seed.sh empties this list.
+programs contract_vacuity: conditions that say nothing are errors of bone check (BONE-CONTRACT-009, -010, @vacuity), which the seed accepts

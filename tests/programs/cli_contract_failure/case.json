@@ -5,13 +5,13 @@
       "name": "human",
       "status": 1,
       "stdout": "",
-      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] cli_contract_failure/contract_failure.bone:6:12: requires contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] cli_contract_failure/contract_failure.bone:12:12: requires contract was not satisfied\n"
     },
     {
       "name": "json",
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-REQUIRE-VIOLATION\",\"message\":\"requires contract was not satisfied\",\"path\":\"cli_contract_failure/contract_failure.bone\",\"offset\":95}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-REQUIRE-VIOLATION\",\"message\":\"requires contract was not satisfied\",\"path\":\"cli_contract_failure/contract_failure.bone\",\"offset\":167}}\n",
       "stderr": ""
     }
   ]

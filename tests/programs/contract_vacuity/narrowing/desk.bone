@@ -1,4 +1,5 @@
-// A narrowing of an imported capability, written by its bare name.
+// A narrowing of an imported capability, written by its bare name, that
+// says it ensures nothing: an `ensures` block is what it must state.
 module narrowing.desk
 
 use narrowing.approval.Approver
@@ -7,6 +8,7 @@ public function delegate(approver: capability Approver, at_most: Int64) -> capab
 authority { result derives_from approver }
 effects { pure }
 requires { at_most > 0 }
+ensures nothing
 {
     return approver.narrow(at_most)
 }

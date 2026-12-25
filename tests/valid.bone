@@ -113,11 +113,10 @@ effects {
     clock.read<clock>
 }
 requires {
-    user.name == user.name
+    user.name != ""
 }
 ensures {
     result == Either<Text, GreetError>.left(value = old(user.name))
-    user.name == old(user.name)
 } {
     return Either<Text, GreetError>.left(value = user.name)
 }

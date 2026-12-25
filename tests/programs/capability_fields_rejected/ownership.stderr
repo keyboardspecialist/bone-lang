@@ -1,6 +1,6 @@
-capability_fields_rejected/ownership.bone:11:16: error[BONE-OWNERSHIP-006]: a capability or bound operation cannot be moved out of a borrow or inout parameter
-capability_fields_rejected/ownership.bone:15:21: error[BONE-OWNERSHIP-006]: a capability or bound operation cannot be moved out of a borrow or inout parameter
-capability_fields_rejected/ownership.bone:20:21: error[BONE-OWNERSHIP-006]: a capability or bound operation cannot be moved out of a borrow or inout parameter
-capability_fields_rejected/ownership.bone:37:20: error[BONE-OWNERSHIP-001]: 'budget' is used after it was moved
-capability_fields_rejected/ownership.bone:43:16: error[BONE-OWNERSHIP-001]: 'budget' is used after it was moved
-capability_fields_rejected/ownership.bone:49:16: error[BONE-OWNERSHIP-004]: a data field of a capability is not a place and cannot be passed as inout: build a new capability with 'with'
+capability_fields_rejected/ownership.bone:13:16: error[BONE-OWNERSHIP-006]: a capability or bound operation cannot be moved out of a borrow or inout parameter
+capability_fields_rejected/ownership.bone:17:21: error[BONE-OWNERSHIP-006]: a capability or bound operation cannot be moved out of a borrow or inout parameter
+capability_fields_rejected/ownership.bone:22:21: error[BONE-OWNERSHIP-006]: a capability or bound operation cannot be moved out of a borrow or inout parameter
+capability_fields_rejected/ownership.bone:39:20: error[BONE-OWNERSHIP-001]: 'budget' is used after it was moved
+capability_fields_rejected/ownership.bone:45:16: error[BONE-OWNERSHIP-001]: 'budget' is used after it was moved
+capability_fields_rejected/ownership.bone:51:16: error[BONE-OWNERSHIP-004]: a data field of a capability is not a place and cannot be passed as inout: build a new capability with 'with'

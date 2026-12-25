@@ -4,7 +4,7 @@ type Positive = refined Int64 where self > 0
 
 @entry
 public function launch(value: Int64) -> Int64 effects { pure } ensures {
-    Positive(result) == Positive(result)
+    Positive(result) == Positive(value)
 } {
     return value
 }

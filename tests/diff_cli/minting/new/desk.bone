@@ -9,6 +9,7 @@ public function count(coins: borrow capability Coins) -> Int64 effects { pure } 
 public function part(coins: capability Coins) -> capability Coins
 authority { result derives_from coins }
 effects { pure }
+ensures { result.amount == coins.amount }
 {
     return coins
 }

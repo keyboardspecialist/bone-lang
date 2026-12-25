@@ -12,6 +12,7 @@ public capability Approver from root: capability Authority {
 public function open(root: borrow capability Authority, limit: Int64) -> capability Approver
 authority { result derives_from root }
 effects { pure }
+ensures { result.limit == limit }
 {
     return Approver { root = root.share(), limit }
 }

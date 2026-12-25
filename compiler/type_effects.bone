@@ -1219,7 +1219,7 @@ function effect_coercions(c: Checker, e: inout EffectState) -> () effects { pure
 function effected_of(c: inout Checker, e: inout EffectState) -> Effected effects { pure } {
     let (gathered, conditions) = gather(c)
     e.diagnostics += validate_guards(inout c, e, gathered)
-    let contracts = if length(e.diagnostics) == 0 { check_contracts(inout c, e, gathered, conditions) } else { [] }
+    let contracts = if length(e.diagnostics) == 0 { check_contracts(inout c, e, gathered, conditions) + vacuity(c) } else { [] }
     return Effected { diagnostics = e.diagnostics, contracts }
 }
 

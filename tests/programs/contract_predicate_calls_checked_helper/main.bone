@@ -20,7 +20,7 @@ function core(v: Int64) -> Int64 effects { pure }
 requires { v != -4 }
 ensures {
     helper(result)
-    helper(old(v))
+    helper(old(v)) == helper(result + 1)
 }
 {
     return v - 1
@@ -28,7 +28,7 @@ ensures {
 
 function old_core(v: Int64) -> Int64 effects { pure }
 requires { v != -4 }
-ensures { helper(old(v)) }
+ensures { helper(old(v)) == (result > 0) }
 {
     return 4
 }

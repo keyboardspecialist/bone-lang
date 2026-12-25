@@ -1,0 +1,47 @@
+module programs.contract_vacuity_types
+
+// A condition its types decide says nothing: an expression compared with
+// itself, a length with a literal every length satisfies or none does
+// (@vacuity).
+
+function same(value: Int64, xs: List<Int64>) -> Int64
+effects { pure }
+requires {
+    value == value
+    (value + 1) * 2 <= (value + 1) * 2
+    xs != xs
+    value.show() == value.show()
+}
+ensures { result == result }
+{
+    return value
+}
+
+function lengths(xs: List<Int64>, text: Text, map: Map<Text, Int64>) -> Int64
+effects { pure }
+requires {
+    length(xs) >= 0
+    byte_length(text) > -1
+    (-1) != length(map) && length(text) >= 0
+    length(xs) < 0
+    0 > length(xs)
+}
+ensures { length(xs) == length(xs) || result == 0 }
+{
+    return 0
+}
+
+trait Show {
+    function show(self: Self) -> Text effects { pure }
+}
+
+implementation Show for Int64 {
+    function show(self: Self) -> Text effects { pure } {
+        return "number"
+    }
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return 0
+}

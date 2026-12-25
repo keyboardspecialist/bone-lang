@@ -1,0 +1,6 @@
+contract_vacuity/narrowing/approval.bone:10:14: error[BONE-CONTRACT-010]: narrowing narrowing.approval::Approver.narrow states nothing about the data it gives out
+contract_vacuity/narrowing/approval.bone:75:17: error[BONE-CONTRACT-010]: minting narrowing.approval::appoint states nothing about the data it gives out
+contract_vacuity/narrowing/approval.bone:92:17: error[BONE-CONTRACT-010]: minting narrowing.approval::tally states nothing about the data it gives out
+contract_vacuity/narrowing/approval.bone:97:17: error[BONE-CONTRACT-010]: narrowing narrowing.approval::cap states nothing about the data it gives out
+contract_vacuity/narrowing/approval.bone:121:10: error[BONE-CONTRACT-010]: narrowing narrowing.approval::quietly states nothing about the data it gives out
+contract_vacuity/narrowing/desk.bone:7:17: error[BONE-CONTRACT-010]: narrowing narrowing.desk::delegate states nothing about the data it gives out

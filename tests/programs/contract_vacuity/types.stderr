@@ -1,0 +1,10 @@
+contract_vacuity/types.bone:10:5: error[BONE-CONTRACT-009]: requires value == value says nothing: its types decide it
+contract_vacuity/types.bone:11:5: error[BONE-CONTRACT-009]: requires (value + 1) * 2 <= (value + 1) * 2 says nothing: its types decide it
+contract_vacuity/types.bone:12:5: error[BONE-CONTRACT-009]: requires xs != xs says nothing: its types decide it
+contract_vacuity/types.bone:13:5: error[BONE-CONTRACT-009]: requires value.show() == value.show() says nothing: its types decide it
+contract_vacuity/types.bone:15:11: error[BONE-CONTRACT-009]: ensures result == result says nothing: its types decide it
+contract_vacuity/types.bone:23:5: error[BONE-CONTRACT-009]: requires length(xs) >= 0 says nothing: its types decide it
+contract_vacuity/types.bone:24:5: error[BONE-CONTRACT-009]: requires byte_length(text) > -1 says nothing: its types decide it
+contract_vacuity/types.bone:25:5: error[BONE-CONTRACT-009]: requires (-1) != length(map) && length(text) >= 0 says nothing: its types decide it
+contract_vacuity/types.bone:26:5: error[BONE-CONTRACT-009]: requires length(xs) < 0 says nothing: its types decide it
+contract_vacuity/types.bone:27:5: error[BONE-CONTRACT-009]: requires 0 > length(xs) says nothing: its types decide it

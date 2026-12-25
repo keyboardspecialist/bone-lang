@@ -1,0 +1,47 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "accepted",
+      "program": "accepted.bone",
+      "status": 0,
+      "stdout": "16 allowed\n",
+      "stderr": ""
+    },
+    {
+      "name": "constant",
+      "command": "check",
+      "program": "constant.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "arguments",
+      "command": "check",
+      "program": "arguments.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "refinement",
+      "command": "check",
+      "program": "refinement.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "types",
+      "command": "check",
+      "program": "types.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "narrowing",
+      "command": "check",
+      "program": "narrowing",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

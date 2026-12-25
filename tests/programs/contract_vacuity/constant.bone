@@ -1,0 +1,70 @@
+module programs.contract_vacuity_constant
+
+// A requires that mentions no parameter, and an ensures that mentions no
+// parameter, result or old, hold on every call or on none (@vacuity).
+
+record Box { count: Int64 }
+
+function empty_box() -> Box effects { pure } {
+    return Box { count = 0 }
+}
+
+function never(value: Int64) -> Int64
+effects { pure }
+requires { false }
+{
+    return value
+}
+
+function always(value: Int64) -> Int64
+effects { pure }
+requires { 1 + 1 == 2 }
+ensures {
+    true
+    result == value
+}
+{
+    return value
+}
+
+/// A field named like a parameter is not the parameter, nor is the name of
+/// an argument.
+function named(count: Int64) -> Int64
+effects { pure }
+requires {
+    empty_box().count == 0
+    larger(a = 1, b = 2) == 2
+}
+{
+    return count
+}
+
+function larger(a: Int64, b: Int64) -> Int64 effects { pure } {
+    if a > b { return a }
+    return b
+}
+
+/// So is a constant condition of an operation, of a trait method and of
+/// an implementation method.
+capability Clock {
+    function now() -> Int64 effects { pure }
+    requires { 2 > 1 }
+}
+
+trait Sized {
+    function size(self: Self) -> Int64 effects { pure }
+    ensures { 0 == 0 }
+}
+
+implementation Sized for Box {
+    function size(self: Self) -> Int64 effects { pure }
+    ensures { 1 == 1 }
+    {
+        return self.count
+    }
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return 0
+}

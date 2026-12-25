@@ -1,0 +1,34 @@
+module programs.contract_vacuity_refinement
+
+// A condition that restates the refinement of its subject's type says
+// nothing (@vacuity).
+
+/// Between one and one thousand.
+type Count = refined Int64 where self > 0 && self <= 1000
+
+type Even = refined Int64 where self % 2 == 0
+
+function restated(count: Count) -> Count
+effects { pure }
+requires { count.value > 0 && count.value <= 1000 }
+ensures { result.value > 0 }
+{
+    return count
+}
+
+function bounds(count: Count, even: Even) -> Count
+effects { pure }
+requires {
+    count.value >= -5
+    even.value % 2 == 0
+    count.value != 0 && even.value % 2 == 0
+}
+ensures { result.value != 0 && result.value < 5000 }
+{
+    return count
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return 0
+}

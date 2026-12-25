@@ -42,68 +42,31 @@ file(READ "${FIXTURE_DIR}/expected/package.txt" expected_package)
 string(LENGTH "${expected_package}" view_bytes)
 if(NOT stats_result EQUAL 0 OR NOT stats_output STREQUAL expected_package
     OR NOT stats_error MATCHES "^contracts: source [0-9]+ bytes, view ${view_bytes} bytes \\([0-9]+\\.[0-9]%\\)\n"
-    OR NOT stats_error MATCHES "\ncontracts: 5 public functions, 2 with requires, 2 with ensures, 0 with ensures nothing, 0 with fails, 0 with writes\n"
-    OR NOT stats_error MATCHES "\ncontracts: no postcondition: contracts.main::launch, contracts.orders::total, contracts.orders::settle\n$")
+    OR NOT stats_error MATCHES "\ncontracts: 5 public functions, 2 with requires, 2 with ensures, 0 with ensures nothing, 0 with fails, 0 with writes\n$")
     message(FATAL_ERROR "stats mismatch: ${stats_result}\n${stats_output}${stats_error}")
 endif()
 
-# --stats names the public functions with no postcondition and each condition
-# that says nothing; a meaningful contract is not named, and a function that
-# returns () and changes no argument needs no postcondition.
-set(vacuity "${FIXTURE_DIR}/vacuity")
-run_bone(vacuity contracts --stats "${vacuity}")
-run_bone(vacuity_plain contracts "${vacuity}")
-string(REGEX REPLACE "^contracts: source [^\n]*\n" "" vacuity_report "${vacuity_error}")
-set(vacuity_expected [=[
-contracts: 9 public functions, 5 with requires, 5 with ensures, 0 with ensures nothing, 1 with fails, 0 with writes
-contracts: no postcondition: vacuity.main::unchecked, vacuity.main::checked, vacuity.main::bump
-contracts: says nothing: vacuity.main::constant requires 1 + 1 == 2: it mentions no parameter
-contracts: says nothing: vacuity.main::constant ensures true: it mentions neither result nor a parameter
-contracts: says nothing: vacuity.main::restated requires count.value > 0 && count.value <= 1000: the type Count states it
-contracts: says nothing: vacuity.main::restated ensures result.value > 0: the type Count states it
-contracts: says nothing: vacuity.main::bounds requires count.value >= -5: the type Count states it
-contracts: says nothing: vacuity.main::bounds ensures result.value != 0 && result.value < 5000: the type Count states it
-]=])
-string(REGEX REPLACE "^\n" "" vacuity_expected "${vacuity_expected}")
-if(NOT vacuity_result EQUAL 0 OR NOT vacuity_output STREQUAL vacuity_plain_output
-    OR NOT vacuity_report STREQUAL vacuity_expected)
-    message(FATAL_ERROR "vacuity report mismatch: ${vacuity_result}\n${vacuity_error}")
+# --stats names the public functions that ensure nothing, and with --all the
+# private ones too (@empty-contracts).
+set(nothing "${FIXTURE_DIR}/nothing")
+run_bone(nothing_named contracts --stats "${nothing}")
+if(NOT nothing_named_result EQUAL 0
+    OR NOT nothing_named_error MATCHES "\ncontracts: ensures nothing: nothing.main::seen, nothing.main::miss, nothing.main::share\n$")
+    message(FATAL_ERROR "ensures nothing names mismatch: ${nothing_named_result}\n${nothing_named_error}")
 endif()
-# --all reports on the private functions it shows too.
-run_bone(vacuity_all contracts --stats --all "${vacuity}")
-if(NOT vacuity_all_error MATCHES "\ncontracts: says nothing: vacuity.main::hidden ensures true: it mentions neither result nor a parameter\n$")
-    message(FATAL_ERROR "vacuity --all mismatch: ${vacuity_all_error}")
+run_bone(nothing_named_all contracts --stats --all "${nothing}")
+if(NOT nothing_named_all_result EQUAL 0
+    OR NOT nothing_named_all_error MATCHES "\ncontracts: ensures nothing: nothing.main::seen, nothing.main::miss, nothing.main::share, nothing.main::counted\n$")
+    message(FATAL_ERROR "ensures nothing --all mismatch: ${nothing_named_all_result}\n${nothing_named_all_error}")
 endif()
 
-# --stats names a narrowing or a minting whose result is a capability with
-# data fields and that states no `ensures`, once (@empty-contracts): the
-# operations of each capability shown, a narrowing of a capability imported by
-# its bare name, a minting from nothing. An interface's narrowing and its
-# implementation's give out the interface, which has no data fields, and a
-# minting of a capability without data fields stays under no postcondition.
-set(narrowing "${FIXTURE_DIR}/narrowing")
-run_bone(narrowing contracts --stats "${narrowing}")
-run_bone(narrowing_plain contracts "${narrowing}")
-string(REGEX REPLACE "^contracts: source [^\n]*\n" "" narrowing_report "${narrowing_error}")
-set(narrowing_expected [=[
-contracts: 7 public functions, 1 with requires, 2 with ensures, 0 with ensures nothing, 0 with fails, 0 with writes
-contracts: no postcondition: narrowing.approval::gate
-contracts: narrowing states nothing: narrowing.approval::Approver.narrow, narrowing.approval::cap, narrowing.desk::delegate
-contracts: minting states nothing: narrowing.approval::appoint, narrowing.approval::tally
-]=])
-if(NOT narrowing_result EQUAL 0 OR NOT narrowing_output STREQUAL narrowing_plain_output
-    OR NOT narrowing_report STREQUAL narrowing_expected)
-    message(FATAL_ERROR "narrowing report mismatch: ${narrowing_result}\n${narrowing_error}")
-endif()
-# --all names the private ones too.
-run_bone(narrowing_all contracts --stats --all "${narrowing}")
-if(NOT narrowing_all_error MATCHES "\ncontracts: narrowing states nothing: narrowing.approval::Approver.narrow, narrowing.approval::cap, narrowing.approval::quietly, narrowing.desk::delegate\n")
-    message(FATAL_ERROR "narrowing --all mismatch: ${narrowing_all_error}")
-endif()
-# A target shows its capability, whose operations are examined.
-run_bone(narrowing_target contracts --stats "${narrowing}" narrowing.desk::delegate)
-if(NOT narrowing_target_error MATCHES "\ncontracts: narrowing states nothing: narrowing.approval::Approver.narrow, narrowing.desk::delegate\n$")
-    message(FATAL_ERROR "narrowing target mismatch: ${narrowing_target_error}")
+# A condition that says nothing is an error of the check, which `bone
+# contracts` runs first, not a finding of --stats (@vacuity).
+run_bone(vacuous contracts --stats "${REPO_DIR}/tests/programs/contract_vacuity/constant.bone")
+if(NOT vacuous_result EQUAL 1 OR NOT vacuous_output STREQUAL ""
+    OR NOT vacuous_error MATCHES "error\\[BONE-CONTRACT-009\\]: requires false says nothing: it mentions no parameter\n"
+    OR vacuous_error MATCHES "contracts: ")
+    message(FATAL_ERROR "vacuous contracts mismatch: ${vacuous_result}\n${vacuous_output}${vacuous_error}")
 endif()
 
 # --authority lists, per capability a declaration of the program declares or
@@ -212,7 +175,6 @@ endif()
 # `ensures nothing` and `writes` are shown as written and counted by
 # --stats; --evidence runs a function that ensures nothing, which finds the
 # defects its requires lets in, and its line says that it ensures nothing.
-set(nothing "${FIXTURE_DIR}/nothing")
 expect_view(nothing nothing.txt "${nothing}")
 expect_view(nothing_evidence nothing_evidence.txt --evidence "${nothing}")
 run_bone(nothing_stats contracts --evidence --stats "${nothing}")
@@ -364,18 +326,16 @@ expect_selected_stats(stats_withdraw
     "contracts: 1 public function, 1 with requires, 1 with ensures, 0 with ensures nothing, 0 with fails, 0 with writes\n"
     "${selection}" selection.main::withdraw)
 expect_selected_stats(stats_double
-    "contracts: 1 public function, 0 with requires, 0 with ensures, 0 with ensures nothing, 0 with fails, 0 with writes\ncontracts: no postcondition: selection.main::double\n"
+    "contracts: 1 public function, 0 with requires, 0 with ensures, 0 with ensures nothing, 0 with fails, 0 with writes\n"
     "${selection}" selection.main::double)
 expect_selected_stats(stats_type
     "contracts: 0 public functions, 0 with requires, 0 with ensures, 0 with ensures nothing, 0 with fails, 0 with writes\n"
     "${selection}" selection.types::Account)
-set(clamp_says_nothing
-    "contracts: says nothing: selection.main::clamp ensures result.value >= 0: the type Cents states it\n")
 expect_selected_stats(stats_calls
-    "contracts: 2 public functions, 1 with requires, 2 with ensures, 0 with ensures nothing, 0 with fails, 0 with writes\n${clamp_says_nothing}"
+    "contracts: 2 public functions, 1 with requires, 2 with ensures, 0 with ensures nothing, 0 with fails, 0 with writes\n"
     --calls "${selection}" selection.main::withdraw)
 expect_selected_stats(stats_all
-    "contracts: 4 public functions, 1 with requires, 2 with ensures, 0 with ensures nothing, 0 with fails, 0 with writes\ncontracts: no postcondition: selection.main::double, selection.main::count\n${clamp_says_nothing}"
+    "contracts: 4 public functions, 1 with requires, 2 with ensures, 0 with ensures nothing, 0 with fails, 0 with writes\n"
     --all "${selection}")
 
 # --evidence and --stats describe the selected view; a line of evidence

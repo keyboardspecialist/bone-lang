@@ -33,6 +33,7 @@ public capability Logger from sink: capability ErrorConsole {
 public function logger(errors: capability ErrorConsole, tag: Text) -> capability Logger
 authority { result derives_from errors }
 effects { pure }
+ensures { result.tag == tag }
 {
     return Logger { sink = errors, tag }
 }
