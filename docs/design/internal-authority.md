@@ -7,11 +7,15 @@ and copied only in the module that declares it. Boundaries (section 6) and
 stage, 0 to 7, is built (2026-12-25), with the specification text of
 [internal-authority-spec.md](internal-authority-spec.md),
 [internal-authority-spec-3-5.md](internal-authority-spec-3-5.md) and
-[internal-authority-spec-4-6-7.md](internal-authority-spec-4-6-7.md). Left
-for later: the loader of `compiler/` narrowing each package's reads with
-the host's `subdirectory` (section 12 of that document), wrappers of several
-sources (its question 11.1, a row of `@later`), and whether a contract may
-move a capability (its section 11).
+[internal-authority-spec-4-6-7.md](internal-authority-spec-4-6-7.md), and
+`compiler/` uses them: its loader reads each package's files through the
+host's `subdirectory` of that package's directory (section 12 of that
+document; done 2026-12-25). Not built: the rows "Output", "File changes"
+and "Module output" of section 7 of
+[internal-authority-spec.md](internal-authority-spec.md). Left for later:
+wrappers of several sources
+(its question 11.1, a row of `@later`), and whether a contract may move a
+capability (its section 11).
 
 Changed on 2026-12-23, nothing else: section 10 is rewritten for the code
 after v0.1, which has one front end and one back end, and moves `with` on
@@ -549,8 +553,11 @@ uses a stage's feature only after a seed update (`scripts/update-seed.sh`).
    host capabilities have no fields. Tests: example (a) as a corpus program,
    each rejected form, `tests/contracts_cli`. Size: 1,200 to 2,000 lines.
    Risk: high: the representation of every capability value changes.
-   `compiler/` gains: capabilities narrowed by data: the loader's reads
-   limited to package directories, a probe module's limits.
+   `compiler/` gains: capabilities narrowed by data: a probe module's
+   limits (`probes::LimitedModule`). The loader's reads are limited to
+   package directories with the host's `subdirectory` instead (2026-12-25;
+   section 12 of
+   [internal-authority-spec-4-6-7.md](internal-authority-spec-4-6-7.md)).
 4. **Narrowing in the tools** (5): `bone diff`'s `authority: narrowing
    guarantees less`, `bone contracts --stats`'s `narrowing states nothing`.
    Built on 2026-12-25, with the text and every recommendation of section 4
