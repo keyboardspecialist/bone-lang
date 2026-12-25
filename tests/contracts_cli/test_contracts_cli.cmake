@@ -106,6 +106,68 @@ if(NOT narrowing_target_error MATCHES "\ncontracts: narrowing states nothing: na
     message(FATAL_ERROR "narrowing target mismatch: ${narrowing_target_error}")
 endif()
 
+# --authority lists, per capability a declaration of the program declares or
+# holds, the prelude's among them, where it is declared and what it is built
+# on, the lines of every manifest that name it, the modules that hold it, its
+# wrappers, and what mints and narrows it (@contracts-authority): a wrapper of
+# a host capability that implements an interface, an interface no line names,
+# logical permissions from an Authority and from nothing, and a dependency's
+# capability, which the dependency's manifest confines too.
+set(shop "${FIXTURE_DIR}/shop")
+expect_view(authority_shop authority_shop.txt --authority "${shop}")
+# Names narrow the output, each entry once, in byte order of the names.
+expect_view(authority_named authority_named.txt --authority "${shop}" notes::Journal billing.approval::Approver Console
+    notes::Journal)
+# The example of the specification.
+run_bone(authority_example contracts --authority "${shop}" billing.approval::Approver)
+set(authority_example_expected [=[
+capability billing.approval::Approver
+  declared in: billing.approval
+  source: capability Authority
+  data: limit: Int64
+  boundary: bone.package:2: confine billing.approval::Approver to app, billing.invoices
+  held in: app (1), billing.approval (4), billing.invoices (1)
+  minted by:
+    public function billing.approval::appoint(root: borrow capability Authority, limit: Int64) -> capability Approver
+    authority { result derives_from root }
+    effects { pure }
+    ensures { result.limit == limit }
+  narrowed by:
+    function billing.approval::Approver.narrow(at_most: Int64) -> capability Approver
+    authority { result derives_from Self }
+    effects { pure }
+    ensures { result.limit <= limit }
+]=])
+string(REGEX REPLACE "^\n" "" authority_example_expected "${authority_example_expected}")
+if(NOT authority_example_result EQUAL 0 OR NOT authority_example_output STREQUAL authority_example_expected)
+    message(FATAL_ERROR "authority example mismatch: ${authority_example_result}\n${authority_example_output}${authority_example_error}")
+endif()
+# A capability of the prelude that nothing holds is listed when it is named.
+run_bone(authority_unheld contracts --authority "${shop}" Configuration)
+if(NOT authority_unheld_result EQUAL 0
+    OR NOT authority_unheld_output STREQUAL "capability Configuration\n  declared in: the prelude\n  boundary: none\n")
+    message(FATAL_ERROR "authority unheld mismatch: ${authority_unheld_result}\n${authority_unheld_output}${authority_unheld_error}")
+endif()
+# A name that names no capability is reported, with candidates, status 1 and
+# no entries; a declaration that is not a capability names none.
+run_bone(authority_unknown contracts --authority "${shop}" Console billing.invoices::approve Approver)
+if(NOT authority_unknown_result EQUAL 1 OR NOT authority_unknown_output STREQUAL ""
+    OR NOT authority_unknown_error STREQUAL "bone: no capability matches 'billing.invoices::approve'\nbone: no capability matches 'Approver'\ncandidates:\n  capability billing.approval::Approver\n")
+    message(FATAL_ERROR "authority unknown mismatch: ${authority_unknown_result}\n${authority_unknown_output}${authority_unknown_error}")
+endif()
+# --authority takes none of the other options.
+foreach(other --all --stats --targets --evidence --diagnostic-format=json)
+    run_bone(authority_other contracts --authority ${other} "${shop}")
+    if(NOT authority_other_result EQUAL 2 OR NOT authority_other_output STREQUAL ""
+        OR NOT authority_other_error STREQUAL "bone: contracts --authority takes no other option\n")
+        message(FATAL_ERROR "authority with ${other}: ${authority_other_result}\n${authority_other_error}")
+    endif()
+endforeach()
+run_bone(authority_seed contracts "${shop}" --seed 3 --authority)
+if(NOT authority_seed_result EQUAL 2)
+    message(FATAL_ERROR "authority with --seed: ${authority_seed_result}\n${authority_seed_error}")
+endif()
+
 # --evidence puts one line above each function that states a contract, saying
 # whether running it, with its contract checked, broke the contract; the rest
 # of the view is what it is without the flag. --seed alone changes nothing.

@@ -1,0 +1,21 @@
+conflict  function shop.catalog::issue  (added on both sides with different text)
+  ours added it (in catalog.bone)
+      holds: shop.catalog::Pass
+      authority: mints shop.catalog::Pass from nothing
+  theirs added it (in catalog.bone); compared with ours' version:
+      holds: shop.catalog::Pass
+      authority: narrows shop.catalog::Pass
+      signature was: (level: Int64) -> capability Pass
+      signature now: (pass: capability Pass, level: Int64) -> capability Pass
+      authority added: pass: capability Pass
+      derives from was: (none)
+      derives from now: pass
+      authority: narrows shop.catalog::Pass
+      authority: no longer mints shop.catalog::Pass from nothing
+      ensures added: result.level <= pass.level
+      ensures removed: result.level == level
+      contract: changed (unknown)
+      changed: body
+
+1 conflict: 1 added on both sides with different text
+nothing was written

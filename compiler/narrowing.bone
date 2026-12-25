@@ -31,7 +31,8 @@ public record GivesOut {
     giving: Giving,
     /// The capability it gives out, by its declaration (an index into
     /// Resolution.declarations), and named `module::Name`, or `Name` for one
-    /// of the prelude.
+    /// of the prelude; the boundary facts (type_boundaries.bone) name it as
+    /// the root's manifest names it.
     gives: Int64,
     gives_name: Text,
     /// The capability it derives from, by its declaration and named as

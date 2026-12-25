@@ -1,6 +1,6 @@
 module merge
 
-use contract_diff.{DeltaOptions, Meaning, SourceLines, compare_boundaries, declaration_delta, delta, given_of, held_by, held_map, held_names, holds_line,
+use contract_diff.{DeltaOptions, Meaning, SourceLines, compare_boundaries, declaration_delta, delta, given_of, giving_lines_of, held_by, held_map, held_names, holds_line,
     meaning}
 use declarations.{Index, Indexed, ViewFile, index_files, kind_and_name, kind_word, name_of, path_of, stable_span, token_at, view_file}
 use digest.Identity
@@ -767,26 +767,32 @@ function conflict_phrase(conflict: Conflict) -> Text effects { pure } {
     }
 }
 
-/// `bone diff`'s line of all that a declaration holds on one side, indented
-/// by four spaces, or nothing when it holds nothing.
-function indented_holds(m: Merge, entry: Entry, side: Int64) -> Text effects { pure } {
-    let line = holds_line(held_by(m.sides[side].held, m.sides[side].index.declarations[entry.declaration[side]]))
-    return if line == "" { "" } else { "    " + line }
+/// `bone diff`'s line of all that a declaration holds on one side, and its
+/// lines of what it mints and narrows, as added or, unless added, as removed,
+/// each indented by four spaces; nothing when there are none.
+function indented_holds(m: Merge, entry: Entry, side: Int64, added: Bool) -> Text effects { pure } {
+    let declaration = m.sides[side].index.declarations[entry.declaration[side]]
+    let lines = holds_line(held_by(m.sides[side].held, declaration)) + giving_lines_of(m.sides[side].given, declaration, added)
+    var text = ""
+    for line in split(lines, "\n") {
+        if line != "" { text += "    " + line + "\n" }
+    }
+    return text
 }
 
 function describe_side(m: Merge, entry: Entry, side: Int64) -> Text effects { pure } {
     let name = side_name(side)
     let file = if entry.declaration[side] >= 0 { declaration_file(m, entry, side) } else { "" }
     return match entry.change[side] {
-        removed => "  " + name + " removed it\n" + indented_holds(m, entry, base())
+        removed => "  " + name + " removed it\n" + indented_holds(m, entry, base(), false)
         changed => "  " + name + " changed it (in " + file + "):\n"
             + indented_delta(m, base(), entry.declaration[base()], side, entry.declaration[side])
         added => if side == theirs() && entry.conflict == Conflict.added_both {
             "  theirs added it (in " + file + "); compared with ours' version:\n"
-                + indented_holds(m, entry, side)
+                + indented_holds(m, entry, side, true)
                 + indented_delta(m, ours(), entry.declaration[ours()], side, entry.declaration[side])
         } else {
-            "  " + name + " added it (in " + file + ")\n" + indented_holds(m, entry, side)
+            "  " + name + " added it (in " + file + ")\n" + indented_holds(m, entry, side, true)
         }
         unchanged => "  " + name + " left it unchanged\n"
         absent => ""

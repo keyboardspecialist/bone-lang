@@ -1,0 +1,10 @@
+module coin
+
+/// Coins minted from nothing.
+public capability Coins {
+    amount: Int64,
+}
+
+public function mint(amount: Int64) -> capability Coins effects { pure } ensures { result.amount == amount } {
+    return Coins { amount }
+}

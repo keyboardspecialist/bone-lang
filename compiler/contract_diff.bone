@@ -69,6 +69,8 @@ record Surface {
     predicate: Text,
     row: List<Text>,
     authority: List<Text>,
+    /// The parameter each `authority` clause names, `Self` included.
+    derives: List<Text>,
     demands: List<Text>,
     promises: List<Text>,
     /// The measure of a recursive function.
@@ -221,6 +223,7 @@ function function_facets(v: Viewed, s: inout Surface, declared: Function, prefix
     }
     for clause in declared.clauses {
         match clause {
+            authority(_, named) => { s.derives += [prefixed(prefix, collapse(v, named.start, named.end, false))] }
             precondition(span, conditions) => {
                 var starts: List<Int64> = []
                 for condition in conditions { starts += [expr_span(condition).start] }
@@ -317,6 +320,7 @@ function surface_of(index: Index, entry: Indexed) -> Surface effects { pure } {
         predicate = "",
         row = [],
         authority = [],
+        derives = [],
         demands = [],
         promises = [],
         measure_lines = [],
@@ -441,6 +445,9 @@ record Report {
     /// Declarations with a narrowing, or a minting, that guarantees less.
     narrowings_less: Int64,
     mintings_less: Int64,
+    /// Declarations that narrow, or mint, and did not.
+    narrowings_added: Int64,
+    mintings_added: Int64,
     contracts_compatible: Int64,
     contracts_breaking: Int64,
     contracts_unknown: Int64,
@@ -477,6 +484,8 @@ effects { pure }
         holds_removed = 0,
         narrowings_less = 0,
         mintings_less = 0,
+        narrowings_added = 0,
+        mintings_added = 0,
         contracts_compatible = 0,
         contracts_breaking = 0,
         contracts_unknown = 0,
@@ -702,7 +711,12 @@ effects { pure }
     out += authority_added_lines + authority_removed_lines
     let (holds, holds_changed) = holds_lines(inout r, old_entry, new_entry, moved)
     out += holds
-    if authority_added + authority_removed + holds_changed != 0 {
+    let derived = derives_lines(was, now)
+    out += derived
+    let gives = giving_lines(inout r, Option.some(old_entry), Option.some(new_entry))
+    out += gives
+    if derived != "" || gives != "" { contract_facets = true }
+    if authority_added + authority_removed + holds_changed != 0 || derived != "" || gives != "" {
         r.authority_declarations += 1
         r.authority_added += authority_added
         r.authority_removed += authority_removed
@@ -730,7 +744,7 @@ effects { pure }
         let (narrowing_lines, narrowing, minting) = guarantees_less(r, old_entry, new_entry, was, now)
         out += narrowing_lines
         if narrowing || minting {
-            if authority_added + authority_removed + holds_changed == 0 { r.authority_declarations += 1 }
+            if authority_added + authority_removed + holds_changed == 0 && derived == "" && gives == "" { r.authority_declarations += 1 }
             if narrowing { r.narrowings_less += 1 }
             if minting { r.mintings_less += 1 }
         }
@@ -809,6 +823,130 @@ function given_in(given: Map<Identity, List<GivesOut>>, entry: Indexed, operatio
         if one.operation_name == operation { return Option.some(one) }
     }
     return Option.none
+}
+
+/// The facet of a changed `authority` clause: for a function, or for each
+/// operation both versions have, the parameter its clause names in each
+/// version, `derives from was: p` and `derives from now: q`, `(none)` for no
+/// clause.
+function derives_lines(was: Surface, now: Surface) -> Text effects { pure } {
+    var names: List<Text> = []
+    for clause in now.derives + was.derives {
+        let name = member_of(clause)
+        if has(names, name) { continue }
+        if name == "" || has(was.shape_names, name) && has(now.shape_names, name) { names += [name] }
+    }
+    let before = was.derives
+    let after = now.derives
+    var out = ""
+    for name in names {
+        let old_clause = clause_of(before, name)
+        let new_clause = clause_of(after, name)
+        if old_clause == new_clause { continue }
+        out += line("derives from was:", prefixed(name, if old_clause == "" { "(none)" } else { old_clause }))
+            + line("derives from now:", prefixed(name, if new_clause == "" { "(none)" } else { new_clause }))
+    }
+    return out
+}
+
+/// The member a facet text is prefixed with, `name: `, or empty.
+function member_of(text: Text) -> Text effects { pure } {
+    let some(at) = find(text, ": ") else { return "" }
+    return slice(text, 0, at)
+}
+
+/// The parameter a member's clause names, or empty.
+function clause_of(clauses: List<Text>, name: Text) -> Text effects { pure } {
+    for clause in clauses {
+        if name == "" && member_of(clause) == "" { return clause }
+        if name != "" && starts_with(clause, name + ": ") { return slice(clause, byte_length(name) + 2, byte_length(clause)) }
+    }
+    return ""
+}
+
+/// What a function or operation does with the capability it gives out, as
+/// a facet says it: `mints C from S` or `narrows C`.
+function giving_text(given: GivesOut) -> Text effects { pure } {
+    return match given.giving {
+        narrows => "narrows " + given.gives_name
+        mints => "mints " + given.gives_name + " from " + (if given.from_name == "" { "nothing" } else { given.from_name })
+    }
+}
+
+/// Whether two give out the same capability in the same way.
+function same_giving(left: GivesOut, right: GivesOut) -> Bool effects { pure } {
+    return left.giving == right.giving && left.gives_name == right.gives_name && left.from_name == right.from_name
+}
+
+/// The minting and narrowing facets of a declaration in the old and the new
+/// version, either missing for one added or removed (@bone-diff): for the
+/// function, or each operation, that mints or narrows in the new version
+/// and did not do the same in the old one, `authority: mints C from S` or
+/// `authority: narrows C`, and for one that did and no longer does,
+/// `authority: no longer …`. Counts the declarations that newly mint and
+/// newly narrow.
+function giving_lines(r: inout Report, was: Option<Indexed>, now: Option<Indexed>) -> Text effects { pure } {
+    let before = match was {
+        some(entry) => given_list(r.old_given, entry)
+        none => []
+    }
+    let after = match now {
+        some(entry) => given_list(r.new_given, entry)
+        none => []
+    }
+    let (out, narrowing, minting) = giving_changes(before, after)
+    if narrowing { r.narrowings_added += 1 }
+    if minting { r.mintings_added += 1 }
+    return out
+}
+
+function given_list(given: Map<Identity, List<GivesOut>>, entry: Indexed) -> List<GivesOut> effects { pure } {
+    return match get(given, entry.identity) {
+        some(list) => list
+        none => []
+    }
+}
+
+/// The facet lines of giving_lines for what gives out a capability in a
+/// declaration of each version, and whether one newly narrows, and one
+/// newly mints.
+function giving_changes(before: List<GivesOut>, after: List<GivesOut>) -> (Text, Bool, Bool) effects { pure } {
+    var names: List<Text> = []
+    for one in after + before {
+        if !has(names, one.operation_name) { names += [one.operation_name] }
+    }
+    var out = ""
+    var narrowing = false
+    var minting = false
+    for name in names {
+        var old_one: Option<GivesOut> = Option.none
+        var new_one: Option<GivesOut> = Option.none
+        for one in before {
+            if one.operation_name == name { old_one = Option.some(one) }
+        }
+        for one in after {
+            if one.operation_name == name { new_one = Option.some(one) }
+        }
+        let same = match (old_one, new_one) {
+            (some(left), some(right)) => same_giving(left, right)
+            _ => false
+        }
+        if same { continue }
+        if new_one is some(given) {
+            out += line("authority:", prefixed(name, giving_text(given)))
+            if given.giving == Giving.narrows { narrowing = true } else { minting = true }
+        }
+        if old_one is some(given) { out += line("authority:", prefixed(name, "no longer " + giving_text(given))) }
+    }
+    return (out, narrowing, minting)
+}
+
+/// The minting and narrowing facets of a declaration only one version has:
+/// what it mints and narrows when added, and `no longer …` when removed.
+public function giving_lines_of(given: Map<Identity, List<GivesOut>>, entry: Indexed, added: Bool) -> Text effects { pure } {
+    let list = given_list(given, entry)
+    let (out, _, _) = if added { giving_changes([], list) } else { giving_changes(list, []) }
+    return out
 }
 
 /// Whether a clause of from, those of the member named prefix or, without one,
@@ -1004,6 +1142,11 @@ function pair_lines(r: inout Report, old: Index, new: Index, pair: Pair) -> Text
         let entry = pair.key
         var out = entry_header(if added { "added" } else { "removed" }, entry, "")
             + holds_line(held_by(if added { r.new_held } else { r.old_held }, entry))
+        let gives = if added { giving_lines(inout r, Option.none, Option.some(entry)) } else {
+            giving_lines(inout r, Option.some(entry), Option.none)
+        }
+        out += gives
+        if gives != "" { r.authority_declarations += 1 }
         if added && finding_at(r, pair.new_position) is some(found) { out += found.lines }
         if added && r.lines != SourceLines.none { out += source_added(entry) }
         r.entries += 1
@@ -1019,14 +1162,15 @@ function pair_lines(r: inout Report, old: Index, new: Index, pair: Pair) -> Text
             // Its text is the same; what it calls, and so what it holds, may
             // not be.
             let (holds, changed) = holds_lines(inout r, old_entry, new_entry, false)
+            let gives = giving_lines(inout r, Option.some(old_entry), Option.some(new_entry))
             let behaved = match finding_at(r, pair.new_position) {
                 some(found) => found.lines
                 none => ""
             }
-            if changed == 0 && behaved == "" { return "" }
-            if changed != 0 { r.authority_declarations += 1 }
+            if changed == 0 && gives == "" && behaved == "" { return "" }
+            if changed != 0 || gives != "" { r.authority_declarations += 1 }
             r.entries += 1
-            return entry_header(if changed == 0 { "affected" } else { "changed" }, new_entry, "") + holds + behaved
+            return entry_header(if changed == 0 && gives == "" { "affected" } else { "changed" }, new_entry, "") + holds + gives + behaved
         }
     let was = surface_of(old, old_entry)
     let now = surface_of(new, new_entry)
@@ -1091,6 +1235,12 @@ function summary(r: Report, boundaries: Text) -> Text effects { pure } {
         if r.mintings_less != 0 {
             out += "; " + to_text(r.mintings_less) + " " + plural(r.mintings_less, "minting guarantees", "mintings guarantee")
                 + " less"
+        }
+        if r.narrowings_added != 0 {
+            out += "; " + to_text(r.narrowings_added) + " " + plural(r.narrowings_added, "narrowing", "narrowings") + " added"
+        }
+        if r.mintings_added != 0 {
+            out += "; " + to_text(r.mintings_added) + " " + plural(r.mintings_added, "minting", "mintings") + " added"
         }
         out += ")\n"
     }

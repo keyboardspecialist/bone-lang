@@ -1,0 +1,38 @@
+capability Console
+  declared in: the prelude
+  boundary: bone.package:4: confine Console to app, notes
+  held in: app (1), notes (2)
+  wrapped by: notes::Journal
+capability billing.approval::Approver
+  declared in: billing.approval
+  source: capability Authority
+  data: limit: Int64
+  boundary: bone.package:2: confine billing.approval::Approver to app, billing.invoices
+  held in: app (1), billing.approval (4), billing.invoices (1)
+  minted by:
+    public function billing.approval::appoint(root: borrow capability Authority, limit: Int64) -> capability Approver
+    authority { result derives_from root }
+    effects { pure }
+    ensures { result.limit == limit }
+  narrowed by:
+    function billing.approval::Approver.narrow(at_most: Int64) -> capability Approver
+    authority { result derives_from Self }
+    effects { pure }
+    ensures { result.limit <= limit }
+capability notes::Journal
+  declared in: notes
+  source: capability Console
+  implements: notes::Writer
+  data: prefix: Text
+  boundary: bone.package:5: confine notes::Journal to app
+  held in: app (1), notes (2)
+  minted by:
+    public function notes::journal(out: capability Console, prefix: Text) -> capability Journal
+    authority { result derives_from out }
+    effects { pure }
+    ensures { result.prefix == prefix }
+  narrowed by:
+    function notes::Journal.nested(more: Text) -> capability Journal
+    authority { result derives_from Self }
+    effects { pure }
+    ensures { starts_with(result.prefix, prefix) }

@@ -205,6 +205,9 @@ record Checker {
     /// The errors of the boundary check (type_boundaries.bone), which runs
     /// once the types check.
     boundaries: List<Bounded>,
+    /// What the boundary check worked with and found every declaration
+    /// holds, when it ran to the end, for the contract tools.
+    bounded: Option<(Bounds, List<Hold>)>,
 }
 
 /// The text of span in the source being checked.
@@ -568,6 +571,7 @@ function new_checker(build: Build, resolution: Resolution) -> Checker effects { 
         diagnostics = [],
         interface_coercions = [],
         boundaries = [],
+        bounded = Option.none,
         list_type = -1,
         map_type = -1,
         bytes_type = -1,

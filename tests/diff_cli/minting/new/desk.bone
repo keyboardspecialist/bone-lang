@@ -1,0 +1,14 @@
+module desk
+
+use ledger.coin.Coins
+
+public function count(coins: borrow capability Coins) -> Int64 effects { pure } {
+    return coins.amount
+}
+
+public function part(coins: capability Coins) -> capability Coins
+authority { result derives_from coins }
+effects { pure }
+{
+    return coins
+}

@@ -289,6 +289,14 @@ if(NOT holding_semantic_error MATCHES "\n      authority added: console: borrow 
     message(FATAL_ERROR "holding_semantic:\n${holding_semantic_output}${holding_semantic_error}")
 endif()
 
+# An added declaration is listed with what it mints or narrows, and a
+# declaration both sides added says, theirs against ours, how that changed.
+prepare(minting minting)
+run_bone(minting merge "${dir}/base" "${dir}/ours" "${dir}/theirs" -o "${dir}/merged")
+expect_result(minting 1)
+expect_text(minting "${minting_output}" minting.txt)
+expect_nothing_written(minting "${dir}/merged")
+
 # ---- Package mode: usage --------------------------------------------------------
 
 run_bone(no_output merge "${WORK_DIR}/clean/base" "${WORK_DIR}/clean/ours" "${WORK_DIR}/clean/theirs")

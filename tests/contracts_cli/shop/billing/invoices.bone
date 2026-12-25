@@ -1,0 +1,10 @@
+module billing.invoices
+
+use billing.approval.Approver
+
+/// Whether an invoice of cents may be paid.
+public function approve(approver: borrow capability Approver, cents: Int64) -> Bool
+effects { pure }
+{
+    return cents <= approver.limit
+}
