@@ -9,7 +9,7 @@ use syntax.{Function, Span, Type}
 // Minting and narrowing (specification, @wrappers): which functions and
 // capability operations give out a capability, and whether each narrows
 // what it derives from or mints a new one. The contract tools read it:
-// `bone contracts --stats` (contract_vacuity.bone) and `bone diff`
+// `bone check` (type_vacuity.bone, BONE-CONTRACT-010) and `bone diff`
 // (contract_diff.bone). Capabilities are compared by the declaration their
 // written names resolve to, never by the name as written.
 

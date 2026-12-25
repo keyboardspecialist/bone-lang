@@ -62,7 +62,8 @@ the ones after it.
 - **Effects and contracts.** `type_effects.bone` infers and checks the
   effect rows, component by component of the call graph.
   `type_contracts.bone` checks what a predicate may do and which loops need
-  a measure.
+  a measure; `type_vacuity.bone` rejects the conditions that say nothing
+  and the narrowings and mintings that state nothing.
 - **Dropped values, ownership, recursion.** `lowering.bone` reports values
   dropped in statement position and `inout` arguments that are not places;
   `ownership.bone` tracks moves of capabilities and the places each call
@@ -117,7 +118,7 @@ them in memory:
   text that is no value or other limits.
 - `--show`, `--contracts`, `--diff`, `--patch`, `--merge`, `--merge-file`:
   the contract tools (`tools.bone`, over `declarations.bone`,
-  `contract_view.bone`, `authority_view.bone`, `contract_vacuity.bone`, `narrowing.bone`, `evidence.bone`,
+  `contract_view.bone`, `authority_view.bone`, `narrowing.bone`, `evidence.bone`,
   `contract_diff.bone`, `behavior.bone`,
   `patch.bone`, `merge.bone` and `digest.bone`).
 - None: each file named is formatted, one report after another.
