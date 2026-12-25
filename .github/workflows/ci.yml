@@ -42,8 +42,11 @@ jobs:
       - run: python3 tests/stress/run_stress.py --bone build/bone --baseline tests/stress/baselines.json --work-dir build/stress
       - run: python3 tests/diff_cli/selection.py --bone build/bone --jobs 2
 
+  # Intel, as the machine the compiler is developed on: from 2026-12-23 to
+  # 12-24 the arm64 runners of macos-latest were short of capacity, and four
+  # runs were cancelled before any step ran.
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
