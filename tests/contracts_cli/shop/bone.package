@@ -1,0 +1,6 @@
+confine Authority to app, billing.approval
+confine billing.approval::Approver to app, billing.invoices
+dependency ledger = "ledger"
+confine Console to app, notes
+confine notes::Journal to app
+confine ledger.coin::Coins to app

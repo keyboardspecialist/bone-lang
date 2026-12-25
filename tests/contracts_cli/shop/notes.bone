@@ -1,0 +1,35 @@
+// A wrapper of a host capability that implements an interface, minted from
+// the host capability and narrowed.
+module notes
+
+/// Somewhere a line can be written.
+public capability Writer {
+    function put(line: Text) -> () effects { console.write<Self> }
+}
+
+/// Standard output, every line after a prefix.
+public capability Journal: Writer from out: capability Console {
+    prefix: Text,
+
+    function put(line: Text) -> () effects { console.write<Self> } {
+        out.write(prefix + line + "\n")
+    }
+
+    /// A journal whose prefix is longer.
+    function nested(more: Text) -> capability Journal
+    authority { result derives_from Self }
+    effects { pure }
+    ensures { starts_with(result.prefix, prefix) }
+    {
+        return Self with { prefix = prefix + more }
+    }
+}
+
+public function journal(out: capability Console, prefix: Text) -> capability Journal
+// The journal writes to out.
+authority { result derives_from out }
+effects { pure }
+ensures { result.prefix == prefix }
+{
+    return Journal { out, prefix }
+}

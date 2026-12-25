@@ -1,0 +1,16 @@
+module app
+
+use billing.approval.appoint
+use billing.invoices.approve
+use ledger.coin.{Coins, mint}
+use notes.journal
+
+@entry
+public function main(console: capability Console, root: capability Authority) -> ()
+effects { console.write<console> }
+{
+    let approver = appoint(root, 500)
+    let coins: capability Coins = mint(300)
+    let notes = journal(console, "shop: ").nested("pay: ")
+    notes.put(if approve(approver, coins.amount) { "approved" } else { "refused" })
+}

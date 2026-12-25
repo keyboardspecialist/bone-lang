@@ -1,0 +1,19 @@
+module coin
+
+/// Coins minted from nothing: a logical permission with data and no source.
+public capability Coins {
+    amount: Int64,
+
+    function split(part: Int64) -> capability Coins
+    authority { result derives_from Self }
+    effects { pure }
+    requires { part >= 0 && part <= amount }
+    ensures { result.amount == part }
+    {
+        return Self with { amount = part }
+    }
+}
+
+public function mint(amount: Int64) -> capability Coins effects { pure } ensures { result.amount == amount } {
+    return Coins { amount }
+}
