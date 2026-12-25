@@ -358,6 +358,7 @@ record Counts {
 public function behavior_of(probe_modules: borrow capability ProbeModules, old: Version, old_index: Index, new: Version, new_index: Index,
     seed: Text, choice: Choice) -> Findings
 effects { probe_modules.load<probe_modules>, probe_modules.call<probe_modules>, fails<Refused> }
+ensures nothing
 {
     let (listed, any_changed) = functions_of(old, old_index, new, new_index, choice)
     var functions = listed

@@ -3,10 +3,10 @@ module trials
 use host.{Phase, Refused}
 use ir.{CallableKind, Ir}
 use load.Build
-use probe_inputs.{Generator, Literals, Material, combination, combinations, few, generated_input, generator, parameters_of,
-    part_type, smallest_variant}
+use probe_inputs.{Generator, Literals, Material, combination, combinations, few, generated_input, generator, material_holds,
+    parameters_of, part_type, smallest_variant}
 use probe_values.{Parameters, Shape, Value, part_at, read_arguments, with_part, write_arguments}
-use probes.{ProbeRunner, Stop, TestCalls, Verdict, add_calls, probe_limits, test_limits, verdict_of, within}
+use probes.{ProbeRunner, Stop, TestCalls, Verdict, add_calls, indexes_in_range, probe_limits, test_limits, verdict_of, within}
 use syntax.Span
 use wasm.{Probed, build_probes}
 use wasm_build.located
@@ -18,7 +18,18 @@ use wasm_build.located
 // show smaller.
 
 /// The module of probes of what is asked for. Fails when it cannot be built.
-public function probes_module(ir: Ir, build: Build, probed: Probed) -> Bytes effects { fails<Refused> } {
+public function probes_module(ir: Ir, build: Build, probed: Probed) -> Bytes effects { fails<Refused> }
+requires {
+    indexes_in_range(ir) && ir.source_length >= 0 && ir.prelude_start >= 0 && ir.prelude_start <= ir.source_length
+    all at in 0 .. length(ir.line_starts) {
+        ir.line_starts[at] > 0 && ir.line_starts[at] <= ir.source_length && (at == 0 || ir.line_starts[at - 1] < ir.line_starts[at])
+    }
+    all file in ir.files { file.start >= 0 && file.start <= file.end && file.end <= ir.source_length }
+    all callable in probed.functions + probed.tests + probed.recorded { callable >= 0 && callable < length(ir.callables) }
+    all ty in probed.predicated { ty >= 0 && ty < length(ir.types) }
+}
+ensures { length(result) >= 8 && result[0] == 0x00 && result[1] == 0x61 && result[2] == 0x73 && result[3] == 0x6D }
+{
     match build_probes(ir, probed) {
         module_(bytes) => { return bytes }
         rejected(_, reason) => { fail Refused { reason } }
@@ -34,6 +45,7 @@ public function probes_module(ir: Ir, build: Build, probed: Probed) -> Bytes eff
 public function test_calls(module_: borrow capability ProbeRunner, tests: List<Int64>) -> TestCalls
 effects { probe_modules.call<module_>, fails<Refused> }
 requires { within(test_limits(), module_.limits()) }
+ensures { length(result.unfinished) <= length(tests) && all test_ in result.unfinished { any given in tests { given == test_ } } }
 {
     var found = TestCalls { calls = [:], unfinished = [] }
     for test_ in tests {
@@ -146,14 +158,26 @@ function stop_of(verdict: Verdict) -> Option<Stop> effects { pure } {
 
 /// Whether two calls of one version ended alike: at the same place with the
 /// same error, or neither stopped.
-public function stopped_alike(left: Verdict, right: Verdict) -> Bool effects { pure } {
+public function stopped_alike(left: Verdict, right: Verdict) -> Bool effects { pure }
+ensures nothing
+{
     let some(one) = stop_of(left) else { return stop_of(right) is none }
     let some(two) = stop_of(right) else { return false }
     return one.code == two.code && one.start == two.start && one.end == two.end
 }
 
 /// What a call did, on one line.
-public function shown(version: Version, callable: Int64, verdict: Verdict) -> Text effects { pure } {
+public function shown(version: Version, callable: Int64, verdict: Verdict) -> Text effects { pure }
+ensures {
+    match verdict {
+        finished(outcome) => result == outcome
+        broken(stop) | defect(stop) => starts_with(result, "stopped: " + stop.message)
+        refused(_) | invalid(_) => starts_with(result, "refused: ")
+        unfinished(_, limit) => starts_with(result, "did not finish: ") && ends_with(result, limit)
+        impossible(stop) => result == stop.message
+    }
+}
+{
     return match verdict {
         finished(outcome) => outcome
         refused(_) => "refused: its requires does not hold"
@@ -337,7 +361,15 @@ effects { probe_modules.call<module_> }
 public function tried(module_: borrow capability ProbeRunner, other: borrow capability ProbeRunner, t: Trial, m: Material, local: Literals,
     identity: Text, seed: Text, calls: Map<Text, ()>) -> (Tally, Text)
 effects { probe_modules.call<module_>, probe_modules.call<other>, fails<Refused> }
-requires { within(probe_limits(), module_.limits()) && within(probe_limits(), other.limits()) }
+requires {
+    within(probe_limits(), module_.limits()) && within(probe_limits(), other.limits()) && material_holds(m)
+    t.callable >= 0 && t.callable < length(t.version.ir.callables)
+}
+ensures {
+    (result.1 == "") == (result.0.inputs > 0)
+    result.0.inputs <= length(calls) + most_attempts() && result.0.from_tests <= result.0.inputs
+    result.0.returned <= result.0.inputs && result.0.broken + result.0.stopped <= result.0.inputs
+}
 {
     let parameters = parameters_of(t.version.ir, m.shapes, t.callable)
     var tally = no_tally()
@@ -653,7 +685,7 @@ function name_at(ir: Ir, build: Build, offset: Int64) -> Text effects { pure } {
             decreases { length(read.bytes) - end } {
                 end += 1
             }
-            if end == length(read.bytes) || read.bytes[end] != '(' { return "" }
+            if end >= length(read.bytes) || read.bytes[end] != '(' { return "" }
             let some(name) = to_text(slice(read.bytes, start, end)) else { return "" }
             return name
         }
@@ -663,7 +695,12 @@ function name_at(ir: Ir, build: Build, offset: Int64) -> Text effects { pure } {
 
 /// A text on one line, its first 240 bytes and `...` when it is longer.
 public function cut(text: Text) -> Text effects { pure }
-ensures { byte_length(result) <= 243 }
+ensures {
+    byte_length(result) <= 243
+    !contains(result, "\n") && !contains(result, "\r")
+    byte_length(text) > 240 || byte_length(result) == byte_length(text)
+    byte_length(text) <= 240 || ends_with(result, "...")
+}
 {
     let line = replace(replace(text, "\n", " "), "\r", " ")
     if byte_length(line) <= 240 { return line }
@@ -675,7 +712,14 @@ ensures { byte_length(result) <= 243 }
 /// Two outcomes that are not the same, each on one line, as they are shown: of
 /// long ones the part around where they differ, with `...` for what both share
 /// before and after it.
-public function cut_apart(was: Text, now: Text) -> (Text, Text) effects { pure } {
+public function cut_apart(was: Text, now: Text) -> (Text, Text) effects { pure }
+ensures {
+    byte_length(result.0) <= 246 && byte_length(result.1) <= 246
+    !contains(result.0, "\n") && !contains(result.1, "\n") && !contains(result.0, "\r") && !contains(result.1, "\r")
+    byte_length(was) > 240 || byte_length(result.0) == byte_length(was)
+    byte_length(now) > 240 || byte_length(result.1) == byte_length(now)
+}
+{
     let around = 40
     let first = to_bytes(was)
     let second = to_bytes(now)

@@ -10,7 +10,9 @@ use wasm.{Built, Probed, build_host_only_module, build_module, build_probes, bui
 
 /// The file of the module built from path: path with each `/` made `_`,
 /// then `.wasm`.
-public function module_file(path: Text) -> Text effects { pure } {
+public function module_file(path: Text) -> Text effects { pure }
+ensures { ends_with(result, ".wasm") && !contains(result, "/") && byte_length(result) == byte_length(path) + 5 }
+{
     var name: Bytes = []
     for byte in to_bytes(path) { name += [if byte == '/' { '_' } else { byte }] }
     let some(text) = to_text(name) else { return "module.wasm" }
@@ -55,6 +57,8 @@ effects {
     filesystem.write<out>,
     E,
 }
+requires { length(arguments) >= 1 }
+ensures { result is 0 | 2 | 3 | 4 }
 {
     let some((options, paths)) = options_of(arguments) else {
         write_error("compiler: unknown option\n")
@@ -96,6 +100,8 @@ effects {
     filesystem.write<out>,
     E,
 }
+requires { length(arguments) >= 1 }
+ensures { result is 0 | 2 | 3 | 4 }
 {
     let some((options, paths)) = options_of(arguments) else {
         write_error("compiler: unknown option\n")
@@ -183,7 +189,15 @@ effects { filesystem.write<out>, E }
 
 /// Where an offset of the aggregate source is, as diagnostics say it:
 /// `file:line:col`.
-public function located(ir: Ir, build: Build, offset: Int64) -> Text effects { pure } {
+public function located(ir: Ir, build: Build, offset: Int64) -> Text effects { pure }
+requires {
+    all file in ir.files {
+        file.start >= 0 && file.start <= file.end
+            && all read in build.sources { read.path != file.path || file.end - file.start <= length(read.bytes) }
+    }
+}
+ensures { result == "offset " + to_text(offset) || any read in build.sources { starts_with(result, read.shown + ":") } }
+{
     for file in ir.files {
         if offset < file.start || offset >= file.end { continue }
         for read in build.sources {
