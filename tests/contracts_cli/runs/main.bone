@@ -156,9 +156,15 @@ requires { end >= 0 }
 public function last<T>(items: NonEmpty<T>, at: Int64) -> T
 effects { pure }
 requires { at >= 0 }
-ensures { at < length(items.value) - 1 }
 {
-    return items.value[length(items.value) - 1]
+    return before_last(items.value, at)
+}
+
+function before_last<T>(values: List<T>, at: Int64) -> T
+effects { pure }
+requires { at < length(values) - 1 }
+{
+    return values[length(values) - 1]
 }
 
 /// The input shown is long, and cut.
@@ -205,7 +211,7 @@ requires { count >= 0 }
 
 public function rings(bell: borrow capability Bell) -> ()
 effects { bell.ring<bell> }
-requires { 1 == 1 }
+ensures nothing
 {
     bell.ring()
 }

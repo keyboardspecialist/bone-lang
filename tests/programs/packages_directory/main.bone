@@ -10,8 +10,7 @@ use example.services.preserve_id
 use example.services.read_value
 
 function run(reader: capability Reader) -> Int64 effects { service.read<reader> }
-requires { nonnegative(7) }
-ensures { result >= 0 }
+ensures { nonnegative(result) }
 {
     let counter = create(7)
     let id = preserve_id(CounterId(counter.value))

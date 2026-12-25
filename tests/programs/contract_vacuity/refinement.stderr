@@ -1,0 +1,6 @@
+contract_vacuity/refinement.bone:13:12: error[BONE-CONTRACT-009]: requires count.value > 0 && count.value <= 1000 says nothing: the type Count states it
+contract_vacuity/refinement.bone:14:11: error[BONE-CONTRACT-009]: ensures result.value > 0 says nothing: the type Count states it
+contract_vacuity/refinement.bone:22:5: error[BONE-CONTRACT-009]: requires count.value >= -5 says nothing: the type Count states it
+contract_vacuity/refinement.bone:23:5: error[BONE-CONTRACT-009]: requires even.value % 2 == 0 says nothing: the type Even states it
+contract_vacuity/refinement.bone:24:5: error[BONE-CONTRACT-009]: requires count.value != 0 && even.value % 2 == 0 says nothing: the types of its operands state it
+contract_vacuity/refinement.bone:26:11: error[BONE-CONTRACT-009]: ensures result.value != 0 && result.value < 5000 says nothing: the type Count states it

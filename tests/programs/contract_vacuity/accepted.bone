@@ -1,0 +1,100 @@
+module programs.contract_vacuity
+
+// Conditions that say something (@vacuity): each is close to one the
+// rules reject, and none of them is.
+
+/// Between one and one thousand.
+type Count = refined Int64 where self > 0 && self <= 1000
+
+record Tally { hits: Int64, misses: Int64 }
+
+/// A requires mentions a parameter, an ensures the result.
+function larger(a: Int64, b: Int64) -> Int64
+effects { pure }
+requires { a != b }
+ensures {
+    result >= a
+    result >= b
+}
+{
+    if a > b { return a }
+    return b
+}
+
+/// An ensures about an inout parameter's final value, and one about a
+/// part of it; old(…) of the other part.
+function hit(tally: inout Tally, by: Int64) -> ()
+effects { pure }
+requires { by > 0 && by < 1000 && tally.hits >= 0 && tally.hits < 1000 }
+ensures {
+    tally.hits == old(tally.hits) + by
+    old(tally.misses) == tally.misses
+}
+{
+    tally.hits += by
+}
+
+/// Bounds tighter than the refinement states, and a comparison with
+/// another value.
+function tighter(count: Count) -> Count
+effects { pure }
+requires { count.value > 1 && count.value != 1000 }
+ensures {
+    result.value > 1
+    result.value <= count.value
+}
+{
+    return count
+}
+
+/// A length compared with a literal some lengths satisfy, and two
+/// different expressions compared.
+function first(xs: List<Int64>, text: Text) -> Int64
+effects { pure }
+requires {
+    length(xs) >= 1 && byte_length(text) != 0
+    xs[0] <= xs[length(xs) - 1]
+}
+ensures { result == xs[0] && length(xs) > 0 }
+{
+    return xs[0]
+}
+
+/// An operation reads the data of `Self` by its fields' names.
+capability Limit {
+    cap: Int64,
+
+    function allows(cents: Int64) -> Bool effects { pure }
+    requires { cap > 0 }
+    ensures { result == (cents <= cap) }
+    {
+        return cents <= cap
+    }
+
+    /// A narrowing that states how.
+    function lowered(by: Int64) -> capability Limit
+    authority { result derives_from Self }
+    effects { pure }
+    requires { by >= 0 && by <= cap }
+    ensures { result.cap == cap - by }
+    {
+        return Self with { cap = cap - by }
+    }
+}
+
+/// A minting that states what it gives out.
+function limit(cap: Int64) -> capability Limit effects { pure }
+ensures { result.cap == cap }
+{
+    return Limit { cap }
+}
+
+@entry
+public function main(console: capability Console) -> Int64 effects { console.write<console> } {
+    var tally = Tally { hits = 0, misses = 2 }
+    hit(inout tally, 3)
+    let low = limit(10).lowered(4)
+    console.write(to_text(larger(1, 2) + tally.hits + tighter(Count(7)).value + first([4, 5], "x")) + " "
+        + (if low.allows(6) { "allowed" } else { "refused" }) + "\n")
+    return 0
+}

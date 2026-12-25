@@ -36,8 +36,16 @@ effects { pure }
 requires { tally.hits >= 0 && tally.misses >= 0 && tally.hits <= 1000000 && tally.misses <= 1000000 }
 ensures nothing
 {
-    let total = tally.hits + tally.misses
+    let total = counted(tally)
     return if total == 0 { 0 } else { tally.hits * 100 / total }
+}
+
+/// How many were counted; private, so only --all shows it.
+function counted(tally: Tally) -> Int64
+effects { pure }
+ensures nothing
+{
+    return tally.hits + tally.misses
 }
 
 test "a miss, then a hit" {

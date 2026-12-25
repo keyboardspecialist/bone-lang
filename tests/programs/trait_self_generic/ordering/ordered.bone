@@ -6,11 +6,10 @@ public enum Trouble { unranked }
 /// that contain it, to generic functions of this module.
 public trait Ordered {
     function less(self: Self, other: Self) -> Bool effects { pure }
-    requires { copied(self).rank() == self.rank() }
+    requires { copied(self).rank() == self.rank() && all value in [self, other] { is_among([other, self], value) } }
     ensures {
         !(result && same(self, other))
         result == same<Self>(lowest([self, other]), self) || same(self, other)
-        all value in [self, other] { is_among([other, self], value) }
     }
 
     function rank(self: Self) -> Int64 effects { pure }

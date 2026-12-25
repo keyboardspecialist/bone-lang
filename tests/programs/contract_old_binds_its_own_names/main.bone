@@ -5,9 +5,9 @@ function grow(xs: inout List<Int64>, pair: (Int64, Int64), choice: Option<Int64>
 effects { pure }
 ensures {
     sum x in xs { x } == old(sum x in xs { x }) + length(xs)
-    old({ let (a, b) = pair
-        a + b }) == pair.0 + pair.1
-    old(match choice { some(c) => c, none => 0 }) >= 0
+    length(xs) + old({ let (a, b) = pair
+        a + b }) == old(length(xs)) + pair.0 + pair.1
+    length(xs) + old(match choice { some(c) => c, none => 0 }) >= old(length(xs))
 }
 {
     for i in 0 .. length(xs) { xs[i] += 1 }

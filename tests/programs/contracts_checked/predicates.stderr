@@ -12,10 +12,9 @@ contracts_checked/predicates.bone:65:12: error[BONE-CONTRACT-002]: contract pred
 contracts_checked/predicates.bone:66:16: error[BONE-CONTRACT-002]: contract predicates cannot call a function or operation that takes an inout argument
 contracts_checked/predicates.bone:66:31: error[BONE-CONTRACT-002]: contract predicates cannot call a function or operation that takes an inout argument
 contracts_checked/predicates.bone:72:76: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
-contracts_checked/predicates.bone:72:92: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
 contracts_checked/predicates.bone:77:38: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
-contracts_checked/predicates.bone:78:45: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
-contracts_checked/predicates.bone:79:52: error[BONE-CONTRACT-002]: mutable bindings are not allowed in contract or refinement predicates
+contracts_checked/predicates.bone:78:55: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
+contracts_checked/predicates.bone:79:62: error[BONE-CONTRACT-002]: mutable bindings are not allowed in contract or refinement predicates
 contracts_checked/predicates.bone:81:68: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
 contracts_checked/predicates.bone:82:81: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations
 contracts_checked/predicates.bone:82:108: error[BONE-CONTRACT-002]: contract predicates may only call pure functions or operations

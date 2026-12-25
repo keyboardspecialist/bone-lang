@@ -1,0 +1,3 @@
+contract_vacuity/arguments.bone:12:5: error[BONE-CONTRACT-009]: ensures amount > 0 says nothing about what withdraw did: it mentions neither result nor an inout parameter
+contract_vacuity/arguments.bone:13:5: error[BONE-CONTRACT-009]: ensures old(account.balance) >= amount says nothing about what withdraw did: it mentions neither result nor an inout parameter
+contract_vacuity/arguments.bone:23:5: error[BONE-CONTRACT-009]: ensures account.balance >= 0 says nothing about what copied did: it mentions neither result nor an inout parameter

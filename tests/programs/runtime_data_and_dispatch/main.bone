@@ -126,7 +126,7 @@ capability Wrapped from private_source: capability Read {
     function read() -> Int64 effects { service.read<Self> } { return private_source.read() }
 }
 function invoke_read(source: capability Read) -> Int64 effects { service.read<source> }
-ensures { result == result } {
+ensures { result == 41 } {
     let operation = source.read
     return operation()
 }

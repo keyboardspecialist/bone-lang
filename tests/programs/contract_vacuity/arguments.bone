@@ -1,0 +1,33 @@
+module programs.contract_vacuity_arguments
+
+// An ensures in which neither result nor an inout parameter appears
+// outside old(…) is a fact about the arguments, which belongs in requires
+// (@vacuity).
+
+record Account { balance: Int64 }
+
+function withdraw(account: inout Account, amount: Int64) -> ()
+effects { pure }
+ensures {
+    amount > 0
+    old(account.balance) >= amount
+    account.balance == old(account.balance) - amount
+}
+{
+    account.balance -= amount
+}
+
+function copied(account: Account, amount: Int64) -> Account
+effects { pure }
+ensures {
+    account.balance >= 0
+    result.balance == account.balance
+}
+{
+    return account
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return 0
+}

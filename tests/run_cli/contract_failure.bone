@@ -3,7 +3,13 @@ module run.contract_failure
 @entry
 public function launch() -> ()
 effects { pure }
-requires { false }
+{
+    refuse(0)
+}
+
+function refuse(count: Int64) -> ()
+effects { pure }
+requires { count > 0 }
 {
     ()
 }

@@ -55,14 +55,14 @@
       "args": ["careless_raised", "1", "15"],
       "status": 1,
       "stdout": "",
-      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] trait_self_generic/ordering/ordered.bone:19:15: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] trait_self_generic/ordering/ordered.bone:18:15: ensures contract was not satisfied\n"
     },
     {
       "name": "receiver_violated",
       "args": ["careless_reset", "4", "4"],
       "status": 1,
       "stdout": "",
-      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] trait_self_generic/ordering/ordered.bone:25:15: ensures contract was not satisfied\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] trait_self_generic/ordering/ordered.bone:24:15: ensures contract was not satisfied\n"
     },
     {
       "name": "many",

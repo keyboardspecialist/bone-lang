@@ -16,7 +16,7 @@ record Pair { left: Option<Int64>, right: Int64 }
 enum Choice { yes(value: Int64), no }
 function complete_make() -> Option<Option<Int64>> effects { panic, diverge } { return Option.some(Option.none) }
 function complete_get(pair: Pair) -> Int64 { return pair.right }
-function complete_choose(choice: Choice) -> Int64 ensures { result == result }
+function complete_choose(choice: Choice) -> Int64 ensures { choice is yes(_) || result == 0 }
 { return match choice { yes(value) => value, no => 0 } }
 
 // A method call through a trait bound, with a renamed parameter.
@@ -55,7 +55,7 @@ function generic_f<A: Describe, B>(x: B, y: A) -> A { return y }
 // Method, capability and contract metadata.
 capability Read { function read() -> Int64 effects { service.read<Self> } }
 capability Mock { function read() -> Int64 effects { pure } }
-function classified_render(value: Int64) -> Text effects { pure } ensures { result == result } { return value.describe() }
+function classified_render(value: Int64) -> Text effects { pure } ensures { result == value.describe() } { return value.describe() }
 function retained(value: Int64) -> Int64
 ensures { result == old(value) } { return value }
 function classified_read(source: capability Read) -> Int64 effects { service.read<source> }
@@ -306,7 +306,7 @@ while { loop {} } {}
 return value }
 function valid(value: Int64) -> Bool effects { pure } { return value >= 0 }
 function noisy(value: Int64) -> Bool effects { panic } { return value >= 0 }
-function counted() -> Int64 requires { true } { var n = 0
+function counted() -> Int64 ensures { result == 2 } { var n = 0
 while n < 2 invariant { valid(n), n <= 2 } decreases { 2 - n } { n += 1 }
 return n }
 function other() -> () { () }

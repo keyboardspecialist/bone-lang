@@ -1,9 +1,9 @@
 module test_contract_failure
 
-function guarded() -> Bool
-requires { false }
+function guarded(count: Int64) -> Bool
+requires { count > 0 }
 {
     true
 }
 
-test "contract failure" guarded()
+test "contract failure" guarded(0)

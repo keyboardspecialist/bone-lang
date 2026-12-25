@@ -1,10 +1,10 @@
 changed public capability approval::Approver
   operation was: function narrow(at_most: Int64) -> capability Approver authority { result derives_from Self } effects { pure } ensures { result.limit <= limit }
   operation now: function narrow(at_most: Int64) -> capability Approver authority { result derives_from Self } effects { pure } ensures { result.limit >= 0 }
-  operation was: function halve() -> capability Approver authority { result derives_from Self } effects { pure }
-  operation now: function halve() -> capability Approver authority { result derives_from Self } effects { pure } ensures { result.limit <= limit }
+  operation was: function halve() -> capability Approver authority { result derives_from Self } effects { pure } ensures { result.limit <= limit }
+  operation now: function halve() -> capability Approver authority { result derives_from Self } effects { pure } ensures { result.limit <= limit result.limit == limit / 2 }
   ensures added: narrow: result.limit >= 0
-  ensures added: halve: result.limit <= limit
+  ensures added: halve: result.limit == limit / 2
   ensures removed: narrow: result.limit <= limit
   contract: changed (unknown)
   authority: narrow: narrowing guarantees less

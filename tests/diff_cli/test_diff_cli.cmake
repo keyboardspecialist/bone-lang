@@ -390,7 +390,7 @@ expect_report(fields fields.txt "${FIXTURE_DIR}/fields/old" "${FIXTURE_DIR}/fiel
 # A narrowing or a minting whose requires or ensures lost a clause, or had one
 # reworded, guarantees less (@bone-diff), whatever its contract line says: a
 # reworded ensures of an operation, a lost requires of an interface's
-# operation and of a function, a lost ensures of a minting, a narrowing of a
+# operation and of a function, a lost ensures condition of a minting, a narrowing of a
 # capability imported by its bare name. One that only states more, one whose
 # contract stays, an implementation's whose body changes and a function that
 # gives out no capability get no such line; the summary counts the

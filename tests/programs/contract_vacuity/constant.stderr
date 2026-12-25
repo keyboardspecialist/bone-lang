@@ -1,0 +1,8 @@
+contract_vacuity/constant.bone:14:12: error[BONE-CONTRACT-009]: requires false says nothing: it mentions no parameter
+contract_vacuity/constant.bone:21:12: error[BONE-CONTRACT-009]: requires 1 + 1 == 2 says nothing: it mentions no parameter
+contract_vacuity/constant.bone:23:5: error[BONE-CONTRACT-009]: ensures true says nothing: it mentions no parameter, result or old
+contract_vacuity/constant.bone:35:5: error[BONE-CONTRACT-009]: requires empty_box().count == 0 says nothing: it mentions no parameter
+contract_vacuity/constant.bone:36:5: error[BONE-CONTRACT-009]: requires larger(a = 1, b = 2) == 2 says nothing: it mentions no parameter
+contract_vacuity/constant.bone:51:16: error[BONE-CONTRACT-009]: requires 2 > 1 says nothing: it mentions no parameter
+contract_vacuity/constant.bone:56:15: error[BONE-CONTRACT-009]: ensures 0 == 0 says nothing: it mentions no parameter, result or old
+contract_vacuity/constant.bone:61:15: error[BONE-CONTRACT-009]: ensures 1 == 1 says nothing: it mentions no parameter, result or old

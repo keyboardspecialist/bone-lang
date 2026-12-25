@@ -15,8 +15,9 @@ use syntax.{Expr, Function, Mode, Span, Type, expr_span}
 // recognize is accepted.
 
 /// What a condition is read against: its source, the routine, its name, its
-/// parameters' names and those of its `inout` parameters, and whether `Self`
-/// counts as a parameter, as it does in an operation or a method.
+/// parameters' names and those of its `inout` parameters, whether `Self`
+/// counts as a parameter, as it does in an operation or a method, and the
+/// names that read parts of `Self` in an operation.
 record Said {
     source: Int64,
     bytes: Bytes,
@@ -26,6 +27,7 @@ record Said {
     parameters: List<Text>,
     changed: List<Text>,
     member: Bool,
+    parts: List<Text>,
 }
 
 /// `x.value` for x `result` or a parameter declared with a refined type of
@@ -41,12 +43,17 @@ function vacuity(c: Checker) -> List<Located> effects { pure } {
         if entry.declared.lambda { continue }
         let source = entry.declared.source
         match entry.tree.item {
-            function_item(routine) => { found += said_nothing(c, source, routine, false) }
-            capability_item(_, _, _, _, operations) => {
-                for operation in operations { found += said_nothing(c, source, operation, true) }
+            function_item(routine) => { found += said_nothing(c, source, routine, false, []) }
+            capability_item(_, _, wrapped, fields, operations) => {
+                // An operation reads its capability's fields and source by
+                // their bare names: they are parts of `Self`.
+                var parts: List<Text> = []
+                if wrapped is some(written) { parts += [said_text(c.build.sources[source].bytes, written.name)] }
+                for field in fields { parts += [said_text(c.build.sources[source].bytes, field.name)] }
+                for operation in operations { found += said_nothing(c, source, operation, true, parts) }
             }
             trait_item(_, methods) | implementation_item(_, _, methods) => {
-                for method in methods { found += said_nothing(c, source, method, true) }
+                for method in methods { found += said_nothing(c, source, method, true, []) }
             }
             _ => ()
         }
@@ -97,8 +104,11 @@ function module_named(c: Checker, source: Int64) -> Text effects { pure } {
 }
 
 /// The errors of a routine's `requires` and `ensures` conditions that say
-/// nothing, in the order written.
-function said_nothing(c: Checker, source: Int64, routine: Function, member: Bool) -> List<Located> effects { pure } {
+/// nothing, in the order written; parts are the names an operation reads
+/// its capability's fields and source by.
+function said_nothing(c: Checker, source: Int64, routine: Function, member: Bool, parts: List<Text>) -> List<Located>
+effects { pure }
+{
     let bytes = c.build.sources[source].bytes
     var parameters: List<Text> = []
     var changed: List<Text> = []
@@ -116,6 +126,7 @@ function said_nothing(c: Checker, source: Int64, routine: Function, member: Bool
         parameters,
         changed,
         member,
+        parts,
     }
     var subjects: List<Refined> = []
     var refined_found: Option<Refined> = refined_of(c, said, routine.result, true, "")
@@ -214,7 +225,8 @@ function mentioned_in(said: Said, span: Span) -> (Bool, Bool) effects { pure } {
             } else if word == "result" {
                 any_named = true
                 if depth == 0 { outcome_named = true }
-            } else if (said.member && word == "Self") || any each in said.parameters { each == word } {
+            } else if (said.member && word == "Self") || any each in said.parameters { each == word }
+                || any each in said.parts { each == word } {
                 any_named = true
                 if depth == 0 && any each in said.changed { each == word } { outcome_named = true }
             }

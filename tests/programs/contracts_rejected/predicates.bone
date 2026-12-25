@@ -148,7 +148,7 @@ requires {
     box.measure() >= 0,
     box.loud() >= 0,
     Shape.line(x) != Shape.dot,
-    Meters(x) == Meters(x),
+    Meters(x) != Meters(0),
 }
 {
     return x

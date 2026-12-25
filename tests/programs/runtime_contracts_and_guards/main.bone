@@ -10,7 +10,7 @@ function exact(value: Int64) -> Int64 requires { value > 0 } ensures { result ==
 }
 function call_exact(value: Int64) -> Int64 { return exact(value) }
 function changed(value: Int64) -> Int64 ensures { result == old(value) } { return value + 1 }
-function panicking_check(value: Int64) -> Int64 requires { 1 / 0 == 0 } { return value }
+function panicking_check(value: Int64) -> Int64 requires { value / 0 == 0 } { return value }
 function update(value: inout Int64) -> Int64 ensures { result == value && old(value) == 1 } {
     value = 2
     return value
@@ -39,7 +39,7 @@ fails { Failure.bad when failing } {
     return value / 0
 }
 function eager(value: Int64, failing: Bool) -> Int64 effects { fails<Failure> }
-ensures { 1 / 0 == 0 } fails { Failure.bad when failing } {
+ensures { result / 0 == 0 } fails { Failure.bad when failing } {
     return value
 }
 // Failing with an error no line allows is a contract violation where it was

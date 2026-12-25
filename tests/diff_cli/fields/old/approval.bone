@@ -10,6 +10,7 @@ public capability Approver from root: capability Authority {
     function narrow(at_most: Int64) -> capability Approver
     authority { result derives_from Self }
     effects { pure }
+    ensures { result.limit <= limit }
     {
         return Self with { limit = min(at_most, limit) }
     }
@@ -23,6 +24,7 @@ public capability Token {
 public function appoint(root: borrow capability Authority, limit: Int64) -> capability Approver
 authority { result derives_from root }
 effects { pure }
+ensures { result.limit == limit }
 {
     return Approver { root = root.share(), limit, owner = "desk", region = "north" }
 }

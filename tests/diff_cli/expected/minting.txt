@@ -1,7 +1,9 @@
 changed public capability approval::Approver (body)
-  operation added: function reset(to: Int64) -> capability Approver authority { result derives_from Self } effects { pure }
+  operation added: function reset(to: Int64) -> capability Approver authority { result derives_from Self } effects { pure } ensures { result.limit == to }
   effects added: reset: pure
   authority: reset: narrows approval::Approver
+  ensures added: reset: result.limit == to
+  contract: guarantees more / demands less (compatible for callers)
   (7 unchanged lines)
      {
          return Self with { limit = min(at_most, limit) }
@@ -11,6 +13,7 @@ changed public capability approval::Approver (body)
 +    function reset(to: Int64) -> capability Approver
 +    authority { result derives_from Self }
 +    effects { pure }
++    ensures { result.limit == to }
 +    {
 +        return Approver { root = root.share(), limit = to }
 +    }
@@ -56,6 +59,7 @@ added public function desk::part
 +public function part(coins: capability Coins) -> capability Coins
 +authority { result derives_from coins }
 +effects { pure }
++ensures { result.amount == coins.amount }
 +{
 +    return coins
 +}
@@ -64,4 +68,5 @@ summary
   public API: 3 added, 1 removed, 2 changed in signature or shape
   effects: changed in 1 declaration (1 added, 0 removed)
   authority: changed in 5 declarations (2 capability parameters added, 1 removed; 1 holds added, 0 removed; 2 narrowings added; 2 mintings added)
+  contracts: 1 compatible, 0 may break callers, 0 unknown
   behavior: unknown (not analyzed)

@@ -3,7 +3,7 @@ module programs.contract_ensures_skipped_when_body_fails
 enum Failure { failed }
 
 function checked(value: Int64, failing: Bool) -> Int64 effects { fails<Failure> }
-ensures { old(value) / 0 > 0 }
+ensures { result / 0 > 0 }
 {
     if failing { fail Failure.failed }
     return value

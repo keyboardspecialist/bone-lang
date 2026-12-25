@@ -68,7 +68,7 @@
       "args": ["9"],
       "status": 1,
       "stdout": "",
-      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_contracts_and_guards/main.bone:42:32: unhandled failure: Failure.bad\n"
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] runtime_contracts_and_guards/main.bone:42:37: unhandled failure: Failure.bad\n"
     },
     {
       "name": "error_no_line_allows",
