@@ -646,6 +646,12 @@
 26:71: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__contract_with_aggregates__main.dropped.bone error
 21:5: error[BONE-PARSE-001]: expected a function body; found identifier
+@corpus tests__programs__contract_write_sets__accepted.cut.bone error
+92:91: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__contract_write_sets__accepted.dropped.bone ok c95a4a75cff24ce0
+@corpus tests__programs__contract_write_sets__rejected.cut.bone error
+60:13: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__contract_write_sets__rejected.dropped.bone ok 64741ceb027b69ac
 @corpus tests__programs__contract_writes__accepted.cut.bone ok e510e98fc6545e99
 @corpus tests__programs__contract_writes__accepted.dropped.bone error
 26:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier

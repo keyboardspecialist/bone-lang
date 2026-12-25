@@ -1754,6 +1754,35 @@ main.bone:30:35: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 16:55: BONE-TYPE-002: invalid operand types for binary operator
 27:79: BONE-TYPE-013: record field value has the wrong type
 30:35: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+@corpus tests/programs/contract_write_sets errors
+accepted.bone:23:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+accepted.bone:68:45: BONE-TYPE-005: function argument type does not match parameter type
+accepted.bone:68:45: BONE-TYPE-017: generic argument inference produced conflicting exact types
+accepted.bone:107:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+accepted.bone:108:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+accepted.bone:116:54: BONE-TYPE-013: record field value has the wrong type
+accepted.bone:118:38: BONE-TYPE-013: record field value has the wrong type
+accepted.bone:133:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+accepted.bone:134:11: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+rejected.bone:20:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+rejected.bone:39:36: BONE-TYPE-013: record field value has the wrong type
+rejected.bone:64:45: BONE-TYPE-005: function argument type does not match parameter type
+rejected.bone:64:45: BONE-TYPE-017: generic argument inference produced conflicting exact types
+@corpus tests/programs/contract_write_sets/accepted.bone errors
+23:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+68:45: BONE-TYPE-005: function argument type does not match parameter type
+68:45: BONE-TYPE-017: generic argument inference produced conflicting exact types
+107:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+108:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+116:54: BONE-TYPE-013: record field value has the wrong type
+118:38: BONE-TYPE-013: record field value has the wrong type
+133:19: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+134:11: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+@corpus tests/programs/contract_write_sets/rejected.bone errors
+20:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+39:36: BONE-TYPE-013: record field value has the wrong type
+64:45: BONE-TYPE-005: function argument type does not match parameter type
+64:45: BONE-TYPE-017: generic argument inference produced conflicting exact types
 @corpus tests/programs/contract_writes errors
 dot.bone:5:72: BONE-PARSE-001: expected a field name or element number after '.'; found }
 empty.bone:5:63: BONE-PARSE-001: expected a path in writes: an inout parameter, then fields; found }
