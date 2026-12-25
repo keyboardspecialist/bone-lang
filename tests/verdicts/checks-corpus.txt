@@ -897,6 +897,17 @@ compile_failure.bone:5:5: BONE-TYPE-004: return type mismatch: expected Int64, f
 @ tests/programs/contract_ensures/main.bone ok
 @ tests/programs/contract_ensures_constructs_refined_value ok
 @ tests/programs/contract_ensures_constructs_refined_value/main.bone ok
+@corpus tests/programs/contract_ensures_nothing errors
+rejected.bone:4:72: BONE-PARSE-017: a requires block needs at least one condition; found }
+rejected.bone:9:1: BONE-PARSE-017: an ensures block needs at least one condition; a function that guarantees nothing more says ensures nothing; found }
+rejected.bone:14:68: BONE-PARSE-008: a function has one ensures clause; write each condition on its own line in it
+rejected.bone:18:68: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+@corpus tests/programs/contract_ensures_nothing/main.bone ok
+@corpus tests/programs/contract_ensures_nothing/rejected.bone errors
+4:72: BONE-PARSE-017: a requires block needs at least one condition; found }
+9:1: BONE-PARSE-017: an ensures block needs at least one condition; a function that guarantees nothing more says ensures nothing; found }
+14:68: BONE-PARSE-008: a function has one ensures clause; write each condition on its own line in it
+18:68: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 @ tests/programs/contract_ensures_on_every_return ok
 @ tests/programs/contract_ensures_on_every_return/main.bone ok
 @ tests/programs/contract_ensures_predicate_failure ok
@@ -950,6 +961,35 @@ match_arm_binding.bone:14:1: BONE-ENTRY-002: a package may declare at most one @
 @ tests/programs/contract_unit_function/main.bone ok
 @ tests/programs/contract_with_aggregates ok
 @ tests/programs/contract_with_aggregates/main.bone ok
+@corpus tests/programs/contract_writes errors
+dot.bone:5:72: BONE-PARSE-001: expected a field name or element number after '.'; found }
+empty.bone:5:63: BONE-PARSE-001: expected a path in writes: an inout parameter, then fields; found }
+syntax.bone:6:81: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+syntax.bone:10:76: BONE-PARSE-008: a function has one writes clause; write each path in it
+syntax.bone:15:61: BONE-PARSE-019: only a top-level function declares writes
+syntax.bone:18:80: BONE-PARSE-024: tuple projection indices cannot contain leading zeros; found integer
+syntax.bone:22:82: BONE-PARSE-001: expected a newline or ',' between the paths of writes; found identifier
+@corpus tests/programs/contract_writes/accepted.bone ok
+@corpus tests/programs/contract_writes/dot.bone errors
+5:72: BONE-PARSE-001: expected a field name or element number after '.'; found }
+@corpus tests/programs/contract_writes/empty.bone errors
+5:63: BONE-PARSE-001: expected a path in writes: an inout parameter, then fields; found }
+@corpus tests/programs/contract_writes/rejected.bone errors
+11:5: BONE-CONTRACT-013: writes names key, which is not an inout parameter
+12:5: BONE-CONTRACT-013: writes names other, which is not an inout parameter
+13:5: BONE-CONTRACT-013: writes names cache.size, but Cache has no field size
+14:5: BONE-CONTRACT-013: writes names cache.counters.hits.value, but Int64 has no field value
+15:5: BONE-CONTRACT-013: writes names cache.last.2, but (Int64, Counters) has no element 2
+16:5: BONE-CONTRACT-013: writes names cache.counters.0, but Counters has no element 0
+17:5: BONE-CONTRACT-013: writes names out.length, but Bytes has no field length
+19:5: BONE-CONTRACT-013: writes names cache.counters.misses, a part of cache.counters, which it names too
+21:5: BONE-CONTRACT-013: writes names cache.last twice
+@corpus tests/programs/contract_writes/syntax.bone errors
+6:81: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+10:76: BONE-PARSE-008: a function has one writes clause; write each path in it
+15:61: BONE-PARSE-019: only a top-level function declares writes
+18:80: BONE-PARSE-024: tuple projection indices cannot contain leading zeros; found integer
+22:82: BONE-PARSE-001: expected a newline or ',' between the paths of writes; found identifier
 @ tests/programs/contracts_checked errors
 parse.bone:11:26: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
 parse.bone:14:9: BONE-PARSE-017: 'result' is only available in ensures clauses; found identifier
@@ -1541,8 +1581,8 @@ reserved_words.bone:19:20: BONE-PARSE-001: expected a parameter name; found when
 19:20: BONE-PARSE-001: expected a parameter name; found when
 @ tests/programs/failure_rejected_removed/result_type.bone errors
 7:34: BONE-TYPE-009: type arguments do not match the type parameters of the type
-@ tests/programs/failure_rejected_syntax errors
-clause_order.bone:9:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+@clause-order tests/programs/failure_rejected_syntax errors
+clause_order.bone:9:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 clause_order.bone:16:1: BONE-PARSE-008: duplicate function clause
 fail_in_predicate.bone:7:65: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
 fail_in_predicate.bone:10:41: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
@@ -1553,8 +1593,8 @@ recover_without_arms.bone:14:35: BONE-PARSE-027: a recover block needs at least 
 try_not_call.bone:13:12: BONE-PARSE-027: 'try' must be written directly before a call or a record update
 try_not_call.bone:17:12: BONE-PARSE-027: 'try' must be written directly before a call or a record update
 try_not_call.bone:21:12: BONE-PARSE-027: 'try' must be written directly before a call or a record update
-@ tests/programs/failure_rejected_syntax/clause_order.bone errors
-9:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+@clause-order tests/programs/failure_rejected_syntax/clause_order.bone errors
+9:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 16:1: BONE-PARSE-008: duplicate function clause
 @ tests/programs/failure_rejected_syntax/fail_in_predicate.bone errors
 7:65: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
@@ -4195,16 +4235,16 @@ value_of_a_type_name.bone:5:1: BONE-ENTRY-002: a package may declare at most one
 7:12: BONE-TYPE-033: a type name is not a value: write a value of the type, such as one of its variants or a record with its fields
 @ tests/programs/state_threading ok
 @ tests/programs/state_threading/main.bone ok
-@capability-fields tests/programs/syntax_contracts errors
+@clause-order tests/programs/syntax_contracts errors
 refinement_fails_at_end.bone:5:1: BONE-PARSE-011: expected the error a failed refinement fails with; found end of file
 rejected.bone:6:5: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
 rejected.bone:17:1: BONE-PARSE-001: expected a function body; found function
-rejected.bone:21:49: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-rejected.bone:26:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-rejected.bone:30:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-rejected.bone:35:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+rejected.bone:21:49: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+rejected.bone:26:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+rejected.bone:30:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+rejected.bone:35:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 rejected.bone:38:30: BONE-PARSE-001: expected ':' after the field name; found identifier
-rejected.bone:40:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+rejected.bone:40:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 rejected.bone:43:30: BONE-PARSE-001: expected ':' after the field name; found identifier
 rejected.bone:49:17: BONE-PARSE-008: duplicate function clause
 rejected.bone:52:56: BONE-PARSE-017: expected a newline or ',' between contract conditions; found when
@@ -4216,15 +4256,15 @@ rejected.bone:67:1: BONE-PARSE-011: expected the error a failed refinement fails
 7:15: BONE-TYPE-002: invalid operand types for binary operator
 @ tests/programs/syntax_contracts/refinement_fails_at_end.bone errors
 5:1: BONE-PARSE-011: expected the error a failed refinement fails with; found end of file
-@capability-fields tests/programs/syntax_contracts/rejected.bone errors
+@clause-order tests/programs/syntax_contracts/rejected.bone errors
 6:5: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
 17:1: BONE-PARSE-001: expected a function body; found function
-21:49: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-26:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-30:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-35:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+21:49: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+26:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+30:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+35:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 38:30: BONE-PARSE-001: expected ':' after the field name; found identifier
-40:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+40:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 43:30: BONE-PARSE-001: expected ':' after the field name; found identifier
 49:17: BONE-PARSE-008: duplicate function clause
 52:56: BONE-PARSE-017: expected a newline or ',' between contract conditions; found when
@@ -4232,10 +4272,10 @@ rejected.bone:67:1: BONE-PARSE-011: expected the error a failed refinement fails
 59:41: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
 63:1: BONE-PARSE-011: expected the error a failed refinement fails with; found function
 67:1: BONE-PARSE-011: expected the error a failed refinement fails with; found type
-@capability-fields tests/programs/syntax_declarations errors
+@clause-order tests/programs/syntax_declarations errors
 missing_module.bone:2:1: BONE-PARSE-004: a Bone source file must begin with a module declaration; found record
 rejected.bone:4:5: BONE-PARSE-001: an import path must include a module and symbol; found identifier
-rejected.bone:11:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+rejected.bone:11:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 rejected.bone:15:1: BONE-PARSE-001: expected ',' between entries; found function
 rejected.bone:18:534: BONE-PARSE-010: type nesting exceeds the compiler limit of 256
 rejected.bone:22:1: BONE-PARSE-001: expected a type name; found function
@@ -4268,9 +4308,9 @@ rejected.bone:87:51: BONE-PARSE-021: borrow and inout are allowed only as callab
 @ tests/programs/syntax_declarations/imports.bone ok
 @ tests/programs/syntax_declarations/missing_module.bone errors
 2:1: BONE-PARSE-004: a Bone source file must begin with a module declaration; found record
-@capability-fields tests/programs/syntax_declarations/rejected.bone errors
+@clause-order tests/programs/syntax_declarations/rejected.bone errors
 4:5: BONE-PARSE-001: an import path must include a module and symbol; found identifier
-11:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+11:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 15:1: BONE-PARSE-001: expected ',' between entries; found function
 18:534: BONE-PARSE-010: type nesting exceeds the compiler limit of 256
 22:1: BONE-PARSE-001: expected a type name; found function

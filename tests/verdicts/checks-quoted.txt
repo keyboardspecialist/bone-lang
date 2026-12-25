@@ -327,8 +327,8 @@ main.bone:15:12: BONE-FAIL-010: the errors of this call are still being inferred
 @ tests/programs/failure_rejected_recursive_recover/main.bone errors
 9:21: BONE-TYPE-004: return type mismatch: expected Bool, found Text
 15:12: BONE-FAIL-010: the errors of this call are still being inferred, because the function it calls is in a recursive group without effects clauses; declare that function's effects to recover from it
-@ tests/programs/failure_rejected_syntax errors
-clause_order.bone:9:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+@clause-order tests/programs/failure_rejected_syntax errors
+clause_order.bone:9:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 clause_order.bone:16:1: BONE-PARSE-008: duplicate function clause
 fail_in_predicate.bone:7:67: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
 fail_in_predicate.bone:10:41: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
@@ -1055,16 +1055,16 @@ truncated.bone:2:9: BONE-PARSE-001: expected a function name; found end of file
 main.bone:23:27: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/stage1_less_than_parses/main.bone errors
 23:27: BONE-TYPE-005: function argument type does not match parameter type
-@capability-fields tests/programs/syntax_contracts errors
+@clause-order tests/programs/syntax_contracts errors
 refinement_fails_at_end.bone:5:1: BONE-PARSE-011: expected the error a failed refinement fails with; found end of file
 rejected.bone:6:5: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
 rejected.bone:17:1: BONE-PARSE-001: expected a function body; found function
-rejected.bone:21:49: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-rejected.bone:26:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-rejected.bone:30:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-rejected.bone:35:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+rejected.bone:21:49: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+rejected.bone:26:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+rejected.bone:30:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+rejected.bone:35:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 rejected.bone:38:30: BONE-PARSE-001: expected ':' after the field name; found identifier
-rejected.bone:40:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+rejected.bone:40:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 rejected.bone:43:30: BONE-PARSE-001: expected ':' after the field name; found identifier
 rejected.bone:49:17: BONE-PARSE-008: duplicate function clause
 rejected.bone:52:56: BONE-PARSE-017: expected a newline or ',' between contract conditions; found when
@@ -1077,15 +1077,15 @@ rejected.bone:67:1: BONE-PARSE-011: expected the error a failed refinement fails
 19:5: BONE-FAIL-004: the function does not declare this error: add fails<Text> to its effects
 @ tests/programs/syntax_contracts/refinement_fails_at_end.bone errors
 5:1: BONE-PARSE-011: expected the error a failed refinement fails with; found end of file
-@capability-fields tests/programs/syntax_contracts/rejected.bone errors
+@clause-order tests/programs/syntax_contracts/rejected.bone errors
 6:5: BONE-PARSE-017: 'old' is only available in ensures clauses; found identifier
 17:1: BONE-PARSE-001: expected a function body; found function
-21:49: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-26:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-30:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-35:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+21:49: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+26:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+30:54: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+35:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 38:30: BONE-PARSE-001: expected ':' after the field name; found identifier
-40:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+40:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 43:30: BONE-PARSE-001: expected ':' after the field name; found identifier
 49:17: BONE-PARSE-008: duplicate function clause
 52:56: BONE-PARSE-017: expected a newline or ',' between contract conditions; found when
@@ -1093,10 +1093,10 @@ rejected.bone:67:1: BONE-PARSE-011: expected the error a failed refinement fails
 59:41: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
 63:1: BONE-PARSE-011: expected the error a failed refinement fails with; found function
 67:1: BONE-PARSE-011: expected the error a failed refinement fails with; found type
-@capability-fields tests/programs/syntax_declarations errors
+@clause-order tests/programs/syntax_declarations errors
 missing_module.bone:2:1: BONE-PARSE-004: a Bone source file must begin with a module declaration; found record
 rejected.bone:4:5: BONE-PARSE-001: an import path must include a module and symbol; found identifier
-rejected.bone:11:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+rejected.bone:11:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 rejected.bone:15:1: BONE-PARSE-001: expected ',' between entries; found function
 rejected.bone:18:534: BONE-PARSE-010: type nesting exceeds the compiler limit of 256
 rejected.bone:22:1: BONE-PARSE-001: expected a type name; found function
@@ -1126,9 +1126,9 @@ rejected.bone:87:51: BONE-PARSE-021: borrow and inout are allowed only as callab
 20:12: BONE-RESOLVE-001: duplicate declaration in module
 56:42: BONE-RESOLVE-002: unresolved name
 64:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
-@capability-fields tests/programs/syntax_declarations/rejected.bone errors
+@clause-order tests/programs/syntax_declarations/rejected.bone errors
 4:5: BONE-PARSE-001: an import path must include a module and symbol; found identifier
-11:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+11:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 15:1: BONE-PARSE-001: expected ',' between entries; found function
 18:534: BONE-PARSE-010: type nesting exceeds the compiler limit of 256
 22:1: BONE-PARSE-001: expected a type name; found function
