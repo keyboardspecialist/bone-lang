@@ -105,7 +105,9 @@ public record Diagnostic { code: Text, start: Int64, end: Int64, message: Text }
 
 /// Whether diagnostic first comes before second in one file: by the offset
 /// it is reported at, then by code, then by message.
-public function comes_before(first: Diagnostic, second: Diagnostic) -> Bool effects { pure } {
+public function comes_before(first: Diagnostic, second: Diagnostic) -> Bool effects { pure }
+ensures nothing
+{
     if first.start != second.start { return first.start < second.start }
     if first.code != second.code { return first.code < second.code }
     return first.message < second.message
@@ -113,7 +115,13 @@ public function comes_before(first: Diagnostic, second: Diagnostic) -> Bool effe
 
 /// The diagnostics of one file in source order (comes_before), of those
 /// with the same code, offset and message only the first.
-public function in_source_order(diagnostics: List<Diagnostic>) -> List<Diagnostic> effects { pure } {
+public function in_source_order(diagnostics: List<Diagnostic>) -> List<Diagnostic> effects { pure }
+ensures {
+    length(result) <= length(diagnostics)
+    all i in 1 .. length(result) { comes_before(result[i - 1], result[i]) }
+    all d in diagnostics { any kept in result { !comes_before(kept, d) && !comes_before(d, kept) } }
+}
+{
     var kept: List<Diagnostic> = []
     for diagnostic in sort_by(diagnostics, comes_before) {
         if length(kept) == 0 || comes_before(kept[length(kept) - 1], diagnostic) { kept += [diagnostic] }
@@ -144,7 +152,9 @@ function byte_at(source: Bytes, offset: Int64) -> Int64 effects { pure } {
 }
 
 /// The kind of a word: its keyword, or identifier.
-public function word_kind(word: Text) -> Kind effects { pure } {
+public function word_kind(word: Text) -> Kind effects { pure }
+ensures { result == Kind.identifier || (is_keyword(result) && kind_name(result) == word) }
+{
     return match word {
         "module" => Kind.module_
         "use" => Kind.use_
@@ -197,7 +207,9 @@ public function word_kind(word: Text) -> Kind effects { pure } {
 }
 
 /// Whether a kind is a keyword.
-public function is_keyword(kind: Kind) -> Bool effects { pure } {
+public function is_keyword(kind: Kind) -> Bool effects { pure }
+ensures nothing
+{
     return kind is module_ | use_ | public_ | private_ | record_ | enum_ | type_ | distinct_
         | refined_ | where_ | capability_ | trait_ | implementation_ | for_ | function_ | borrow_
         | inout_ | test_ | effects_ | requires_ | ensures_ | pure_ | require_ | panic_
@@ -207,17 +219,23 @@ public function is_keyword(kind: Kind) -> Bool effects { pure } {
 }
 
 /// Whether a kind is a word: an identifier, a literal or a keyword.
-public function is_word(kind: Kind) -> Bool effects { pure } {
+public function is_word(kind: Kind) -> Bool effects { pure }
+ensures nothing
+{
     return kind is identifier | integer | text | character || is_keyword(kind)
 }
 
 /// Whether a kind is layout or a comment, which the parser skips.
-public function is_trivia(kind: Kind) -> Bool effects { pure } {
+public function is_trivia(kind: Kind) -> Bool effects { pure }
+ensures nothing
+{
     return kind is whitespace | newline | line_comment | block_comment
 }
 
 /// How diagnostics name a kind.
-public function kind_name(kind: Kind) -> Text effects { pure } {
+public function kind_name(kind: Kind) -> Text effects { pure }
+ensures nothing
+{
     return match kind {
         eof => "end of file"
         invalid => "invalid token"
@@ -507,7 +525,7 @@ requires { offset >= 0 && offset < length(source) }
 /// The token that starts at offset.
 public function token_at(source: Bytes, offset: Int64) -> Token effects { pure }
 requires { offset >= 0 && offset < length(source) }
-ensures { result.start == offset && result.end > offset && result.end <= length(source) }
+ensures { result.start == offset && result.end > offset && result.end <= length(source) && result.kind != Kind.eof }
 {
     let byte = source[offset]
     let next = byte_at(source, offset + 1)
@@ -567,6 +585,7 @@ ensures { result.start == offset && result.end > offset && result.end <= length(
 /// Two lowercase hexadecimal digits for a byte.
 public function hex_byte(byte: Int64) -> Text effects { pure }
 requires { byte >= 0 && byte <= 0xFF }
+ensures { byte_length(result) == 2 && to_int_base(result, 16) == Option.some(byte) }
 {
     let digits = to_text_base(byte, 16)
     return if byte < 0x10 { "0" + digits } else { digits }
@@ -710,6 +729,11 @@ ensures { result.0 > at }
 /// 0 when the bytes there are not one.
 public function utf8_length(source: Bytes, at: Int64, end: Int64) -> Int64 effects { pure }
 requires { at >= 0 && at < end && end <= length(source) }
+ensures {
+    result >= 0 && result <= 4 && result <= end - at
+    result == 0 || to_text(slice(source, at, at + result)) != Option.none
+    result != 1 || source[at] < 0x80
+}
 {
     let first = source[at]
     if first < 0x80 { return 1 }
@@ -736,7 +760,14 @@ requires { at >= 0 && at < end && end <= length(source) }
 /// The offset of the first byte from start up to end that is not part of a
 /// well-formed UTF-8 sequence.
 public function ill_formed_byte(source: Bytes, start: Int64, end: Int64) -> Option<Int64> effects { pure }
-requires { start >= 0 && end <= length(source) }
+requires { start >= 0 && start <= end && end <= length(source) }
+ensures {
+    match result {
+        some(at) => at >= start && at < end && to_text(slice(source, start, at)) != Option.none
+            && utf8_length(source, at, end) == 0
+        none => to_text(slice(source, start, end)) != Option.none
+    }
+}
 {
     var at = start
     while at < end decreases { end - at } {
@@ -806,7 +837,15 @@ requires { start >= 0 && start < end && end <= length(source) }
 
 /// Every token of source, layout and comments included, and the errors.
 public function lex(source: Bytes) -> Lexed effects { pure }
-ensures { all token in result.tokens { token.end > token.start } }
+ensures {
+    all i in 0 .. length(result.tokens) {
+        result.tokens[i].end > result.tokens[i].start
+        && result.tokens[i].start == (if i == 0 { 0 } else { result.tokens[i - 1].end })
+    }
+    length(result.tokens) == 0 || result.tokens[length(result.tokens) - 1].end == length(source)
+    length(source) == 0 || length(result.tokens) > 0
+    all error in result.errors { error.start >= 0 && error.start <= error.end && error.end <= length(source) }
+}
 {
     var found: List<Token> = []
     var errors: List<Diagnostic> = []

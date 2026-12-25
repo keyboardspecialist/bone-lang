@@ -1,7 +1,7 @@
 module parser
 
 use lexer.{Diagnostic, Kind, Lexed, Token, is_trivia, kind_name, lex, utf8_length}
-use syntax.{File, Span}
+use syntax.{File, Span, laid_out}
 
 /// Which contract clause is being parsed, which decides where `result` and
 /// `old` may be written and how a `fails` line reads.
@@ -105,6 +105,7 @@ function new_parser(text: Text, source: Bytes, tokens: List<Token>) -> Parser ef
 /// those of the parser, which reads an invalid byte as a token of its own.
 public function parse(source: Bytes) -> File
 effects { fails<List<Diagnostic>> }
+ensures { laid_out(result, length(source)) }
 {
     let Lexed { tokens, errors } = lex(source)
     let text = match to_text(source) {

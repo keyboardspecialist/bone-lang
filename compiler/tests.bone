@@ -1,6 +1,7 @@
 module tests
 
 use contract_view.percent
+use digest.{fingerprint, hexadecimal, hexadecimal64, identity_start, identity_target, identity_text, sha256}
 use format.format_source
 use lexer.{Diagnostic, Kind, Token, lex}
 use main.{describe, line_and_column}
@@ -82,6 +83,17 @@ test "the tree of a function" {
 test "a source formatted as bone fmt formats it" {
     let source = "module m\nuse a.b.{z, Y, x}\nfunction f(xs: List<Int64>,\n)->Bool effects{pure}{\nlet n=[1,\n2]\n\n\n\nreturn xs[0]<-n[1]&&!(xs == [])\n}\n"
     formatted(source) == "module m\nuse a.b.{Y, x, z}\nfunction f(xs: List<Int64>,\n) -> Bool effects { pure } {\n    let n = [1,\n        2]\n\n    return xs[0] < -n[1] && !(xs == [])\n}\n"
+}
+
+test "the formatter sorts an import group and lays out a declaration" {
+    formatted("module m\n") == "module m\n" && formatted("module m\nuse a.{c, b}\n\nfunction f()->Int64 effects{pure}{1}\n")
+        == "module m\nuse a.{b, c}\n\nfunction f() -> Int64 effects { pure } { 1 }\n"
+}
+
+test "a SHA-256 digest and a fingerprint" {
+    hexadecimal(sha256(to_bytes("abc"))) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        && fingerprint("") == "e3b0c44298fc1c14" && hexadecimal64(-1) == "ffffffffffffffff"
+        && identity_target(identity_text(identity_start(), "a")) != identity_target(identity_text(identity_start(), "b"))
 }
 
 test "a list is not a pattern, and nothing more is reported in its declaration" {

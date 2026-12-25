@@ -1,7 +1,9 @@
 module digest
 
 /// The SHA-256 digest of bytes (FIPS 180-4), as its 32 bytes.
-public function sha256(bytes: Bytes) -> Bytes effects { pure } {
+public function sha256(bytes: Bytes) -> Bytes effects { pure }
+ensures { length(result) == 32 }
+{
     let constants = [
         0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
         0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -83,7 +85,12 @@ requires { count > 0 && count < 32 }
 }
 
 /// bytes in lowercase hexadecimal, two digits a byte.
-public function hexadecimal(bytes: Bytes) -> Text effects { pure } {
+public function hexadecimal(bytes: Bytes) -> Text effects { pure }
+ensures {
+    byte_length(result) == 2 * length(bytes)
+    all i in 0 .. length(bytes) { to_int_base(slice(result, 2 * i, 2 * i + 2), 16) == Option.some(bytes[i]) }
+}
+{
     let digits = "0123456789abcdef"
     var out = ""
     for byte in bytes {
@@ -94,13 +101,24 @@ public function hexadecimal(bytes: Bytes) -> Text effects { pure } {
 
 /// A declaration's fingerprint: the first 16 hexadecimal digits of the
 /// SHA-256 of its text.
-public function fingerprint(text: Text) -> Text effects { pure } {
+public function fingerprint(text: Text) -> Text effects { pure }
+ensures {
+    byte_length(result) == 16
+    to_int_base(slice(result, 0, 8), 16) != Option.none && to_int_base(slice(result, 8, 16), 16) != Option.none
+}
+{
     return hexadecimal(slice(sha256(to_bytes(text)), 0, 8))
 }
 
 /// The 64 bits of value, read as an unsigned number, in 16 lowercase
 /// hexadecimal digits.
-public function hexadecimal64(value: Int64) -> Text effects { pure } {
+public function hexadecimal64(value: Int64) -> Text effects { pure }
+ensures {
+    byte_length(result) == 16
+    to_int_base(slice(result, 0, 8), 16) == Option.some(shift_right_logical(value, 32))
+    to_int_base(slice(result, 8, 16), 16) == Option.some(bit_and(value, 0xffffffff))
+}
+{
     let digits = "0123456789abcdef"
     var out = ""
     for index in 0 .. 16 {
@@ -111,7 +129,12 @@ public function hexadecimal64(value: Int64) -> Text effects { pure } {
 }
 
 /// The low 64 bits of a * b, both read as 64-bit patterns.
-public function wrapping_product(a: Int64, b: Int64) -> Int64 effects { pure } {
+public function wrapping_product(a: Int64, b: Int64) -> Int64 effects { pure }
+ensures {
+    bit_and(result, 0x7fffffff) == bit_and(bit_and(a, 0x7fffffff) * bit_and(b, 0x7fffffff), 0x7fffffff)
+    a <= -0x80000000 || a >= 0x80000000 || b <= -0x80000000 || b >= 0x80000000 || result == a * b
+}
+{
     let a0 = bit_and(a, 0xffff)
     let a1 = bit_and(shift_right_logical(a, 16), 0xffff)
     let a2 = bit_and(shift_right_logical(a, 32), 0xffff)
@@ -132,12 +155,20 @@ public function wrapping_product(a: Int64, b: Int64) -> Int64 effects { pure } {
 public record Identity { high: Int64, low: Int64 }
 
 /// The identity before anything is hashed into it.
-public function identity_start() -> Identity effects { pure } {
+public function identity_start() -> Identity effects { pure }
+ensures nothing
+{
     return Identity { high = -3750763034362895579, low = 7809847782465536322 }
 }
 
 /// identity with one more byte hashed into it.
-public function identity_byte(identity: Identity, byte: Int64) -> Identity effects { pure } {
+public function identity_byte(identity: Identity, byte: Int64) -> Identity effects { pure }
+ensures {
+    bit_and(result.high, 0x7fffffff) == bit_and(bit_and(bit_xor(identity.high, byte), 0x7fffffff) * 0x1b3, 0x7fffffff)
+    bit_and(result.low, 0x7fffffff)
+        == bit_and(bit_and(bit_xor(identity.low, byte), 0x7fffffff) * bit_and(-4417276706812531889, 0x7fffffff), 0x7fffffff)
+}
+{
     return Identity {
         high = wrapping_product(bit_xor(identity.high, byte), 1099511628211),
         low = wrapping_product(bit_xor(identity.low, byte), -4417276706812531889),
@@ -145,13 +176,20 @@ public function identity_byte(identity: Identity, byte: Int64) -> Identity effec
 }
 
 /// identity with the bytes of text and then 0xff hashed into it.
-public function identity_text(identity: Identity, text: Text) -> Identity effects { pure } {
+public function identity_text(identity: Identity, text: Text) -> Identity effects { pure }
+ensures nothing
+{
     var hashed = identity
     for byte in to_bytes(text) { hashed = identity_byte(hashed, byte) }
     return identity_byte(hashed, 0xff)
 }
 
 /// An identity as targets write it: `sem:1:` and 32 hexadecimal digits.
-public function identity_target(identity: Identity) -> Text effects { pure } {
+public function identity_target(identity: Identity) -> Text effects { pure }
+ensures {
+    byte_length(result) == 38 && starts_with(result, "sem:1:")
+    to_int_base(slice(result, 30, 38), 16) == Option.some(bit_and(identity.low, 0xffffffff))
+}
+{
     return "sem:1:" + hexadecimal64(identity.high) + hexadecimal64(identity.low)
 }
