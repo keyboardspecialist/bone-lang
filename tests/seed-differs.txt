@@ -1,10 +1,2 @@
 # Where the seed and the current compiler differ on purpose, as
 # seed_differs.py describes. scripts/update-seed.sh empties this list.
-programs callbacks_capabilities_rejected: a bound operation given for a function type whose row is not an effect-row parameter is BONE-EFFECT-007 because it carries authority, whatever its row (@callbacks)
-programs lambda_in_member_bodies_rejected: a lambda may capture a capability; capturing a wrapper's source other than in a lambda written for a borrow parameter is BONE-OWNERSHIP-006 (@lambdas, @capabilities)
-programs session_lambdas: a lambda may capture a capability (@lambdas)
-programs value_semantics_moves: calling a bound operation held in a local borrows it, so it can be called twice (@value-semantics)
-programs lambda_capabilities: lambdas capture capabilities, bound operations and permissions, and a wrapper's operation returns one under derives_from Self (@lambdas, @wrappers)
-programs lambda_capability_listings: a lambda captures a borrowed capability for a borrow parameter, and a function returns function values under derives_from (@callbacks, @wrappers)
-programs lambda_capabilities_rejected: the rules of stage 6 of internal authority: capture, closed rows, returned function values (@lambdas, @callbacks, @wrappers)
-programs memory_lambda_capabilities_churn: lambdas capture capabilities, and freeing one releases them (@lambdas)
