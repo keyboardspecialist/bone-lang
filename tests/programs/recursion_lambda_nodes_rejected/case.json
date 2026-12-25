@@ -44,7 +44,8 @@
       "name": "wrapper_value",
       "program": "wrapper_value.bone",
       "status": 1,
-      "stdout": ""
+      "stdout": "",
+      "stderr": "recursion_lambda_nodes_rejected/wrapper_value.bone:15:5: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
     }
   ]
 }

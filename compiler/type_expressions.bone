@@ -1383,16 +1383,32 @@ function lambda_type(c: inout Checker, span: Span, body: Block) -> Ty effects { 
         some(list) => list
         none => []
     }
+    // A capture uses the value as `let copy = name` would: it has the type
+    // and the sources of the name it copies, and the lambda carries the
+    // authority of what it captures (@lambdas).
+    var carrying = false
+    var sources: Option<List<(Int64, Int64)>> = Option.some([])
     for (inner, outer) in captured {
         let ty = if outer >= 0 { c.locals[outer] } else { Ty.unknown }
         c.locals[inner] = ty
-        let traced = outer >= 0 && (local_origin(c, outer, true) is some(_) || local_origin(c, outer, false) is some(_))
-        if holds_authority(c, ty) || traced {
-            report_named(inout c, c.resolution.locals[inner].span, "BONE-TYPE-042",
-                "a lambda cannot capture a capability or a value that holds one, but this name has type ", ty, "")
-            c.locals[inner] = Ty.error
-            valid = false
+        if outer < 0 { continue }
+        let of_capability = local_origin(c, outer, true)
+        let of_operation = local_origin(c, outer, false)
+        c.local_capability_origins[inner] = of_capability
+        c.local_operation_origins[inner] = of_operation
+        if holds_authority(c, ty) || carries_by_kind(c, ty) || of_capability is some(_) || of_operation is some(_) {
+            carrying = true
+            sources = if of_capability is none && of_operation is none {
+                Option.none
+            } else {
+                union_origin(sources, union_origin(
+                    if of_capability is some(_) { of_capability } else { Option.some([]) },
+                    if of_operation is some(_) { of_operation } else { Option.some([]) }))
+            }
         }
+    }
+    if carrying { c.authority_lambdas[lambda] = sources } else if carrying_lambda(c, lambda) {
+        c.authority_lambdas = remove(c.authority_lambdas, lambda)
     }
     let declared = function_of(c, lambda)
     for parameter in declared.parameters {

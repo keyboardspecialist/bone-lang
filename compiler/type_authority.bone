@@ -31,6 +31,38 @@ function local_origin(c: Checker, local: Int64, of_capability: Bool) -> Option<L
     }
 }
 
+/// Whether a lambda carries authority: it captures a capability, a bound
+/// operation or a value that holds one (@lambdas).
+function carrying_lambda(c: Checker, declaration: Int64) -> Bool effects { pure } {
+    return get(c.authority_lambdas, declaration) is some(_)
+}
+
+/// Whether a value of the type carries authority by its kind: a bound
+/// operation, a lambda that carries authority, or a tuple that holds one.
+function carries_by_kind(c: Checker, ty: Ty) -> Bool effects { pure } {
+    return match ty {
+        operation(_, _) => true
+        function_value(declaration) => carrying_lambda(c, declaration)
+        tuple(elements) => any element in elements { carries_by_kind(c, element) }
+        _ => false
+    }
+}
+
+/// Whether the function value at key carries authority (@value-semantics):
+/// by its kind, or, for one of a function type, because it has sources,
+/// as a call of a function that says what its result derives from does.
+function carries_at(c: Checker, key: (Int64, Int64, Int64)) -> Bool effects { pure } {
+    let ty = type_at(c, key)
+    if carries_by_kind(c, ty) { return true }
+    return ty is signature(_, _, _, _, _) && get(c.operation_origins, key) is some(some(_))
+}
+
+/// Whether a value of the type may have the sources of a function value:
+/// a bound operation, a lambda, a value of a function type or a tuple.
+function function_like(ty: Ty) -> Bool effects { pure } {
+    return ty is operation(_, _) | function_value(_) | signature(_, _, _, _, _) | tuple(_)
+}
+
 /// The roots of both origins; none when either is unknown.
 function union_origin(left: Option<List<(Int64, Int64)>>, right: Option<List<(Int64, Int64)>>)
     -> Option<List<(Int64, Int64)>>
@@ -116,12 +148,51 @@ function derives_from_nothing(c: Checker, declaration: Int64) -> Bool effects { 
 /// its authority clause names, or none at all for a function or an
 /// operation that returns a capability without one.
 function expected_authority(c: Checker) -> Option<List<(Int64, Int64)>> effects { pure } {
+    let returns_function = c.expected_return is signature(_, _, _, _, _)
     if c.member >= 0 {
         if derives_from_self(members_of(c, c.current)[c.member]) { return singleton(source_root(c, c.current)) }
-        return if is_capability(c, c.expected_return) { Option.some([]) } else { Option.none }
+        return if is_capability(c, c.expected_return) || returns_function { Option.some([]) } else { Option.none }
     }
+    if c.entries[c.current].declared.lambda { return Option.none }
     if derives_from_nothing(c, c.current) { return Option.some([]) }
+    if returns_function && authority_parameter(c, c.current) is none && kind_of(c, c.current) == DeclarationKind.function_ {
+        return Option.some([])
+    }
     return singleton(authority_parameter(c, c.current))
+}
+
+/// Whether the value at key, the result of the code being checked, does not
+/// have the sources roots: a capability's, or for a result of a function
+/// type the sources of the function value, which with no roots must carry
+/// no authority (@wrappers).
+function result_misderived(c: Checker, key: (Int64, Int64, Int64), roots: List<(Int64, Int64)>) -> Bool effects { pure } {
+    if !(c.expected_return is signature(_, _, _, _, _)) { return origin_at(c, key, true) != Option.some(roots) }
+    if length(roots) == 0 { return carries_at(c, key) }
+    return !carries_at(c, key) || origin_at(c, key, false) != Option.some(roots)
+}
+
+/// The message for a returned function value whose sources are not roots.
+function function_result_message(c: Checker, key: (Int64, Int64, Int64), roots: List<(Int64, Int64)>) -> Text
+effects { pure }
+{
+    var named: List<Text> = []
+    if carries_at(c, key) && origin_at(c, key, false) is some(sources) {
+        for root in sources {
+            if !(any wanted in roots { wanted == root }) { named += [parameter_named(c, root)] }
+        }
+    }
+    if length(named) != 0 {
+        let clause = if length(roots) == 0 { "no authority clause names" } else { "the authority clause does not name" }
+        return "the returned function value carries authority from " + join(named, " and ") + ", which " + clause
+    }
+    if length(roots) == 0 {
+        return if c.member >= 0 {
+            "an operation not declared derives_from Self must return a function value that carries no authority"
+        } else {
+            "a function with no authority clause must return a function value that carries no authority"
+        }
+    }
+    return "the returned function value does not derive from the parameter its authority clause names, or its sources are not known"
 }
 
 /// Records the origins of a checked expression.
@@ -135,7 +206,7 @@ function record_origins(c: inout Checker, key: (Int64, Int64, Int64), expression
 /// Records the origins of a checked block.
 function record_block_origins(c: inout Checker, key: (Int64, Int64, Int64), block: Block, ty: Ty) -> () effects { pure } {
     for of_capability in [true, false] {
-        let origin = if ty is tuple(_) || (if of_capability { is_capability(c, ty) } else { ty is operation(_, _) }) {
+        let origin = if ty is tuple(_) || (if of_capability { is_capability(c, ty) } else { function_like(ty) }) {
             block_origin(c, block, of_capability)
         } else {
             Option.none
@@ -153,7 +224,7 @@ function expression_origin(c: Checker, key: (Int64, Int64, Int64), expression: E
 effects { pure }
 {
     let tuple = ty is tuple(_)
-    if !tuple && !(if of_capability { is_capability(c, ty) } else { ty is operation(_, _) }) { return Option.none }
+    if !tuple && !(if of_capability { is_capability(c, ty) } else { function_like(ty) }) { return Option.none }
     return match expression {
         old(_, operand) => origin_at(c, key_of(c, operand), of_capability)
         result(_) => if of_capability && c.in_contract { expected_authority(c) } else { Option.none }
@@ -176,13 +247,24 @@ effects { pure }
             let base_key = key_of(c, base)
             if type_at(c, base_key) is tuple(_) {
                 origin_at(c, base_key, of_capability)
-            } else if !of_capability {
+            } else if !of_capability && ty is operation(_, _) {
                 origin_at(c, base_key, true)
             } else {
                 Option.none
             }
         }
-        call(_, callee, arguments, _) => if of_capability { call_origin(c, callee, arguments, tuple) } else { Option.none }
+        call(_, callee, arguments, _) => {
+            if of_capability || ty is signature(_, _, _, _, _) { call_origin(c, callee, arguments, tuple, of_capability) } else { Option.none }
+        }
+        // A lambda has the sources of what it captures.
+        lambda(span, _, _, _, _) => {
+            if of_capability { return Option.none }
+            let some(lambda) = get(c.lambda_at, (c.source, span.start)) else { return Option.none }
+            match get(c.authority_lambdas, lambda) {
+                some(origin) => origin
+                none => Option.none
+            }
+        }
         record_literal(_, type_name, fields) => {
             if !of_capability { return Option.none }
             let declaration(capability_id) = callee_target(c, type_name) else { return Option.none }
@@ -239,13 +321,19 @@ effects { pure }
 /// authority parameter, from nothing when the callee returns a capability
 /// without an authority clause, or for an operation from its receiver when
 /// it is declared `derives_from Self` and from nothing when not.
-function call_origin(c: Checker, callee: Expr, arguments: List<Argument>, tuple: Bool) -> Option<List<(Int64, Int64)>>
+function call_origin(c: Checker, callee: Expr, arguments: List<Argument>, tuple: Bool, of_capability: Bool)
+    -> Option<List<(Int64, Int64)>>
 effects { pure }
 {
     let callee_key = key_of(c, callee)
     match type_at(c, callee_key) {
         function_value(declaration) => {
-            if !tuple && derives_from_nothing(c, declaration) { return Option.some([]) }
+            if !tuple && of_capability && derives_from_nothing(c, declaration) { return Option.some([]) }
+            // A call of a function whose result is a function type and that
+            // has no authority clause returns a value that carries none.
+            if c.definitions[declaration] is signature(_, _, _, _, _) && authority_parameter(c, declaration) is none {
+                return Option.none
+            }
             if authority_parameter(c, declaration) is some((_, start)) {
                 let parameters = function_of(c, declaration).parameters
                 var index = 0
@@ -258,7 +346,7 @@ effects { pure }
         }
         operation(capability_id, index) => {
             if derives_from_self(members_of(c, capability_id)[index]) { return origin_at(c, callee_key, false) }
-            if !tuple { return Option.some([]) }
+            if !tuple && of_capability { return Option.some([]) }
         }
         _ => ()
     }
@@ -330,7 +418,7 @@ function block_origin(c: Checker, block: Block, of_capability: Bool) -> Option<L
 /// Whether a value of the type may carry authority that an assignment
 /// replaces.
 function assignment_has_authority(c: Checker, ty: Ty) -> Bool effects { pure } {
-    if ty is self_type(_) | operation(_, _) { return true }
+    if ty is self_type(_) || carries_by_kind(c, ty) { return true }
     if ty is function_value(_) | signature(_, _, _, _, _) { return false }
     return has_capability(c, ty, false, true)
 }
@@ -362,8 +450,15 @@ function body_authority(c: inout Checker, body: Block, body_type: Ty, at: Span, 
     let some(roots) = expected_authority(c) else { return }
     if body_type is never | error { return }
     if length(roots) == 0 && !assignable(inout c, c.expected_return, body_type, Option.none) { return }
-    if origin_at(c, (c.source, body.span.start, body.span.end), true) != Option.some(roots) {
-        report(inout c, at, "BONE-AUTHORITY-001", if length(roots) == 0 { nothing_message(c) } else { message })
+    let key = (c.source, body.span.start, body.span.end)
+    if result_misderived(c, key, roots) {
+        report(inout c, at, "BONE-AUTHORITY-001", if c.expected_return is signature(_, _, _, _, _) {
+            function_result_message(c, key, roots)
+        } else if length(roots) == 0 {
+            nothing_message(c)
+        } else {
+            message
+        })
     }
 }
 

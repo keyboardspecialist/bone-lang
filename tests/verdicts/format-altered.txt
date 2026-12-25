@@ -240,7 +240,7 @@
 9:5: error[BONE-PARSE-001]: expected a function body; found let
 @ tests__programs__bound_operation_values__main.cut.bone error
 44:101: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ tests__programs__bound_operation_values__main.dropped.bone ok 9492372c3c496c1e
+@corpus tests__programs__bound_operation_values__main.dropped.bone ok 60d3c1400f898766
 @ tests__programs__boundary_allowed__counting__tally.cut.bone error
 4:52: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__boundary_allowed__counting__tally.dropped.bone ok ea3bb0977551ded1
@@ -1727,7 +1727,7 @@
 20:32: error[BONE-PARSE-001]: expected '}' after methods; found end of file
 @ tests__programs__lambda_in_member_bodies_rejected__requirement_cycle.dropped.bone error
 17:1: error[BONE-PARSE-001]: expected 'function'; found record
-@ tests__programs__lambda_in_member_bodies_rejected__wrapper_capture.cut.bone ok c4dcd5502b8b2dcc
+@corpus tests__programs__lambda_in_member_bodies_rejected__wrapper_capture.cut.bone ok 00d1f70c47668e06
 @ tests__programs__lambda_in_member_bodies_rejected__wrapper_capture.dropped.bone error
 11:1: error[BONE-PARSE-001]: expected 'function'; found @
 @ tests__programs__lambda_in_operation_measure__main.cut.bone error
@@ -3202,11 +3202,11 @@
 16:29: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__recursion_lambda_nodes_rejected__bound_callback.dropped.bone error
 14:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
-@ tests__programs__recursion_lambda_nodes_rejected__bound_interface.cut.bone ok f0905280b8c6324c
-@ tests__programs__recursion_lambda_nodes_rejected__bound_interface.dropped.bone ok 8e9cb20ccf77ccc7
+@corpus tests__programs__recursion_lambda_nodes_rejected__bound_interface.cut.bone ok ce83181000dd8500
+@corpus tests__programs__recursion_lambda_nodes_rejected__bound_interface.dropped.bone ok 7087b6a04a89c301
 @ tests__programs__recursion_lambda_nodes_rejected__bound_value.cut.bone error
 16:57: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ tests__programs__recursion_lambda_nodes_rejected__bound_value.dropped.bone ok be0df339f37a552f
+@corpus tests__programs__recursion_lambda_nodes_rejected__bound_value.dropped.bone ok 866ec9d177ec7838
 @ tests__programs__recursion_lambda_nodes_rejected__escaped.cut.bone ok 3bca4c75fe5d1cd0
 @ tests__programs__recursion_lambda_nodes_rejected__escaped.dropped.bone error
 10:5: error[BONE-PARSE-003]: expected a declaration; found return
@@ -3218,9 +3218,9 @@
 12:23: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__recursion_lambda_nodes_rejected__self_call.dropped.bone error
 10:5: error[BONE-PARSE-003]: expected a declaration; found let
-@ tests__programs__recursion_lambda_nodes_rejected__wrapper_value.cut.bone error
-18:83: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@ tests__programs__recursion_lambda_nodes_rejected__wrapper_value.dropped.bone ok f5e21080dbabbb4f
+@corpus tests__programs__recursion_lambda_nodes_rejected__wrapper_value.cut.bone error
+18:91: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__recursion_lambda_nodes_rejected__wrapper_value.dropped.bone ok 605ab6b075060a3f
 @ tests__programs__recursion_let_parts__main.cut.bone ok 5e4e79c4f6b6dce5
 @ tests__programs__recursion_let_parts__main.dropped.bone error
 35:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
@@ -3407,7 +3407,7 @@
 8:5: error[BONE-PARSE-003]: expected a declaration; found return
 @ tests__programs__runtime_data_and_dispatch__main.cut.bone error
 126:93: error[BONE-PARSE-001]: expected '}' after capability members; found end of file
-@ tests__programs__runtime_data_and_dispatch__main.dropped.bone ok 053297941e5af1cb
+@corpus tests__programs__runtime_data_and_dispatch__main.dropped.bone ok 41133f3d8bb09f38
 @ tests__programs__runtime_inout_and_projections__main.cut.bone error
 102:25: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__runtime_inout_and_projections__main.dropped.bone ok 7812e393131934fd
@@ -3525,8 +3525,8 @@
 @ tests__programs__session_lambdas__result_in_contract.cut.bone error
 5:50: error[BONE-CONTRACT-003]: 'result' is not available inside a lambda, even one written in a contract
 @ tests__programs__session_lambdas__result_in_contract.dropped.bone ok b7c1bb5e3d70bbfb
-@ tests__programs__session_lambdas__type_errors.cut.bone ok f50e7a366b3af401
-@ tests__programs__session_lambdas__type_errors.dropped.bone ok f278ebeba43520ee
+@corpus tests__programs__session_lambdas__type_errors.cut.bone ok 038a547042b248a9
+@corpus tests__programs__session_lambdas__type_errors.dropped.bone ok f2ab883dad6c1941
 @ tests__programs__session_method_contracts__accepted.cut.bone error
 10:34: error[BONE-PARSE-001]: expected '}' after methods; found end of file
 @ tests__programs__session_method_contracts__accepted.dropped.bone error

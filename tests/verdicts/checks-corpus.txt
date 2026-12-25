@@ -563,8 +563,8 @@ src/ui.bone:55:30: BONE-BOUNDARY-001: test ui.forms::"a test holds too" holds ca
   & bone.package:1:1
 src/ui.bone:58:17: BONE-BOUNDARY-001: function ui.forms::in_a_pattern holds capability vault::Key, which bone.package:1 confines to app, vault
   & bone.package:1:1
-@ tests/programs/boundary_holding_rejected/src errors
-ui.bone:43:18: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a borrow or inout parameter
+@lambda-authority tests/programs/boundary_holding_rejected/src errors
+ui.bone:43:18: BONE-EFFECT-007: key.turn carries authority and is given for function(Int64) -> Int64 effects { pure }; declare the parameter with <effects E>
 @ tests/programs/boundary_holding_rejected/src/app.bone errors
 7:12: BONE-RESOLVE-002: unresolved name
 @ tests/programs/boundary_holding_rejected/src/main.bone ok
@@ -712,7 +712,7 @@ rows.bone:80:1: BONE-ENTRY-002: a package may declare at most one @entry functio
 20:11: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a borrow or inout parameter
 25:17: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a borrow or inout parameter
 30:11: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a borrow or inout parameter
-@corpus tests/programs/callbacks_capabilities_rejected/rows.bone errors
+@lambda-authority tests/programs/callbacks_capabilities_rejected/rows.bone errors
 13:35: BONE-EFFECT-008: an effect-row parameter cannot occur in the type of an inout parameter
 19:27: BONE-EFFECT-008: an effect parameter cannot occur in a result type
 37:27: BONE-EFFECT-007: log performs console.write<c> on its own parameter c, which E cannot name
@@ -721,7 +721,7 @@ rows.bone:80:1: BONE-ENTRY-002: a package may declare at most one @entry functio
 58:45: BONE-EFFECT-007: quiet is given for a type whose row is E other than as the argument of a call, where no call infers E
 64:9: BONE-EFFECT-007: loud is given for a type whose row is E other than as the argument of a call, where no call infers E
 70:45: BONE-EFFECT-007: a lambda is given for a type whose row is E other than as the argument of a call, where no call infers E
-77:12: BONE-EFFECT-007: function value has authority-dependent effects that a closed callback type cannot represent
+77:12: BONE-EFFECT-007: console.write carries authority and is given for function(Text) -> () effects { pure }; declare the parameter with <effects E>
 @ tests/programs/capability_console_control_flow ok
 @ tests/programs/capability_console_control_flow/main.bone ok
 @ tests/programs/capability_depth_limit ok
@@ -2406,8 +2406,8 @@ wrapper_capture.bone:12:1: BONE-ENTRY-002: a package may declare at most one @en
 9:1: BONE-CONTRACT-006: lambdas that call each other in a cycle with no function on it cannot be written in a refined type's predicate, which cannot declare the 'diverge' effect
 @ tests/programs/lambda_in_member_bodies_rejected/requirement_cycle.bone errors
 9:5: BONE-CONTRACT-006: lambdas that call each other in a cycle with no function on it need the 'diverge' effect on the function that contains them
-@ tests/programs/lambda_in_member_bodies_rejected/wrapper_capture.bone errors
-7:50: BONE-TYPE-042: a lambda cannot capture a capability or a value that holds one, but this name has type Console
+@corpus tests/programs/lambda_in_member_bodies_rejected/wrapper_capture.bone errors
+7:50: BONE-OWNERSHIP-006: a lambda cannot capture source, the source, unless it is written as the argument for a borrow parameter
 @ tests/programs/lambda_in_operation_measure ok
 @ tests/programs/lambda_in_operation_measure/main.bone ok
 @ tests/programs/lambda_measure_escaped ok
@@ -3668,14 +3668,12 @@ wrapper_value.bone:22:1: BONE-ENTRY-002: a package may declare at most one @entr
 @ tests/programs/recursion_lambda_nodes_rejected/bound_callback.bone errors
 5:5: BONE-CONTRACT-006: a recursive function needs 'decreases' unless it declares the 'diverge' effect
 15:1: BONE-CONTRACT-006: a recursive function needs 'decreases' unless it declares the 'diverge' effect
-@ tests/programs/recursion_lambda_nodes_rejected/bound_interface.bone errors
+@corpus tests/programs/recursion_lambda_nodes_rejected/bound_interface.bone errors
 10:5: BONE-CONTRACT-006: a recursive function needs 'decreases' unless it declares the 'diverge' effect
-16:1: BONE-CONTRACT-006: a recursive function needs 'decreases' unless it declares the 'diverge' effect
 20:1: BONE-CONTRACT-006: a recursive function needs 'decreases' unless it declares the 'diverge' effect
 24:1: BONE-CONTRACT-006: a recursive function needs 'decreases' unless it declares the 'diverge' effect
-@ tests/programs/recursion_lambda_nodes_rejected/bound_value.bone errors
+@corpus tests/programs/recursion_lambda_nodes_rejected/bound_value.bone errors
 6:5: BONE-CONTRACT-006: a recursive function needs 'decreases' unless it declares the 'diverge' effect
-12:1: BONE-CONTRACT-006: a recursive function needs 'decreases' unless it declares the 'diverge' effect
 16:1: BONE-CONTRACT-006: a recursive function needs 'decreases' unless it declares the 'diverge' effect
 @ tests/programs/recursion_lambda_nodes_rejected/escaped.bone errors
 10:1: BONE-CONTRACT-006: lambdas that call each other in a cycle with no function on it need the 'diverge' effect on the function that contains them
@@ -3683,9 +3681,8 @@ wrapper_value.bone:22:1: BONE-ENTRY-002: a package may declare at most one @entr
 6:1: BONE-CONTRACT-006: a recursive function needs 'decreases' unless it declares the 'diverge' effect
 @ tests/programs/recursion_lambda_nodes_rejected/self_call.bone errors
 10:1: BONE-CONTRACT-006: lambdas that call each other in a cycle with no function on it need the 'diverge' effect on the function that contains them
-@ tests/programs/recursion_lambda_nodes_rejected/wrapper_value.bone errors
+@corpus tests/programs/recursion_lambda_nodes_rejected/wrapper_value.bone errors
 15:5: BONE-CONTRACT-006: a recursive function needs 'decreases' unless it declares the 'diverge' effect
-18:1: BONE-CONTRACT-006: a recursive function needs 'decreases' unless it declares the 'diverge' effect
 @ tests/programs/recursion_let_parts ok
 @ tests/programs/recursion_let_parts/main.bone ok
 @ tests/programs/recursion_measure ok
@@ -4009,9 +4006,8 @@ result_in_contract.bone:5:50: BONE-CONTRACT-003: 'result' is not available insid
 20:1: BONE-CONTRACT-006: a recursive function needs 'decreases' unless it declares the 'diverge' effect
 @ tests/programs/session_lambdas/result_in_contract.bone errors
 5:50: BONE-CONTRACT-003: 'result' is not available inside a lambda, even one written in a contract
-@ tests/programs/session_lambdas/type_errors.bone errors
+@corpus tests/programs/session_lambdas/type_errors.bone errors
 7:9: BONE-TYPE-025: a lambda cannot assign to a name it captures: it holds a copy
-16:9: BONE-TYPE-042: a lambda cannot capture a capability or a value that holds one, but this name has type Console
 22:22: BONE-TYPE-042: a lambda cannot take a capability or a value that holds one, but this parameter has type Console
 28:14: BONE-TYPE-032: a type argument must be data, but function value is or holds a capability or a function
 @ tests/programs/session_method_contracts errors
@@ -5779,12 +5775,10 @@ main.bone:47:1: BONE-ENTRY-002: a package may declare at most one @entry functio
 moved_capability.bone:7:1: BONE-ENTRY-002: a package may declare at most one @entry function
 moved_from_borrow.bone:11:1: BONE-ENTRY-002: a package may declare at most one @entry function
 moved_in_loop.bone:25:1: BONE-ENTRY-002: a package may declare at most one @entry function
-@ tests/programs/value_semantics_moves/bound_called_twice.bone errors
-10:5: BONE-OWNERSHIP-001: 'write' is used after it was moved
+@corpus tests/programs/value_semantics_moves/bound_called_twice.bone ok
 @ tests/programs/value_semantics_moves/bound_copied.bone errors
 9:5: BONE-OWNERSHIP-001: 'write' is used after it was moved
-@ tests/programs/value_semantics_moves/bound_in_loop.bone errors
-10:9: BONE-OWNERSHIP-001: 'write' is used after it was moved
+@lambda-authority tests/programs/value_semantics_moves/bound_in_loop.bone ok
 @ tests/programs/value_semantics_moves/capability_after_bound.bone errors
 9:5: BONE-OWNERSHIP-001: 'console' is used after it was moved
 @ tests/programs/value_semantics_moves/capability_type_argument.bone errors

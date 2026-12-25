@@ -10,7 +10,7 @@ function assigned() -> Int64 effects { pure } {
     return g()
 }
 
-// Capabilities are not captured or taken.
+// A capability may be captured, not taken.
 function captured(console: capability Console) -> Int64 effects { console.write<console> } {
     let g = function() -> Int64 {
         console.write("x")

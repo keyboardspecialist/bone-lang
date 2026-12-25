@@ -404,10 +404,10 @@ effects { pure }
             }
             let source = authority_source(inout p)
             if p.abandoned { break }
-            let direct = direct_capability(result)
+            let direct = direct_capability(result) || result is function_type(_, _, _, _)
             if !direct {
                 report(inout p, found("BONE-PARSE-016", clause_token,
-                    "return authority requires a direct capability result type"))
+                    "return authority requires a capability or a function type as the result type"))
             }
             let valid = check_authority_source(inout p, member, parameters, source)
             has_authority = has_authority || direct && valid

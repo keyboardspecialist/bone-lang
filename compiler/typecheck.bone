@@ -124,6 +124,16 @@ record Checker {
     operation_origins: Map<(Int64, Int64, Int64), Option<List<(Int64, Int64)>>>,
     local_capability_origins: Map<Int64, Option<List<(Int64, Int64)>>>,
     local_operation_origins: Map<Int64, Option<List<(Int64, Int64)>>>,
+    /// The lambdas that carry authority, with their sources: those that
+    /// capture a capability, a bound operation or a value that holds one.
+    authority_lambdas: Map<Int64, Option<List<(Int64, Int64)>>>,
+    /// While a function's or an operation's result type is resolved, the
+    /// name its `authority` clause names, whose effects that type's row may
+    /// name (@wrappers); else empty.
+    row_authority: Text,
+    /// Whether the value being given is the result of the code being
+    /// checked.
+    returning: Bool,
     /// What propagates from each `try` with recover arms.
     try_errors: Map<(Int64, Int64, Int64), List<Ty>>,
     // What is being checked.
@@ -177,8 +187,9 @@ record Checker {
     /// the function and those arguments (`call_instantiations`).
     call_arguments: Map<(Int64, Int64, Int64), (Int64, List<Ty>)>,
     /// The function values given where a function type is expected: the
-    /// source and start of the value, its type and the type expected.
-    coercions: List<(Int64, Span, Ty, Ty)>,
+    /// source and start of the value, its type, the type expected, and
+    /// whether it is the result of its function or operation.
+    coercions: List<(Int64, Span, Ty, Ty, Bool)>,
     /// Each `while` and `loop` checked, by (source, start): whether its
     /// body can run again (`reachable_backedge`), and the declaration, the
     /// operation and the method it is written in.
@@ -574,6 +585,9 @@ function new_checker(build: Build, resolution: Resolution) -> Checker effects { 
         operation_origins = [:],
         local_capability_origins = [:],
         local_operation_origins = [:],
+        authority_lambdas = [:],
+        row_authority = "",
+        returning = false,
         source = 0,
         current = 0,
         member = -1,
@@ -692,6 +706,16 @@ function written_in(c: inout Checker, source: Int64, written: Type) -> Ty effect
 
 // The passes before the bodies.
 
+/// The name a function's or an operation's `authority` clause names, `p`
+/// or `Self`, or empty without one.
+function authority_name(c: Checker, declared: Function) -> Text effects { pure } {
+    for clause in declared.clauses {
+        let authority(_, source) = clause else { continue }
+        return text_of(c, source)
+    }
+    return ""
+}
+
 /// The first pass: every declaration's type, and the types its fields,
 /// variants, operations and target are written with.
 function declarations(c: inout Checker) -> () effects { pure } {
@@ -704,7 +728,11 @@ function declarations(c: inout Checker) -> () effects { pure } {
             continue
         }
         match entry.tree.item {
-            function_item(declared) => { c.definitions[index] = written_type(inout c, declared.result) }
+            function_item(declared) => {
+                c.row_authority = authority_name(c, declared)
+                c.definitions[index] = written_type(inout c, declared.result)
+                c.row_authority = ""
+            }
             test_item(_, written, _) => {
                 c.definitions[index] = Ty.boolean
                 if written is some(parameter) {
@@ -772,7 +800,9 @@ function declarations(c: inout Checker) -> () effects { pure } {
                 data_fields(inout c, index, written_source, fields, operations)
                 var seen: List<Text> = []
                 for operation in operations {
+                    c.row_authority = authority_name(c, operation)
                     let _ = written_type(inout c, operation.result)
+                    c.row_authority = ""
                     let name = text_of(c, operation.name)
                     if any other in seen { other == name } {
                         report(inout c, operation.name, "BONE-TYPE-015",
@@ -1084,7 +1114,10 @@ function bodies(c: inout Checker) -> () effects { pure } {
                 let body_type = body_of(inout c, body, c.expected_return)
                 body_authority(inout c, body, body_type, operation.span,
                     "an operation declared derives_from Self must return a capability that derives from its capability's source")
-                if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.some(body.span)) {
+                c.returning = true
+                let fits = body_type == Ty.never || assignable(inout c, c.expected_return, body_type, Option.some(body.span))
+                c.returning = false
+                if !fits {
                     report(inout c, operation.span, "BONE-TYPE-004",
                         "capability member body type does not match its result type")
                 }
@@ -1134,7 +1167,10 @@ function function_body(c: inout Checker, index: Int64) -> () effects { pure } {
             (body_type, false, body.span)
         }
     }
-    if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.some(body_at)) {
+    c.returning = true
+    let fits = body_type == Ty.never || assignable(inout c, c.expected_return, body_type, Option.some(body_at))
+    c.returning = false
+    if !fits {
         let what = if test_body { "test body type mismatch: expected " } else { "function body type mismatch: expected " }
         report(inout c, item_span(c, index), "BONE-TYPE-004",
             what + spell(c, c.expected_return, 0) + ", found " + spell(c, body_type, 0))

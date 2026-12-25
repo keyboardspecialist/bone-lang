@@ -1,3 +1,2 @@
 recursion_lambda_nodes_rejected/bound_value.bone:6:5: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
-recursion_lambda_nodes_rejected/bound_value.bone:12:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect
 recursion_lambda_nodes_rejected/bound_value.bone:16:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect

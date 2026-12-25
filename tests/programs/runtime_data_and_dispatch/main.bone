@@ -102,8 +102,8 @@ function guard_error() -> Int64 {
 capability Clock { function offset(delta: Int64) -> Int64 effects { pure } }
 capability FirstClock: Clock { function offset(delta: Int64) -> Int64 effects { pure } { return 41 } }
 capability SecondClock: Clock { function offset(delta: Int64) -> Int64 effects { pure } { return 77 } }
-function invoke(callback: function(Int64) -> Int64 effects { pure }, value: Int64) -> Int64
-effects { pure } { return callback(value) }
+function invoke<effects E>(callback: borrow function(Int64) -> Int64 effects E, value: Int64) -> Int64
+effects { E } { return callback(value) }
 function direct_if(flag: Bool, first: capability Clock, second: capability Clock) -> Int64
 effects { pure } { return (if flag { first.offset } else { second.offset })(1) }
 function direct_match(flag: Bool, first: capability Clock, second: capability Clock) -> Int64

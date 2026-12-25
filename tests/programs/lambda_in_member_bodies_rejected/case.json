@@ -34,7 +34,7 @@
       "program": "wrapper_capture.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "lambda_in_member_bodies_rejected/wrapper_capture.bone:7:50: error[BONE-TYPE-042]: a lambda cannot capture a capability or a value that holds one, but this name has type Console\n"
+      "stderr": "lambda_in_member_bodies_rejected/wrapper_capture.bone:7:50: error[BONE-OWNERSHIP-006]: a lambda cannot capture source, the source, unless it is written as the argument for a borrow parameter\n"
     }
   ]
 }

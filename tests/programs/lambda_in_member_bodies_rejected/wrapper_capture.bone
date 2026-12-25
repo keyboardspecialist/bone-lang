@@ -1,7 +1,7 @@
 module programs.lambda_in_member_bodies_rejected.wrapper_capture
 
-/// A lambda in a wrapper's operation cannot capture the source: it holds
-/// authority.
+/// A lambda in a wrapper's operation captures the source only when it is
+/// written as the argument for a borrow parameter: the operation borrows it.
 capability Shouting from source: capability Console {
     function say(value: Text) -> () effects { console.write<Self> } {
         let shout = function(text: Text) -> () { source.write(text) }

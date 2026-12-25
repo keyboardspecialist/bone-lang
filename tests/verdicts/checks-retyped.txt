@@ -7394,10 +7394,9 @@ result_in_contract.bone:5:50: BONE-CONTRACT-003: 'result' is not available insid
 10:18: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/session_lambdas/result_in_contract.bone errors
 5:50: BONE-CONTRACT-003: 'result' is not available inside a lambda, even one written in a contract
-@ tests/programs/session_lambdas/type_errors.bone errors
+@corpus tests/programs/session_lambdas/type_errors.bone errors
 7:9: BONE-TYPE-025: a lambda cannot assign to a name it captures: it holds a copy
 10:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-16:9: BONE-TYPE-042: a lambda cannot capture a capability or a value that holds one, but this name has type Console
 22:22: BONE-TYPE-042: a lambda cannot take a capability or a value that holds one, but this parameter has type Console
 28:14: BONE-TYPE-032: a type argument must be data, but function value is or holds a capability or a function
 @ tests/programs/session_method_contracts errors
