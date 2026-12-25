@@ -1,12 +1,14 @@
 module merge
 
-use contract_diff.{DeltaOptions, Meaning, SourceLines, compare_boundaries, declaration_delta, delta, held_by, held_map, held_names, holds_line, meaning}
+use contract_diff.{DeltaOptions, Meaning, SourceLines, compare_boundaries, declaration_delta, delta, given_of, held_by, held_map, held_names, holds_line,
+    meaning}
 use declarations.{Index, Indexed, ViewFile, index_files, kind_and_name, kind_word, name_of, path_of, stable_span, token_at, view_file}
 use digest.Identity
 use format.format_source
 use host.PackagePaths
 use lexer.{Diagnostic, Kind, in_source_order, lex}
 use load.{Build, Given, Naming, Source, child}
+use narrowing.GivesOut
 use parser.parse
 use report.{Checked, Reported, check_files, escaped_field, human}
 use resolved.DeclarationKind
@@ -66,7 +68,8 @@ record Layout {
 /// One side: its index, its files, for each declaration where the text
 /// between it and what precedes it starts and its merge entry, and its
 /// files by relative path; and what its declarations hold (see
-/// contract_diff.held_map), empty in `bone merge-file`, which only parses.
+/// contract_diff.held_map) and what gives out a capability (see
+/// contract_diff.given_of), empty in `bone merge-file`, which only parses.
 record Side {
     index: Index,
     files: List<Layout>,
@@ -74,6 +77,7 @@ record Side {
     entry: List<Int64>,
     file_of: Map<Text, Int64>,
     held: Map<Identity, List<Text>>,
+    given: Map<Identity, List<GivesOut>>,
 }
 
 /// A declaration the merge matched on the sides: its position on each side
@@ -165,7 +169,9 @@ function basename(path: Text) -> Text effects { pure } {
 
 /// The layout of each file of an index, whose files have the paths
 /// relatives below their package.
-function side_of(index: Index, relatives: List<Text>, held: Map<Identity, List<Text>>) -> Side effects { pure } {
+function side_of(index: Index, relatives: List<Text>, held: Map<Identity, List<Text>>, given: Map<Identity, List<GivesOut>>) -> Side
+effects { pure }
+{
     var files: List<Layout> = []
     var gap_start: List<Int64> = []
     var file_of: Map<Text, Int64> = [:]
@@ -232,7 +238,7 @@ function side_of(index: Index, relatives: List<Text>, held: Map<Identity, List<T
         file_of[relatives[position]] = position
         position += 1
     }
-    return Side { index, files, gap_start, entry = [], file_of, held }
+    return Side { index, files, gap_start, entry = [], file_of, held, given }
 }
 
 function declaration_at(m: Merge, entry: Entry, side: Int64) -> Option<Indexed> effects { pure } {
@@ -743,7 +749,7 @@ effects { pure }
 {
     let old = m.sides[old_side]
     let new = m.sides[new_side]
-    let lines = declaration_delta(old.index, old_position, old.held, new.index, new_position, new.held)
+    let lines = declaration_delta(old.index, old_position, old.held, old.given, new.index, new_position, new.held, new.given)
     if lines == "" { return "" }
     var text = ""
     var parts = split(lines, "\n")
@@ -923,7 +929,7 @@ public function merge_file(shown: List<Text>, texts: List<Bytes>, name: Text) ->
                 continue
             }
         }
-        sides += [side_of(index_files([view_file(parsed_source(shown[side], texts[side], file))]), [""], [:])]
+        sides += [side_of(index_files([view_file(parsed_source(shown[side], texts[side], file))]), [""], [:], [:])]
     }
     if problems != "" { return err(problems) + exit(2) }
     let m = run(sides)
@@ -1114,7 +1120,7 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
     if problems != "" { return err(problems) + exit(1) }
     let directory = programs[ours()].build.packaged
     var sides: List<Side> = []
-    for program in programs { sides += [side_of(program.index, relatives_of(program), held_map(held_names(program)))] }
+    for program in programs { sides += [side_of(program.index, relatives_of(program), held_map(held_names(program)), given_of(program))] }
     var m = run(sides)
     if directory { judge_boundaries(inout m, programs) }
     if conflict_total(m) != 0 { return out(conflict_report(m)) + exit(1) }
@@ -1199,6 +1205,8 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
         lines = SourceLines.none,
         old_held = held_names(programs[base()]),
         new_held = held_names(merged),
+        old_given = given_of(programs[base()]),
+        new_given = given_of(merged),
         manifest_entry = "",
         boundaries_summary = "",
         findings = Option.none,

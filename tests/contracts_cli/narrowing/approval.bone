@@ -1,0 +1,126 @@
+// Narrowings and mintings with and without `ensures`, for the rule
+// "narrowing states nothing" of `bone contracts --stats`.
+module narrowing.approval
+
+/// A logical permission that carries data.
+public capability Approver from root: capability Authority {
+    limit: Int64,
+
+    /// Narrows and states nothing.
+    function narrow(at_most: Int64) -> capability Approver
+    authority { result derives_from Self }
+    effects { pure }
+    requires { at_most > 0 }
+    {
+        return Self with { limit = min(at_most, limit) }
+    }
+
+    /// Narrows and states how.
+    function halve() -> capability Approver
+    authority { result derives_from Self }
+    effects { pure }
+    ensures { result.limit <= limit }
+    {
+        return Self with { limit = limit / 2 }
+    }
+}
+
+/// An interface has no data fields: its narrowing is never named.
+public capability Approving {
+    function allows(cents: Int64) -> Bool effects { pure }
+
+    function narrow(at_most: Int64) -> capability Approving
+    authority { result derives_from Self }
+    effects { pure }
+}
+
+/// An implementation's narrowing gives out the interface, which has no
+/// data fields.
+public capability Desk: Approving from root: capability Authority {
+    limit: Int64,
+
+    function allows(cents: Int64) -> Bool effects { pure } {
+        return cents <= limit
+    }
+
+    function narrow(at_most: Int64) -> capability Approving
+    authority { result derives_from Self }
+    effects { pure }
+    {
+        return Self with { limit = min(at_most, limit) }
+    }
+}
+
+/// A capability with no source.
+public capability Tally {
+    count: Int64,
+
+    function more() -> capability Tally
+    authority { result derives_from Self }
+    effects { pure }
+    ensures { result.count > count }
+    {
+        return Self with { count = count + 1 }
+    }
+}
+
+/// A wrapper without data fields.
+public capability Gate from root: capability Authority {
+    function open() -> Bool effects { pure } {
+        return true
+    }
+}
+
+/// Mints and states nothing: named once, not also under no postcondition.
+public function appoint(root: borrow capability Authority, limit: Int64) -> capability Approver
+authority { result derives_from root }
+effects { pure }
+{
+    return Approver { root = root.share(), limit }
+}
+
+/// Mints and states what it gives out.
+public function appoint_checked(root: borrow capability Authority, limit: Int64) -> capability Approver
+authority { result derives_from root }
+effects { pure }
+ensures { result.limit == limit }
+{
+    return Approver { root = root.share(), limit }
+}
+
+/// Mints from nothing and states nothing.
+public function tally() -> capability Tally effects { pure } {
+    return Tally { count = 0 }
+}
+
+/// Narrows and states nothing.
+public function cap(approver: capability Approver, at_most: Int64) -> capability Approver
+authority { result derives_from approver }
+effects { pure }
+{
+    return approver.narrow(at_most)
+}
+
+/// Mints a capability without data fields: no postcondition, as before.
+public function gate(root: borrow capability Authority) -> capability Gate
+authority { result derives_from root }
+effects { pure }
+{
+    return Gate { root = root.share() }
+}
+
+public function desk(root: borrow capability Authority, limit: Int64) -> capability Desk
+authority { result derives_from root }
+effects { pure }
+ensures { result.limit == limit }
+{
+    return Desk { root = root.share(), limit }
+}
+
+/// Private: named only under --all.
+function quietly(approver: capability Approver) -> capability Approver
+authority { result derives_from approver }
+effects { pure }
+{
+    return approver.halve()
+}

@@ -2,11 +2,13 @@ module contract_view
 
 use declarations.{Index, Indexed, ViewFile, boundary_line_text, declaration_of, header_of, index_build, is_doc_comment, path_of,
     resolve_target, token_at, unresolved}
+use digest.Identity
 use evidence.{Evidence, evidence_of}
 use host.{PackagePaths, ProbeModules, Refused}
 use ir.Ir
 use lexer.{Kind, Token}
 use load.{Build, Naming}
+use narrowing.{GivesOut, gives_out_by_identity}
 use report.{check_program, human, json, json_string}
 use resolved.DeclarationKind
 use syntax.{Clause, Declaration, Function, Item, Mode, Span, Type, Visibility}
@@ -77,13 +79,13 @@ effects {
 {
     let some(path) = operand.path else { return load_failure(operand.shown, operand.failure, request.json) }
     let naming = Naming { shown = operand.shown, rooted = true }
-    let (build, ir) = match check_program(source, prelude, package_paths, path, naming, request.evidence is some(_)) {
+    let (build, ir, given) = match check_program(source, prelude, package_paths, path, naming, request.evidence is some(_)) {
         unloadable(message) => { return load_failure(operand.shown, message, request.json) }
         rejected(diagnostics) => {
             if request.json { return out(json(diagnostics) + "\n") + exit(1) }
             return err(join(human(diagnostics), "\n") + "\n") + exit(1)
         }
-        accepted(build, ir, _, _) => (build, ir)
+        accepted(build, ir, _, facts) => (build, ir, facts.gives_out)
     }
     let index = index_build(build)
     var selection = unselected(length(index.declarations))
@@ -102,7 +104,7 @@ effects {
     let evidence = try evidence_shown(probe_modules, build, ir, index, selection, request) recover {
         Refused { reason } => { return err("bone: the functions cannot be run: " + reason + "\n") + exit(1) }
     }
-    let view = assemble(index, selection, request, evidence)
+    let view = assemble(index, selection, request, evidence, if request.stats { gives_out_by_identity(build, given) } else { [:] })
     let text = seed_line(request) + boundary_header(build) + view.text
     var records = out(text)
     if request.stats {
@@ -532,18 +534,23 @@ function normalized(raw: Bytes) -> Bytes effects { pure } {
 }
 
 /// The view's text, the counts of `--stats`, and its findings: the public
-/// functions shown with no postcondition and the conditions shown that say
-/// nothing.
+/// functions shown with no postcondition, the conditions shown that say
+/// nothing, and the narrowings and mintings shown that state nothing.
 record View { text: Text, public_functions: Int64, with_requires: Int64, with_ensures: Int64, with_fails: Int64, findings: Text }
 
 /// The view: for each file with a declaration shown, `module NAME` and
 /// each declaration shown, in source order, after a blank line and, with
 /// headers, its target line, and its line of evidence when it has one.
-function assemble(index: Index, selection: Selection, request: Request, evidence: Evidence) -> View effects { pure } {
+/// given is what gives out a capability, by identity (narrowing.bone).
+function assemble(index: Index, selection: Selection, request: Request, evidence: Evidence, given: Map<Identity, List<GivesOut>>) -> View
+effects { pure }
+{
     var view = View { text = "", public_functions = 0, with_requires = 0, with_ensures = 0, with_fails = 0, findings = "" }
     var parts: List<Text> = []
     var lacking: List<Text> = []
     var vacuous = ""
+    var narrowings: List<Text> = []
+    var mintings: List<Text> = []
     let types = refined_types(index)
     var written_file = -1
     var position = 0
@@ -554,7 +561,14 @@ function assemble(index: Index, selection: Selection, request: Request, evidence
             continue
         }
         count_function(inout view, declaration)
-        if lacks_postcondition(declaration) { lacking += [path_of(entry)] }
+        // A narrowing or a minting that states nothing is named once, by
+        // that rule.
+        var unstated = false
+        for (narrows, name) in states_nothing(given, entry) {
+            if narrows { narrowings += [name] } else { mintings += [name] }
+            if entry.kind == DeclarationKind.function_ { unstated = true }
+        }
+        if lacks_postcondition(declaration) && !unstated { lacking += [path_of(entry)] }
         vacuous += says_nothing(index, types, entry)
         let file = index.files[entry.file]
         if written_file != entry.file {
@@ -571,7 +585,8 @@ function assemble(index: Index, selection: Selection, request: Request, evidence
     }
     view.text = join(parts, "")
     view.findings = (if length(lacking) == 0 { "" } else { "contracts: no postcondition: " + join(lacking, ", ") + "\n" })
-        + vacuous
+        + vacuous + (if length(narrowings) == 0 { "" } else { "contracts: narrowing states nothing: " + join(narrowings, ", ") + "\n" })
+        + (if length(mintings) == 0 { "" } else { "contracts: minting states nothing: " + join(mintings, ", ") + "\n" })
     return view
 }
 

@@ -1,0 +1,13 @@
+// A narrowing of an imported capability, written by its bare name.
+module desk
+
+use approval.Approver
+
+public function delegate(approver: capability Approver, at_most: Int64) -> capability Approver
+authority { result derives_from approver }
+effects { pure }
+requires { at_most > 0 }
+ensures { result.limit <= at_most }
+{
+    return approver.narrow(at_most)
+}

@@ -1,0 +1,201 @@
+module narrowing
+
+use declarations.identity_of
+use digest.Identity
+use load.Build
+use resolved.{DeclarationKind, Declared, Target}
+use syntax.{Function, Span, Type}
+
+// Minting and narrowing (specification, @wrappers): which functions and
+// capability operations give out a capability, and whether each narrows
+// what it derives from or mints a new one. The contract tools read it:
+// `bone contracts --stats` (contract_vacuity.bone) and `bone diff`
+// (contract_diff.bone). Capabilities are compared by the declaration their
+// written names resolve to, never by the name as written.
+
+/// What a function or operation that gives out a capability `C` does with
+/// it: it narrows when its `authority` clause names a parameter of type
+/// `capability C`, or `Self` in an operation of `C` or of a capability that
+/// implements the interface `C`; every other one mints.
+public enum Giving { narrows, mints }
+
+/// A function or capability operation whose result is a capability.
+public record GivesOut {
+    /// Where it is declared: its source, an index into Build.sources, and its
+    /// place among the declarations of the source; for an operation, its
+    /// place among the capability's operations and its name, else -1 and "".
+    source: Int64,
+    index: Int64,
+    operation: Int64,
+    operation_name: Text,
+    giving: Giving,
+    /// The capability it gives out, by its declaration (an index into
+    /// Resolution.declarations), and named `module::Name`, or `Name` for one
+    /// of the prelude.
+    gives: Int64,
+    gives_name: Text,
+    /// The capability it derives from, by its declaration and named as
+    /// gives_name is: the type of the parameter its `authority` clause
+    /// names, or the capability whose operation it is for `Self`; -1 and ""
+    /// when it derives from nothing.
+    from: Int64,
+    from_name: Text,
+    /// Whether the capability it gives out has data fields.
+    data: Bool,
+    /// Whether it states an `ensures`.
+    states_ensures: Bool,
+}
+
+/// The functions and capability operations of the build, the prelude's
+/// excepted, that give out a capability, in source order and, in a
+/// capability, in the order of its operations. refs is what each name refers
+/// to by (source, start), as the type checker keeps it.
+public function classify(build: Build, declarations: List<Declared>, refs: Map<(Int64, Int64), Target>) -> List<GivesOut> effects { pure } {
+    var found: List<GivesOut> = []
+    var id = 0
+    for declared in declarations {
+        if declared.lambda || build.sources[declared.source].package < 0 {
+            id += 1
+            continue
+        }
+        let item = build.sources[declared.source].file.declarations[declared.index].item
+        match item {
+            function_item(routine) => {
+                if given_by(build, declarations, refs, declared, routine, -1, -1) is some(given) { found += [given] }
+            }
+            capability_item(_, _, _, _, operations) => {
+                for at in 0 .. length(operations) {
+                    if given_by(build, declarations, refs, declared, operations[at], at, id) is some(given) { found += [given] }
+                }
+            }
+            _ => ()
+        }
+        id += 1
+    }
+    return found
+}
+
+/// The capability a function or operation gives out, when its result is
+/// one: what it is, with owner the capability whose operation it is, or -1.
+function given_by(build: Build, declarations: List<Declared>, refs: Map<(Int64, Int64), Target>, declared: Declared,
+    routine: Function, operation: Int64, owner: Int64) -> Option<GivesOut> effects { pure }
+{
+    let source = declared.source
+    let gives = capability_named(declarations, refs, source, routine.result)
+    if gives < 0 { return Option.none }
+    var from = -1
+    var narrows = false
+    for clause in routine.clauses {
+        let authority(_, named) = clause else { continue }
+        let name = text_of(build, source, named)
+        if name == "Self" {
+            if owner < 0 { continue }
+            from = owner
+            narrows = owner == gives || implemented(declarations, refs, build, owner) == gives
+        } else {
+            for parameter in routine.parameters {
+                if text_of(build, source, parameter.name) != name { continue }
+                from = capability_named(declarations, refs, source, parameter.written)
+                narrows = from >= 0 && from == gives
+            }
+        }
+    }
+    return Option.some(GivesOut {
+        source,
+        index = declared.index,
+        operation,
+        operation_name = if operation < 0 { "" } else { text_of(build, source, routine.name) },
+        giving = if narrows { Giving.narrows } else { Giving.mints },
+        gives,
+        gives_name = name_of(build, declarations, gives),
+        from,
+        from_name = if from < 0 { "" } else { name_of(build, declarations, from) },
+        data = has_data(build, declarations, gives),
+        states_ensures = any clause in routine.clauses { clause is postcondition(_, _) },
+    })
+}
+
+/// The capability declaration a type written in source names, `capability C`
+/// with or without parentheses, or -1.
+function capability_named(declarations: List<Declared>, refs: Map<(Int64, Int64), Target>, source: Int64, written: Type) -> Int64
+effects { pure }
+{
+    return match written {
+        parenthesized(_, inner) => capability_named(declarations, refs, source, inner)
+        named(_, is_capability, path, _) => {
+            if !is_capability || length(path) == 0 { return -1 }
+            let some(declaration(id)) = get(refs, (source, path[0].start)) else { return -1 }
+            if declarations[id].kind != DeclarationKind.capability_ { return -1 }
+            id
+        }
+        _ => -1
+    }
+}
+
+/// The interface a capability implements, by its declaration, or -1.
+function implemented(declarations: List<Declared>, refs: Map<(Int64, Int64), Target>, build: Build, wrapper: Int64) -> Int64
+effects { pure }
+{
+    let declared = declarations[wrapper]
+    let capability_item(_, some(interface), _, _, _) = build.sources[declared.source].file.declarations[declared.index].item else {
+        return -1
+    }
+    let some(declaration(id)) = get(refs, (declared.source, interface.start)) else { return -1 }
+    return id
+}
+
+/// Whether a capability declares data fields.
+function has_data(build: Build, declarations: List<Declared>, id: Int64) -> Bool effects { pure } {
+    let declared = declarations[id]
+    let capability_item(_, _, _, fields, _) = build.sources[declared.source].file.declarations[declared.index].item else {
+        return false
+    }
+    return length(fields) != 0
+}
+
+/// A declaration named `module::Name`, or `Name` in the prelude.
+public function name_of(build: Build, declarations: List<Declared>, id: Int64) -> Text effects { pure } {
+    let declared = declarations[id]
+    let source = build.sources[declared.source]
+    if source.package < 0 { return declared.name }
+    let path = source.file.module_path
+    if length(path) == 0 { return declared.name }
+    var kept: Bytes = []
+    for at in path[0].start .. path[length(path) - 1].end {
+        if !(source.bytes[at] is ' ' | '\t' | '\r' | '\n') { kept += [source.bytes[at]] }
+    }
+    let some(module_name) = to_text(kept) else { return declared.name }
+    return module_name + "::" + declared.name
+}
+
+/// What gives out a capability in the root package, by the identity of the
+/// top-level declaration (declarations.bone) it is or belongs to, as the
+/// contract tools find declarations.
+public function gives_out_by_identity(build: Build, given: List<GivesOut>) -> Map<Identity, List<GivesOut>> effects { pure } {
+    var map: Map<Identity, List<GivesOut>> = [:]
+    for one in given {
+        let source = build.sources[one.source]
+        if source.package != 0 { continue }
+        let identity = identity_of(source.bytes, source.file, source.file.declarations[one.index])
+        let known = match get(map, identity) {
+            some(list) => list
+            none => []
+        }
+        map[identity] = known + [one]
+    }
+    return map
+}
+
+/// The words of the label a tool shows for what it does: `narrowing` or
+/// `minting`.
+public function giving_word(giving: Giving) -> Text effects { pure } {
+    return match giving {
+        narrows => "narrowing"
+        mints => "minting"
+    }
+}
+
+function text_of(build: Build, source: Int64, span: Span) -> Text effects { pure } {
+    let some(text) = to_text(slice(build.sources[source].bytes, span.start, span.end)) else { return "" }
+    return text
+}

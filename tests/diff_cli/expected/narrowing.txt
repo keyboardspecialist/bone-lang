@@ -1,0 +1,55 @@
+changed public capability approval::Approver
+  operation was: function narrow(at_most: Int64) -> capability Approver authority { result derives_from Self } effects { pure } ensures { result.limit <= limit }
+  operation now: function narrow(at_most: Int64) -> capability Approver authority { result derives_from Self } effects { pure } ensures { result.limit >= 0 }
+  operation was: function halve() -> capability Approver authority { result derives_from Self } effects { pure }
+  operation now: function halve() -> capability Approver authority { result derives_from Self } effects { pure } ensures { result.limit <= limit }
+  ensures added: narrow: result.limit >= 0
+  ensures added: halve: result.limit <= limit
+  ensures removed: narrow: result.limit <= limit
+  contract: changed (unknown)
+  authority: narrow: narrowing guarantees less
+changed public capability approval::Approving
+  operation was: function narrow(at_most: Int64) -> capability Approving authority { result derives_from Self } effects { pure } requires { at_most > 0 }
+  operation now: function narrow(at_most: Int64) -> capability Approving authority { result derives_from Self } effects { pure }
+  requires removed: narrow: at_most > 0
+  contract: guarantees more / demands less (compatible for callers)
+  authority: narrow: narrowing guarantees less
+changed public capability approval::Desk (body)
+  (10 unchanged lines)
+     authority { result derives_from Self }
+     effects { pure }
+     {
+-        return Self with { limit = min(at_most, limit) }
++        return Self with { limit = max(min(at_most, limit), 0) }
+     }
+ }
+changed public function approval::appoint
+  ensures removed: result.limit == limit
+  contract: guarantees less / demands more (may break callers)
+  authority: minting guarantees less
+changed public function approval::cap
+  requires removed: at_most > 0
+  contract: guarantees more / demands less (compatible for callers)
+  authority: narrowing guarantees less
+changed public function approval::keep (body)
+  (4 unchanged lines)
+ requires { at_most > 0 }
+ ensures { result.limit <= approver.limit }
+ {
+-    return approver.narrow(at_most)
++    return approver.narrow(max(at_most, 1))
+ }
+changed public function approval::share_of
+  requires removed: parts > 0
+  contract: guarantees more / demands less (compatible for callers)
+changed public function desk::delegate
+  ensures added: result.limit <= approver.limit
+  ensures removed: result.limit <= at_most
+  contract: changed (unknown)
+  authority: narrowing guarantees less
+
+summary
+  public API: 0 added, 0 removed, 2 changed in signature or shape
+  authority: changed in 5 declarations (0 capability parameters added, 0 removed; 4 narrowings guarantee less; 1 minting guarantees less)
+  contracts: 3 compatible, 1 may break callers, 2 unknown
+  behavior: unknown (not analyzed)

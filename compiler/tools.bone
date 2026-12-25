@@ -1,7 +1,7 @@
 module tools
 
 use behavior.{Choice, behavior_of}
-use contract_diff.{DeltaOptions, Findings, SourceLines, compare_boundaries, delta, held_names, meaning}
+use contract_diff.{DeltaOptions, Findings, SourceLines, compare_boundaries, delta, given_of, held_names, meaning}
 use contract_view.contracts_command
 use declarations.{Index, header_of, index_build, resolve_target, unresolved}
 use host.{CallLimits, PackagePaths, Phase, ProbeModules, Refused}
@@ -267,6 +267,8 @@ effects {
         lines,
         old_held = held_names(old),
         new_held = held_names(new),
+        old_given = given_of(old),
+        new_given = given_of(new),
         manifest_entry = change.entry,
         boundaries_summary = change.summary,
         findings,

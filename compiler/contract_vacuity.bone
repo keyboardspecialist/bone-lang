@@ -1,13 +1,35 @@
 module contract_view
 
 use declarations.{Index, Indexed, ViewFile, declaration_of, path_of, token_at}
+use digest.Identity
 use lexer.Kind
+use narrowing.{GivesOut, Giving}
+use resolved.DeclarationKind
 use syntax.{Clause, Definition, Expr, Function, Item, Span, Type, expr_span}
 
 // The `--stats` findings of conditions that say nothing: a `requires` that mentions no parameter, an
 // `ensures` that mentions neither `result` nor a parameter, and a
 // condition every value of a refined type of the package satisfies, which
-// the type already states.
+// the type already states; and the narrowings and mintings that state
+// nothing.
+
+/// The narrowings and mintings of a declaration shown, the function itself
+/// or the operations of a capability, that give out a capability with data
+/// fields and state no `ensures` (@empty-contracts): whether each narrows,
+/// and its name, `module::name` or `module::Capability.operation`.
+function states_nothing(given: Map<Identity, List<GivesOut>>, entry: Indexed) -> List<(Bool, Text)> effects { pure } {
+    let some(list) = get(given, entry.identity) else { return [] }
+    var named: List<(Bool, Text)> = []
+    for one in list {
+        if !one.data || one.states_ensures { continue }
+        if entry.kind == DeclarationKind.function_ && one.operation < 0 {
+            named += [(one.giving == Giving.narrows, path_of(entry))]
+        } else if entry.kind == DeclarationKind.capability_ && one.operation >= 0 {
+            named += [(one.giving == Giving.narrows, path_of(entry) + "." + one.operation_name)]
+        }
+    }
+    return named
+}
 
 /// What a condition of a function is read against: the function, its file
 /// and its parameters' names, and the refined types of the package by name.
