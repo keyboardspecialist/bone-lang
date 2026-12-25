@@ -766,12 +766,12 @@ parse.bone:31:11: BONE-PARSE-001: expected ':' after the field name; found ident
 26:12: BONE-RESOLVE-002: unresolved name
 31:25: BONE-RESOLVE-002: unresolved name
 @corpus tests/programs/capability_fields_rejected/ownership.bone errors
-11:16: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a borrow or inout parameter
-15:21: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a borrow or inout parameter
-20:21: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a borrow or inout parameter
-37:20: BONE-OWNERSHIP-001: 'budget' is used after it was moved
-43:16: BONE-OWNERSHIP-001: 'budget' is used after it was moved
-49:16: BONE-OWNERSHIP-004: a data field of a capability is not a place and cannot be passed as inout: build a new capability with 'with'
+13:16: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a borrow or inout parameter
+17:21: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a borrow or inout parameter
+22:21: BONE-OWNERSHIP-006: a capability or bound operation cannot be moved out of a borrow or inout parameter
+39:20: BONE-OWNERSHIP-001: 'budget' is used after it was moved
+45:16: BONE-OWNERSHIP-001: 'budget' is used after it was moved
+51:16: BONE-OWNERSHIP-004: a data field of a capability is not a place and cannot be passed as inout: build a new capability with 'with'
 @corpus tests/programs/capability_fields_rejected/parse.bone errors
 7:5: BONE-PARSE-001: expected 'function'; found identifier
 14:14: BONE-PARSE-019: an operation of a capability with a source, an interface or a data field has a body
@@ -959,6 +959,59 @@ match_arm_binding.bone:14:1: BONE-ENTRY-002: a package may declare at most one @
 @ tests/programs/contract_requires_then_snapshot/main.bone ok
 @ tests/programs/contract_unit_function ok
 @ tests/programs/contract_unit_function/main.bone ok
+@corpus tests/programs/contract_vacuity errors
+arguments.bone:30:1: BONE-ENTRY-002: a package may declare at most one @entry function
+constant.bone:67:1: BONE-ENTRY-002: a package may declare at most one @entry function
+refinement.bone:31:1: BONE-ENTRY-002: a package may declare at most one @entry function
+types.bone:44:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@corpus tests/programs/contract_vacuity/accepted.bone ok
+@corpus tests/programs/contract_vacuity/arguments.bone errors
+12:5: BONE-CONTRACT-009: ensures amount > 0 says nothing about what withdraw did: it mentions neither result nor an inout parameter
+13:5: BONE-CONTRACT-009: ensures old(account.balance) >= amount says nothing about what withdraw did: it mentions neither result nor an inout parameter
+23:5: BONE-CONTRACT-009: ensures account.balance >= 0 says nothing about what copied did: it mentions neither result nor an inout parameter
+@corpus tests/programs/contract_vacuity/constant.bone errors
+14:12: BONE-CONTRACT-009: requires false says nothing: it mentions no parameter
+21:12: BONE-CONTRACT-009: requires 1 + 1 == 2 says nothing: it mentions no parameter
+23:5: BONE-CONTRACT-009: ensures true says nothing: it mentions no parameter, result or old
+35:5: BONE-CONTRACT-009: requires empty_box().count == 0 says nothing: it mentions no parameter
+36:5: BONE-CONTRACT-009: requires larger(a = 1, b = 2) == 2 says nothing: it mentions no parameter
+51:16: BONE-CONTRACT-009: requires 2 > 1 says nothing: it mentions no parameter
+56:15: BONE-CONTRACT-009: ensures 0 == 0 says nothing: it mentions no parameter, result or old
+61:15: BONE-CONTRACT-009: ensures 1 == 1 says nothing: it mentions no parameter, result or old
+@corpus tests/programs/contract_vacuity/narrowing errors
+approval.bone:10:14: BONE-CONTRACT-010: narrowing narrowing.approval::Approver.narrow states nothing about the data it gives out
+approval.bone:75:17: BONE-CONTRACT-010: minting narrowing.approval::appoint states nothing about the data it gives out
+approval.bone:92:17: BONE-CONTRACT-010: minting narrowing.approval::tally states nothing about the data it gives out
+approval.bone:97:17: BONE-CONTRACT-010: narrowing narrowing.approval::cap states nothing about the data it gives out
+approval.bone:121:10: BONE-CONTRACT-010: narrowing narrowing.approval::quietly states nothing about the data it gives out
+desk.bone:7:17: BONE-CONTRACT-010: narrowing narrowing.desk::delegate states nothing about the data it gives out
+@corpus tests/programs/contract_vacuity/narrowing/approval.bone errors
+10:14: BONE-CONTRACT-010: narrowing narrowing.approval::Approver.narrow states nothing about the data it gives out
+75:17: BONE-CONTRACT-010: minting narrowing.approval::appoint states nothing about the data it gives out
+92:17: BONE-CONTRACT-010: minting narrowing.approval::tally states nothing about the data it gives out
+97:17: BONE-CONTRACT-010: narrowing narrowing.approval::cap states nothing about the data it gives out
+121:10: BONE-CONTRACT-010: narrowing narrowing.approval::quietly states nothing about the data it gives out
+@corpus tests/programs/contract_vacuity/narrowing/desk.bone errors
+7:36: BONE-TYPE-009: capability qualifies only a direct capability declaration
+7:76: BONE-TYPE-009: capability qualifies only a direct capability declaration
+@corpus tests/programs/contract_vacuity/refinement.bone errors
+13:12: BONE-CONTRACT-009: requires count.value > 0 && count.value <= 1000 says nothing: the type Count states it
+14:11: BONE-CONTRACT-009: ensures result.value > 0 says nothing: the type Count states it
+22:5: BONE-CONTRACT-009: requires count.value >= -5 says nothing: the type Count states it
+23:5: BONE-CONTRACT-009: requires even.value % 2 == 0 says nothing: the type Even states it
+24:5: BONE-CONTRACT-009: requires count.value != 0 && even.value % 2 == 0 says nothing: the types of its operands state it
+26:11: BONE-CONTRACT-009: ensures result.value != 0 && result.value < 5000 says nothing: the type Count states it
+@corpus tests/programs/contract_vacuity/types.bone errors
+10:5: BONE-CONTRACT-009: requires value == value says nothing: its types decide it
+11:5: BONE-CONTRACT-009: requires (value + 1) * 2 <= (value + 1) * 2 says nothing: its types decide it
+12:5: BONE-CONTRACT-009: requires xs != xs says nothing: its types decide it
+13:5: BONE-CONTRACT-009: requires value.show() == value.show() says nothing: its types decide it
+15:11: BONE-CONTRACT-009: ensures result == result says nothing: its types decide it
+23:5: BONE-CONTRACT-009: requires length(xs) >= 0 says nothing: its types decide it
+24:5: BONE-CONTRACT-009: requires byte_length(text) > -1 says nothing: its types decide it
+25:5: BONE-CONTRACT-009: requires (-1) != length(map) && length(text) >= 0 says nothing: its types decide it
+26:5: BONE-CONTRACT-009: requires length(xs) < 0 says nothing: its types decide it
+27:5: BONE-CONTRACT-009: requires 0 > length(xs) says nothing: its types decide it
 @ tests/programs/contract_with_aggregates ok
 @ tests/programs/contract_with_aggregates/main.bone ok
 @corpus tests/programs/contract_writes errors
@@ -1013,7 +1066,7 @@ parse.bone:28:43: BONE-PARSE-011: expected an expression; found loop
 24:36: BONE-PARSE-022: this statement is not allowed in contract or refinement predicates; found fail
 27:45: BONE-PARSE-011: expected an expression; found loop
 28:43: BONE-PARSE-011: expected an expression; found loop
-@ tests/programs/contracts_checked/predicates.bone errors
+@corpus tests/programs/contracts_checked/predicates.bone errors
 11:31: BONE-CONTRACT-003: old(...) is taken once, on entry, so it can read parameters but not 'n', which the contract binds; take old of the whole parameter, as in old(items)[index]
 14:55: BONE-CONTRACT-003: old(...) is taken once, on entry, so it can read parameters but not 'i', which the contract binds; take old of the whole parameter, as in old(items)[index]
 22:53: BONE-CONTRACT-002: contract predicates may only call pure functions or operations
@@ -1028,10 +1081,9 @@ parse.bone:28:43: BONE-PARSE-011: expected an expression; found loop
 66:16: BONE-CONTRACT-002: contract predicates cannot call a function or operation that takes an inout argument
 66:31: BONE-CONTRACT-002: contract predicates cannot call a function or operation that takes an inout argument
 72:76: BONE-CONTRACT-002: contract predicates may only call pure functions or operations
-72:92: BONE-CONTRACT-002: contract predicates may only call pure functions or operations
 77:38: BONE-CONTRACT-002: contract predicates may only call pure functions or operations
-78:45: BONE-CONTRACT-002: contract predicates may only call pure functions or operations
-79:52: BONE-CONTRACT-002: mutable bindings are not allowed in contract or refinement predicates
+78:55: BONE-CONTRACT-002: contract predicates may only call pure functions or operations
+79:62: BONE-CONTRACT-002: mutable bindings are not allowed in contract or refinement predicates
 81:68: BONE-CONTRACT-002: contract predicates may only call pure functions or operations
 82:81: BONE-CONTRACT-002: contract predicates may only call pure functions or operations
 82:108: BONE-CONTRACT-002: contract predicates may only call pure functions or operations
@@ -3319,13 +3371,13 @@ pattern_as_inout.bone:6:1: BONE-ENTRY-002: a package may declare at most one @en
 @ tests/programs/packages_directory ok
 @ tests/programs/packages_directory/interfaces ok
 @ tests/programs/packages_directory/interfaces/display.bone ok
-@ tests/programs/packages_directory/main.bone errors
-13:12: BONE-RESOLVE-002: unresolved name
-16:19: BONE-RESOLVE-002: unresolved name
-17:14: BONE-RESOLVE-002: unresolved name
-17:26: BONE-RESOLVE-002: unresolved name
-18:17: BONE-RESOLVE-002: unresolved name
-19:12: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/packages_directory/main.bone errors
+13:11: BONE-RESOLVE-002: unresolved name
+15:19: BONE-RESOLVE-002: unresolved name
+16:14: BONE-RESOLVE-002: unresolved name
+16:26: BONE-RESOLVE-002: unresolved name
+17:17: BONE-RESOLVE-002: unresolved name
+18:12: BONE-RESOLVE-002: unresolved name
 @ tests/programs/packages_directory/models errors
 core.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
 core.bone:11:52: BONE-RESOLVE-002: unresolved name

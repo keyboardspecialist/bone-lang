@@ -1148,22 +1148,22 @@ main.bone:18:33: BONE-TYPE-005: function argument type does not match parameter 
 18:33: BONE-TYPE-005: function argument type does not match parameter type
 @corpus tests/programs/capability_fields errors
 src/ledger.bone:32:43: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-src/ledger.bone:57:29: BONE-TYPE-014: variant payload has the wrong type
-src/ledger.bone:143:92: BONE-TYPE-014: variant payload has the wrong type
+src/ledger.bone:59:29: BONE-TYPE-014: variant payload has the wrong type
+src/ledger.bone:149:92: BONE-TYPE-014: variant payload has the wrong type
 src/main.bone:8:5: BONE-TYPE-004: return type mismatch: expected (Option<T>, Bool), found (Option<T>, Int64)
 src/main.bone:49:42: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 src/main.bone:60:5: BONE-TYPE-002: invalid operand types for binary operator
 @corpus tests/programs/capability_fields/src errors
 ledger.bone:32:43: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-ledger.bone:57:29: BONE-TYPE-014: variant payload has the wrong type
-ledger.bone:143:92: BONE-TYPE-014: variant payload has the wrong type
+ledger.bone:59:29: BONE-TYPE-014: variant payload has the wrong type
+ledger.bone:149:92: BONE-TYPE-014: variant payload has the wrong type
 main.bone:8:5: BONE-TYPE-004: return type mismatch: expected (Option<T>, Bool), found (Option<T>, Int64)
 main.bone:49:42: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 main.bone:60:5: BONE-TYPE-002: invalid operand types for binary operator
 @corpus tests/programs/capability_fields/src/ledger.bone errors
 32:43: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-57:29: BONE-TYPE-014: variant payload has the wrong type
-143:92: BONE-TYPE-014: variant payload has the wrong type
+59:29: BONE-TYPE-014: variant payload has the wrong type
+149:92: BONE-TYPE-014: variant payload has the wrong type
 @corpus tests/programs/capability_fields/src/main.bone errors
 18:12: BONE-RESOLVE-002: unresolved name
 27:16: BONE-RESOLVE-002: unresolved name
@@ -1235,13 +1235,13 @@ parse.bone:31:11: BONE-PARSE-001: expected ':' after the field name; found ident
 26:12: BONE-RESOLVE-002: unresolved name
 31:25: BONE-RESOLVE-002: unresolved name
 @corpus tests/programs/capability_fields_rejected/ownership.bone errors
-16:9: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-24:16: BONE-TYPE-002: invalid operand types for binary operator
-28:70: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-30:77: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-35:35: BONE-TYPE-013: data field limit of Budget has the wrong type
-41:35: BONE-TYPE-013: data field limit of Budget has the wrong type
-48:35: BONE-TYPE-013: data field limit of Budget has the wrong type
+18:9: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+26:16: BONE-TYPE-002: invalid operand types for binary operator
+30:70: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+32:77: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+37:35: BONE-TYPE-013: data field limit of Budget has the wrong type
+43:35: BONE-TYPE-013: data field limit of Budget has the wrong type
+50:35: BONE-TYPE-013: data field limit of Budget has the wrong type
 @corpus tests/programs/capability_fields_rejected/parse.bone errors
 7:5: BONE-PARSE-001: expected 'function'; found identifier
 14:14: BONE-PARSE-019: an operation of a capability with a source, an interface or a data field has a body
@@ -1348,6 +1348,12 @@ configuration.bone:9:9: BONE-TYPE-004: return type mismatch: expected Bool, foun
 3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
 7:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 9:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+@corpus tests/programs/cli_contract_failure errors
+contract_failure.bone:7:12: BONE-TYPE-005: function argument type does not match parameter type
+contract_failure.bone:12:12: BONE-TYPE-002: invalid operand types for binary operator
+@corpus tests/programs/cli_contract_failure/contract_failure.bone errors
+7:12: BONE-TYPE-005: function argument type does not match parameter type
+12:12: BONE-TYPE-002: invalid operand types for binary operator
 @ tests/programs/cli_deep_recursion errors
 deep_recursion.bone:4:15: BONE-TYPE-002: invalid operand types for binary operator
 deep_recursion.bone:4:53: BONE-TYPE-002: invalid operand types for binary operator
@@ -1559,20 +1565,20 @@ main.bone:11:19: BONE-TYPE-005: function argument type does not match parameter 
 4:11: BONE-TYPE-002: invalid operand types for binary operator
 6:12: BONE-TYPE-002: invalid operand types for binary operator
 11:19: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/contract_ensures_skipped_when_body_fails errors
-main.bone:6:11: BONE-TYPE-002: invalid operand types for binary operator
+@corpus tests/programs/contract_ensures_skipped_when_body_fails errors
 main.bone:9:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 main.bone:14:29: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/contract_ensures_skipped_when_body_fails/main.bone errors
-6:11: BONE-TYPE-002: invalid operand types for binary operator
+@corpus tests/programs/contract_ensures_skipped_when_body_fails/main.bone errors
 9:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 14:29: BONE-TYPE-005: function argument type does not match parameter type
-@wording tests/programs/contract_ensures_stops_at_first_false errors
+@corpus tests/programs/contract_ensures_stops_at_first_false errors
 main.bone:3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
+main.bone:5:5: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:6:5: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:8:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-@wording tests/programs/contract_ensures_stops_at_first_false/main.bone errors
+@corpus tests/programs/contract_ensures_stops_at_first_false/main.bone errors
 3:1: BONE-ENTRY-003: an entry point returns () or Int64 and takes owned parameters: data, which the program arguments supply, and capabilities without a source, such as the six prelude capabilities the host knows
+5:5: BONE-TYPE-002: invalid operand types for binary operator
 6:5: BONE-TYPE-002: invalid operand types for binary operator
 8:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 @ tests/programs/contract_in_recursion errors
@@ -1744,6 +1750,70 @@ main.bone:12:11: BONE-TYPE-005: function argument type does not match parameter 
 @ tests/programs/contract_unit_function/main.bone errors
 4:12: BONE-TYPE-002: invalid operand types for binary operator
 12:11: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/contract_vacuity errors
+arguments.bone:30:1: BONE-ENTRY-002: a package may declare at most one @entry function
+constant.bone:67:1: BONE-ENTRY-002: a package may declare at most one @entry function
+refinement.bone:31:1: BONE-ENTRY-002: a package may declare at most one @entry function
+types.bone:44:1: BONE-ENTRY-002: a package may declare at most one @entry function
+@corpus tests/programs/contract_vacuity/accepted.bone errors
+7:33: BONE-TYPE-002: invalid operand types for binary operator
+7:45: BONE-TYPE-002: invalid operand types for binary operator
+41:12: BONE-TYPE-002: invalid operand types for binary operator
+41:31: BONE-TYPE-002: invalid operand types for binary operator
+43:5: BONE-TYPE-002: invalid operand types for binary operator
+44:5: BONE-TYPE-002: invalid operand types for binary operator
+97:27: BONE-TYPE-002: invalid operand types for binary operator
+97:69: BONE-TYPE-024: type constructor argument does not match its representation
+@corpus tests/programs/contract_vacuity/arguments.bone errors
+13:5: BONE-TYPE-002: invalid operand types for binary operator
+14:5: BONE-TYPE-002: invalid operand types for binary operator
+14:24: BONE-TYPE-002: invalid operand types for binary operator
+17:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
+23:5: BONE-TYPE-002: invalid operand types for binary operator
+@corpus tests/programs/contract_vacuity/constant.bone errors
+9:26: BONE-TYPE-013: record field value has the wrong type
+35:5: BONE-TYPE-002: invalid operand types for binary operator
+63:9: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+@corpus tests/programs/contract_vacuity/narrowing errors
+approval.bone:15:36: BONE-TYPE-013: data field limit of Approver has the wrong type
+approval.bone:15:49: BONE-TYPE-005: function argument type does not match parameter type
+approval.bone:22:15: BONE-TYPE-002: invalid operand types for binary operator
+approval.bone:24:36: BONE-TYPE-002: invalid operand types for binary operator
+approval.bone:24:36: BONE-TYPE-013: data field limit of Approver has the wrong type
+approval.bone:79:44: BONE-TYPE-013: data field limit of Approver has the wrong type
+approval.bone:86:11: BONE-TYPE-002: invalid operand types for binary operator
+approval.bone:88:44: BONE-TYPE-013: data field limit of Approver has the wrong type
+desk.bone:10:12: BONE-TYPE-002: invalid operand types for binary operator
+desk.bone:13:28: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/contract_vacuity/narrowing/approval.bone errors
+15:36: BONE-TYPE-013: data field limit of Approver has the wrong type
+15:49: BONE-TYPE-005: function argument type does not match parameter type
+22:15: BONE-TYPE-002: invalid operand types for binary operator
+24:36: BONE-TYPE-002: invalid operand types for binary operator
+24:36: BONE-TYPE-013: data field limit of Approver has the wrong type
+79:44: BONE-TYPE-013: data field limit of Approver has the wrong type
+86:11: BONE-TYPE-002: invalid operand types for binary operator
+88:44: BONE-TYPE-013: data field limit of Approver has the wrong type
+@corpus tests/programs/contract_vacuity/narrowing/desk.bone errors
+7:36: BONE-TYPE-009: capability qualifies only a direct capability declaration
+7:75: BONE-TYPE-009: capability qualifies only a direct capability declaration
+10:12: BONE-TYPE-002: invalid operand types for binary operator
+@corpus tests/programs/contract_vacuity/refinement.bone errors
+7:33: BONE-TYPE-002: invalid operand types for binary operator
+7:45: BONE-TYPE-002: invalid operand types for binary operator
+13:12: BONE-TYPE-002: invalid operand types for binary operator
+13:31: BONE-TYPE-002: invalid operand types for binary operator
+14:11: BONE-TYPE-002: invalid operand types for binary operator
+22:5: BONE-TYPE-002: invalid operand types for binary operator
+24:5: BONE-TYPE-002: invalid operand types for binary operator
+26:11: BONE-TYPE-002: invalid operand types for binary operator
+26:32: BONE-TYPE-002: invalid operand types for binary operator
+@corpus tests/programs/contract_vacuity/types.bone errors
+11:5: BONE-TYPE-002: invalid operand types for binary operator
+11:24: BONE-TYPE-002: invalid operand types for binary operator
+13:5: BONE-TYPE-021: no trait method candidate for receiver type
+13:21: BONE-TYPE-021: no trait method candidate for receiver type
+17:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 @follow-on tests/programs/contract_with_aggregates errors
 main.bone:12:23: BONE-TYPE-002: invalid operand types for binary operator
 main.bone:16:55: BONE-TYPE-002: invalid operand types for binary operator
@@ -3663,16 +3733,16 @@ main.bone:26:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
 24:48: BONE-TYPE-014: variant payload has the wrong type
 25:8: BONE-TYPE-016: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
 26:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-@ tests/programs/generic_option_result errors
-main.bone:25:8: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:25:39: BONE-TYPE-014: variant payload has the wrong type
-main.bone:32:42: BONE-TYPE-005: function argument type does not match parameter type
-main.bone:32:58: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/generic_option_result/main.bone errors
-25:8: BONE-TYPE-002: invalid operand types for binary operator
-25:39: BONE-TYPE-014: variant payload has the wrong type
-32:42: BONE-TYPE-005: function argument type does not match parameter type
-32:58: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/generic_option_result errors
+main.bone:24:8: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:24:39: BONE-TYPE-014: variant payload has the wrong type
+main.bone:31:42: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:31:58: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/generic_option_result/main.bone errors
+24:8: BONE-TYPE-002: invalid operand types for binary operator
+24:39: BONE-TYPE-014: variant payload has the wrong type
+31:42: BONE-TYPE-005: function argument type does not match parameter type
+31:58: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/generic_parameters_rejected errors
 capability.bone:3:17: BONE-PARSE-018: a capability is not generic; found <
 default.bone:3:14: BONE-PARSE-018: a generic parameter has no default; found =
@@ -4125,7 +4195,8 @@ main.bone:28:40: BONE-TYPE-005: function argument type does not match parameter 
 28:40: BONE-TYPE-005: function argument type does not match parameter type
 @corpus tests/programs/lambda_capabilities errors
 src/approval.bone:8:16: BONE-TYPE-002: invalid operand types for binary operator
-src/approval.bone:16:44: BONE-TYPE-013: data field limit of Approver has the wrong type
+src/approval.bone:15:11: BONE-TYPE-002: invalid operand types for binary operator
+src/approval.bone:17:44: BONE-TYPE-013: data field limit of Approver has the wrong type
 src/lines.bone:30:18: BONE-TYPE-005: function argument type does not match parameter type
 src/log.bone:17:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 src/main.bone:10:63: BONE-TYPE-002: invalid operand types for binary operator
@@ -4137,7 +4208,8 @@ src/main.bone:32:47: BONE-TYPE-035: the elements of a list have one type, but th
 src/main.bone:45:24: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 @corpus tests/programs/lambda_capabilities/src errors
 approval.bone:8:16: BONE-TYPE-002: invalid operand types for binary operator
-approval.bone:16:44: BONE-TYPE-013: data field limit of Approver has the wrong type
+approval.bone:15:11: BONE-TYPE-002: invalid operand types for binary operator
+approval.bone:17:44: BONE-TYPE-013: data field limit of Approver has the wrong type
 lines.bone:30:18: BONE-TYPE-005: function argument type does not match parameter type
 log.bone:17:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
 main.bone:10:63: BONE-TYPE-002: invalid operand types for binary operator
@@ -4149,7 +4221,8 @@ main.bone:32:47: BONE-TYPE-035: the elements of a list have one type, but this o
 main.bone:45:24: BONE-TYPE-034: no function of this name takes a first argument of type Bool
 @corpus tests/programs/lambda_capabilities/src/approval.bone errors
 8:16: BONE-TYPE-002: invalid operand types for binary operator
-16:44: BONE-TYPE-013: data field limit of Approver has the wrong type
+15:11: BONE-TYPE-002: invalid operand types for binary operator
+17:44: BONE-TYPE-013: data field limit of Approver has the wrong type
 @corpus tests/programs/lambda_capabilities/src/lines.bone errors
 30:18: BONE-TYPE-005: function argument type does not match parameter type
 @corpus tests/programs/lambda_capabilities/src/log.bone errors
@@ -5578,12 +5651,12 @@ main.bone:145:71: BONE-TYPE-005: function argument type does not match parameter
 145:71: BONE-TYPE-005: function argument type does not match parameter type
 @corpus tests/programs/memory_capability_fields_churn errors
 main.bone:18:16: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:22:79: BONE-TYPE-013: record field value has the wrong type
-main.bone:36:99: BONE-TYPE-013: record field value has the wrong type
+main.bone:24:79: BONE-TYPE-013: record field value has the wrong type
+main.bone:38:99: BONE-TYPE-013: record field value has the wrong type
 @corpus tests/programs/memory_capability_fields_churn/main.bone errors
 18:16: BONE-TYPE-002: invalid operand types for binary operator
-22:79: BONE-TYPE-013: record field value has the wrong type
-36:99: BONE-TYPE-013: record field value has the wrong type
+24:79: BONE-TYPE-013: record field value has the wrong type
+38:99: BONE-TYPE-013: record field value has the wrong type
 @ tests/programs/memory_deep_release errors
 main.bone:23:40: BONE-TYPE-014: variant payload has the wrong type
 main.bone:27:13: BONE-TYPE-008: match arms must produce the same type
@@ -6083,25 +6156,23 @@ coin.bone:18:16: BONE-TYPE-034: no function of this name takes a first argument 
 @follow-on tests/programs/package_dependencies/money/coin.bone errors
 9:28: BONE-TYPE-002: invalid operand types for binary operator
 18:16: BONE-TYPE-034: no function of this name takes a first argument of type Bool
-@ tests/programs/packages_directory errors
-main.bone:13:24: BONE-TYPE-005: function argument type does not match parameter type
-main.bone:14:11: BONE-TYPE-002: invalid operand types for binary operator
-main.bone:16:26: BONE-TYPE-005: function argument type does not match parameter type
-main.bone:17:36: BONE-TYPE-024: type constructor argument does not match its representation
-main.bone:19:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-main.bone:19:31: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/packages_directory errors
+main.bone:15:26: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:16:36: BONE-TYPE-024: type constructor argument does not match its representation
+main.bone:18:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+main.bone:18:31: BONE-TYPE-005: function argument type does not match parameter type
 models/core.bone:11:64: BONE-TYPE-005: function argument type does not match parameter type
 models/create.bone:6:30: BONE-TYPE-013: record field value has the wrong type
 models/create.bone:6:40: BONE-TYPE-005: function argument type does not match parameter type
 rules/numbers.bone:4:12: BONE-TYPE-002: invalid operand types for binary operator
 services/read.bone:12:24: BONE-TYPE-005: function argument type does not match parameter type
-@ tests/programs/packages_directory/main.bone errors
-13:12: BONE-RESOLVE-002: unresolved name
-16:19: BONE-RESOLVE-002: unresolved name
-17:14: BONE-RESOLVE-002: unresolved name
-17:26: BONE-RESOLVE-002: unresolved name
-18:17: BONE-RESOLVE-002: unresolved name
-19:12: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/packages_directory/main.bone errors
+13:11: BONE-RESOLVE-002: unresolved name
+15:19: BONE-RESOLVE-002: unresolved name
+16:14: BONE-RESOLVE-002: unresolved name
+16:26: BONE-RESOLVE-002: unresolved name
+17:17: BONE-RESOLVE-002: unresolved name
+18:12: BONE-RESOLVE-002: unresolved name
 @ tests/programs/packages_directory/models errors
 core.bone:3:5: BONE-RESOLVE-008: import refers to an unknown module
 core.bone:11:52: BONE-RESOLVE-002: unresolved name
@@ -8772,22 +8843,22 @@ main.bone:47:84: BONE-TYPE-034: no function of this name takes a first argument 
 main.bone:53:35: BONE-TYPE-013: record field value has the wrong type
 main.bone:54:55: BONE-TYPE-013: record field value has the wrong type
 main.bone:68:33: BONE-TYPE-013: record field value has the wrong type
-ordering/ordered.bone:41:12: BONE-TYPE-002: invalid operand types for binary operator
-ordering/ordered.bone:49:9: BONE-TYPE-008: match arms must produce the same type
-ordering/ordered.bone:56:5: BONE-TYPE-023: implementation method signature does not match its requirement
+ordering/ordered.bone:40:12: BONE-TYPE-002: invalid operand types for binary operator
+ordering/ordered.bone:48:9: BONE-TYPE-008: match arms must produce the same type
+ordering/ordered.bone:55:5: BONE-TYPE-023: implementation method signature does not match its requirement
 @corpus tests/programs/trait_self_generic/main.bone errors
 13:16: BONE-RESOLVE-007: unresolved trait in implementation
 29:16: BONE-RESOLVE-007: unresolved trait in implementation
 43:27: BONE-RESOLVE-007: unresolved trait bound
 48:16: BONE-RESOLVE-002: unresolved name
 @corpus tests/programs/trait_self_generic/ordering errors
-ordered.bone:41:12: BONE-TYPE-002: invalid operand types for binary operator
-ordered.bone:49:9: BONE-TYPE-008: match arms must produce the same type
-ordered.bone:56:5: BONE-TYPE-023: implementation method signature does not match its requirement
+ordered.bone:40:12: BONE-TYPE-002: invalid operand types for binary operator
+ordered.bone:48:9: BONE-TYPE-008: match arms must produce the same type
+ordered.bone:55:5: BONE-TYPE-023: implementation method signature does not match its requirement
 @corpus tests/programs/trait_self_generic/ordering/ordered.bone errors
-41:12: BONE-TYPE-002: invalid operand types for binary operator
-49:9: BONE-TYPE-008: match arms must produce the same type
-56:5: BONE-TYPE-023: implementation method signature does not match its requirement
+40:12: BONE-TYPE-002: invalid operand types for binary operator
+48:9: BONE-TYPE-008: match arms must produce the same type
+55:5: BONE-TYPE-023: implementation method signature does not match its requirement
 @self-type tests/programs/trait_self_generic_rejected errors
 bounds.bone:12:16: BONE-TYPE-022: type argument does not satisfy its trait bound
 bounds.bone:12:69: BONE-TYPE-005: function argument type does not match parameter type

@@ -1598,7 +1598,7 @@ public function main(console: capability Console) -> () effects { console.write<
 }
 ```)
 
-*Minting and narrowing.* A function or operation whose result is `capability C` gives out a `C`. It _narrows_ when its `authority` clause names a parameter of type `capability C`, or `Self` in an operation of `C` or of a capability that implements the interface `C`: what it gives out has the type of what it derives from, and its `ensures` says how it is weaker, `result.limit <= limit`, with `requires` saying what may be asked. Every other function or operation that gives out a `C` _mints_ one: from a capability of another type, as `restrict` below builds a `ReadOnlyFiles` from a `Files` and `appoint` (@capabilities) an `Approver` from an `Authority`, or from nothing. Minting a wrapper is the other way to narrow: fewer operations instead of smaller data, and a wrapper of a narrowed value narrows further. A narrowing declared in an interface binds every implementation (@interfaces), so an implementation's operation that returns the interface's type derived from `Self` narrows too. Nothing else about either is special: their contracts are checked on every call, so a narrowing that gives out more than its `ensures` allows stops the program with `BONE-RUNTIME-ENSURE-VIOLATION`; and one with no `ensures` narrows nothing that is checked. The tools report both (@empty-contracts, @bone-diff). Decided by the owner on 2026-12-25.
+*Minting and narrowing.* A function or operation whose result is `capability C` gives out a `C`. It _narrows_ when its `authority` clause names a parameter of type `capability C`, or `Self` in an operation of `C` or of a capability that implements the interface `C`: what it gives out has the type of what it derives from, and its `ensures` says how it is weaker, `result.limit <= limit`, with `requires` saying what may be asked. Every other function or operation that gives out a `C` _mints_ one: from a capability of another type, as `restrict` below builds a `ReadOnlyFiles` from a `Files` and `appoint` (@capabilities) an `Approver` from an `Authority`, or from nothing. Minting a wrapper is the other way to narrow: fewer operations instead of smaller data, and a wrapper of a narrowed value narrows further. A narrowing declared in an interface binds every implementation (@interfaces), so an implementation's operation that returns the interface's type derived from `Self` narrows too. Nothing else about either is special: their contracts are checked on every call, so a narrowing that gives out more than its `ensures` allows stops the program with `BONE-RUNTIME-ENSURE-VIOLATION`; and one with no `ensures` would narrow nothing that is checked, so one whose capability has data fields states an `ensures` block (@vacuity). `bone diff` reports both (@bone-diff). Decided by the owner on 2026-12-25.
 
 #listing([A read-only view of a file capability, as an implementation of a read-only interface.], ```bone
 module files
@@ -1768,7 +1768,7 @@ test "lambdas capture values" {
 It does not promise:
 
 - That code outside a boundary cannot _cause_ the capability's operations to run: a holder may expose them through a wrapper, an interface, a callback or a function value it returns, and the boundary makes the holder's code the place to review.
-- More about the data on a capability than its contracts state: a narrowing or minting with no `ensures` narrows nothing that is checked, and `bone contracts --stats` names it (@empty-contracts).
+- More about the data on a capability than its contracts state: a narrowing or minting of a capability with data fields states an `ensures` block (@vacuity), and only what it states is checked.
 - Cumulative limits. Capabilities are immutable, so a limit holds per call; a budget across calls is state, which belongs to a host capability.
 - Anything about a permission typed as an interface: any capability can implement one. A permission meant to be unforgeable is a concrete capability with a source.
 
@@ -2152,6 +2152,17 @@ A contract condition, the condition and the error of a `fails` guard, a refineme
 
 *Statements the parser rejects.* In every predicate, a contract clause (`requires`, `ensures`, `fails` and a function's `decreases`), a refinement predicate and its `fails` error, the body of a quantifier, a `match` or `recover` guard, and a loop's `invariant` and `decreases` clauses, eight statements are `BONE-PARSE-022` instead: `return`, `fail`, `panic`, `loop`, `while`, `for`, `break` and `continue`. They are rejected at any depth, in a block, an `if` or a `match` arm there, but not in the body of a lambda, which is a function body of its own (@lambdas). Each is reported once: a `break` or `continue` there is not also `BONE-PARSE-001`, even in the clauses of the loop it would leave. Everything else that breaks the rule there, `unreachable`, `require`, `let … else`, `var`, assignment and every call that is not allowed among them, is `BONE-CONTRACT-002`. Decided by the owner on 2026-12-15. A predicate may use quantifiers, which are pure. A predicate can still stop with a runtime error, for example overflow; that is reported as the runtime error, not as a false condition.
 
+== Conditions that say nothing <vacuity>
+
+A condition that holds on every call says nothing, and one that holds on none makes its function impossible to call or to return from. The compiler rejects the conditions it can be sure are one or the other, by the rules below, with `BONE-CONTRACT-009` at the condition; the message names the rule, as in `requires 1 + 1 == 2 says nothing: it mentions no parameter`. The rules are syntactic: a condition they do not recognize is accepted, and whether a condition that held on every input says more than its types is not decided (@evidence-status). They apply to the `requires` and `ensures` conditions of every function, capability operation, trait method and implementation method. Decided by the owner on 2026-12-25.
+
+- *Constant:* a `requires` condition in which no parameter appears, or an `ensures` condition in which no parameter, `result` or `old` appears, `Self` counting as a parameter of an operation or method, and in an operation the names of its capability's data fields and source too, since they read parts of `Self` (@capabilities). A constant `ensures` condition is reported by this rule, not the next. Decided by the owner on 2026-12-25.
+- *About the arguments only:* an `ensures` condition in which neither `result` nor an `inout` parameter appears outside `old(…)`. It is a fact about the arguments, which the body cannot change: it belongs in `requires`. The message says so: `ensures amount > 0 says nothing about what withdraw did: it mentions neither result nor an inout parameter`. Decided by the owner on 2026-12-25.
+- *Restates a refinement:* a condition each of whose `&&` operands is `x.value` compared with something the refinement predicate of x's type already states, where x is `result` or a parameter declared with a refined type of the package. An operand is stated when it is one of the predicate's `&&` operands with `x.value` for `self`, or when it compares `x.value` with an `Int64` literal (`<`, `<=`, `>`, `>=`, `==`, `!=`) and the literal bounds of the predicate imply it: with `type Count = refined Int64 where self > 0 && self <= 1000`, `result.value >= 0`, `result.value != 0` and `result.value < 5000` all say nothing, `result.value > 1` does. Decided by the owner on 2026-12-25.
+- *Decided by its types:* a condition each of whose `&&` operands compares an expression with itself (`x == x`, `x <= x`, `x != x`), or compares `length(e)` or `byte_length(e)` with an `Int64` literal that every length satisfies or none does (`>= 0`, `> -1`, `!= -1`, `< 0`). Decided by the owner on 2026-12-25.
+
+A narrowing or a minting (@wrappers) whose result is a capability with data fields MUST state an `ensures` block, not `ensures nothing`: otherwise nothing checked relates the data it gives out to what it was given (`BONE-CONTRACT-010`, at its name: `narrowing probes::LimitedModule.narrow states nothing about the data it gives out`, or `minting probes::limited …`). An operation is named after its capability, `module::Capability.operation`. Decided by the owner on 2026-12-25.
+
 == Checking
 
 Contracts are always checked at run time, in every run:
@@ -2525,7 +2536,8 @@ Inputs are generated as @diff-inputs says: boundary values first, among them tho
   ([`bone test` names the first false conjunct of a false test, with the operands of a comparison], [Implemented]),
   ([Quantifiers `all`, `any`, `count`, `sum` in contracts and code], [Implemented]),
   ([Evidence per function (`bone contracts --evidence`), contract-driven testing on generated inputs], [Implemented]),
-  ([Reports of contracts that say nothing and of public functions with no postcondition (`bone contracts --stats`)], [Implemented]),
+  ([Functions that ensure nothing named by `bone contracts --stats`], [Implemented]),
+  ([Conditions that say nothing are errors (`BONE-CONTRACT-009`, `-010`)], [Implemented]),
   ([`ensures nothing`; empty `requires` and `ensures` blocks rejected (`BONE-PARSE-017`); shown, counted and compared by `bone contracts` and `bone diff`, run by `--evidence`], [Implemented]),
   ([Public functions state `ensures` (`BONE-CONTRACT-008`)], [Agreed, not yet implemented]),
   ([`writes` clauses: parsed, shown, compared, paths checked (`BONE-CONTRACT-013`)], [Implemented]),
@@ -3707,7 +3719,7 @@ A declaration's text is its canonical source including the `///` comments direct
 
 == `bone contracts` <bone-contracts>
 
-`bone contracts <package>` prints the package with every implementation removed: type declarations in full; for every function, capability operation and trait method its documentation, signature, effects (including `fails<E>`), `authority`, `requires`, `ensures` and `fails`; refined types with their predicates. A capability is shown with its interface, its source, its data fields and its operations. By default it shows public declarations and what their shown text depends on (below); `--all` shows everything. It never lists the prelude, which is the same for every program (@prelude). `--stats` reports the size of the view against the source how many public functions state a postcondition, how many `ensures nothing`, how many state a `fails` block and how many a `writes` clause, and names the contracts that say nothing (@empty-contracts). Decided by the owner on 2026-12-25. The view shows a declared `writes` clause as written. A function shown that has an `inout` parameter and no `writes` clause, a private one under `--all`, is preceded by its inferred write set as a comment, `// writes { x.a }`, so the frame of every function is shown whether or not it is declared. Decided by the owner on 2026-12-25. `--targets` precedes every declaration with a comment giving its target, identity and fingerprint, so a patch can be written without opening bodies:
+`bone contracts <package>` prints the package with every implementation removed: type declarations in full; for every function, capability operation and trait method its documentation, signature, effects (including `fails<E>`), `authority`, `requires`, `ensures` and `fails`; refined types with their predicates. A capability is shown with its interface, its source, its data fields and its operations. By default it shows public declarations and what their shown text depends on (below); `--all` shows everything. It never lists the prelude, which is the same for every program (@prelude). `--stats` reports the size of the view against the source how many public functions state a postcondition, how many `ensures nothing`, how many state a `fails` block and how many a `writes` clause, and names the functions that `ensures nothing` (@empty-contracts). Decided by the owner on 2026-12-25. The view shows a declared `writes` clause as written. A function shown that has an `inout` parameter and no `writes` clause, a private one under `--all`, is preceded by its inferred write set as a comment, `// writes { x.a }`, so the frame of every function is shown whether or not it is declared. Decided by the owner on 2026-12-25. `--targets` precedes every declaration with a comment giving its target, identity and fingerprint, so a patch can be written without opening bodies:
 
 ```text
 // function bank.account::withdraw  sem:1:3eabaf7c0d73dc38fa2b0bc8233aa013  base fp:8256822041afb648
@@ -3800,20 +3812,13 @@ Dependencies are found by name, as the rest of the view finds them: a name that 
 
 === Contracts that say nothing <empty-contracts>
 
-`--stats` also names, on standard error, the public functions with no postcondition and the conditions that say nothing, among the top-level functions the view shows (so `--all` adds the private ones). The rules are syntactic and decide nothing they cannot be sure of; a condition they miss is not reported:
+`--stats` also names, on standard error, the public functions that `ensures nothing`, among the top-level functions the view shows (so `--all` adds the private ones that do), so that a reviewer can ask of each whether it should say something:
 
 ```text
-contracts: no postcondition: shop.orders::total, shop.orders::settle
-contracts: says nothing: shop.orders::restock requires 1 + 1 == 2: it mentions no parameter
-contracts: says nothing: shop.orders::restock ensures result.value > 0: the type Count states it
+contracts: ensures nothing: shop.orders::is_open, shop.orders::code
 ```
 
-- *No postcondition:* a public function with no `ensures` that returns a value or has an `inout` parameter. A `fails` block does not count: it says when the function fails, not what it returns. A function that returns `()` and has no `inout` parameter is not named, since a postcondition could only restate its parameters.
-- *Constant:* a `requires` or `ensures` condition in which no parameter, `result` or `old` appears. It holds on every call, and says nothing, or on none, and the function can never be called or never return.
-- *Restates a refinement:* a condition each of whose `&&` operands is `x.value` compared with something the refinement predicate of x's type already states, where x is `result` or a parameter declared with a refined type of the package. An operand is stated when it is one of the predicate's `&&` operands with `x.value` for `self`, or when it compares `x.value` with an `Int64` literal (`<`, `<=`, `>`, `>=`, `==`, `!=`) and the literal bounds of the predicate imply it: with `type Count = refined Int64 where self > 0 && self <= 1000`, `result.value >= 0`, `result.value != 0` and `result.value < 5000` all say nothing, `result.value > 1` does.
-- *Narrowing states nothing:* a narrowing or a minting (@wrappers) whose result is a capability with data fields, and that has no `ensures`: nothing that is checked relates the data it gives out to what it was given. It is named `contracts: narrowing states nothing: probes::LimitedModule.narrow`, or `contracts: minting states nothing: probes::limited`, and not also under no postcondition. An operation is named after its capability, `module::Capability.operation`. Decided by the owner on 2026-12-25.
-
-Nothing is run to find these; whether a contract that held on every input says more than its types is not decided. Methods and `fails` guards are not examined, nor are capability operations, except by the rule for narrowings, which examines the operations of every capability the view shows.
+The conditions that say nothing are errors (@vacuity), and so is a narrowing that states nothing, so a package that checks has none to name. Decided by the owner on 2026-12-25.
 
 Doc comments in the contract view are the package's documentation; there is no separate documentation generator.
 
@@ -4019,7 +4024,7 @@ Diagnostics have a stable code, a severity, a message and source locations, in h
   ([`bone inspect` as an unversioned debugging aid], [Implemented]),
   ([Diagnostic codes, human and JSON output], [Implemented]),
   ([Boundaries in `bone contracts`, `bone diff`, `bone patch` and `bone merge`], [Implemented]),
-  ([Narrowings and mintings in `bone contracts --stats` and `bone diff`], [Implemented]),
+  ([Narrowings and mintings in `bone check` (`BONE-CONTRACT-010`) and `bone diff`], [Implemented]),
   ([`bone contracts --authority`; minting and narrowing in `bone diff`], [Implemented]),
 ))
 
@@ -4262,6 +4267,7 @@ Each line below names one change to the language or its tools since version 0.1 
 - A bound operation given for a function type whose row is not an effect-row parameter is `BONE-EFFECT-007`, even when its row is `pure`; a program that passed one declares the parameter with `<effects E>` (@callbacks).
 - A wrapper's source is used in its operations as `Self` is: moving or returning it is `BONE-OWNERSHIP-006` (@capabilities).
 - A public function that returns a value or has an `inout` parameter, other than the entry point, states `ensures`, or `ensures nothing` (`BONE-CONTRACT-008`); an empty `requires` or `ensures` block is `BONE-PARSE-017` (@preconditions).
+- A condition that says nothing, and a narrowing or minting that states nothing, is an error (`BONE-CONTRACT-009`, `-010`); `bone contracts --stats` no longer names them (@vacuity).
 - A public function with an `inout` parameter of a record or tuple type declares its write set, `writes { … }` (`BONE-CONTRACT-011`, `-012`); `writes` and `nothing` are contextual words (@write-sets).
 - `--evidence` runs a function that `ensures nothing`, and says `(it ensures nothing)` (@evidence-status).
 
@@ -4755,6 +4761,8 @@ Every code a command reports is listed here once, with the phase that reports it
     ([`BONE-CONTRACT-006`], [contracts; recursion], [A loop that can repeat with neither a measure nor `diverge` (contracts); recursion with neither, or a cycle through a predicate (@loops, @recursion).]),
     ([`BONE-CONTRACT-007`], [recursion], [The recursion check's search exceeded the compiler's limit (@recursion).]),
     ([`BONE-CONTRACT-008`], [contracts], [A public function that returns a value or has an `inout` parameter and states no `ensures` clause (@preconditions).]),
+    ([`BONE-CONTRACT-009`], [contracts], [A condition that says nothing (@vacuity).]),
+    ([`BONE-CONTRACT-010`], [contracts], [A narrowing or minting of a capability with data fields without an `ensures` block (@vacuity).]),
     ([`BONE-CONTRACT-011`], [contracts], [A public function with an `inout` parameter of a record or tuple type and no `writes` clause (@write-sets).]),
     ([`BONE-CONTRACT-012`], [contracts], [A write that the declared write set does not cover (@write-sets).]),
     ([`BONE-CONTRACT-013`], [types], [A malformed `writes` path: not an `inout` parameter, no such field or element, given twice, or inside another path (@write-sets).]),

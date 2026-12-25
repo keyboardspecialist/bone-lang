@@ -227,9 +227,9 @@ function mentioned_in(said: Said, span: Span) -> (Bool, Bool) effects { pure } {
                 if depth == 0 { outcome_named = true }
             } else if (said.member && word == "Self") || any each in said.parameters { each == word }
                 || any each in said.parts { each == word } {
-                any_named = true
-                if depth == 0 && any each in said.changed { each == word } { outcome_named = true }
-            }
+                    any_named = true
+                    if depth == 0 && any each in said.changed { each == word } { outcome_named = true }
+                }
         }
         previous = kind
     }
