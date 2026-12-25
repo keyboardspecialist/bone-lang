@@ -1,0 +1,20 @@
+module programs.contract_ensures_nothing_rejected
+
+/// A block holds at least one condition.
+function empty_requires(x: Int64) -> Int64 effects { pure } requires { } {
+    return x
+}
+
+function empty_ensures(x: Int64) -> Int64 effects { pure } ensures {
+} {
+    return x
+}
+
+/// ensures nothing is an ensures clause: one per function, in its place.
+function twice(x: Int64) -> Int64 effects { pure } ensures nothing ensures { result == x } {
+    return x
+}
+
+function early(x: Int64) -> Int64 effects { pure } ensures nothing requires { x > 0 } {
+    return x
+}

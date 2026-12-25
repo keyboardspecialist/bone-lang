@@ -1,0 +1,45 @@
+module programs.contract_ensures_nothing
+
+/// Whether the account can pay amount: the definition other contracts use.
+public function can_pay(balance: Int64, amount: Int64) -> Bool
+effects { pure }
+ensures nothing
+{
+    return amount > 0 && balance >= amount
+}
+
+/// A clause with no condition holds on every return, after the requires.
+public function pay(balance: inout Int64, amount: Int64) -> ()
+effects { pure }
+requires { can_pay(balance, amount) }
+ensures nothing
+{
+    balance -= amount
+}
+
+public trait Priced {
+    function price(self: Self) -> Int64 effects { pure } ensures nothing
+}
+
+record Item { cents: Int64 }
+
+implementation Priced for Item {
+    function price(self: Self) -> Int64 effects { pure } ensures nothing { self.cents }
+}
+
+/// `nothing` is a word only directly after ensures.
+function nothing(nothing: Int64) -> Int64 effects { pure } {
+    let ensures_nothing = nothing + 1
+    return ensures_nothing
+}
+
+@entry
+public function main(console: capability Console) -> Int64
+effects { console.write<console> } {
+    var balance = 10
+    pay(inout balance, 4)
+    let item = Item { cents = 3 }
+    console.write(to_text(balance) + " " + to_text(item.price()) + " " + to_text(nothing(1)) + "\n")
+    pay(inout balance, 7)
+    return 0
+}

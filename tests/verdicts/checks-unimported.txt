@@ -754,10 +754,10 @@ main.bone:8:27: BONE-RESOLVE-002: unresolved name
 @ tests/programs/session_grouped_imports/members errors
 main.bone:5:19: BONE-RESOLVE-010: imported declaration is private
 @ tests/programs/session_grouped_imports/members/main.bone ok
-@capability-fields tests/programs/syntax_declarations errors
+@clause-order tests/programs/syntax_declarations errors
 missing_module.bone:2:1: BONE-PARSE-004: a Bone source file must begin with a module declaration; found record
 rejected.bone:5:1: BONE-PARSE-001: expected a path component after '.'; found function
-rejected.bone:10:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+rejected.bone:10:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 rejected.bone:14:1: BONE-PARSE-001: expected ',' between entries; found function
 rejected.bone:17:534: BONE-PARSE-010: type nesting exceeds the compiler limit of 256
 rejected.bone:21:1: BONE-PARSE-001: expected a type name; found function
@@ -788,9 +788,9 @@ rejected.bone:86:51: BONE-PARSE-021: borrow and inout are allowed only as callab
 55:42: BONE-RESOLVE-002: unresolved name
 63:12: BONE-RESOLVE-014: @intrinsic is reserved for the standard prelude
 @ tests/programs/syntax_declarations/imports.bone ok
-@capability-fields tests/programs/syntax_declarations/rejected.bone errors
+@clause-order tests/programs/syntax_declarations/rejected.bone errors
 5:1: BONE-PARSE-001: expected a path component after '.'; found function
-10:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+10:1: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 14:1: BONE-PARSE-001: expected ',' between entries; found function
 17:534: BONE-PARSE-010: type nesting exceeds the compiler limit of 256
 21:1: BONE-PARSE-001: expected a type name; found function

@@ -147,6 +147,33 @@ group them.
   listings, among them `can_withdraw` in the chapter "The language at a
   glance" and the prelude's text functions in @prelude.
 
+### 2.5 The baseline of stage 0
+
+The times the stages hold to their 10% budget (7.2, item 5), measured
+at 3407cc6c on this machine (an Intel Core i9-9900K, 16 threads) with the
+`build/bone` of a default (Debug) build, the best of three runs of
+`/usr/bin/time -p`, wall clock:
+
+| Command | Time |
+| --- | --- |
+| `bone check compiler` | 1.81 s |
+| `bone test compiler` (12 tests; 13 with stage 0's) | 2.91 s (3.58 s) |
+| Building `compiler/` from the seed, `bone run seed/compiler.wasm --dir=source=. --dir=prelude=prelude --dir=out=OUT -- --build compiler` | 5.25 s |
+| `bone contracts --evidence --stats compiler` | 4.36 s |
+
+`report::check_sources` checks a program given as source texts with a
+prelude text and reads nothing. Its test (`compiler/tests.bone`) checks a
+20-line program twice, once accepted and lowered and once rejected, with a
+prelude of 13 lines that holds only what the program uses: the whole
+prelude, 26 KB, is not needed. The test takes between 10,000,000 and
+20,000,000 steps under `bone test` and fits in 16 MiB, but its recording
+does not finish within the limits of @diff-inputs (160,000,000 steps,
+256 MiB): `--evidence` says `recording the calls of 2 tests did not
+finish`, one more than before. Recording renders the arguments of every
+call, and the arguments of the checker's functions are its whole state. So
+until recording is cheaper, the back half of the pipeline gets its evidence
+from generated inputs and `requires`, as the risk of stage 0 foresaw.
+
 ## 3. The design
 
 Three parts, then the codes and what else is needed. Each part gives the

@@ -112,7 +112,7 @@ function given_by(build: Build, declarations: List<Declared>, refs: Map<(Int64, 
         from,
         from_name = if from < 0 { "" } else { name_of(build, declarations, from) },
         data = has_data(build, declarations, gives),
-        states_ensures = any clause in routine.clauses { clause is postcondition(_, _) },
+        states_ensures = any clause in routine.clauses { clause is postcondition(_, conditions) && length(conditions) > 0 },
     })
 }
 

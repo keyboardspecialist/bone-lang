@@ -1,0 +1,26 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "run",
+      "status": 1,
+      "stdout": "6 3 2\n",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] contract_ensures_nothing/main.bone:14:12: requires contract was not satisfied\n",
+      "program": "main.bone"
+    },
+    {
+      "name": "formatted",
+      "command": "fmt",
+      "status": 0,
+      "stderr": "",
+      "program": "main.bone"
+    },
+    {
+      "name": "rejected",
+      "command": "check",
+      "program": "rejected.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+module programs.contract_writes_syntax
+
+record Box { value: Int64, pair: (Int64, Int64) }
+
+/// writes comes after effects and before requires, once.
+function late(box: inout Box) -> () effects { pure } requires { box.value > 0 } writes { box.value } {
+    box.value = 0
+}
+
+function twice(box: inout Box) -> () effects { pure } writes { box.value } writes { box.pair } {
+    box.value = 0
+}
+
+capability Meter {
+    function read(box: inout Box) -> Int64 effects { pure } writes { box.value } { 0 }
+}
+
+function leading_zero(box: inout Box) -> () effects { pure } writes { box.pair.01 } {
+    box.value = 0
+}
+
+function two_on_a_line(box: inout Box) -> () effects { pure } writes { box.value box.pair } {
+    box.value = 0
+}

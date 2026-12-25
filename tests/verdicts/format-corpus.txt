@@ -185,6 +185,12 @@
 @ tests/programs/conformance_e6/main.bone ok ed46ec317f76b056
 @ tests/programs/contract_ensures/main.bone ok b3db0a1d42220ae1
 @ tests/programs/contract_ensures_constructs_refined_value/main.bone ok 1edb19b30873b200
+@corpus tests/programs/contract_ensures_nothing/main.bone ok 27d7ce309262ba90
+@corpus tests/programs/contract_ensures_nothing/rejected.bone error
+4:72: error[BONE-PARSE-017]: a requires block needs at least one condition; found }
+9:1: error[BONE-PARSE-017]: an ensures block needs at least one condition; a function that guarantees nothing more says ensures nothing; found }
+14:68: error[BONE-PARSE-008]: a function has one ensures clause; write each condition on its own line in it
+18:68: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 @ tests/programs/contract_ensures_on_every_return/main.bone ok bf0f49c98adb4e89
 @ tests/programs/contract_ensures_predicate_failure/main.bone ok 1426d4cf5c75bb79
 @ tests/programs/contract_ensures_skipped_when_body_fails/main.bone ok 11509e18488c4757
@@ -210,6 +216,18 @@
 @ tests/programs/contract_requires_then_snapshot/main.bone ok 88ad588b4afa8cfa
 @ tests/programs/contract_unit_function/main.bone ok f30a685e5c7a40e5
 @ tests/programs/contract_with_aggregates/main.bone ok 3482062a271605f6
+@corpus tests/programs/contract_writes/accepted.bone ok 4b0151b191fd6756
+@corpus tests/programs/contract_writes/dot.bone error
+5:72: error[BONE-PARSE-001]: expected a field name or element number after '.'; found }
+@corpus tests/programs/contract_writes/empty.bone error
+5:63: error[BONE-PARSE-001]: expected a path in writes: an inout parameter, then fields; found }
+@corpus tests/programs/contract_writes/rejected.bone ok 02e55585b5c2d6b6
+@corpus tests/programs/contract_writes/syntax.bone error
+6:81: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+10:76: error[BONE-PARSE-008]: a function has one writes clause; write each path in it
+15:61: error[BONE-PARSE-019]: only a top-level function declares writes
+18:80: error[BONE-PARSE-024]: tuple projection indices cannot contain leading zeros; found integer
+22:82: error[BONE-PARSE-001]: expected a newline or ',' between the paths of writes; found identifier
 @ tests/programs/contracts_checked/accepted.bone ok 842fef8b81317051
 @ tests/programs/contracts_checked/parse.bone error
 11:26: error[BONE-PARSE-017]: 'result' is only available in ensures clauses; found identifier
@@ -380,8 +398,8 @@
 15:21: error[BONE-PARSE-001]: expected a parameter name; found fails
 19:20: error[BONE-PARSE-001]: expected a parameter name; found when
 @ tests/programs/failure_rejected_removed/result_type.bone ok d68d07fe34435039
-@ tests/programs/failure_rejected_syntax/clause_order.bone error
-9:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+@clause-order tests/programs/failure_rejected_syntax/clause_order.bone error
+9:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 16:1: error[BONE-PARSE-008]: duplicate function clause
 @ tests/programs/failure_rejected_syntax/fail_in_predicate.bone error
 7:65: error[BONE-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
@@ -409,6 +427,7 @@
 @ tests/programs/files_entries_sorted/main.bone ok d7092e985134cff0
 @ tests/programs/files_invalid_path/main.bone ok ede9ffd1c1d19244
 @ tests/programs/files_kind_exists/main.bone ok a509fcdffe73909c
+@corpus tests/programs/files_package_narrowing/main.bone ok 24265371383b90ce
 @ tests/programs/files_read_only_root/lines.bone ok 7775d3c25c51d1cc
 @ tests/programs/files_read_only_root/main.bone ok 8ca4019d707da455
 @ tests/programs/files_read_only_view/lines.bone ok 66ca2f31d579ed70
@@ -1324,15 +1343,15 @@
 @ tests/programs/syntax_contracts/accepted.bone ok 2f027015787c8904
 @ tests/programs/syntax_contracts/refinement_fails_at_end.bone error
 5:1: error[BONE-PARSE-011]: expected the error a failed refinement fails with; found end of file
-@capability-fields tests/programs/syntax_contracts/rejected.bone error
+@clause-order tests/programs/syntax_contracts/rejected.bone error
 6:5: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
 17:1: error[BONE-PARSE-001]: expected a function body; found function
-21:49: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-26:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-30:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-35:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+21:49: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+26:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+30:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+35:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 38:30: error[BONE-PARSE-001]: expected ':' after the field name; found identifier
-40:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+40:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 43:30: error[BONE-PARSE-001]: expected ':' after the field name; found identifier
 49:17: error[BONE-PARSE-008]: duplicate function clause
 52:56: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found when
@@ -1344,9 +1363,9 @@
 @ tests/programs/syntax_declarations/imports.bone ok 105c5ea0fcea5694
 @ tests/programs/syntax_declarations/missing_module.bone error
 2:1: error[BONE-PARSE-004]: a Bone source file must begin with a module declaration; found record
-@capability-fields tests/programs/syntax_declarations/rejected.bone error
+@clause-order tests/programs/syntax_declarations/rejected.bone error
 4:5: error[BONE-PARSE-001]: an import path must include a module and symbol; found identifier
-11:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+11:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 15:1: error[BONE-PARSE-001]: expected ',' between entries; found function
 18:534: error[BONE-PARSE-010]: type nesting exceeds the compiler limit of 256
 22:1: error[BONE-PARSE-001]: expected a type name; found function

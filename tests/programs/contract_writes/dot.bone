@@ -1,0 +1,7 @@
+module programs.contract_writes_dot
+
+record Box { value: Int64 }
+
+function dangling(box: inout Box) -> () effects { pure } writes { box. } {
+    box.value = 0
+}

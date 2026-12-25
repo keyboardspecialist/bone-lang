@@ -1,0 +1,19 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "within",
+      "dirs": {"source": "tree"},
+      "links": {"source/app/shared": "../lib", "source/app/up": ".."},
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "above",
+      "args": ["../lib/lib.txt"],
+      "dirs": {"source": "tree"},
+      "status": 1,
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] files_package_narrowing/main.bone:46:27: requires contract was not satisfied\n"
+    }
+  ]
+}

@@ -456,7 +456,7 @@ function walk_function(f: inout Facts, declared: Function) -> () effects { pure 
                 }
             }
             measure(_, measure) => walk_expr(inout f, measure)
-            authority(_, _) => ()
+            authority(_, _) | writes(_, _) => ()
         }
     }
     match declared.body {

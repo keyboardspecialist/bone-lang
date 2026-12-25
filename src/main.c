@@ -2137,7 +2137,7 @@ static int bone_main(int argc, char **argv) {
             return 2;
         }
         if (authority && other_option) {
-            fputs("bone: contracts --authority takes no other option\n", stderr);
+            fputs("bone: contracts --authority takes no other option but --diagnostic-format=human\n", stderr);
             return 2;
         }
         if (all && target_count != 0) {

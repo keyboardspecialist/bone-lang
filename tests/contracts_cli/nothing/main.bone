@@ -1,0 +1,48 @@
+module nothing.main
+
+public record Tally { hits: Int64, misses: Int64, seen: List<Text> }
+
+/// Whether key was seen: the definition other contracts use.
+public function seen(tally: Tally, key: Text) -> Bool
+effects { pure }
+ensures nothing
+{
+    return any known in tally.seen { known == key }
+}
+
+/// Counts a hit on key; the misses and what was seen stay as they were.
+public function hit(tally: inout Tally, key: Text) -> ()
+effects { pure }
+writes { tally.hits }
+requires { seen(tally, key) && tally.hits < 1000000 }
+ensures { tally.hits == old(tally.hits) + 1 }
+{
+    tally.hits += 1
+}
+
+/// Counts a miss on key, and keeps it.
+public function miss(tally: inout Tally, key: Text) -> ()
+effects { pure }
+writes { tally.misses, tally.seen }
+ensures nothing
+{
+    tally.misses += 1
+    tally.seen += [key]
+}
+
+/// The share of hits, in percent.
+public function share(tally: Tally) -> Int64
+effects { pure }
+requires { tally.hits >= 0 && tally.misses >= 0 && tally.hits <= 1000000 && tally.misses <= 1000000 }
+ensures nothing
+{
+    let total = tally.hits + tally.misses
+    return if total == 0 { 0 } else { tally.hits * 100 / total }
+}
+
+test "a miss, then a hit" {
+    var tally = Tally { hits = 0, misses = 0, seen = [] }
+    miss(inout tally, "a")
+    hit(inout tally, "a")
+    share(tally) == 50
+}

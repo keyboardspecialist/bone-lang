@@ -1,0 +1,48 @@
+module programs.files_package_narrowing
+
+// The loader reads each package's files through a ReadDirectory of that
+// package's directory, made with subdirectory (compiler/load.bone). Every
+// path it reads is one it listed there, so no program can make it name
+// another package's file; this shows what the narrowed capability refuses.
+
+/// The text at path in directory, or the error reading it fails with.
+function attempt(directory: borrow capability ReadDirectory, path: Text) -> Text
+effects { filesystem.read<directory> } {
+    let text = try directory.read_text(path) recover {
+        not_found(at) => { return "not_found(" + at + ")" }
+        symbolic_link(at) => { return "symbolic_link(" + at + ")" }
+        error: FileError => { return "other failure" }
+    }
+    return text
+}
+
+/// Whether directory has a subdirectory at path.
+function opens(directory: borrow capability ReadDirectory, path: Text) -> Text
+effects { filesystem.read<directory> } {
+    let _ = try directory.subdirectory(path) recover {
+        not_found(at) => { return "not_found(" + at + ")" }
+        symbolic_link(at) => { return "symbolic_link(" + at + ")" }
+        error: FileError => { return "other failure" }
+    }
+    return "opened"
+}
+
+@entry
+public function launch(source: capability ReadDirectory, console: capability Console, arguments: List<Text>) -> ()
+effects { filesystem.read<source>, console.write<console>, fails<FileError> } {
+    let app = try source.subdirectory("app")
+    for entry in try app.entries("") {
+        console.write("app has " + entry.name + "\n")
+    }
+    console.write("bone.package: " + attempt(app, "bone.package"))
+    console.write("lib/lib.txt: " + attempt(app, "lib/lib.txt") + "\n")
+    console.write("shared/lib.txt: " + attempt(app, "shared/lib.txt") + "\n")
+    console.write("up/lib/lib.txt: " + attempt(app, "up/lib/lib.txt") + "\n")
+    console.write("subdirectory shared: " + opens(app, "shared") + "\n")
+    console.write("subdirectory up: " + opens(app, "up") + "\n")
+    console.write("valid_path ../lib/lib.txt: " + if valid_path("../lib/lib.txt") { "true\n" } else { "false\n" })
+    console.write("from the whole tree, lib/lib.txt: " + attempt(source, "lib/lib.txt"))
+    if length(arguments) > 0 {
+        console.write(try app.read_text(arguments[0]))
+    }
+}

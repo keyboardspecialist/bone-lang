@@ -1,0 +1,7 @@
+module programs.contract_writes_empty
+
+record Box { value: Int64 }
+
+function none(box: inout Box) -> () effects { pure } writes { } {
+    box.value = 0
+}

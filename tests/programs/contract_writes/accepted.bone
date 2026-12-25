@@ -1,0 +1,45 @@
+module programs.contract_writes
+
+public record Counters { hits: Int64, misses: Int64 }
+
+public record Cache { counters: Counters, entries: List<(Text, Int64)>, last: (Int64, Counters) }
+
+/// A write set names inout parameters, then fields and elements; any other
+/// part of them is unchanged on return.
+public function hit(cache: inout Cache, out: inout Bytes, key: Text) -> Int64
+effects { pure }
+writes { cache.counters.hits, cache.last.1.misses
+    out }
+ensures nothing
+{
+    cache.counters.hits += 1
+    out += to_bytes(key)
+    return cache.counters.hits
+}
+
+/// A whole parameter covers every part of it, and a set may cover more than
+/// the body writes.
+public function clear(cache: inout Cache) -> () effects { pure } writes { cache } {
+    cache.entries = []
+}
+
+/// `writes` is a word only directly after a signature.
+function writes(writes: Int64) -> Int64 effects { pure } {
+    return writes * 2
+}
+
+@entry
+public function main(console: capability Console) -> Int64
+effects { console.write<console> } {
+    var cache = Cache {
+        counters = Counters { hits = 0, misses = 0 },
+        entries = [("a", 1)],
+        last = (0, Counters { hits = 0, misses = 0 }),
+    }
+    var out: Bytes = []
+    let hits = hit(inout cache, inout out, "ab")
+    clear(inout cache)
+    console.write(to_text(hits) + " " + to_text(length(out)) + " " + to_text(length(cache.entries)) + " "
+        + to_text(writes(2)) + "\n")
+    return 0
+}

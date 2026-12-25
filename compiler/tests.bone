@@ -4,7 +4,9 @@ use contract_view.percent
 use format.format_source
 use lexer.{Diagnostic, Kind, Token, lex}
 use main.{describe, line_and_column}
+use load.Given
 use parser.parse
+use report.{check_sources, human}
 use syntax.{Declaration, File}
 
 function kinds(source: Text) -> List<Kind> effects { pure } {
@@ -115,4 +117,47 @@ test "the percentage of bone contracts --stats rounds as printf rounds the neare
     percent(1, 2000) == "0.1" && percent(3, 2000) == "0.1" && percent(1, 400) == "0.2" && percent(3, 400) == "0.8"
         && percent(5, 400) == "1.2" && percent(1, 4000) == "0.0" && percent(3349, 6938) == "48.3"
         && percent(1000, 3) == "33333.3" && percent(2, 3) == "66.7" && percent(0, 5) == "0.0" && percent(4, 0) == "0.0"
+}
+
+/// What check_sources says of a package of one file, main.bone, with the
+/// prelude standard: `accepted` and the number of declarations, or the
+/// diagnostics as `bone check` prints them.
+function checked_text(source: Text, standard: Text) -> Text effects { pure } {
+    let file = Given { path = "shop/main.bone", shown = "shop/main.bone", bytes = to_bytes(source) }
+    return match check_sources("shop", [file], to_bytes(standard), true) {
+        unloadable(message) => "unloadable: " + message
+        rejected(diagnostics) => join(human(diagnostics), "\n")
+        accepted(_, ir, declarations, _) => "accepted, " + to_text(declarations) + " declarations"
+            + if ir is some(_) { ", lowered" } else { "" }
+    }
+}
+
+/// A prelude of what the programs below use.
+function small_prelude() -> Text effects { pure } {
+    return "module bone.prelude\n\npublic enum Option<T> {\n    none,\n    some(value: T),\n}\n\n"
+        + "@intrinsic(\"list\")\npublic type List<T>\n\n@intrinsic(\"list.length\")\npublic function length<T>(list: List<T>) -> Int64\neffects { pure }\n"
+}
+
+/// A program of 20 lines.
+function small_program(total: Text) -> Text effects { pure } {
+    return "module shop.main\n\n"
+        + "public record Line { price: Int64, count: Int64 }\n\n"
+        + "/// The cost of a line.\n"
+        + "public function cost(line: Line) -> Int64 effects { pure }\n"
+        + "requires { line.price >= 0 && line.count >= 0 }\n"
+        + "{\n    return line.price * line.count\n}\n\n"
+        + "/// The cost of every line, or none for no lines.\n"
+        + "public function total(lines: List<Line>) -> Option<Int64> effects { pure } {\n"
+        + "    if length(lines) == 0 { return Option.none }\n"
+        + "    var sum = 0\n"
+        + "    for line in lines { sum += cost(line) }\n"
+        + "    return " + total + "\n"
+        + "}\n\n"
+        + "test \"two lines\" { total([Line { price = 2, count = 3 }, Line { price = 1, count = 1 }]) == Option.some(7) }\n"
+}
+
+test "check_sources runs every phase on source a test holds" {
+    let mismatch = "shop/main.bone:17:5: error[BONE-TYPE-004]: return type mismatch: expected Option<Int64>, found Int64"
+    checked_text(small_program("Option.some(sum)"), small_prelude()) == "accepted, 4 declarations, lowered"
+        && checked_text(small_program("sum"), small_prelude()) == mismatch
 }

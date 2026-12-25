@@ -42,7 +42,7 @@ file(READ "${FIXTURE_DIR}/expected/package.txt" expected_package)
 string(LENGTH "${expected_package}" view_bytes)
 if(NOT stats_result EQUAL 0 OR NOT stats_output STREQUAL expected_package
     OR NOT stats_error MATCHES "^contracts: source [0-9]+ bytes, view ${view_bytes} bytes \\([0-9]+\\.[0-9]%\\)\n"
-    OR NOT stats_error MATCHES "\ncontracts: 5 public functions, 2 with requires, 2 with ensures, 0 with fails\n"
+    OR NOT stats_error MATCHES "\ncontracts: 5 public functions, 2 with requires, 2 with ensures, 0 with ensures nothing, 0 with fails, 0 with writes\n"
     OR NOT stats_error MATCHES "\ncontracts: no postcondition: contracts.main::launch, contracts.orders::total, contracts.orders::settle\n$")
     message(FATAL_ERROR "stats mismatch: ${stats_result}\n${stats_output}${stats_error}")
 endif()
@@ -55,7 +55,7 @@ run_bone(vacuity contracts --stats "${vacuity}")
 run_bone(vacuity_plain contracts "${vacuity}")
 string(REGEX REPLACE "^contracts: source [^\n]*\n" "" vacuity_report "${vacuity_error}")
 set(vacuity_expected [=[
-contracts: 9 public functions, 5 with requires, 5 with ensures, 1 with fails
+contracts: 9 public functions, 5 with requires, 5 with ensures, 0 with ensures nothing, 1 with fails, 0 with writes
 contracts: no postcondition: vacuity.main::unchecked, vacuity.main::checked, vacuity.main::bump
 contracts: says nothing: vacuity.main::constant requires 1 + 1 == 2: it mentions no parameter
 contracts: says nothing: vacuity.main::constant ensures true: it mentions neither result nor a parameter
@@ -86,7 +86,7 @@ run_bone(narrowing contracts --stats "${narrowing}")
 run_bone(narrowing_plain contracts "${narrowing}")
 string(REGEX REPLACE "^contracts: source [^\n]*\n" "" narrowing_report "${narrowing_error}")
 set(narrowing_expected [=[
-contracts: 7 public functions, 1 with requires, 2 with ensures, 0 with fails
+contracts: 7 public functions, 1 with requires, 2 with ensures, 0 with ensures nothing, 0 with fails, 0 with writes
 contracts: no postcondition: narrowing.approval::gate
 contracts: narrowing states nothing: narrowing.approval::Approver.narrow, narrowing.approval::cap, narrowing.desk::delegate
 contracts: minting states nothing: narrowing.approval::appoint, narrowing.approval::tally
@@ -161,7 +161,7 @@ expect_view(authority_human authority_shop.txt --diagnostic-format=human --autho
 foreach(other --all --stats --targets --evidence --diagnostic-format=json)
     run_bone(authority_other contracts --authority ${other} "${shop}")
     if(NOT authority_other_result EQUAL 2 OR NOT authority_other_output STREQUAL ""
-        OR NOT authority_other_error STREQUAL "bone: contracts --authority takes no other option\n")
+        OR NOT authority_other_error STREQUAL "bone: contracts --authority takes no other option but --diagnostic-format=human\n")
         message(FATAL_ERROR "authority with ${other}: ${authority_other_result}\n${authority_other_error}")
     endif()
 endforeach()
@@ -198,7 +198,7 @@ set(own_name "${FIXTURE_DIR}/own_name")
 expect_view(own_name own_name.txt "${own_name}")
 run_bone(own_name_stats contracts --stats "${own_name}")
 if(NOT own_name_stats_result EQUAL 0 OR own_name_stats_output MATCHES "\nfunction (go|check)\\("
-    OR NOT own_name_stats_error MATCHES "\ncontracts: 3 public functions, 2 with requires, 1 with ensures, 0 with fails\n")
+    OR NOT own_name_stats_error MATCHES "\ncontracts: 3 public functions, 2 with requires, 1 with ensures, 0 with ensures nothing, 0 with fails, 0 with writes\n")
     message(FATAL_ERROR "own name stats mismatch: ${own_name_stats_result}\n${own_name_stats_output}${own_name_stats_error}")
 endif()
 run_bone(authority_evidence contracts --evidence --stats "${authority}")
@@ -207,6 +207,19 @@ if(NOT authority_evidence_result EQUAL 0
     OR NOT authority_evidence_output MATCHES "// evidence: runtime-checked; held on 1 test call and [0-9]+ generated inputs\npublic function double"
     OR NOT authority_evidence_error MATCHES "\ncontracts: 2 functions with a contract: 1 held \\(0 without ensures\\), 0 broken, 0 stopped on a defect, 1 not run; 0 not called by a test\n$")
     message(FATAL_ERROR "authority evidence mismatch: ${authority_evidence_result}\n${authority_evidence_output}${authority_evidence_error}")
+endif()
+
+# `ensures nothing` and `writes` are shown as written and counted by
+# --stats; --evidence runs a function that ensures nothing, which finds the
+# defects its requires lets in, and its line says that it ensures nothing.
+set(nothing "${FIXTURE_DIR}/nothing")
+expect_view(nothing nothing.txt "${nothing}")
+expect_view(nothing_evidence nothing_evidence.txt --evidence "${nothing}")
+run_bone(nothing_stats contracts --evidence --stats "${nothing}")
+if(NOT nothing_stats_result EQUAL 0
+    OR NOT nothing_stats_error MATCHES "\ncontracts: 4 public functions, 2 with requires, 1 with ensures, 3 with ensures nothing, 0 with fails, 2 with writes\n"
+    OR NOT nothing_stats_error MATCHES "\ncontracts: 4 functions with a contract: 3 held \\(2 without ensures\\), 0 broken, 1 stopped on a defect, 0 not run; 0 not called by a test\n$")
+    message(FATAL_ERROR "ensures nothing stats mismatch: ${nothing_stats_result}\n${nothing_stats_error}")
 endif()
 
 run_bone(seeded contracts --seed 7 "${evidence}")
@@ -348,21 +361,21 @@ function(expect_selected_stats name expected)
     endif()
 endfunction()
 expect_selected_stats(stats_withdraw
-    "contracts: 1 public function, 1 with requires, 1 with ensures, 0 with fails\n"
+    "contracts: 1 public function, 1 with requires, 1 with ensures, 0 with ensures nothing, 0 with fails, 0 with writes\n"
     "${selection}" selection.main::withdraw)
 expect_selected_stats(stats_double
-    "contracts: 1 public function, 0 with requires, 0 with ensures, 0 with fails\ncontracts: no postcondition: selection.main::double\n"
+    "contracts: 1 public function, 0 with requires, 0 with ensures, 0 with ensures nothing, 0 with fails, 0 with writes\ncontracts: no postcondition: selection.main::double\n"
     "${selection}" selection.main::double)
 expect_selected_stats(stats_type
-    "contracts: 0 public functions, 0 with requires, 0 with ensures, 0 with fails\n"
+    "contracts: 0 public functions, 0 with requires, 0 with ensures, 0 with ensures nothing, 0 with fails, 0 with writes\n"
     "${selection}" selection.types::Account)
 set(clamp_says_nothing
     "contracts: says nothing: selection.main::clamp ensures result.value >= 0: the type Cents states it\n")
 expect_selected_stats(stats_calls
-    "contracts: 2 public functions, 1 with requires, 2 with ensures, 0 with fails\n${clamp_says_nothing}"
+    "contracts: 2 public functions, 1 with requires, 2 with ensures, 0 with ensures nothing, 0 with fails, 0 with writes\n${clamp_says_nothing}"
     --calls "${selection}" selection.main::withdraw)
 expect_selected_stats(stats_all
-    "contracts: 4 public functions, 1 with requires, 2 with ensures, 0 with fails\ncontracts: no postcondition: selection.main::double, selection.main::count\n${clamp_says_nothing}"
+    "contracts: 4 public functions, 1 with requires, 2 with ensures, 0 with ensures nothing, 0 with fails, 0 with writes\ncontracts: no postcondition: selection.main::double, selection.main::count\n${clamp_says_nothing}"
     --all "${selection}")
 
 # --evidence and --stats describe the selected view; a line of evidence

@@ -1,0 +1,10 @@
+app has bone.package
+app has notes.txt
+bone.package: confine Console to app
+lib/lib.txt: not_found(lib/lib.txt)
+shared/lib.txt: not_found(shared/lib.txt)
+up/lib/lib.txt: not_found(up/lib/lib.txt)
+subdirectory shared: not_found(shared)
+subdirectory up: not_found(up)
+valid_path ../lib/lib.txt: false
+from the whole tree, lib/lib.txt: text of lib
