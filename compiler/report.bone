@@ -8,7 +8,7 @@ use lexer.{Diagnostic, utf8_length}
 use load.{Build, Given, Located, Naming, Package, Read, load, load_files, located_in_source_order, parsed, plain_naming}
 use resolver.resolve
 use syntax.Span
-use typecheck.{BoundaryFacts, Bounded, inspect_build, lower_build}
+use typecheck.{BoundaryFacts, Bounded, inspect_build, lower_build, writes_required}
 
 /// A diagnostic as `bone check` reports it: the file it is in, named as
 /// diagnostics name it, that file's bytes, the diagnostic, and the second
@@ -150,14 +150,17 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
         rejected(reads, diagnostics) => { return Checked.rejected(reported_reads(reads, diagnostics, naming.shown)) }
         built(found) => found
     }
-    return checked(build, path, lowered)
+    return checked(build, path, lowered, writes_required())
 }
 
 /// Checks, as check_program does, the program of one package whose files are
 /// given, in package order, with standard as the text of the prelude, and
 /// reads nothing: a test can run every phase on source it holds. The
-/// package is in the directory at path, with no manifest.
-public function check_sources(path: Text, files: List<Given>, standard: Bytes, lowered: Bool) -> Checked
+/// package is in the directory at path, with no manifest. With
+/// require_writes a public function with an `inout` parameter of a record
+/// or tuple type that declares no `writes` clause is BONE-CONTRACT-011, which
+/// `bone check` does not report yet (typecheck::writes_required).
+public function check_sources(path: Text, files: List<Given>, standard: Bytes, lowered: Bool, require_writes: Bool) -> Checked
 effects { pure }
 {
     var reads: List<Read> = []
@@ -168,14 +171,14 @@ effects { pure }
         rejected(read, diagnostics) => { return Checked.rejected(reported_reads(read, diagnostics, path)) }
         built(found) => found
     }
-    return checked(build, path, lowered)
+    return checked(build, path, lowered, require_writes)
 }
 
 /// The phases after loading, on build, the program at path.
-function checked(build: Build, path: Text, lowered: Bool) -> Checked effects { pure } {
+function checked(build: Build, path: Text, lowered: Bool, require_writes: Bool) -> Checked effects { pure } {
     let resolution = resolve(build)
     if length(resolution.diagnostics) != 0 { return Checked.rejected(reported_sources(build, resolution.diagnostics)) }
-    return match lower_build(build, resolution, path, lowered) {
+    return match lower_build(build, resolution, path, lowered, require_writes) {
         rejected(diagnostics, boundaries) => Checked.rejected(reported_sources(build, diagnostics)
             + reported_boundaries(boundaries))
         lowered(ir, facts) => {

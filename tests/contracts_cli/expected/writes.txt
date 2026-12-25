@@ -1,0 +1,13 @@
+module writes.main
+
+public record Counters { hits: Int64, misses: Int64 }
+
+public record Cache { counters: Counters, entries: List<(Text, Int64)>, last: (Int64, Counters) }
+
+// writes { cache.counters.hits, cache.counters.misses, cache.entries, cache.last.1.hits, out }
+/// Declares no writes clause: the view shows what its body writes.
+public function hit(cache: inout Cache, out: inout Bytes, key: Text) -> Int64 effects { pure }
+
+/// Declares its write set, which the view shows as written.
+public function clear(cache: inout Cache) -> () effects { pure }
+writes { cache.entries }

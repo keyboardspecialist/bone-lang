@@ -63,6 +63,10 @@ record EffectState {
     /// The arguments from which a call infers its effect-row parameter, by
     /// source and span.
     inferred: Map<(Int64, Int64, Int64), ()>,
+    /// The strongly connected component of each declaration in the call
+    /// graph, and how many there are (components), once rows are inferred.
+    component_of: List<Int64>,
+    component_count: Int64,
 }
 
 function effect_error(e: inout EffectState, span: Span, code: Text, message: Text) -> () effects { pure } {
@@ -1103,6 +1107,8 @@ function inferred_row(c: Checker, index: Int64) -> Bool effects { pure } {
 function infer_rows(c: inout Checker, e: inout EffectState) -> () effects { pure } {
     let item_order = c_order(c)
     let (component, count) = components(e, item_order)
+    e.component_of = component
+    e.component_count = count
     var members: List<List<Int64>> = []
     for _ in 0 .. count { members += [[]] }
     for index in item_order {
@@ -1241,6 +1247,8 @@ function effect_state(c: inout Checker) -> EffectState effects { pure } {
         source = 0,
         instantiations = [:],
         inferred = [:],
+        component_of = [],
+        component_count = 0,
     }
     let item_order = c_order(c)
     declared_rows(c, inout e, item_order)

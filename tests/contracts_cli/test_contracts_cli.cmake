@@ -184,6 +184,14 @@ if(NOT nothing_stats_result EQUAL 0
     message(FATAL_ERROR "ensures nothing stats mismatch: ${nothing_stats_result}\n${nothing_stats_error}")
 endif()
 
+# A function shown with an inout parameter and no writes clause is preceded
+# by its inferred write set, a private one under --all: direct writes, the
+# set of a function called, in the place passed, a parameter of a generic
+# type whole, and nothing.
+set(writes "${FIXTURE_DIR}/writes")
+expect_view(writes writes.txt "${writes}")
+expect_view(writes_all writes_all.txt --all "${writes}")
+
 run_bone(seeded contracts --seed 7 "${evidence}")
 if(NOT seeded_result EQUAL 0 OR NOT seeded_output STREQUAL plain_output)
     message(FATAL_ERROR "seed changed the view: ${seeded_result}\n${seeded_output}${seeded_error}")

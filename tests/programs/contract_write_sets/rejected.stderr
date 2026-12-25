@@ -1,0 +1,10 @@
+contract_write_sets/rejected.bone:25:5: error[BONE-CONTRACT-012]: s.inner.tag = "a" writes s.inner.tag, which the writes clause of direct does not allow
+contract_write_sets/rejected.bone:28:5: error[BONE-CONTRACT-012]: s.log[0] = "c" writes s.log, which the writes clause of direct does not allow
+contract_write_sets/rejected.bone:33:5: error[BONE-CONTRACT-012]: bump(inout s.inner.counters) writes s.inner.counters.hits, which the writes clause of through does not allow
+contract_write_sets/rejected.bone:39:5: error[BONE-CONTRACT-012]: s.pair = (1, Counters { hits = 0, misses = 0 }) writes s.pair, which the writes clause of element does not allow
+contract_write_sets/rejected.bone:53:5: error[BONE-CONTRACT-012]: even(inout s, 2) writes s.log, which the writes clause of walk does not allow
+contract_write_sets/rejected.bone:64:5: error[BONE-CONTRACT-012]: swap(inout s.inner.counters.hits, inout s.inner.counters.misses) writes s.inner.counters.misses, which the writes clause of swapped does not allow
+contract_write_sets/rejected.bone:71:5: error[BONE-CONTRACT-012]: inout s.inner.counters.grow() writes s.inner.counters, which the writes clause of grown does not allow
+contract_write_sets/rejected.bone:72:5: error[BONE-CONTRACT-012]: f(inout s.pair.1) writes s.pair.1, which the writes clause of grown does not allow
+contract_write_sets/rejected.bone:81:5: error[BONE-CONTRACT-012]: declared(inout s) writes s.inner, which the writes clause of caller does not allow
+contract_write_sets/rejected.bone:88:5: error[BONE-CONTRACT-012]: s = State { inner = s.inner, log = [], pair = s.pair, total = 0 } writes s, which the writes clause of counted does not allow

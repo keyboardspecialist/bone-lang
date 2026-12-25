@@ -123,8 +123,14 @@ test "the percentage of bone contracts --stats rounds as printf rounds the neare
 /// prelude standard: `accepted` and the number of declarations, or the
 /// diagnostics as `bone check` prints them.
 function checked_text(source: Text, standard: Text) -> Text effects { pure } {
+    return checked_requiring(source, standard, false)
+}
+
+/// What checked_text says, with BONE-CONTRACT-011 reported when
+/// require_writes is set.
+function checked_requiring(source: Text, standard: Text, require_writes: Bool) -> Text effects { pure } {
     let file = Given { path = "shop/main.bone", shown = "shop/main.bone", bytes = to_bytes(source) }
-    return match check_sources("shop", [file], to_bytes(standard), true) {
+    return match check_sources("shop", [file], to_bytes(standard), true, require_writes) {
         unloadable(message) => "unloadable: " + message
         rejected(diagnostics) => join(human(diagnostics), "\n")
         accepted(_, ir, declarations, _) => "accepted, " + to_text(declarations) + " declarations"
@@ -160,4 +166,26 @@ test "check_sources runs every phase on source a test holds" {
     let mismatch = "shop/main.bone:17:5: error[BONE-TYPE-004]: return type mismatch: expected Option<Int64>, found Int64"
     checked_text(small_program("Option.some(sum)"), small_prelude()) == "accepted, 4 declarations, lowered"
         && checked_text(small_program("sum"), small_prelude()) == mismatch
+}
+
+/// Public functions with an inout record parameter, with and without a
+/// writes clause.
+function cart_program() -> Text effects { pure } {
+    return "module shop.main\n\n"
+        + "public record Cart { count: Int64, total: Int64 }\n\n"
+        + "public function add(cart: inout Cart, price: Int64) -> () effects { pure } {\n"
+        + "    cart.total += price\n"
+        + "    cart.count += 1\n"
+        + "}\n\n"
+        + "public function noted(cart: inout Cart) -> () effects { pure } writes { cart.count } { cart.count += 1 }\n\n"
+        + "public function counted(n: inout Int64) -> () effects { pure } { n += 1 }\n\n"
+        + "public function read(cart: inout Cart) -> Int64 effects { pure } { cart.count }\n\n"
+        + "function private_add(cart: inout Cart) -> () effects { pure } { cart.count += 1 }\n"
+}
+
+test "a public function with an inout record and no writes clause is BONE-CONTRACT-011 when it is required" {
+    checked_requiring(cart_program(), small_prelude(), false) == "accepted, 6 declarations, lowered"
+        && checked_requiring(cart_program(), small_prelude(), true)
+        == "shop/main.bone:5:17: error[BONE-CONTRACT-011]: public function shop.main::add writes cart.count, cart.total and declares no writes clause\n"
+        + "shop/main.bone:14:17: error[BONE-CONTRACT-011]: public function shop.main::read writes nothing and declares no writes clause"
 }

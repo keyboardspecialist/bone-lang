@@ -1,8 +1,9 @@
 module contract_view
 
 use authority_view.authority_view
-use declarations.{Index, Indexed, ViewFile, boundary_line_text, declaration_of, header_of, index_build, is_doc_comment, path_of,
-    resolve_target, token_at, unresolved}
+use declarations.{Index, Indexed, ViewFile, boundary_line_text, declaration_of, header_of, identity_of, index_build, is_doc_comment,
+    path_of, resolve_target, token_at, unresolved}
+use digest.Identity
 use evidence.{Evidence, evidence_of}
 use host.{PackagePaths, ProbeModules, Refused}
 use ir.Ir
@@ -12,6 +13,7 @@ use report.{check_program, human, json, json_string}
 use resolved.DeclarationKind
 use syntax.{Clause, Declaration, Function, Item, Span, Type, Visibility}
 use tools.{Operand, err, exit, operand_at, out}
+use typecheck.InferredWrites
 
 /// What `bone contracts` is asked for: every declaration rather than the
 /// public ones (`--all`), what the targets' bodies call too (`--calls`),
@@ -89,13 +91,13 @@ effects {
 {
     let some(path) = operand.path else { return load_failure(operand.shown, operand.failure, request.json) }
     let naming = Naming { shown = operand.shown, rooted = true }
-    let (build, ir) = match check_program(source, prelude, package_paths, path, naming, request.evidence is some(_)) {
+    let (build, ir, written) = match check_program(source, prelude, package_paths, path, naming, request.evidence is some(_)) {
         unloadable(message) => { return load_failure(operand.shown, message, request.json) }
         rejected(diagnostics) => {
             if request.json { return out(json(diagnostics) + "\n") + exit(1) }
             return err(join(human(diagnostics), "\n") + "\n") + exit(1)
         }
-        accepted(build, ir, _, _) => (build, ir)
+        accepted(build, ir, _, facts) => (build, ir, facts.written)
     }
     let index = index_build(build)
     var selection = unselected(length(index.declarations))
@@ -114,7 +116,7 @@ effects {
     let evidence = try evidence_shown(probe_modules, build, ir, index, selection, request) recover {
         Refused { reason } => { return err("bone: the functions cannot be run: " + reason + "\n") + exit(1) }
     }
-    let view = assemble(index, selection, request, evidence)
+    let view = assemble(index, selection, request, evidence, written_by_identity(build, written))
     let text = seed_line(request) + boundary_header(build) + view.text
     var records = out(text)
     if request.stats {
@@ -560,8 +562,11 @@ record View {
 
 /// The view: for each file with a declaration shown, `module NAME` and
 /// each declaration shown, in source order, after a blank line and, with
-/// headers, its target line, and its line of evidence when it has one.
-function assemble(index: Index, selection: Selection, request: Request, evidence: Evidence) -> View
+/// headers, its target line, its line of evidence when it has one, and the
+/// write set inferred for it when it declares none (@write-sets), by
+/// identity.
+function assemble(index: Index, selection: Selection, request: Request, evidence: Evidence,
+    written: Map<Identity, InferredWrites>) -> View
 effects { pure }
 {
     var view = View {
@@ -595,6 +600,9 @@ effects { pure }
         parts += ["\n"]
         if request.headers { parts += [header_of(entry)] }
         if get(evidence.lines, position) is some(line) { parts += ["// evidence: runtime-checked; " + line + "\n"] }
+        if get(written, entry.identity) is some(inferred) {
+            parts += [if length(inferred.paths) == 0 { "// writes { }\n" } else { "// writes { " + join(inferred.paths, ", ") + " }\n" }]
+        }
         let some(shown) = to_text(normalized(raw_text(index, entry))) else { unreachable }
         parts += [shown]
         position += 1
@@ -602,6 +610,18 @@ effects { pure }
     view.text = join(parts, "")
     view.findings = if length(ensuring_nothing) == 0 { "" } else { "contracts: ensures nothing: " + join(ensuring_nothing, ", ") + "\n" }
     return view
+}
+
+/// The write sets inferred for the root package's functions, by the
+/// identity of each function (declarations.bone), as the contract tools find
+/// declarations.
+public function written_by_identity(build: Build, written: List<InferredWrites>) -> Map<Identity, InferredWrites> effects { pure } {
+    var map: Map<Identity, InferredWrites> = [:]
+    for inferred in written {
+        let source = build.sources[inferred.source]
+        map[identity_of(source.bytes, source.file, source.file.declarations[inferred.index])] = inferred
+    }
+    return map
 }
 
 /// A file's module path as written.

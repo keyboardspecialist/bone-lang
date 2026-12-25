@@ -1,7 +1,7 @@
 module patch
 
 use behavior.{Choice, behavior_of}
-use contract_diff.{DeltaOptions, Findings, SourceLines, delta, given_of, held_names, pairs_of}
+use contract_diff.{DeltaOptions, Findings, SourceLines, delta, given_of, held_names, pairs_of, written_of}
 use declarations.{Index, Indexed, ViewFile, candidates, fingerprint_of, index_build, index_files, kind_and_name, kind_word, name_of, path_of, resolve_target, stable_span, view_file}
 use format.format_source
 use host.{PackagePaths, ProbeModules, Refused}
@@ -745,6 +745,8 @@ effects {
         new_held = held_names(new_program),
         old_given = given_of(old_program),
         new_given = given_of(new_program),
+        old_written = written_of(old_program),
+        new_written = written_of(new_program),
         manifest_entry = "",
         boundaries_summary = "",
         findings,

@@ -1,13 +1,14 @@
 module contract_diff
 
+use contract_view.written_by_identity
 use declarations.{Index, Indexed, ViewFile, boundary_line_text, declaration_of, identity_of, in_body, is_doc_comment, kind_and_name, kind_word, path_of, token_at}
 use digest.Identity
 use lexer.{Kind, Token}
 use narrowing.{GivesOut, Giving, gives_out_by_identity, giving_word}
 use resolved.DeclarationKind
-use syntax.{Function, Span, Type, expr_span, pattern_span, type_span}
+use syntax.{Declaration, Function, Span, Type, expr_span, pattern_span, type_span}
 use tools.Program
-use typecheck.{FilePlace, LineMeaning, LinePlace, NamedCapability}
+use typecheck.{FilePlace, InferredWrites, LineMeaning, LinePlace, NamedCapability}
 
 // `bone diff`: the contract delta between two
 // versions of a package, declaration by declaration, and what the other
@@ -33,6 +34,10 @@ public record DeltaOptions {
     new_held: List<Held>,
     old_given: Map<Identity, List<GivesOut>>,
     new_given: Map<Identity, List<GivesOut>>,
+    /// The write sets inferred for the functions that declare none (see
+    /// written_of).
+    old_written: Map<Identity, InferredWrites>,
+    new_written: Map<Identity, InferredWrites>,
     manifest_entry: Text,
     boundaries_summary: Text,
     /// What running the two versions showed, unless nothing was run.
@@ -427,7 +432,82 @@ function surface_of(index: Index, entry: Indexed) -> Surface effects { pure } {
         some(label) => label
         none => end
     }
-    return s with { surface = collapse(v, entry.code_start, surface_end, true), body = body_of(v, label_end) }
+    // A `writes` clause is compared by its paths.
+    let surface = match writes_span(declaration) {
+        some(span) => {
+            let after = collapse(v, span.end, surface_end, true)
+            collapse(v, entry.code_start, span.start, true) + (if after == "" { "" } else { " " + after })
+        }
+        none => collapse(v, entry.code_start, surface_end, true)
+    }
+    return s with { surface, body = body_of(v, label_end) }
+}
+
+/// The span of a function's `writes` clause, if it has one.
+function writes_span(declaration: Declaration) -> Option<Span> effects { pure } {
+    let function_item(declared) = declaration.item else { return Option.none }
+    for clause in declared.clauses {
+        if clause is writes(span, _) { return Option.some(span) }
+    }
+    return Option.none
+}
+
+/// The tokens of a declaration, comments among them, outside a span, each
+/// run of layout one space.
+function tokens_outside(v: Viewed, outside: Span) -> Text effects { pure } {
+    let tokens = v.file.tokens
+    var out = ""
+    var index = token_at(tokens, v.entry.start)
+    while index < length(tokens) decreases { length(tokens) - index } {
+        let token = tokens[index]
+        index += 1
+        if token.kind == Kind.eof || token.start >= v.entry.end { break }
+        if token.kind is whitespace | newline || (token.start >= outside.start && token.end <= outside.end) { continue }
+        out += slice(v.file.text, token.start, token.end) + " "
+    }
+    return out
+}
+
+/// Whether two versions of a function differ only in that one declares a
+/// `writes` clause whose paths are the write set inferred for the other
+/// (@bone-diff): a first `writes` clause that states the inferred set
+/// changes nothing.
+function first_writes_only(r: Report, old: Index, new: Index, old_entry: Indexed, new_entry: Indexed) -> Bool effects { pure } {
+    if old_entry.kind != DeclarationKind.function_ || new_entry.kind != DeclarationKind.function_ { return false }
+    let was = Viewed { file = old.files[old_entry.file], entry = old_entry }
+    let now = Viewed { file = new.files[new_entry.file], entry = new_entry }
+    let nowhere = Span { start = 0, end = 0 }
+    let old_declaration = declaration_of(old, old_entry)
+    let new_declaration = declaration_of(new, new_entry)
+    return match (writes_span(old_declaration), writes_span(new_declaration)) {
+        (none(), some(span)) => match get(r.old_written, old_entry.identity) {
+            some(inferred) => tokens_outside(was, nowhere) == tokens_outside(now, span)
+                && same_paths(written_paths(now, new_declaration), inferred.framed)
+            none => false
+        }
+        (some(span), none()) => match get(r.new_written, new_entry.identity) {
+            some(inferred) => tokens_outside(now, nowhere) == tokens_outside(was, span)
+                && same_paths(written_paths(was, old_declaration), inferred.framed)
+            none => false
+        }
+        _ => false
+    }
+}
+
+/// The paths of a function's `writes` clause.
+function written_paths(v: Viewed, declaration: Declaration) -> List<Text> effects { pure } {
+    let function_item(declared) = declaration.item else { return [] }
+    var paths: List<Text> = []
+    for clause in declared.clauses {
+        let writes(_, written) = clause else { continue }
+        for path in written { paths += [collapse(v, path.span.start, path.span.end, false)] }
+    }
+    return paths
+}
+
+/// Whether two write sets cover the same parts.
+function same_paths(paths: List<Text>, others: List<Text>) -> Bool effects { pure } {
+    return uncovered(paths, others) == 0 && uncovered(others, paths) == 0
 }
 
 // The report.
@@ -446,6 +526,8 @@ record Report {
     new_held: Map<Identity, List<Text>>,
     old_given: Map<Identity, List<GivesOut>>,
     new_given: Map<Identity, List<GivesOut>>,
+    old_written: Map<Identity, InferredWrites>,
+    new_written: Map<Identity, InferredWrites>,
     /// The changed functions whose entries are left out.
     settled: List<Text>,
     public_added: Int64,
@@ -477,7 +559,8 @@ record Report {
 }
 
 function new_report(lines: SourceLines, findings: Option<Findings>, old_held: Map<Identity, List<Text>>, new_held: Map<Identity, List<Text>>,
-    old_given: Map<Identity, List<GivesOut>>, new_given: Map<Identity, List<GivesOut>>) -> Report
+    old_given: Map<Identity, List<GivesOut>>, new_given: Map<Identity, List<GivesOut>>, old_written: Map<Identity, InferredWrites>,
+    new_written: Map<Identity, InferredWrites>) -> Report
 effects { pure }
 {
     return Report {
@@ -487,6 +570,8 @@ effects { pure }
         new_held,
         old_given,
         new_given,
+        old_written,
+        new_written,
         settled = [],
         public_added = 0,
         public_removed = 0,
@@ -1022,6 +1107,29 @@ function guarantees_less(r: Report, old_entry: Indexed, new_entry: Indexed, was:
     return (out, narrowing, minting)
 }
 
+/// The write sets inferred for the functions of a program's root package
+/// that declare none, by the identity of each function.
+public function written_of(program: Program) -> Map<Identity, InferredWrites> effects { pure } {
+    return written_by_identity(program.build, program.facts.written)
+}
+
+/// Two versions of a function's facets, each that declares no `writes`
+/// clause compared by its inferred write set, in its parameters of a record
+/// or tuple type, when the other declares one (@bone-diff).
+function writes_compared(was: Surface, now: Surface, old_written: Map<Identity, InferredWrites>,
+    new_written: Map<Identity, InferredWrites>, old_entry: Indexed, new_entry: Indexed) -> (Surface, Surface)
+effects { pure }
+{
+    if old_entry.kind != DeclarationKind.function_ || new_entry.kind != DeclarationKind.function_ { return (was, now) }
+    if length(was.writes) == 0 && length(now.writes) != 0 {
+        if get(old_written, old_entry.identity) is some(inferred) { return (was with { writes = inferred.framed }, now) }
+    }
+    if length(now.writes) == 0 && length(was.writes) != 0 {
+        if get(new_written, new_entry.identity) is some(inferred) { return (was, now with { writes = inferred.framed }) }
+    }
+    return (was, now)
+}
+
 /// What gives out a capability in a program's root package, by the identity
 /// of its declaration (narrowing.bone).
 public function given_of(program: Program) -> Map<Identity, List<GivesOut>> effects { pure } {
@@ -1202,8 +1310,8 @@ function pair_lines(r: inout Report, old: Index, new: Index, pair: Pair) -> Text
     }
     let old_entry = old.declarations[pair.old_position]
     let new_entry = new.declarations[pair.new_position]
-    if old_entry.text == new_entry.text && old_entry.kind == new_entry.kind && old_entry.module_name == new_entry.module_name
-        && old_entry.name == new_entry.name {
+    if (old_entry.text == new_entry.text || first_writes_only(r, old, new, old_entry, new_entry)) && old_entry.kind == new_entry.kind
+        && old_entry.module_name == new_entry.module_name && old_entry.name == new_entry.name {
             // Its text is the same; what it calls, and so what it holds, may
             // not be.
             let (holds, changed) = holds_lines(inout r, old_entry, new_entry, false)
@@ -1217,8 +1325,8 @@ function pair_lines(r: inout Report, old: Index, new: Index, pair: Pair) -> Text
             r.entries += 1
             return entry_header(if changed == 0 && gives == "" { "affected" } else { "changed" }, new_entry, "") + holds + gives + behaved
         }
-    let was = surface_of(old, old_entry)
-    let now = surface_of(new, new_entry)
+    let (was, now) = writes_compared(surface_of(old, old_entry), surface_of(new, new_entry), r.old_written, r.new_written, old_entry,
+        new_entry)
     let (facets, other, wanted) = changed_lines(inout r, old_entry, new_entry, was, now)
     var out = entry_header("changed", new_entry, other) + facets
     // What a run can settle is a changed body, not what else the source shows.
@@ -1372,7 +1480,7 @@ public function pairs_of(old: Index, new: Index) -> List<Pair> effects { pure } 
 /// (bone_contract_diff_render).
 public function delta(old: Index, new: Index, options: DeltaOptions) -> Text effects { pure } {
     var r = new_report(options.lines, options.findings, held_map(options.old_held), held_map(options.new_held), options.old_given,
-        options.new_given)
+        options.new_given, options.old_written, options.new_written)
     var out = ""
     if options.manifest_entry != "" {
         out += options.manifest_entry
@@ -1390,13 +1498,15 @@ public function delta(old: Index, new: Index, options: DeltaOptions) -> Text eff
 /// new_given what gives out a capability in each (see given_of).
 public function declaration_delta(old: Index, old_position: Int64, old_held: Map<Identity, List<Text>>,
     old_given: Map<Identity, List<GivesOut>>, new: Index, new_position: Int64, new_held: Map<Identity, List<Text>>,
-    new_given: Map<Identity, List<GivesOut>>) -> Text effects { pure }
+    new_given: Map<Identity, List<GivesOut>>, old_written: Map<Identity, InferredWrites>, new_written: Map<Identity, InferredWrites>) -> Text
+effects { pure }
 {
-    var r = new_report(SourceLines.none, Option.none, old_held, new_held, old_given, new_given)
+    var r = new_report(SourceLines.none, Option.none, old_held, new_held, old_given, new_given, old_written, new_written)
     let old_entry = old.declarations[old_position]
     let new_entry = new.declarations[new_position]
-    let (facets, other, _) = changed_lines(inout r, old_entry, new_entry, surface_of(old, old_entry),
-        surface_of(new, new_entry))
+    let (was, now) = writes_compared(surface_of(old, old_entry), surface_of(new, new_entry), old_written, new_written, old_entry,
+        new_entry)
+    let (facets, other, _) = changed_lines(inout r, old_entry, new_entry, was, now)
     if other == "" { return facets }
     return facets + line("changed:", other)
 }

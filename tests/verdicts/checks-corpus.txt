@@ -1014,6 +1014,29 @@ desk.bone:7:17: BONE-CONTRACT-010: narrowing narrowing.desk::delegate states not
 27:5: BONE-CONTRACT-009: requires 0 > length(xs) says nothing: its types decide it
 @ tests/programs/contract_with_aggregates ok
 @ tests/programs/contract_with_aggregates/main.bone ok
+@corpus tests/programs/contract_write_sets errors
+rejected.bone:25:5: BONE-CONTRACT-012: s.inner.tag = "a" writes s.inner.tag, which the writes clause of direct does not allow
+rejected.bone:28:5: BONE-CONTRACT-012: s.log[0] = "c" writes s.log, which the writes clause of direct does not allow
+rejected.bone:33:5: BONE-CONTRACT-012: bump(inout s.inner.counters) writes s.inner.counters.hits, which the writes clause of through does not allow
+rejected.bone:39:5: BONE-CONTRACT-012: s.pair = (1, Counters { hits = 0, misses = 0 }) writes s.pair, which the writes clause of element does not allow
+rejected.bone:53:5: BONE-CONTRACT-012: even(inout s, 2) writes s.log, which the writes clause of walk does not allow
+rejected.bone:64:5: BONE-CONTRACT-012: swap(inout s.inner.counters.hits, inout s.inner.counters.misses) writes s.inner.counters.misses, which the writes clause of swapped does not allow
+rejected.bone:71:5: BONE-CONTRACT-012: inout s.inner.counters.grow() writes s.inner.counters, which the writes clause of grown does not allow
+rejected.bone:72:5: BONE-CONTRACT-012: f(inout s.pair.1) writes s.pair.1, which the writes clause of grown does not allow
+rejected.bone:81:5: BONE-CONTRACT-012: declared(inout s) writes s.inner, which the writes clause of caller does not allow
+rejected.bone:88:5: BONE-CONTRACT-012: s = State { inner = s.inner, log = [], pair = s.pair, total = 0 } writes s, which the writes clause of counted does not allow
+@corpus tests/programs/contract_write_sets/accepted.bone ok
+@corpus tests/programs/contract_write_sets/rejected.bone errors
+25:5: BONE-CONTRACT-012: s.inner.tag = "a" writes s.inner.tag, which the writes clause of direct does not allow
+28:5: BONE-CONTRACT-012: s.log[0] = "c" writes s.log, which the writes clause of direct does not allow
+33:5: BONE-CONTRACT-012: bump(inout s.inner.counters) writes s.inner.counters.hits, which the writes clause of through does not allow
+39:5: BONE-CONTRACT-012: s.pair = (1, Counters { hits = 0, misses = 0 }) writes s.pair, which the writes clause of element does not allow
+53:5: BONE-CONTRACT-012: even(inout s, 2) writes s.log, which the writes clause of walk does not allow
+64:5: BONE-CONTRACT-012: swap(inout s.inner.counters.hits, inout s.inner.counters.misses) writes s.inner.counters.misses, which the writes clause of swapped does not allow
+71:5: BONE-CONTRACT-012: inout s.inner.counters.grow() writes s.inner.counters, which the writes clause of grown does not allow
+72:5: BONE-CONTRACT-012: f(inout s.pair.1) writes s.pair.1, which the writes clause of grown does not allow
+81:5: BONE-CONTRACT-012: declared(inout s) writes s.inner, which the writes clause of caller does not allow
+88:5: BONE-CONTRACT-012: s = State { inner = s.inner, log = [], pair = s.pair, total = 0 } writes s, which the writes clause of counted does not allow
 @corpus tests/programs/contract_writes errors
 dot.bone:5:72: BONE-PARSE-001: expected a field name or element number after '.'; found }
 empty.bone:5:63: BONE-PARSE-001: expected a path in writes: an inout parameter, then fields; found }

@@ -66,6 +66,7 @@ effects { fails<Missing> }
 fails { Missing { key = "answer" } when true }
 
 // evidence: runtime-checked; held on 200 generated inputs; no test calls it
+// writes { row }
 /// Changes its argument.
 public function append(row: inout List<Int64>, item: Int64) -> ()
 effects { pure }

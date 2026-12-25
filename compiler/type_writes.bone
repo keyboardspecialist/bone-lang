@@ -1,0 +1,605 @@
+module typecheck
+
+use lexer.Diagnostic
+use load.Located
+use resolved.{DeclarationKind, LocalKind}
+use syntax.{Arm, Block, Expr, Function, Mode, Span, Statement, WritePath}
+use types.{Ty, nominal_declaration}
+
+// Write sets (specification, @write-sets): the paths of its `inout`
+// parameters that each function's body writes, found callees first and
+// together for the functions of a cycle of calls, as rows are inferred
+// (type_effects.bone); the writes a declared set does not cover
+// (BONE-CONTRACT-012); and the public functions that must declare a set and
+// do not (BONE-CONTRACT-011), which `bone check` does not report yet (see
+// writes_required).
+
+/// Whether `bone check` reports a public function with an `inout` parameter
+/// of a record or tuple type that declares no `writes` clause
+/// (BONE-CONTRACT-011). Not until the compiler, the prelude and the corpus
+/// declare their write sets; `report::check_sources` can ask for it.
+public function writes_required() -> Bool effects { pure } {
+    return false
+}
+
+/// The write set of a top-level function of the root package that has an
+/// `inout` parameter and declares no `writes` clause, as the contract tools
+/// show it: its source and its place among the source's declarations, the
+/// paths its body writes, and those of them in a parameter of a record or
+/// tuple type, the parameters a `writes` clause frames.
+public record InferredWrites { source: Int64, index: Int64, paths: List<Text>, framed: List<Text> }
+
+/// A path of a write set: its text, `e.helpers.maps`, and where each of its
+/// steps is, by which a set is ordered: the parameter's place among the
+/// function's parameters, then each field's among its record's fields or
+/// each element's number (-1 where it is not known).
+record WrittenPath { text: Text, key: List<Int64> }
+
+/// Where a body writes: an assignment, or a place passed `inout`, an `inout`
+/// receiver among them. path is the place up to its first step that is not
+/// a field or a tuple element, and cut says that it had such a step. callee
+/// is the function called when its write set is known, else -1, and
+/// parameter the name of the callee's parameter the place is given for.
+record WriteSite { span: Span, path: WrittenPath, cut: Bool, callee: Int64, parameter: Text }
+
+/// The walk over one body: the function, the name of each of its
+/// parameters that is `inout` ("" for the others), and the sites found.
+record SiteWalk { owner: Int64, parameters: List<Text>, sites: List<WriteSite> }
+
+/// By declaration: the sites of each function's body, in source order, and
+/// those that differ in what they write, its write set, and whether that set
+/// is fixed, declared or, for a function with no body, every `inout`
+/// parameter whole.
+record Writes {
+    sites: List<List<WriteSite>>,
+    differing: List<List<WriteSite>>,
+    sets: List<List<WrittenPath>>,
+    fixed: List<Bool>,
+}
+
+/// The write sets of a build whose effects and contracts check, e the
+/// effect checker's state: the errors BONE-CONTRACT-012 and, when required
+/// is set, BONE-CONTRACT-011, and the sets the contract tools show.
+function write_sets(c: inout Checker, e: EffectState, required: Bool) -> (List<Located>, List<InferredWrites>) effects { pure } {
+    let count = length(c.entries)
+    var w = Writes { sites = [], differing = [], sets = [], fixed = [] }
+    for _ in 0 .. count {
+        w.sites += [[]]
+        w.differing += [[]]
+        w.sets += [[]]
+        w.fixed += [false]
+    }
+    for index in 0 .. count {
+        if !has_inout(c, index) { continue }
+        let declared = function_of(c, index)
+        c.source = c.entries[index].declared.source
+        if declared_paths(declared) is some(paths) {
+            w.sets[index] = declared_set(inout c, declared, paths)
+            w.fixed[index] = true
+        }
+        let some(body) = declared.body else {
+            if !w.fixed[index] { w.sets[index] = whole_parameters(c, declared) }
+            w.fixed[index] = true
+            continue
+        }
+        var walk = SiteWalk { owner = index, parameters = inout_names(c, declared), sites = [] }
+        site_block(c, inout walk, body)
+        w.sites[index] = sort_by(walk.sites, function(a: WriteSite, b: WriteSite) -> Bool effects { pure } {
+            a.span.start < b.span.start
+        })
+        var seen: Map<(Text, Bool, Int64, Text), ()> = [:]
+        for site in w.sites[index] {
+            let key = (site.path.text, site.cut, site.callee, site.parameter)
+            if get(seen, key) is some(_) { continue }
+            seen[key] = ()
+            w.differing[index] += [site]
+        }
+    }
+    infer_writes(c, e, inout w)
+    var errors: List<Located> = []
+    var inferred: List<InferredWrites> = []
+    for index in 0 .. count {
+        if !has_inout(c, index) { continue }
+        let declared = function_of(c, index)
+        let source = c.entries[index].declared.source
+        c.source = source
+        if declared_paths(declared) is some(_) {
+            errors += uncovered_writes(c, w, index)
+            continue
+        }
+        let paths = texts_of(w.sets[index])
+        let framed = framed_texts(c, declared, w.sets[index])
+        if required && c.entries[index].declared.exported && length(framed_parameters(c, declared)) != 0 {
+            let written = if length(paths) == 0 { "nothing" } else { join(paths, ", ") }
+            errors += [Located {
+                source,
+                diagnostic = Diagnostic {
+                    code = "BONE-CONTRACT-011",
+                    start = declared.name.start,
+                    end = declared.name.end,
+                    message = "public function " + module_of(c, source) + "::" + name_of(c, index) + " writes " + written
+                        + " and declares no writes clause",
+                },
+            }]
+        }
+        if c.build.sources[source].package == 0 {
+            inferred += [InferredWrites { source, index = c.entries[index].declared.index, paths, framed }]
+        }
+    }
+    return (errors, inferred)
+}
+
+/// Whether a declaration is a top-level function with an `inout`
+/// parameter.
+function has_inout(c: Checker, index: Int64) -> Bool effects { pure } {
+    if c.entries[index].declared.lambda || kind_of(c, index) != DeclarationKind.function_ { return false }
+    return any parameter in function_of(c, index).parameters { parameter.mode == Mode.exclusive }
+}
+
+/// The paths of a function's `writes` clause, if it has one.
+function declared_paths(declared: Function) -> Option<List<WritePath>> effects { pure } {
+    for clause in declared.clauses {
+        if clause is writes(_, paths) { return Option.some(paths) }
+    }
+    return Option.none
+}
+
+/// The name of each `inout` parameter, "" for the others.
+function inout_names(c: Checker, declared: Function) -> List<Text> effects { pure } {
+    var names: List<Text> = []
+    for parameter in declared.parameters {
+        names += [if parameter.mode == Mode.exclusive { text_of(c, parameter.name) } else { "" }]
+    }
+    return names
+}
+
+/// Every `inout` parameter whole: the write set of a function with no body
+/// and no `writes` clause.
+function whole_parameters(c: Checker, declared: Function) -> List<WrittenPath> effects { pure } {
+    var paths: List<WrittenPath> = []
+    let names = inout_names(c, declared)
+    for position in 0 .. length(names) {
+        if names[position] != "" { paths += [WrittenPath { text = names[position], key = [position] }] }
+    }
+    return paths
+}
+
+/// Whether values of a type have parts a `writes` clause can name: a record
+/// or a tuple.
+function framed_type(c: Checker, ty: Ty) -> Bool effects { pure } {
+    if ty is tuple(_) { return true }
+    let definition = nominal_declaration(ty)
+    return definition >= 0 && kind_of(c, definition) == DeclarationKind.record_
+}
+
+/// The places among a function's parameters of those that are `inout` and
+/// of a record or tuple type.
+function framed_parameters(c: Checker, declared: Function) -> List<Int64> effects { pure } {
+    var places: List<Int64> = []
+    for position in 0 .. length(declared.parameters) {
+        let parameter = declared.parameters[position]
+        if parameter.mode == Mode.exclusive && framed_type(c, written_at(c, c.source, parameter.written)) { places += [position] }
+    }
+    return places
+}
+
+/// The texts of the paths of a set that are in a parameter of a record or
+/// tuple type.
+function framed_texts(c: Checker, declared: Function, set: List<WrittenPath>) -> List<Text> effects { pure } {
+    let framed = framed_parameters(c, declared)
+    var texts: List<Text> = []
+    for path in set {
+        if any position in framed { position == path.key[0] } { texts += [path.text] }
+    }
+    return texts
+}
+
+/// A declared write set: its paths, and every `inout` parameter of another
+/// type than a record or a tuple that no path names, which the parameter's
+/// mode covers.
+function declared_set(c: inout Checker, declared: Function, paths: List<WritePath>) -> List<WrittenPath> effects { pure } {
+    var set: List<WrittenPath> = []
+    for path in paths { set = with_path(set, declared_path(inout c, declared, path)) }
+    let framed = framed_parameters(c, declared)
+    let names = inout_names(c, declared)
+    for position in 0 .. length(names) {
+        if names[position] == "" || any place in framed { place == position } { continue }
+        set = with_path(set, WrittenPath { text = names[position], key = [position] })
+    }
+    return set
+}
+
+/// A path of a `writes` clause, which the types check has found valid.
+function declared_path(c: inout Checker, declared: Function, path: WritePath) -> WrittenPath effects { pure } {
+    let steps = step_texts(c, path)
+    var key: List<Int64> = []
+    var ty = Ty.error
+    for position in 0 .. length(declared.parameters) {
+        if text_of(c, declared.parameters[position].name) == steps[0] {
+            key = [position]
+            ty = written_in(inout c, c.source, declared.parameters[position].written)
+        }
+    }
+    for at in 1 .. length(steps) {
+        if ty is tuple(elements) {
+            let ordinal = match field_ordinal(c, path.steps[at]) {
+                some(found) => found
+                none => -1
+            }
+            key += [ordinal]
+            ty = if ordinal >= 0 && ordinal < length(elements) { elements[ordinal] } else { Ty.error }
+            continue
+        }
+        let definition = nominal_declaration(ty)
+        var place = -1
+        var next = Ty.error
+        let fields = record_fields(c, definition)
+        for field_place in 0 .. length(fields) {
+            if declared_text(c, definition, fields[field_place].name) == steps[at] {
+                place = field_place
+                next = member_template(ty, written_in(inout c, c.entries[definition].declared.source, fields[field_place].written))
+            }
+        }
+        key += [place]
+        ty = next
+    }
+    return WrittenPath { text = join(steps, "."), key }
+}
+
+// The sites of a body.
+
+/// The function called, when its write set is known: a function called by
+/// name or through a name of one, not a lambda.
+function known_callee(c: Checker, callee: Expr) -> Int64 effects { pure } {
+    if callee_target(c, callee) is declaration(id) {
+        if kind_of(c, id) == DeclarationKind.function_ && !c.entries[id].declared.lambda { return id }
+    }
+    if type_at(c, key_of(c, callee)) is function_value(id) {
+        if kind_of(c, id) == DeclarationKind.function_ && !c.entries[id].declared.lambda { return id }
+    }
+    return -1
+}
+
+/// The local a place is rooted in, its steps up to the first that is not a
+/// field or a tuple element, where each of them is (see WrittenPath), and
+/// whether it had such a step; none when the expression is no place.
+function written_place(c: Checker, expression: Expr) -> Option<(Int64, List<Text>, List<Int64>, Bool)> effects { pure } {
+    return match expression {
+        parenthesized(_, inner) => written_place(c, inner)
+        name(span) => match target_at(c, span) {
+            local(id) => Option.some((id, [], [], false))
+            _ => Option.none
+        }
+        index(_, base, _) => match written_place(c, base) {
+            some((local, steps, key, _)) => Option.some((local, steps, key, true))
+            none => Option.none
+        }
+        field(_, base, name) => {
+            let some(read) = get(c.value_reads, key_of(c, expression)) else { return Option.none }
+            let some((local, steps, key, cut)) = written_place(c, base) else { return Option.none }
+            if cut || !read { return Option.some((local, steps, key, true)) }
+            let base_type = type_at(c, key_of(c, base))
+            if base_type is tuple(_) {
+                let some(ordinal) = field_ordinal(c, name) else { return Option.some((local, steps, key, true)) }
+                return Option.some((local, steps + [to_text(ordinal)], key + [ordinal], false))
+            }
+            let written = text_of(c, name)
+            let definition = nominal_declaration(base_type)
+            let fields = record_fields(c, definition)
+            var place = -1
+            for at in 0 .. length(fields) {
+                if declared_text(c, definition, fields[at].name) == written { place = at }
+            }
+            Option.some((local, steps + [written], key + [place], false))
+        }
+        _ => Option.none
+    }
+}
+
+/// A site at span for a place, when the place is in an `inout` parameter of
+/// the function walked.
+function add_site(c: Checker, w: inout SiteWalk, span: Span, place: Expr, callee: Int64, parameter: Text) -> () effects { pure } {
+    let some((local, steps, key, cut)) = written_place(c, place) else { return }
+    let found = c.resolution.locals[local]
+    if found.kind != LocalKind.parameter || found.owner != w.owner || found.mode != Mode.exclusive { return }
+    for position in 0 .. length(w.parameters) {
+        if w.parameters[position] != found.name { continue }
+        let path = WrittenPath { text = join([found.name] + steps, "."), key = [position] + key }
+        w.sites += [WriteSite { span, path, cut, callee, parameter }]
+        return
+    }
+}
+
+/// The places a call passes `inout`.
+function site_call(c: Checker, w: inout SiteWalk, expression: Expr) -> () effects { pure } {
+    let call(span, callee, arguments, receiver_marked) = expression else { return }
+    if receiver_marked {
+        // A method's write set is not known.
+        if bare(callee) is field(_, base, _) { add_site(c, inout w, span, base, -1, "") }
+    }
+    if !(any argument in arguments { argument.marked }) { return }
+    let target = known_callee(c, callee)
+    let parameters = if target >= 0 { function_of(c, target).parameters } else { [] }
+    for position in 0 .. length(arguments) {
+        if !arguments[position].marked { continue }
+        if target >= 0 && position < length(parameters) {
+            add_site(c, inout w, span, arguments[position].value, target, declared_text(c, target, parameters[position].name))
+        } else {
+            add_site(c, inout w, span, arguments[position].value, -1, "")
+        }
+    }
+}
+
+/// The sites of an expression. A lambda's body writes no parameter of its
+/// function.
+function site_expression(c: Checker, w: inout SiteWalk, expression: Expr) -> () effects { pure } {
+    match expression {
+        unary(_, _, operand) => site_expression(c, inout w, operand)
+        binary(_, _, left, right) => {
+            site_expression(c, inout w, left)
+            site_expression(c, inout w, right)
+        }
+        index(_, base, position) => {
+            site_expression(c, inout w, base)
+            site_expression(c, inout w, position)
+        }
+        is_test(_, value, _) => site_expression(c, inout w, value)
+        call(_, callee, arguments, _) => {
+            site_call(c, inout w, expression)
+            site_expression(c, inout w, callee)
+            for argument in arguments { site_expression(c, inout w, argument.value) }
+        }
+        type_application(_, base, _) | field(_, base, _) | parenthesized(_, base) => site_expression(c, inout w, base)
+        tuple(_, elements) | list(_, elements) => {
+            for element in elements { site_expression(c, inout w, element) }
+        }
+        map(_, entries) => {
+            for (entry_key, entry_value) in entries {
+                site_expression(c, inout w, entry_key)
+                site_expression(c, inout w, entry_value)
+            }
+        }
+        record_literal(_, _, fields) => {
+            for field in fields {
+                if field.value is some(value) { site_expression(c, inout w, value) }
+            }
+        }
+        update(_, base, fields) => {
+            site_expression(c, inout w, base)
+            for field in fields {
+                if field.value is some(value) { site_expression(c, inout w, value) }
+            }
+        }
+        conditional(_, condition, then_block, else_branch) => {
+            site_expression(c, inout w, condition)
+            site_block(c, inout w, then_block)
+            if else_branch is some(other) { site_expression(c, inout w, other) }
+        }
+        match_expr(_, value, arms) => {
+            site_expression(c, inout w, value)
+            site_arms(c, inout w, arms)
+        }
+        try_expr(_, operation, recovery) => {
+            site_expression(c, inout w, operation)
+            if recovery is some(arms) { site_arms(c, inout w, arms) }
+        }
+        block(inner) => site_block(c, inout w, inner)
+        quantified(_, _, header) => {
+            site_expression(c, inout w, header.source)
+            if header.range_end is some(end) { site_expression(c, inout w, end) }
+            site_block(c, inout w, header.body)
+        }
+        _ => ()
+    }
+}
+
+function site_arms(c: Checker, w: inout SiteWalk, arms: List<Arm>) -> () effects { pure } {
+    for arm in arms {
+        if arm.guard is some(guard) { site_expression(c, inout w, guard) }
+        site_expression(c, inout w, arm.value)
+    }
+}
+
+function site_block(c: Checker, w: inout SiteWalk, block: Block) -> () effects { pure } {
+    for statement in block.statements { site_statement(c, inout w, statement) }
+}
+
+function site_statement(c: Checker, w: inout SiteWalk, statement: Statement) -> () effects { pure } {
+    match statement {
+        let_binding(_, _, _, value, else_block) => {
+            site_expression(c, inout w, value)
+            if else_block is some(block) { site_block(c, inout w, block) }
+        }
+        var_binding(_, _, _, value, _) | return_statement(_, value) | expression(value) | fail_statement(_, value)
+            | panic_statement(_, value) => site_expression(c, inout w, value)
+        assignment(span, _, target, value) => {
+            add_site(c, inout w, span, target, -1, "")
+            site_expression(c, inout w, target)
+            site_expression(c, inout w, value)
+        }
+        while_loop(_, condition, _, body) => {
+            site_expression(c, inout w, condition)
+            site_block(c, inout w, body)
+        }
+        loop_forever(_, _, body) => site_block(c, inout w, body)
+        for_loop(_, header) => {
+            site_expression(c, inout w, header.source)
+            if header.range_end is some(end) { site_expression(c, inout w, end) }
+            site_block(c, inout w, header.body)
+        }
+        require_statement(_, condition, fallback) => {
+            site_expression(c, inout w, condition)
+            site_block(c, inout w, fallback)
+        }
+        _ => ()
+    }
+}
+
+// Sets.
+
+/// Whether path covers other: it is other, or other lies inside it.
+function covers(path: Text, other: Text) -> Bool effects { pure } {
+    let size = byte_length(path)
+    return starts_with(other, path) && (byte_length(other) == size || matches_at(other, size, "."))
+}
+
+/// Whether a key orders before another: by its first step that differs,
+/// and a key before every longer one it begins.
+function key_before(a: List<Int64>, b: List<Int64>) -> Bool effects { pure } {
+    for at in 0 .. min(length(a), length(b)) {
+        if a[at] != b[at] { return a[at] < b[at] }
+    }
+    return length(a) < length(b)
+}
+
+/// The paths of a set, with a path added unless a path of the set covers it,
+/// and without the paths it covers; in no order.
+function joined(set: inout List<WrittenPath>, path: WrittenPath) -> () effects { pure } {
+    if any known in set { covers(known.text, path.text) } { return }
+    if any known in set { covers(path.text, known.text) } {
+        set = filter(set, function(known: WrittenPath) -> Bool effects { pure } { !covers(path.text, known.text) })
+    }
+    set += [path]
+}
+
+/// A set in order (see WrittenPath).
+function ordered(set: List<WrittenPath>) -> List<WrittenPath> effects { pure } {
+    return sort_by(set, function(a: WrittenPath, b: WrittenPath) -> Bool effects { pure } { key_before(a.key, b.key) })
+}
+
+/// A set with a path added, in order: nothing when a path of the set covers
+/// it, and without the paths it covers.
+function with_path(set: List<WrittenPath>, path: WrittenPath) -> List<WrittenPath> effects { pure } {
+    if any known in set { covers(known.text, path.text) } { return set }
+    var kept: List<WrittenPath> = []
+    var placed = false
+    for known in set {
+        if covers(path.text, known.text) { continue }
+        if !placed && key_before(path.key, known.key) {
+            kept += [path]
+            placed = true
+        }
+        kept += [known]
+    }
+    if !placed { kept += [path] }
+    return kept
+}
+
+function texts_of(set: List<WrittenPath>) -> List<Text> effects { pure } {
+    var texts: List<Text> = []
+    for path in set { texts += [path.text] }
+    return texts
+}
+
+/// The paths a site writes, given the write sets of the functions: the place
+/// itself, or the place followed by each path of the callee's set for its
+/// parameter, or, for a place that was cut, the place when the callee
+/// writes that parameter at all.
+function site_paths(w: Writes, site: WriteSite) -> List<WrittenPath> effects { pure } {
+    if site.callee < 0 { return [site.path] }
+    var paths: List<WrittenPath> = []
+    for path in w.sets[site.callee] {
+        if !covers(site.parameter, path.text) { continue }
+        if site.cut { return [site.path] }
+        if site.path.text == site.parameter && site.path.key[0] == path.key[0] {
+            // The parameter passed on whole as one of the same name and place.
+            paths += [path]
+            continue
+        }
+        paths += [WrittenPath {
+            text = site.path.text + slice(path.text, byte_length(site.parameter), byte_length(path.text)),
+            key = site.path.key + slice(path.key, 1, length(path.key)),
+        }]
+    }
+    return paths
+}
+
+/// The paths a function's body writes.
+function body_writes(w: Writes, index: Int64) -> List<WrittenPath> effects { pure } {
+    var set: List<WrittenPath> = []
+    for site in w.differing[index] {
+        for path in site_paths(w, site) { joined(inout set, path) }
+    }
+    return ordered(set)
+}
+
+/// The write sets of the functions that declare none: the strongly connected
+/// components of the call graph, callees first, each until its sets no
+/// longer grow.
+function infer_writes(c: Checker, e: EffectState, w: inout Writes) -> () effects { pure } {
+    let item_order = c_order(c)
+    let component = e.component_of
+    let count = e.component_count
+    var members: List<List<Int64>> = []
+    for _ in 0 .. count { members += [[]] }
+    for index in item_order {
+        if component[index] >= 0 && length(w.sites[index]) != 0 && !w.fixed[index] { members[component[index]] += [index] }
+    }
+    var next = count
+    while next != 0 decreases { next } {
+        next -= 1
+        if length(members[next]) == 0 { continue }
+        var changed = true
+        var rounds = 0
+        let limit = 64 * (length(members[next]) + 1) * (length(c.entries) + 1)
+        while changed && rounds < limit decreases { limit - rounds } {
+            rounds += 1
+            changed = false
+            for index in members[next] {
+                let after = body_writes(w, index)
+                if texts_of(after) != texts_of(w.sets[index]) {
+                    w.sets[index] = after
+                    changed = true
+                }
+            }
+            // A function that calls no function of its own component is
+            // done in one round.
+            if length(members[next]) == 1 && !(any site in w.sites[members[next][0]] { site.callee == members[next][0] }) { changed = false }
+        }
+    }
+}
+
+/// The writes of a function's body that its declared set does not cover
+/// (BONE-CONTRACT-012): each path at the first site in source order that
+/// writes it.
+function uncovered_writes(c: Checker, w: Writes, index: Int64) -> List<Located> effects { pure } {
+    let source = c.entries[index].declared.source
+    var errors: List<Located> = []
+    var reported: List<Text> = []
+    for site in w.sites[index] {
+        for path in site_paths(w, site) {
+            if any allowed in w.sets[index] { covers(allowed.text, path.text) } { continue }
+            if any known in reported { known == path.text } { continue }
+            reported += [path.text]
+            errors += [Located {
+                source,
+                diagnostic = Diagnostic {
+                    code = "BONE-CONTRACT-012",
+                    start = site.span.start,
+                    end = site.span.end,
+                    message = one_line(source_text(c, source, site.span)) + " writes " + path.text + ", which the writes clause of "
+                        + name_of(c, index) + " does not allow",
+                },
+            }]
+        }
+    }
+    return errors
+}
+
+/// A text with each run of spaces, tabs and line breaks made one space.
+function one_line(text: Text) -> Text effects { pure } {
+    var kept = ""
+    var start = 0
+    var blank = false
+    let bytes = to_bytes(text)
+    for at in 0 .. length(bytes) {
+        let space = bytes[at] is ' ' | '\t' | '\r' | '\n'
+        if space && !blank {
+            kept += slice(text, start, at) + " "
+        } else if !space && blank {
+            start = at
+        }
+        blank = space
+    }
+    return if blank { kept } else { kept + slice(text, start, byte_length(text)) }
+}

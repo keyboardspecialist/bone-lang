@@ -29,9 +29,9 @@ public record Inspection {
 public function inspect_build(build: Build, resolution: Resolution) -> Inspected effects { pure } {
     var c = checked_build(build, resolution)
     if length(c.diagnostics) != 0 || length(c.boundaries) != 0 { return Inspected.rejected(c.diagnostics, c.boundaries) }
-    let e = match check_phases(inout c) {
+    let e = match check_phases(inout c, writes_required()) {
         failed(diagnostics) => { return Inspected.rejected(diagnostics, []) }
-        passed(found, _) => found
+        passed(found, _, _) => found
     }
     var expressions: List<(Int64, Int64, Int64, Text)> = []
     for ((source, start, end), (_, ty)) in c.expressions {

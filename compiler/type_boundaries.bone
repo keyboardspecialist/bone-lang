@@ -791,7 +791,9 @@ public record HeldIn { module_name: Text, held: Text }
 /// root's manifest names them; and for `bone contracts --authority`, every
 /// capability of the program, every boundary line of every manifest, in
 /// package and line order, and what every declaration outside the prelude
-/// holds, one for each declaration and capability.
+/// holds, one for each declaration and capability; and the write sets
+/// inferred for the functions of the root package that declare none
+/// (type_writes.bone), once the contracts check.
 public record BoundaryFacts {
     held: List<HeldBy>,
     capabilities: List<NamedCapability>,
@@ -801,6 +803,7 @@ public record BoundaryFacts {
     catalog: List<CapabilityFacts>,
     placed_lines: List<PlacedLine>,
     held_in: List<HeldIn>,
+    written: List<InferredWrites>,
 }
 
 /// The facts of a build whose types and boundaries check.
@@ -907,6 +910,7 @@ function boundary_facts(c: Checker) -> BoundaryFacts effects { pure } {
         catalog = catalog_of(c, b, holding),
         placed_lines,
         held_in,
+        written = [],
     }
 }
 

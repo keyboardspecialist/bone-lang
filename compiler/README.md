@@ -63,7 +63,9 @@ the ones after it.
   effect rows, component by component of the call graph.
   `type_contracts.bone` checks what a predicate may do and which loops need
   a measure; `type_vacuity.bone` rejects the conditions that say nothing
-  and the narrowings and mintings that state nothing.
+  and the narrowings and mintings that state nothing. `type_writes.bone` infers what each function writes of its
+  `inout` parameters, callees first as rows are inferred, checks declared
+  `writes` clauses and gives the contract tools the inferred sets.
 - **Dropped values, ownership, recursion.** `lowering.bone` reports values
   dropped in statement position and `inout` arguments that are not places;
   `ownership.bone` tracks moves of capabilities and the places each call

@@ -1,0 +1,14 @@
+changed public function writes.a::dropped
+  writes added: s.counters.hits
+  writes removed: s.counters
+  writes removed: s.items
+  contract: guarantees more / demands less (compatible for callers)
+changed public function writes.a::edited (body)
+changed public function writes.a::wider
+  writes added: s.counters
+  writes removed: s.counters.hits
+  contract: guarantees less / demands more (may break callers)
+
+summary
+  contracts: 1 compatible, 1 may break callers, 0 unknown
+  behavior: unknown (not analyzed)

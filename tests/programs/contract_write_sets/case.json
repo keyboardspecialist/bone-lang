@@ -1,0 +1,26 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "accepted",
+      "program": "accepted.bone",
+      "status": 0,
+      "stdout": "1 2 1 1 first,odd tagged 1 9 0 1\n",
+      "stderr": ""
+    },
+    {
+      "name": "accepted_formatted",
+      "command": "fmt",
+      "program": "accepted.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "rejected",
+      "command": "check",
+      "program": "rejected.bone",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

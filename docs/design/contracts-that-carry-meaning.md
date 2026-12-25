@@ -121,6 +121,20 @@ The paired fields (`globals` with `global_ids`, `types` with `type_ids`)
 are interning tables; a write set shows them, and a later refactoring could
 group them.
 
+The analysis of section 3.3, built in stage 3 (`compiler/type_writes.bone`),
+agrees with the estimate. Counting the fields of `Emitter` that a set
+writes into (a path `e.helpers.maps` counts as `helpers`), the 89 public
+functions that take an `inout Emitter` write: 1 field (9 functions), 2
+(36), 3 (2), 4 (14), 5 to 14 (25), 18, 20 and 30 (one each), so a median
+of 2 and 61 at most 4; `emit_unit` writes 30 of the 35 fields, in 38 paths.
+`global` writes `e.globals, e.global_ids` and `static_text` `e.data,
+e.texts`. No public set is a whole parameter (`{ e }`), the risk stage 3
+named: calls through function values and methods take no `Emitter`. The 95
+public functions that take an `inout Code` write `c.bytes` (74) or
+`c.bytes, c.calls` (21); the 5 that take an `inout Bytes` write it whole.
+Of the 1,126 functions `--all` shows with an `inout` parameter and no
+`writes` clause, none writes nothing.
+
 ### 2.4 Impact outside `compiler/`
 
 `bone contracts --stats` over every package in `examples/`, `tests/programs`,
