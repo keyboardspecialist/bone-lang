@@ -1,0 +1,49 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "accepted",
+      "program": "accepted.bone",
+      "status": 0,
+      "stdout": "1 2 0 4\n",
+      "stderr": ""
+    },
+    {
+      "name": "accepted_formatted",
+      "command": "fmt",
+      "program": "accepted.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "rejected",
+      "command": "check",
+      "program": "rejected.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "syntax",
+      "command": "check",
+      "program": "syntax.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "empty",
+      "command": "check",
+      "program": "empty.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "contract_writes/empty.bone:5:63: error[BONE-PARSE-001]: expected a path in writes: an inout parameter, then fields; found }\n"
+    },
+    {
+      "name": "dot",
+      "command": "check",
+      "program": "dot.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "contract_writes/dot.bone:5:72: error[BONE-PARSE-001]: expected a field name or element number after '.'; found }\n"
+    }
+  ]
+}

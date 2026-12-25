@@ -157,7 +157,7 @@ function small_program(total: Text) -> Text effects { pure } {
 }
 
 test "check_sources runs every phase on source a test holds" {
+    let mismatch = "shop/main.bone:17:5: error[BONE-TYPE-004]: return type mismatch: expected Option<Int64>, found Int64"
     checked_text(small_program("Option.some(sum)"), small_prelude()) == "accepted, 4 declarations, lowered"
-        && checked_text(small_program("sum"), small_prelude())
-            == "shop/main.bone:17:5: error[BONE-TYPE-004]: return type mismatch: expected Option<Int64>, found Int64"
+        && checked_text(small_program("sum"), small_prelude()) == mismatch
 }

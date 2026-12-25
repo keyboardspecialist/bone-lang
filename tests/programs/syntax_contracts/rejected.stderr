@@ -1,11 +1,11 @@
 syntax_contracts/rejected.bone:6:5: error[BONE-PARSE-017]: 'old' is only available in ensures clauses; found identifier
 syntax_contracts/rejected.bone:17:1: error[BONE-PARSE-001]: expected a function body; found function
-syntax_contracts/rejected.bone:21:49: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-syntax_contracts/rejected.bone:26:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-syntax_contracts/rejected.bone:30:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
-syntax_contracts/rejected.bone:35:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+syntax_contracts/rejected.bone:21:49: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+syntax_contracts/rejected.bone:26:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+syntax_contracts/rejected.bone:30:54: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+syntax_contracts/rejected.bone:35:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 syntax_contracts/rejected.bone:38:30: error[BONE-PARSE-001]: expected ':' after the field name; found identifier
-syntax_contracts/rejected.bone:40:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, requires, ensures, fails, decreases
+syntax_contracts/rejected.bone:40:1: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 syntax_contracts/rejected.bone:43:30: error[BONE-PARSE-001]: expected ':' after the field name; found identifier
 syntax_contracts/rejected.bone:49:17: error[BONE-PARSE-008]: duplicate function clause
 syntax_contracts/rejected.bone:52:56: error[BONE-PARSE-017]: expected a newline or ',' between contract conditions; found when

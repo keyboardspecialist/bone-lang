@@ -1,0 +1,31 @@
+module nothing.main
+
+public record Tally { hits: Int64, misses: Int64, seen: List<Text> }
+
+// evidence: runtime-checked; held on 1 test call and 200 generated inputs (it ensures nothing)
+/// Whether key was seen: the definition other contracts use.
+public function seen(tally: Tally, key: Text) -> Bool
+effects { pure }
+ensures nothing
+
+// evidence: runtime-checked; held on 1 test call and 174 generated inputs
+/// Counts a hit on key; the misses and what was seen stay as they were.
+public function hit(tally: inout Tally, key: Text) -> ()
+effects { pure }
+writes { tally.hits }
+requires { seen(tally, key) && tally.hits < 1000000 }
+ensures { tally.hits == old(tally.hits) + 1 }
+
+// evidence: runtime-checked; stopped on a defect on 3 inputs, tried on 1 test call and 200 generated inputs; with tally = Tally { hits = 0, misses = 9223372036854775807, seen = [] }, key = "": stopped: checked Int64 arithmetic overflow
+/// Counts a miss on key, and keeps it.
+public function miss(tally: inout Tally, key: Text) -> ()
+effects { pure }
+writes { tally.misses, tally.seen }
+ensures nothing
+
+// evidence: runtime-checked; held on 1 test call and 200 generated inputs (it ensures nothing)
+/// The share of hits, in percent.
+public function share(tally: Tally) -> Int64
+effects { pure }
+requires { tally.hits >= 0 && tally.misses >= 0 && tally.hits <= 1000000 && tally.misses <= 1000000 }
+ensures nothing

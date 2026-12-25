@@ -21,6 +21,7 @@ use syntax.{
     Type,
     Variant,
     Visibility,
+    WritePath,
     type_span,
 }
 
@@ -384,15 +385,18 @@ effects { pure }
     need(inout p, Kind.arrow, "expected '->' after function parameters")
     let result = parse_type(inout p, 0)
     var clauses: List<Clause> = []
-    var last_clause = 0
+    // The place of the last clause in the order: authority 0, effects 2,
+    // writes 3, requires 4, ensures 6, fails 8, decreases 10.
+    var last_rank = 0
     var seen = [false, false, false, false, false, false]
+    var seen_writes = false
     var has_authority = false
-    let order = "function clauses must be ordered as authority, effects, requires, ensures, fails, decreases"
+    let order = "function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases"
     loop decreases { length(p.tokens) - p.at } {
         let clause_token = current(p)
         if is_word(p, clause_token, "authority") {
             advance(inout p)
-            if last_clause != 0 { report(inout p, error_at("BONE-PARSE-009", span_of(clause_token), order)) }
+            if last_rank != 0 { report(inout p, error_at("BONE-PARSE-009", span_of(clause_token), order)) }
             if member && trait_method {
                 report(inout p, found("BONE-PARSE-019", clause_token,
                     "trait and implementation methods cannot declare authority clauses"))
@@ -415,6 +419,24 @@ effects { pure }
                 span_of(source))]
             continue
         }
+        if is_word(p, clause_token, "writes") {
+            advance(inout p)
+            if seen_writes {
+                report(inout p, error_at("BONE-PARSE-008", span_of(clause_token),
+                    "a function has one writes clause; write each path in it"))
+            }
+            if last_rank > 3 { report(inout p, error_at("BONE-PARSE-009", span_of(clause_token), order)) }
+            if member {
+                report(inout p, error_at("BONE-PARSE-019", span_of(clause_token),
+                    "only a top-level function declares writes"))
+            }
+            seen_writes = true
+            last_rank = 3
+            let declared = writes_clause(inout p, clause_token)
+            if !member { clauses += [declared] }
+            if p.abandoned { break }
+            continue
+        }
         let clause = match clause_token.kind {
             effects_ => 1
             requires_ => 2
@@ -432,9 +454,9 @@ effects { pure }
                 _ => "duplicate function clause"
             }))
         }
-        if clause < last_clause { report(inout p, error_at("BONE-PARSE-009", span_of(clause_token), order)) }
+        if 2 * clause < last_rank { report(inout p, error_at("BONE-PARSE-009", span_of(clause_token), order)) }
         seen[clause] = true
-        last_clause = clause
+        last_rank = 2 * clause
         if clause == 1 {
             let entries = effect_clause(inout p, 0)
             clauses += [Clause.effect_row(Span { start = clause_token.start, end = previous(p).end },
@@ -557,9 +579,48 @@ function at_fails_guard(p: Parser) -> Bool effects { pure } {
         && !line_break(p, end, next.start))
 }
 
+/// The paths of a `writes` clause, after `writes`: each a name, then any
+/// number of field names and element numbers after `.`, separated by
+/// newlines or commas.
+function writes_clause(p: inout Parser, clause_token: Token) -> Clause effects { pure } {
+    need(inout p, Kind.left_brace, "expected '{' after writes")
+    var paths: List<WritePath> = []
+    while !p.abandoned decreases { length(p.tokens) - p.at } {
+        let first = need(inout p, Kind.identifier, "expected a path in writes: an inout parameter, then fields")
+        if p.abandoned { break }
+        var steps = [span_of(first)]
+        while accept(inout p, Kind.dot) decreases { length(p.tokens) - p.at } {
+            let step = current(p)
+            if !(step.kind is identifier | integer) {
+                abandon(inout p, found("BONE-PARSE-001", step, "expected a field name or element number after '.'"))
+                break
+            }
+            advance(inout p)
+            if step.kind == Kind.integer && step.end - step.start > 1 && p.source[step.start] == '0' {
+                report(inout p, found("BONE-PARSE-024", step, "tuple projection indices cannot contain leading zeros"))
+            }
+            steps += [span_of(step)]
+        }
+        paths += [WritePath { span = Span { start = first.start, end = previous(p).end }, steps }]
+        let next = current(p)
+        if next.kind == Kind.right_brace || p.abandoned { break }
+        if accept(inout p, Kind.comma) { continue }
+        if !line_break(p, previous(p).end, next.start) {
+            abandon(inout p, found("BONE-PARSE-001", next, "expected a newline or ',' between the paths of writes"))
+        }
+    }
+    let closing = need(inout p, Kind.right_brace, "expected '}' after the paths of writes")
+    return Clause.writes(Span { start = clause_token.start, end = closing.end }, paths)
+}
+
 /// The block of a `requires` (2), `ensures` (3), `fails` (4) or `decreases`
-/// (5) clause.
+/// (5) clause, or `nothing` after `ensures`.
 function contract_clause(p: inout Parser, clause: Int64, clause_token: Token) -> Clause effects { pure } {
+    if clause == 3 && is_word(p, current(p), "nothing") {
+        let word = current(p)
+        advance(inout p)
+        return Clause.postcondition(Span { start = clause_token.start, end = word.end }, [])
+    }
     need(inout p, Kind.left_brace, "expected a block after the function clause")
     let outer = p.context
     p.context = match clause {
@@ -595,6 +656,13 @@ function contract_clause(p: inout Parser, clause: Int64, clause_token: Token) ->
     let closing = current(p)
     if clause == 4 && length(lines) == 0 && closing.kind == Kind.right_brace {
         report(inout p, found("BONE-PARSE-017", closing, "a fails clause needs at least one line"))
+    }
+    if clause == 2 && length(conditions) == 0 && closing.kind == Kind.right_brace {
+        report(inout p, found("BONE-PARSE-017", closing, "a requires block needs at least one condition"))
+    }
+    if clause == 3 && length(conditions) == 0 && closing.kind == Kind.right_brace {
+        report(inout p, found("BONE-PARSE-017", closing,
+            "an ensures block needs at least one condition; a function that guarantees nothing more says ensures nothing"))
     }
     if clause == 5 && closing.kind == Kind.right_brace && length(conditions) != 1 {
         report(inout p, found("BONE-PARSE-020", closing, "a decreases block contains exactly one expression"))

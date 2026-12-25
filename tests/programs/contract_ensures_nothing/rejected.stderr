@@ -1,0 +1,4 @@
+contract_ensures_nothing/rejected.bone:4:72: error[BONE-PARSE-017]: a requires block needs at least one condition; found }
+contract_ensures_nothing/rejected.bone:9:1: error[BONE-PARSE-017]: an ensures block needs at least one condition; a function that guarantees nothing more says ensures nothing; found }
+contract_ensures_nothing/rejected.bone:14:68: error[BONE-PARSE-008]: a function has one ensures clause; write each condition on its own line in it
+contract_ensures_nothing/rejected.bone:18:68: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases

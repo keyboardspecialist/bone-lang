@@ -1,0 +1,25 @@
+module programs.contract_writes_rejected
+
+record Counters { hits: Int64, misses: Int64 }
+
+record Cache { counters: Counters, last: (Int64, Counters) }
+
+/// Each malformed path is reported, at the path.
+function count(cache: inout Cache, out: inout Bytes, key: Text) -> ()
+effects { pure }
+writes {
+    key
+    other.hits
+    cache.size
+    cache.counters.hits.value
+    cache.last.2
+    cache.counters.0
+    out.length
+    cache.counters
+    cache.counters.misses
+    cache.last
+    cache.last
+}
+{
+    cache.counters.hits += 1
+}

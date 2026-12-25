@@ -126,8 +126,9 @@ effects {
         records += err("contracts: source " + to_text(source_bytes) + " bytes, view " + to_text(byte_length(text))
             + " bytes (" + percent(byte_length(text), source_bytes) + "%)\ncontracts: " + to_text(functions)
             + " public function" + (if functions == 1 { "" } else { "s" }) + ", " + to_text(view.with_requires)
-            + " with requires, " + to_text(view.with_ensures) + " with ensures, " + to_text(view.with_fails)
-            + " with fails\n" + view.findings
+            + " with requires, " + to_text(view.with_ensures) + " with ensures, " + to_text(view.ensuring_nothing)
+            + " with ensures nothing, " + to_text(view.with_fails) + " with fails, " + to_text(view.with_writes)
+            + " with writes\n" + view.findings
             + (if request.evidence is some(_) { "contracts: " + evidence.counts + "\n" } else { "" }))
     }
     if evidence.recording != "" { records += err("bone: " + evidence.recording + "\n") }
@@ -548,7 +549,16 @@ function normalized(raw: Bytes) -> Bytes effects { pure } {
 /// The view's text, the counts of `--stats`, and its findings: the public
 /// functions shown with no postcondition, the conditions shown that say
 /// nothing, and the narrowings and mintings shown that state nothing.
-record View { text: Text, public_functions: Int64, with_requires: Int64, with_ensures: Int64, with_fails: Int64, findings: Text }
+record View {
+    text: Text,
+    public_functions: Int64,
+    with_requires: Int64,
+    with_ensures: Int64,
+    ensuring_nothing: Int64,
+    with_fails: Int64,
+    with_writes: Int64,
+    findings: Text,
+}
 
 /// The view: for each file with a declaration shown, `module NAME` and
 /// each declaration shown, in source order, after a blank line and, with
@@ -557,7 +567,16 @@ record View { text: Text, public_functions: Int64, with_requires: Int64, with_en
 function assemble(index: Index, selection: Selection, request: Request, evidence: Evidence, given: Map<Identity, List<GivesOut>>) -> View
 effects { pure }
 {
-    var view = View { text = "", public_functions = 0, with_requires = 0, with_ensures = 0, with_fails = 0, findings = "" }
+    var view = View {
+        text = "",
+        public_functions = 0,
+        with_requires = 0,
+        with_ensures = 0,
+        ensuring_nothing = 0,
+        with_fails = 0,
+        with_writes = 0,
+        findings = "",
+    }
     var parts: List<Text> = []
     var lacking: List<Text> = []
     var vacuous = ""
@@ -609,15 +628,20 @@ function module_text(file: ViewFile) -> Text effects { pure } {
     return text_of(file.bytes, path[0].start, path[length(path) - 1].end)
 }
 
-/// Counts a public function, and whether it states `requires`, `ensures`
-/// and `fails`.
+/// Counts a public function, and whether it states `requires`, an `ensures`
+/// block, `ensures nothing`, `fails` and `writes`.
 function count_function(view: inout View, declaration: Declaration) -> () effects { pure } {
     let function_item(declared) = declaration.item else { return }
     if declaration.visibility != Visibility.exported { return }
     view.public_functions += 1
     if any clause in declared.clauses { clause is precondition(_, _) } { view.with_requires += 1 }
-    if any clause in declared.clauses { clause is postcondition(_, _) } { view.with_ensures += 1 }
+    for clause in declared.clauses {
+        if clause is postcondition(_, conditions) {
+            if length(conditions) == 0 { view.ensuring_nothing += 1 } else { view.with_ensures += 1 }
+        }
+    }
     if any clause in declared.clauses { clause is failure(_, _) } { view.with_fails += 1 }
+    if any clause in declared.clauses { clause is writes(_, _) } { view.with_writes += 1 }
 }
 
 /// Whether a public function states no postcondition though it returns

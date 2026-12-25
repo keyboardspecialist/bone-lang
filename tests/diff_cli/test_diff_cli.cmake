@@ -376,6 +376,13 @@ expect_report(boundaries_reordered identical.txt
 # takes one shows it in its source.
 expect_report(authority authority.txt "${FIXTURE_DIR}/authority/old" "${FIXTURE_DIR}/authority/new")
 
+# `ensures nothing` is an ensures clause with no condition: replacing it with
+# a block adds conditions, replacing a block with it removes them, and adding
+# or removing it alone is a facet line that classifies nothing. Write set
+# paths removed guarantee more and added guarantee less; a path replaced by
+# one inside it writes less (@bone-diff).
+expect_report(nothing nothing.txt "${FIXTURE_DIR}/nothing/old" "${FIXTURE_DIR}/nothing/new" --no-source --no-behavior)
+
 # A capability's data fields are type shape, as a record's are: added,
 # removed and retyped (@bone-diff).
 expect_report(fields fields.txt "${FIXTURE_DIR}/fields/old" "${FIXTURE_DIR}/fields/new" --no-behavior)

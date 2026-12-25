@@ -1,0 +1,25 @@
+changed public function nothing.a::code
+  ensures nothing removed
+changed public function nothing.a::grow
+  writes added: s.data
+  contract: guarantees less / demands more (may break callers)
+changed public function nothing.a::half
+  ensures removed: result <= x || x < 0
+  contract: guarantees less / demands more (may break callers)
+changed public function nothing.a::reset
+  writes added: s
+  writes removed: s.count
+  contract: guarantees less / demands more (may break callers)
+changed public function nothing.a::same
+  ensures nothing added
+changed public function nothing.a::step
+  writes added: s.failures.pending
+  writes removed: s.failures
+  contract: guarantees more / demands less (compatible for callers)
+changed public function nothing.a::twice
+  ensures added: result == x * 2
+  contract: guarantees more / demands less (compatible for callers)
+
+summary
+  contracts: 2 compatible, 3 may break callers, 0 unknown
+  behavior: unknown (not analyzed)

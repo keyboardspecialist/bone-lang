@@ -1,0 +1,5 @@
+contract_writes/syntax.bone:6:81: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
+contract_writes/syntax.bone:10:76: error[BONE-PARSE-008]: a function has one writes clause; write each path in it
+contract_writes/syntax.bone:15:61: error[BONE-PARSE-019]: only a top-level function declares writes
+contract_writes/syntax.bone:18:80: error[BONE-PARSE-024]: tuple projection indices cannot contain leading zeros; found integer
+contract_writes/syntax.bone:22:82: error[BONE-PARSE-001]: expected a newline or ',' between the paths of writes; found identifier

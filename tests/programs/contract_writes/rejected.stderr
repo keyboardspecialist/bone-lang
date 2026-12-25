@@ -1,0 +1,9 @@
+contract_writes/rejected.bone:11:5: error[BONE-CONTRACT-013]: writes names key, which is not an inout parameter
+contract_writes/rejected.bone:12:5: error[BONE-CONTRACT-013]: writes names other, which is not an inout parameter
+contract_writes/rejected.bone:13:5: error[BONE-CONTRACT-013]: writes names cache.size, but Cache has no field size
+contract_writes/rejected.bone:14:5: error[BONE-CONTRACT-013]: writes names cache.counters.hits.value, but Int64 has no field value
+contract_writes/rejected.bone:15:5: error[BONE-CONTRACT-013]: writes names cache.last.2, but (Int64, Counters) has no element 2
+contract_writes/rejected.bone:16:5: error[BONE-CONTRACT-013]: writes names cache.counters.0, but Counters has no element 0
+contract_writes/rejected.bone:17:5: error[BONE-CONTRACT-013]: writes names out.length, but Bytes has no field length
+contract_writes/rejected.bone:19:5: error[BONE-CONTRACT-013]: writes names cache.counters.misses, a part of cache.counters, which it names too
+contract_writes/rejected.bone:21:5: error[BONE-CONTRACT-013]: writes names cache.last twice

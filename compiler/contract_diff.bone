@@ -73,6 +73,12 @@ record Surface {
     derives: List<Text>,
     demands: List<Text>,
     promises: List<Text>,
+    /// The prefix of each function or member that states `ensures nothing`,
+    /// and of each that states an `ensures` block.
+    nothing: List<Text>,
+    ensuring: List<Text>,
+    /// The paths of `writes`.
+    writes: List<Text>,
     /// The measure of a recursive function.
     measure_lines: List<Text>,
     fail_lines: List<Text>,
@@ -230,9 +236,17 @@ function function_facets(v: Viewed, s: inout Surface, declared: Function, prefix
                 s.demands += condition_texts(v, starts, span.end, prefix)
             }
             postcondition(span, conditions) => {
-                var starts: List<Int64> = []
-                for condition in conditions { starts += [expr_span(condition).start] }
-                s.promises += condition_texts(v, starts, span.end, prefix)
+                if length(conditions) == 0 {
+                    s.nothing += [prefix]
+                } else {
+                    s.ensuring += [prefix]
+                    var starts: List<Int64> = []
+                    for condition in conditions { starts += [expr_span(condition).start] }
+                    s.promises += condition_texts(v, starts, span.end, prefix)
+                }
+            }
+            writes(_, paths) => {
+                for path in paths { s.writes += [prefixed(prefix, collapse(v, path.span.start, path.span.end, false))] }
             }
             measure(span, measure) => { s.measure_lines += condition_texts(v, [expr_span(measure).start], span.end, prefix) }
             failure(span, lines) => {
@@ -323,6 +337,9 @@ function surface_of(index: Index, entry: Indexed) -> Surface effects { pure } {
         derives = [],
         demands = [],
         promises = [],
+        nothing = [],
+        ensuring = [],
+        writes = [],
         measure_lines = [],
         fail_lines = [],
         error_types = [],
@@ -545,6 +562,24 @@ function set_lines(label: Text, from: List<Text>, against: List<Text>) -> (Text,
     return (out, count)
 }
 
+/// The lines `ensures nothing added` (or removed, as change says) for each
+/// function or member that states it in from and states no `ensures` clause
+/// in against.
+function nothing_facet(change: Text, from: Surface, against: Surface) -> Text effects { pure } {
+    var out = ""
+    for prefix in from.nothing {
+        if has(against.nothing, prefix) || has(against.ensuring, prefix) { continue }
+        out += "  ensures nothing " + change + (if prefix == "" { "" } else { ": " + prefix }) + "\n"
+    }
+    return out
+}
+
+/// How many of paths are not covered by a path of others: neither one of
+/// them nor inside one, as `e.failures.pending` is inside `e.failures`.
+function uncovered(paths: List<Text>, others: List<Text>) -> Int64 effects { pure } {
+    return count path in paths { !(any other in others { path == other || starts_with(path, other + ".") }) }
+}
+
 /// Whether the guards both versions have are tried in a different order.
 function guards_reordered(was: List<Text>, now: List<Text>) -> Bool effects { pure } {
     var next = 0
@@ -727,13 +762,23 @@ effects { pure }
     let (requires_removed_lines, requires_removed) = set_lines("requires removed:", was.demands, now.demands)
     let (ensures_added_lines, ensures_added) = set_lines("ensures added:", now.promises, was.promises)
     let (ensures_removed_lines, ensures_removed) = set_lines("ensures removed:", was.promises, now.promises)
+    let (writes_added_lines, writes_added) = set_lines("writes added:", now.writes, was.writes)
+    let (writes_removed_lines, writes_removed) = set_lines("writes removed:", was.writes, now.writes)
     out += requires_added_lines + requires_removed_lines + ensures_added_lines + ensures_removed_lines
-    if requires_added + requires_removed + ensures_added + ensures_removed != 0 {
+        + writes_added_lines + writes_removed_lines
+    // `ensures nothing` added or removed alone changes no condition.
+    let nothing_lines = nothing_facet("added", now, was) + nothing_facet("removed", was, now)
+    out += nothing_lines
+    if nothing_lines != "" { contract_facets = true }
+    if requires_added + requires_removed + ensures_added + ensures_removed + writes_added + writes_removed != 0 {
         var classification = "changed (unknown)"
-        if ensures_removed == 0 && requires_added == 0 {
+        // A path replaced by one inside it writes less.
+        let writes_more = uncovered(now.writes, was.writes)
+        let writes_less = uncovered(was.writes, now.writes)
+        if ensures_removed == 0 && requires_added == 0 && writes_more == 0 {
             classification = "guarantees more / demands less (compatible for callers)"
             r.contracts_compatible += 1
-        } else if ensures_added == 0 && requires_removed == 0 {
+        } else if ensures_added == 0 && requires_removed == 0 && writes_less == 0 {
             classification = "guarantees less / demands more (may break callers)"
             r.contracts_breaking += 1
         } else {

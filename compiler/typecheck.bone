@@ -22,6 +22,7 @@ use syntax.{
     Statement,
     Type,
     Visibility,
+    WritePath,
     expr_span,
     type_span,
 }
@@ -460,6 +461,7 @@ function checked_build(build: Build, resolution: Resolution) -> Checker effects 
     parameter_locals(inout c)
     declared_failures(inout c)
     contracts_of_items(inout c)
+    write_paths(inout c)
     bodies(inout c)
     let settled = length(c.diagnostics)
     written_arguments_are_data(inout c)
@@ -1369,6 +1371,100 @@ function reject_recursive_generics(c: inout Checker) -> () effects { pure } {
                 "a function with type parameters or an effect-row parameter cannot call itself by name, directly or through functions it calls by name")
         }
     }
+}
+
+/// The paths of each function's `writes` clause: each starts with an
+/// `inout` parameter and names fields and elements its type has, and none is
+/// given twice or lies inside another (BONE-CONTRACT-013, @write-sets).
+function write_paths(c: inout Checker) -> () effects { pure } {
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda { continue }
+        let function_item(declared) = c.entries[index].tree.item else { continue }
+        c.source = c.entries[index].declared.source
+        for clause in declared.clauses {
+            let writes(_, paths) = clause else { continue }
+            var named: List<Text> = []
+            var valid: List<WritePath> = []
+            for path in paths {
+                let steps = step_texts(c, path)
+                let written = join(steps, ".")
+                if any known in named { known == written } {
+                    report(inout c, path.span, "BONE-CONTRACT-013", "writes names " + written + " twice")
+                    continue
+                }
+                if write_path_valid(inout c, declared, path, steps) {
+                    named += [written]
+                    valid += [path]
+                }
+            }
+            for path in valid {
+                let written = join(step_texts(c, path), ".")
+                for outer in named {
+                    if starts_with(written, outer + ".") {
+                        report(inout c, path.span, "BONE-CONTRACT-013", "writes names " + written + ", a part of " + outer
+                            + ", which it names too")
+                        break
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The names and numbers of a path of a `writes` clause, as written.
+function step_texts(c: Checker, path: WritePath) -> List<Text> effects { pure } {
+    var steps: List<Text> = []
+    for step in path.steps { steps += [text_of(c, step)] }
+    return steps
+}
+
+/// Whether a path of a `writes` clause starts with an `inout` parameter of
+/// declared and names only fields and elements its type has; reports it when
+/// it does not.
+function write_path_valid(c: inout Checker, declared: Function, path: WritePath, steps: List<Text>) -> Bool
+effects { pure }
+{
+    var ty = Ty.error
+    var found = false
+    for parameter in declared.parameters {
+        if text_of(c, parameter.name) != steps[0] { continue }
+        found = parameter.mode == Mode.exclusive
+        if found { ty = written_type(inout c, parameter.written) }
+        break
+    }
+    if !found {
+        report(inout c, path.span, "BONE-CONTRACT-013", "writes names " + steps[0] + ", which is not an inout parameter")
+        return false
+    }
+    for at in 1 .. length(steps) {
+        if ty == Ty.error { return true }
+        let step = path.steps[at]
+        let ordinal = field_ordinal(c, step)
+        var next = Ty.error
+        var has = false
+        if ty is tuple(elements) {
+            if ordinal is some(position) && position < length(elements) {
+                next = elements[position]
+                has = true
+            }
+        } else if ordinal is none {
+            let definition = nominal_declaration(ty)
+            for field in record_fields(c, definition) {
+                if declared_text(c, definition, field.name) == steps[at] {
+                    next = member_template(ty, written_in(inout c, c.entries[definition].declared.source, field.written))
+                    has = true
+                    break
+                }
+            }
+        }
+        if !has {
+            report_named(inout c, path.span, "BONE-CONTRACT-013", "writes names " + join(slice(steps, 0, at + 1), ".")
+                + ", but ", ty, " has no " + (if ordinal is some(_) { "element " } else { "field " }) + steps[at])
+            return false
+        }
+        ty = next
+    }
+    return true
 }
 
 /// An entry point returns () or Int64 and takes owned parameters:

@@ -1,6 +1,6 @@
 module evidence
 
-use declarations.Index
+use declarations.{Index, declaration_of}
 use digest.identity_target
 use host.{ProbeModules, Refused}
 use ir.{ClauseKind, Ir}
@@ -85,7 +85,14 @@ effects { probe_modules.load<probe_modules>, probe_modules.call<probe_modules>, 
                 let kind = if tally.broken != 0 { 2 } else if tally.stopped != 0 { 3 } else { 0 }
                 counts[kind] += 1
                 if kind == 0 && !ensures_ { counts[1] += 1 }
-                line = line_of(version, callable, tally, ensures_, takes_none, called, untested)
+                let unstated = if ensures_ {
+                    ""
+                } else if ensures_nothing(index, place) {
+                    " (it ensures nothing)"
+                } else {
+                    " (it states no ensures)"
+                }
+                line = line_of(version, callable, tally, unstated, takes_none, called, untested)
             }
         }
         evidence.lines[place] = line
@@ -121,8 +128,15 @@ public function plural(count: Int64, noun: Text) -> Text effects { pure } {
     return to_text(count) + " " + noun + (if count == 1 { "" } else { "s" })
 }
 
-/// A function's line, for the calls the tests make to it.
-function line_of(version: Version, callable: Int64, tally: Tally, ensures_: Bool, takes_none: Bool, calls: Map<Text, ()>, untested: Bool) -> Text effects { pure } {
+/// Whether the function at the place in the index states `ensures nothing`.
+function ensures_nothing(index: Index, place: Int64) -> Bool effects { pure } {
+    let function_item(declared) = declaration_of(index, index.declarations[place]).item else { return false }
+    return any clause in declared.clauses { clause is postcondition(_, conditions) && length(conditions) == 0 }
+}
+
+/// A function's line, for the calls the tests make to it; unstated is what
+/// a line that held adds when the function states no `ensures` condition.
+function line_of(version: Version, callable: Int64, tally: Tally, unstated: Text, takes_none: Bool, calls: Map<Text, ()>, untested: Bool) -> Text effects { pure } {
     var inputs = "when run (it takes no arguments)"
     if !takes_none {
         let generated = tally.inputs - tally.from_tests
@@ -143,7 +157,7 @@ function line_of(version: Version, callable: Int64, tally: Tally, ensures_: Bool
         if tally.returned != tally.inputs {
             line += if takes_none { ", but failed" } else { ", " + to_text(tally.returned) + " of which returned" }
         }
-        if !ensures_ { line += " (it states no ensures)" }
+        line += unstated
     }
     if tally.unfinished != 0 { line += "; did not finish on " + plural(tally.unfinished, "more input") }
     if untested && !takes_none { line += "; no test calls it" }

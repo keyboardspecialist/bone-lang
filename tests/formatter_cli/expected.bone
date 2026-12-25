@@ -4,3 +4,7 @@ function identity<T>(value: T) -> T effects { pure } {
     return value
 }
 test "doubled" (1 + 1) == 2
+function bump(box: inout Box<(Int64, Int64)>, by: Int64) -> () effects { pure } writes { box.value.0,
+    box.value.1 } ensures nothing {
+    box.value.0 += by
+}

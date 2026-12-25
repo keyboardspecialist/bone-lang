@@ -203,11 +203,19 @@ public enum Clause {
     /// `authority { result derives_from source }`.
     authority(span: Span, source: Span),
     effect_row(span: Span, entries: List<Effect>),
+    /// `writes { … }`, the parts of its `inout` parameters a function may
+    /// change.
+    writes(span: Span, paths: List<WritePath>),
     precondition(span: Span, conditions: List<Expr>),
+    /// `ensures { … }`, or `ensures nothing` with no condition.
     postcondition(span: Span, conditions: List<Expr>),
     failure(span: Span, lines: List<FailsLine>),
     measure(span: Span, measure: Expr),
 }
+
+/// A path of a `writes` clause: an `inout` parameter's name, then each
+/// field name or element number after it.
+public record WritePath { span: Span, steps: List<Span> }
 
 /// A function, or an operation of a capability or a trait, or a method of an
 /// implementation. The body is absent in an interface, a trait and an

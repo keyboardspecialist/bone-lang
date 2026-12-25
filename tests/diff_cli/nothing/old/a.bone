@@ -1,0 +1,38 @@
+module nothing.a
+
+public record Failures { pending: Int64, done: Int64 }
+public record State { failures: Failures, count: Int64, data: Int64 }
+
+public function step(s: inout State) -> ()
+effects { pure }
+writes { s.failures }
+{
+    s.failures.pending += 1
+}
+
+public function grow(s: inout State) -> ()
+effects { pure }
+writes { s.count }
+{
+    s.count += 1
+}
+
+public function same(x: Int64) -> Int64 effects { pure } { x }
+
+public function twice(x: Int64) -> Int64 effects { pure }
+requires { x < 1000 && x > -1000 }
+ensures nothing
+{ x * 2 }
+
+public function half(x: Int64) -> Int64 effects { pure }
+ensures { result <= x || x < 0 }
+{ x / 2 }
+
+public function reset(s: inout State) -> ()
+effects { pure }
+writes { s.count }
+{
+    s.count = 0
+}
+
+public function code() -> Int64 effects { pure } ensures nothing { 7 }
