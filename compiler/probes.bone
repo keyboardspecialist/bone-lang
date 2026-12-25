@@ -11,7 +11,15 @@ use wasm.calls_kept
 
 /// Why the callable cannot be run on inputs, by its types alone, or none
 /// when it can.
-public function not_run(ir: Ir, callable: Int64) -> Option<Text> effects { pure } {
+public function not_run(ir: Ir, callable: Int64) -> Option<Text> effects { pure }
+requires { callable >= 0 && callable < length(ir.callables) && indexes_in_range(ir) }
+ensures {
+    match result {
+        some(reason) => starts_with(reason, "takes ")
+        none => all generic in ir.callables[callable].generics { ir.generics[generic].bound < 0 }
+    }
+}
+{
     let tried = ir.callables[callable]
     var parts: List<Int64> = []
     for local in tried.parameters { parts += [ir.locals[local].ty] }
@@ -24,7 +32,13 @@ public function not_run(ir: Ir, callable: Int64) -> Option<Text> effects { pure 
 
 /// `a function` or `a capability`, when a value of one of the types can hold
 /// one: such a value has no text that says all it is.
-public function held_in(ir: Ir, types: List<Int64>) -> Option<Text> effects { pure } {
+public function held_in(ir: Ir, types: List<Int64>) -> Option<Text> effects { pure }
+requires { indexes_in_range(ir) && all ty in types { ty >= 0 && ty < length(ir.types) } }
+ensures {
+    result is none || result == Option.some("a function") || result == Option.some("a capability")
+    length(types) != 0 || result is none
+}
+{
     var parts = types
     // Every type a value of these types can hold, each once.
     var found: List<Int64> = []
@@ -58,14 +72,24 @@ public function held_in(ir: Ir, types: List<Int64>) -> Option<Text> effects { pu
 
 /// Whether the definition is a function declared by name: a lambda is a
 /// function definition too, but takes what it captures besides.
-public function names_function(ir: Ir, definition: IrDefinition) -> Bool effects { pure } {
+public function names_function(ir: Ir, definition: IrDefinition) -> Bool effects { pure }
+requires { definition.kind != DefinitionKind.function_ || definition.callable >= 0 && definition.callable < length(ir.callables) }
+ensures nothing
+{
     return definition.kind == DefinitionKind.function_ && ir.callables[definition.callable].kind == CallableKind.function_
 }
 
 /// The tests of the root package, in the order they are run, and the callables
 /// whose calls by tests are recorded: its functions that take only data and
 /// are not generic.
-public function recording_of(ir: Ir) -> (List<Int64>, List<Int64>) effects { pure } {
+public function recording_of(ir: Ir) -> (List<Int64>, List<Int64>) effects { pure }
+requires { indexes_in_range(ir) }
+ensures {
+    length(result.0) <= length(ir.definitions) && length(result.1) <= length(ir.definitions)
+    all test_ in result.0 { ir.callables[test_].kind == CallableKind.test_ }
+    all callable in result.1 { length(ir.callables[callable].generics) == 0 && not_run(ir, callable) is none }
+}
+{
     var tests: List<Int64> = []
     var recorded: List<Int64> = []
     for definition in ir.definitions {
@@ -87,7 +111,17 @@ public function recording_of(ir: Ir) -> (List<Int64>, List<Int64>) effects { pur
 public record TestCalls { calls: Map<Int64, Map<Text, ()>>, unfinished: List<Int64> }
 
 /// Adds the calls of a test, the outcome of its `test:N`.
-public function add_calls(found: inout TestCalls, log: Text) -> () effects { pure } {
+public function add_calls(found: inout TestCalls, log: Text) -> () effects { pure }
+writes { found.calls }
+requires {
+    all line in split(log, "\n") { logged_callable(line) is some(_) || find(line, " ") is none }
+    all (_, inputs) in found.calls { length(inputs) <= calls_kept() }
+}
+ensures {
+    all (_, inputs) in found.calls { length(inputs) <= calls_kept() }
+    all line in split(log, "\n") { logged(found, line) }
+}
+{
     for line in split(log, "\n") {
         let some(space) = find(line, " ") else { continue }
         let some(callable) = to_int(slice(line, 0, space)) else { unreachable }
@@ -97,8 +131,81 @@ public function add_calls(found: inout TestCalls, log: Text) -> () effects { pur
     }
 }
 
+/// The callable a line of a test's log names, before its first space.
+function logged_callable(line: Text) -> Option<Int64> effects { pure } {
+    let some(space) = find(line, " ") else { return Option.none }
+    return to_int(slice(line, 0, space))
+}
+
+/// Whether the call a line of a test's log gives is among found, or found
+/// holds as many calls of its callable as are kept; a line without a space
+/// gives none.
+function logged(found: TestCalls, line: Text) -> Bool effects { pure } {
+    let some(space) = find(line, " ") else { return true }
+    let some(callable) = to_int(slice(line, 0, space)) else { return false }
+    let some(inputs) = get(found.calls, callable) else { return false }
+    return get(inputs, slice(line, space + 1, byte_length(line))) is some(_) || length(inputs) >= calls_kept()
+}
+
+/// Whether the indexes that trying functions follows in the IR are in range:
+/// those its types, definitions, fields, variants, locals and callables hold.
+public function indexes_in_range(ir: Ir) -> Bool effects { pure }
+ensures nothing
+{
+    let types = length(ir.types)
+    for ty in ir.types {
+        let inside = match ty {
+            nominal(definition, arguments) => definition >= 0 && definition < length(ir.definitions)
+                && all argument in arguments { argument >= 0 && argument < types }
+            tuple(elements) => all element in elements { element >= 0 && element < types }
+            parameter(generic) => generic >= 0 && generic < length(ir.generics)
+            _ => true
+        }
+        if !inside { return false }
+    }
+    for definition in ir.definitions {
+        if definition.callable >= length(ir.callables) || definition.callable < 0 && definition.kind is function_ | test_
+            || definition.representation >= types
+            || !(all field in definition.fields { field >= 0 && field < length(ir.fields) })
+            || !(all variant in definition.variants { variant >= 0 && variant < length(ir.variants) })
+            || !(all generic in definition.generics { generic >= 0 && generic < length(ir.generics) }) {
+                return false
+            }
+    }
+    for field in ir.fields {
+        if field.ty < 0 || field.ty >= types { return false }
+    }
+    for variant in ir.variants {
+        if !(all field in variant.fields { field >= 0 && field < length(ir.fields) }) { return false }
+    }
+    for local in ir.locals {
+        if local.ty < 0 || local.ty >= types { return false }
+    }
+    for callable in ir.callables {
+        if callable.owner < 0 || callable.owner >= length(ir.definitions) || callable.result < 0 || callable.result >= types
+            || !(all local in callable.parameters { local >= 0 && local < length(ir.locals) })
+            || !(all generic in callable.generics { generic >= 0 && generic < length(ir.generics) })
+            || !(all clause in callable.contracts { clause >= 0 && clause < length(ir.obligations) }) {
+                return false
+            }
+    }
+    return true
+}
+
 /// The definition in the IR of a declaration of the root package's index.
-public function definition_of(ir: Ir, build: Build, index: Index, entry: Indexed) -> Option<Int64> effects { pure } {
+public function definition_of(ir: Ir, build: Build, index: Index, entry: Indexed) -> Option<Int64> effects { pure }
+requires {
+    entry.file >= 0 && entry.file < length(index.files)
+    entry.item >= 0 && entry.item < length(index.files[entry.file].source.file.declarations)
+}
+ensures {
+    match result {
+        some(definition) => definition >= 0 && definition < length(ir.definitions)
+            && any file in ir.files { file.path == index.files[entry.file].source.path }
+        none => true
+    }
+}
+{
     let source = index.files[entry.file].source
     let span = source.file.declarations[entry.item].span
     for file in ir.files {
@@ -113,7 +220,16 @@ public function definition_of(ir: Ir, build: Build, index: Index, entry: Indexed
 
 /// The type of a definition whose values can be checked on their own: a
 /// refined type without type parameters.
-public function predicate_type(ir: Ir, definition: Int64) -> Option<Int64> effects { pure } {
+public function predicate_type(ir: Ir, definition: Int64) -> Option<Int64> effects { pure }
+requires { definition >= 0 && definition < length(ir.definitions) }
+ensures {
+    match result {
+        some(ty) => ty >= 0 && ty < length(ir.types) && ir.types[ty] == IrType.nominal(definition, [])
+            && ir.definitions[definition].kind == DefinitionKind.refined_
+        none => true
+    }
+}
+{
     let declared = ir.definitions[definition]
     if declared.kind != DefinitionKind.refined_ || length(declared.generics) != 0 { return Option.none }
     return get(ir.type_ids, IrType.nominal(definition, []))
@@ -121,25 +237,33 @@ public function predicate_type(ir: Ir, definition: Int64) -> Option<Int64> effec
 
 /// The limits of a call of a module of probes (specification, Where inputs
 /// come from).
-public function probe_limits() -> CallLimits effects { pure } {
+public function probe_limits() -> CallLimits effects { pure }
+ensures nothing
+{
     return CallLimits { steps = 1600000, other_steps = 16000000, call_depth = 10000, memory = 67108864 }
 }
 
 /// The limits of a test whose calls are recorded (the same section). Recording
 /// takes steps of them.
-public function test_limits() -> CallLimits effects { pure } {
+public function test_limits() -> CallLimits effects { pure }
+ensures nothing
+{
     return CallLimits { steps = 160000000, other_steps = 16000000, call_depth = 10000, memory = 268435456 }
 }
 
 /// Whether each of asked's limits is at most most's.
-public function within(asked: CallLimits, most: CallLimits) -> Bool effects { pure } {
+public function within(asked: CallLimits, most: CallLimits) -> Bool effects { pure }
+ensures nothing
+{
     return asked.steps <= most.steps && asked.other_steps <= most.other_steps && asked.call_depth <= most.call_depth
         && asked.memory <= most.memory
 }
 
 /// The limits of each of given at least, and of test_limits: what a module
 /// that runs its tests and then calls with each of given may need.
-public function widest(given: List<CallLimits>) -> CallLimits effects { pure } {
+public function widest(given: List<CallLimits>) -> CallLimits effects { pure }
+ensures { within(test_limits(), result) && all limits in given { within(limits, result) } }
+{
     var most = test_limits()
     for limits in given {
         most = CallLimits {
@@ -188,7 +312,9 @@ ensures { result.limits == limits }
 /// Whether name is an export that runs what a module of probes was built
 /// to run: a probe (`probe:N`), the check of a refined type (`holds:N`) or a
 /// test (`test:N`).
-public function runs_probe(name: Text) -> Bool effects { pure } {
+public function runs_probe(name: Text) -> Bool effects { pure }
+ensures nothing
+{
     return starts_with(name, "probe:") || starts_with(name, "holds:") || starts_with(name, "test:")
 }
 
@@ -214,6 +340,7 @@ public capability ProbeRunner from module_: capability LimitedModule {
 public function runner(module_: capability LimitedModule) -> capability ProbeRunner
 authority { result derives_from module_ }
 effects { pure }
+ensures { result.limits() == module_.limits }
 {
     return ProbeRunner { module_ }
 }
@@ -243,7 +370,13 @@ public enum Verdict {
     impossible(stop: Stop),
 }
 
-public function verdict_of(called: Called) -> Verdict effects { pure } {
+public function verdict_of(called: Called) -> Verdict effects { pure }
+ensures {
+    (result is finished(_)) == (called.ending is returned)
+    !(result is refused(_) || result is broken(_) || result is defect(_)) || called.phase == Phase.running
+    !(result is invalid(_)) || called.phase == Phase.checking
+}
+{
     return match called.ending {
         returned => Verdict.finished(called.text)
         out_of_steps => Verdict.unfinished(called.phase, "step limit exceeded")
