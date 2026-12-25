@@ -3,6 +3,7 @@ module contract_diff
 use declarations.{Index, Indexed, ViewFile, boundary_line_text, declaration_of, identity_of, in_body, is_doc_comment, kind_and_name, kind_word, path_of, token_at}
 use digest.Identity
 use lexer.{Kind, Token}
+use narrowing.{GivesOut, Giving, gives_out_by_identity, giving_word}
 use resolved.DeclarationKind
 use syntax.{Function, Span, Type, expr_span, pattern_span, type_span}
 use tools.Program
@@ -24,11 +25,14 @@ public record Held { identity: Identity, name: Text }
 /// prints, what each declaration of the old and the new version holds,
 /// ordered by identity and then by name, the entry `changed manifest
 /// bone.package` and the `boundaries:` parts of the summary (see
-/// compare_boundaries). Each may be empty.
+/// compare_boundaries), and what gives out a capability in each version (see
+/// given_of). Each may be empty.
 public record DeltaOptions {
     lines: SourceLines,
     old_held: List<Held>,
     new_held: List<Held>,
+    old_given: Map<Identity, List<GivesOut>>,
+    new_given: Map<Identity, List<GivesOut>>,
     manifest_entry: Text,
     boundaries_summary: Text,
     /// What running the two versions showed, unless nothing was run.
@@ -419,6 +423,8 @@ record Report {
     findings: Option<Findings>,
     old_held: Map<Identity, List<Text>>,
     new_held: Map<Identity, List<Text>>,
+    old_given: Map<Identity, List<GivesOut>>,
+    new_given: Map<Identity, List<GivesOut>>,
     /// The changed functions whose entries are left out.
     settled: List<Text>,
     public_added: Int64,
@@ -432,6 +438,9 @@ record Report {
     authority_removed: Int64,
     holds_added: Int64,
     holds_removed: Int64,
+    /// Declarations with a narrowing, or a minting, that guarantees less.
+    narrowings_less: Int64,
+    mintings_less: Int64,
     contracts_compatible: Int64,
     contracts_breaking: Int64,
     contracts_unknown: Int64,
@@ -443,7 +452,8 @@ record Report {
     entries: Int64,
 }
 
-function new_report(lines: SourceLines, findings: Option<Findings>, old_held: Map<Identity, List<Text>>, new_held: Map<Identity, List<Text>>) -> Report
+function new_report(lines: SourceLines, findings: Option<Findings>, old_held: Map<Identity, List<Text>>, new_held: Map<Identity, List<Text>>,
+    old_given: Map<Identity, List<GivesOut>>, new_given: Map<Identity, List<GivesOut>>) -> Report
 effects { pure }
 {
     return Report {
@@ -451,6 +461,8 @@ effects { pure }
         findings,
         old_held,
         new_held,
+        old_given,
+        new_given,
         settled = [],
         public_added = 0,
         public_removed = 0,
@@ -463,6 +475,8 @@ effects { pure }
         authority_removed = 0,
         holds_added = 0,
         holds_removed = 0,
+        narrowings_less = 0,
+        mintings_less = 0,
         contracts_compatible = 0,
         contracts_breaking = 0,
         contracts_unknown = 0,
@@ -713,6 +727,13 @@ effects { pure }
         }
         out += line("contract:", classification)
         contract_facets = true
+        let (narrowing_lines, narrowing, minting) = guarantees_less(r, old_entry, new_entry, was, now)
+        out += narrowing_lines
+        if narrowing || minting {
+            if authority_added + authority_removed + holds_changed == 0 { r.authority_declarations += 1 }
+            if narrowing { r.narrowings_less += 1 }
+            if minting { r.mintings_less += 1 }
+        }
     }
 
     // The measure is what shows that a recursive function ends.
@@ -778,6 +799,50 @@ effects { pure }
     let wanted = body_changed || docs_changed || comments_only || unclassified
     if shape_changed && is_public && old_entry.exported == new_entry.exported { r.public_changed += 1 }
     return (out, other, wanted)
+}
+
+/// What gives out a capability in a declaration of one version: the
+/// function, or the capability's operation named operation.
+function given_in(given: Map<Identity, List<GivesOut>>, entry: Indexed, operation: Text) -> Option<GivesOut> effects { pure } {
+    let some(list) = get(given, entry.identity) else { return Option.none }
+    for one in list {
+        if one.operation_name == operation { return Option.some(one) }
+    }
+    return Option.none
+}
+
+/// Whether a clause of from, those of the member named prefix or, without one,
+/// all, is not among against.
+function lost(from: List<Text>, against: List<Text>, prefix: Text) -> Bool effects { pure } {
+    return any clause in from { (prefix == "" || starts_with(clause, prefix + ": ")) && !has(against, clause) }
+}
+
+/// The facet lines of the narrowings and mintings of a changed declaration
+/// that guarantee less (@bone-diff): the function, or each operation of a
+/// capability, that narrows or mints the same capability in both versions
+/// and whose `requires` or `ensures` lost a clause or had one reworded; and
+/// whether one of them narrows, and one mints.
+function guarantees_less(r: Report, old_entry: Indexed, new_entry: Indexed, was: Surface, now: Surface) -> (Text, Bool, Bool) effects { pure } {
+    var names: List<Text> = []
+    if new_entry.kind == DeclarationKind.function_ { names = [""] } else if new_entry.kind == DeclarationKind.capability_ { names = now.shape_names }
+    var out = ""
+    var narrowing = false
+    var minting = false
+    for name in names {
+        let some(before) = given_in(r.old_given, old_entry, name) else { continue }
+        let some(after) = given_in(r.new_given, new_entry, name) else { continue }
+        if before.giving != after.giving || before.gives_name != after.gives_name { continue }
+        if !lost(was.demands, now.demands, name) && !lost(was.promises, now.promises, name) { continue }
+        if after.giving == Giving.narrows { narrowing = true } else { minting = true }
+        out += line("authority:", prefixed(name, giving_word(after.giving) + " guarantees less"))
+    }
+    return (out, narrowing, minting)
+}
+
+/// What gives out a capability in a program's root package, by the identity
+/// of its declaration (narrowing.bone).
+public function given_of(program: Program) -> Map<Identity, List<GivesOut>> effects { pure } {
+    return gives_out_by_identity(program.build, program.facts.gives_out)
 }
 
 // Source lines.
@@ -1019,6 +1084,14 @@ function summary(r: Report, boundaries: Text) -> Text effects { pure } {
         if r.holds_added + r.holds_removed != 0 {
             out += "; " + to_text(r.holds_added) + " holds added, " + to_text(r.holds_removed) + " removed"
         }
+        if r.narrowings_less != 0 {
+            out += "; " + to_text(r.narrowings_less) + " " + plural(r.narrowings_less, "narrowing guarantees", "narrowings guarantee")
+                + " less"
+        }
+        if r.mintings_less != 0 {
+            out += "; " + to_text(r.mintings_less) + " " + plural(r.mintings_less, "minting guarantees", "mintings guarantee")
+                + " less"
+        }
         out += ")\n"
     }
     if boundaries != "" { out += "  boundaries: " + boundaries + "\n" }
@@ -1103,7 +1176,8 @@ public function pairs_of(old: Index, new: Index) -> List<Pair> effects { pure } 
 /// The contract delta from old to new as `bone diff` prints it
 /// (bone_contract_diff_render).
 public function delta(old: Index, new: Index, options: DeltaOptions) -> Text effects { pure } {
-    var r = new_report(options.lines, options.findings, held_map(options.old_held), held_map(options.new_held))
+    var r = new_report(options.lines, options.findings, held_map(options.old_held), held_map(options.new_held), options.old_given,
+        options.new_given)
     var out = ""
     if options.manifest_entry != "" {
         out += options.manifest_entry
@@ -1117,11 +1191,13 @@ public function delta(old: Index, new: Index, options: DeltaOptions) -> Text eff
 /// declaration at old_position of old compared with the one at
 /// new_position of new, followed by a `changed:` line
 /// (bone_contract_diff_render_declaration). old_held and new_held are what
-/// the declarations of each version hold (see held_map).
-public function declaration_delta(old: Index, old_position: Int64, old_held: Map<Identity, List<Text>>, new: Index,
-    new_position: Int64, new_held: Map<Identity, List<Text>>) -> Text effects { pure }
+/// the declarations of each version hold (see held_map), old_given and
+/// new_given what gives out a capability in each (see given_of).
+public function declaration_delta(old: Index, old_position: Int64, old_held: Map<Identity, List<Text>>,
+    old_given: Map<Identity, List<GivesOut>>, new: Index, new_position: Int64, new_held: Map<Identity, List<Text>>,
+    new_given: Map<Identity, List<GivesOut>>) -> Text effects { pure }
 {
-    var r = new_report(SourceLines.none, Option.none, old_held, new_held)
+    var r = new_report(SourceLines.none, Option.none, old_held, new_held, old_given, new_given)
     let old_entry = old.declarations[old_position]
     let new_entry = new.declarations[new_position]
     let (facets, other, _) = changed_lines(inout r, old_entry, new_entry, surface_of(old, old_entry),

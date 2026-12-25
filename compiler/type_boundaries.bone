@@ -2,6 +2,7 @@ module typecheck
 
 use lexer.{Diagnostic, comes_before}
 use load.{BoundaryItem, BoundaryLine, Manifest}
+use narrowing.{GivesOut, classify}
 use resolved.DeclarationKind
 use syntax.{Span, Type, type_span}
 use types.Ty
@@ -757,12 +758,14 @@ public record LineMeaning { confine: Bool, capabilities: List<Int64>, places: Li
 /// top-level declaration of the root package holds, ordered by declaration
 /// and capability; the capabilities the root's lines name, in the order
 /// they first name them; the lines, in manifest order; the files outside
-/// the prelude.
+/// the prelude; and the functions and operations that mint or narrow a
+/// capability (narrowing.bone).
 public record BoundaryFacts {
     held: List<HeldBy>,
     capabilities: List<NamedCapability>,
     lines: List<LineMeaning>,
     files: List<FilePlace>,
+    gives_out: List<GivesOut>,
 }
 
 /// The facts of a build whose types and boundaries check.
@@ -820,7 +823,7 @@ function boundary_facts(c: Checker) -> BoundaryFacts effects { pure } {
             lines += [LineMeaning { confine = line.confine, capabilities = named, places }]
         }
     }
-    return BoundaryFacts { held, capabilities, lines, files }
+    return BoundaryFacts { held, capabilities, lines, files, gives_out = classify(c.build, c.resolution.declarations, c.refs) }
 }
 
 /// The qualifier of a package: its directory relative to the root's, or

@@ -75,6 +75,37 @@ if(NOT vacuity_all_error MATCHES "\ncontracts: says nothing: vacuity.main::hidde
     message(FATAL_ERROR "vacuity --all mismatch: ${vacuity_all_error}")
 endif()
 
+# --stats names a narrowing or a minting whose result is a capability with
+# data fields and that states no `ensures`, once (@empty-contracts): the
+# operations of each capability shown, a narrowing of a capability imported by
+# its bare name, a minting from nothing. An interface's narrowing and its
+# implementation's give out the interface, which has no data fields, and a
+# minting of a capability without data fields stays under no postcondition.
+set(narrowing "${FIXTURE_DIR}/narrowing")
+run_bone(narrowing contracts --stats "${narrowing}")
+run_bone(narrowing_plain contracts "${narrowing}")
+string(REGEX REPLACE "^contracts: source [^\n]*\n" "" narrowing_report "${narrowing_error}")
+set(narrowing_expected [=[
+contracts: 7 public functions, 1 with requires, 2 with ensures, 0 with fails
+contracts: no postcondition: narrowing.approval::gate
+contracts: narrowing states nothing: narrowing.approval::Approver.narrow, narrowing.approval::cap, narrowing.desk::delegate
+contracts: minting states nothing: narrowing.approval::appoint, narrowing.approval::tally
+]=])
+if(NOT narrowing_result EQUAL 0 OR NOT narrowing_output STREQUAL narrowing_plain_output
+    OR NOT narrowing_report STREQUAL narrowing_expected)
+    message(FATAL_ERROR "narrowing report mismatch: ${narrowing_result}\n${narrowing_error}")
+endif()
+# --all names the private ones too.
+run_bone(narrowing_all contracts --stats --all "${narrowing}")
+if(NOT narrowing_all_error MATCHES "\ncontracts: narrowing states nothing: narrowing.approval::Approver.narrow, narrowing.approval::cap, narrowing.approval::quietly, narrowing.desk::delegate\n")
+    message(FATAL_ERROR "narrowing --all mismatch: ${narrowing_all_error}")
+endif()
+# A target shows its capability, whose operations are examined.
+run_bone(narrowing_target contracts --stats "${narrowing}" narrowing.desk::delegate)
+if(NOT narrowing_target_error MATCHES "\ncontracts: narrowing states nothing: narrowing.approval::Approver.narrow, narrowing.desk::delegate\n$")
+    message(FATAL_ERROR "narrowing target mismatch: ${narrowing_target_error}")
+endif()
+
 # --evidence puts one line above each function that states a contract, saying
 # whether running it, with its contract checked, broke the contract; the rest
 # of the view is what it is without the flag. --seed alone changes nothing.

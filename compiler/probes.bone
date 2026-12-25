@@ -169,6 +169,7 @@ public capability LimitedModule from module_: capability ProbeModule {
     authority { result derives_from Self }
     effects { pure }
     requires { within(to, limits) }
+    ensures { result.limits == to }
     {
         return Self with { limits = to }
     }
@@ -179,8 +180,42 @@ public function limited(module_: capability ProbeModule, limits: CallLimits) -> 
 authority { result derives_from module_ }
 effects { pure }
 requires { limits.call_depth <= 10000 }
+ensures { result.limits == limits }
 {
     return LimitedModule { module_, limits }
+}
+
+/// Whether name is an export that runs what a module of probes was built
+/// to run: a probe (`probe:N`), the check of a refined type (`holds:N`) or a
+/// test (`test:N`).
+public function runs_probe(name: Text) -> Bool effects { pure } {
+    return starts_with(name, "probe:") || starts_with(name, "holds:") || starts_with(name, "test:")
+}
+
+/// A module of probes that only runs its probes, checks and tests, whose
+/// calls take at most the limits of its source.
+public capability ProbeRunner from module_: capability LimitedModule {
+    /// Calls the export name with input under asked, as LimitedModule.call
+    /// does.
+    function call(name: Text, input: Text, asked: CallLimits) -> Called
+    effects { probe_modules.call<Self>, fails<Refused> }
+    requires { runs_probe(name) }
+    {
+        return try module_.call(name, input, asked)
+    }
+
+    /// The limits its calls take at most.
+    function limits() -> CallLimits effects { pure } {
+        return module_.limits
+    }
+}
+
+/// module_, which then only runs probes, checks and tests.
+public function runner(module_: capability LimitedModule) -> capability ProbeRunner
+authority { result derives_from module_ }
+effects { pure }
+{
+    return ProbeRunner { module_ }
 }
 
 /// A runtime error a call stopped with.

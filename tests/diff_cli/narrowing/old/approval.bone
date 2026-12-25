@@ -1,0 +1,88 @@
+// Narrowings and mintings whose contracts change, for the facet
+// "narrowing guarantees less" of `bone diff`.
+module approval
+
+public capability Approver from root: capability Authority {
+    limit: Int64,
+
+    /// Its ensures is reworded.
+    function narrow(at_most: Int64) -> capability Approver
+    authority { result derives_from Self }
+    effects { pure }
+    ensures { result.limit <= limit }
+    {
+        return Self with { limit = min(at_most, limit) }
+    }
+
+    /// It states more.
+    function halve() -> capability Approver
+    authority { result derives_from Self }
+    effects { pure }
+    {
+        return Self with { limit = limit / 2 }
+    }
+}
+
+/// An interface: its narrowing loses its requires.
+public capability Approving {
+    function allows(cents: Int64) -> Bool effects { pure }
+
+    function narrow(at_most: Int64) -> capability Approving
+    authority { result derives_from Self }
+    effects { pure }
+    requires { at_most > 0 }
+}
+
+/// An implementation's narrowing, bound by the interface's contract; its
+/// body changes.
+public capability Desk: Approving from root: capability Authority {
+    limit: Int64,
+
+    function allows(cents: Int64) -> Bool effects { pure } {
+        return cents <= limit
+    }
+
+    function narrow(at_most: Int64) -> capability Approving
+    authority { result derives_from Self }
+    effects { pure }
+    {
+        return Self with { limit = min(at_most, limit) }
+    }
+}
+
+/// A minting that loses its ensures.
+public function appoint(root: borrow capability Authority, limit: Int64) -> capability Approver
+authority { result derives_from root }
+effects { pure }
+ensures { result.limit == limit }
+{
+    return Approver { root = root.share(), limit }
+}
+
+/// A narrowing that loses its requires.
+public function cap(approver: capability Approver, at_most: Int64) -> capability Approver
+authority { result derives_from approver }
+effects { pure }
+requires { at_most > 0 }
+ensures { result.limit <= approver.limit }
+{
+    return approver.narrow(at_most)
+}
+
+/// A narrowing whose contract stays.
+public function keep(approver: capability Approver, at_most: Int64) -> capability Approver
+authority { result derives_from approver }
+effects { pure }
+requires { at_most > 0 }
+ensures { result.limit <= approver.limit }
+{
+    return approver.narrow(at_most)
+}
+
+/// No capability: the contract changes and nothing else is said.
+public function share_of(limit: Int64, parts: Int64) -> Int64
+effects { pure }
+requires { parts > 0 }
+{
+    return limit / parts
+}

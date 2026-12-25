@@ -380,6 +380,16 @@ expect_report(authority authority.txt "${FIXTURE_DIR}/authority/old" "${FIXTURE_
 # removed and retyped (@bone-diff).
 expect_report(fields fields.txt "${FIXTURE_DIR}/fields/old" "${FIXTURE_DIR}/fields/new" --no-behavior)
 
+# A narrowing or a minting whose requires or ensures lost a clause, or had one
+# reworded, guarantees less (@bone-diff), whatever its contract line says: a
+# reworded ensures of an operation, a lost requires of an interface's
+# operation and of a function, a lost ensures of a minting, a narrowing of a
+# capability imported by its bare name. One that only states more, one whose
+# contract stays, an implementation's whose body changes and a function that
+# gives out no capability get no such line; the summary counts the
+# declarations.
+expect_report(narrowing narrowing.txt "${FIXTURE_DIR}/narrowing/old" "${FIXTURE_DIR}/narrowing/new" --no-behavior)
+
 # An added and a removed declaration list all the capabilities they hold, in
 # the new version and in the old one, under the header line; one that holds
 # none has no such line. A capability holds itself only where an operation
