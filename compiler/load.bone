@@ -109,10 +109,14 @@ function deepest_directory() -> Int64 effects { pure } {
     return 64
 }
 
+/// A file of a build, found and not yet read: its path below the directory
+/// the compiler reads, the path diagnostics name it by, its package, and its
+/// path below its package's directory (path again for a lone file).
+record Found { path: Text, shown: Text, package: Int64, within: Text }
+
 /// The files and packages of a build, found and not yet read.
 record Gathered {
-    /// Each file's path, the path diagnostics name it by and its package.
-    paths: List<(Text, Text, Int64)>,
+    paths: List<Found>,
     packages: List<Package>,
     /// Whether the package at each index is still being loaded, for cycles.
     loading: List<Bool>,
@@ -137,7 +141,8 @@ public record Given { path: Text, shown: Text, bytes: Bytes }
 /// Loads as load does; when files are given, they are the files of the
 /// root package, in package order, instead of those in its directory, and
 /// only its manifest and dependencies are read from there. A lone file is
-/// then the one file given.
+/// then the one file given. The files of each package are read through a
+/// ReadDirectory of that package's directory alone.
 public function load_files(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     package_paths: borrow capability PackagePaths, path: Text, naming: Naming, files: Option<List<Given>>) -> Loaded
 effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
@@ -146,17 +151,34 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
         message: Text => { return Loaded.unreadable(message) }
     }
     var reads: List<Read> = []
-    var given_index = 0
-    for (file, shown, package) in gathered.paths {
-        if package == 0 && files is some(given) {
-            reads += [Read { path = file, shown, bytes = given[given_index].bytes, package }]
+    if files is some(given) {
+        var given_index = 0
+        for found in gathered.paths {
+            if found.package != 0 { continue }
+            reads += [Read { path = found.path, shown = found.shown, bytes = given[given_index].bytes, package = 0 }]
             given_index += 1
-            continue
         }
-        let bytes = try source.read_bytes(file) recover {
-            error: FileError => { return Loaded.unreadable("cannot open '" + shown + "': " + reason(error)) }
+    } else if !gathered.packaged {
+        for found in gathered.paths {
+            let bytes = try source.read_bytes(found.path) recover {
+                error: FileError => { return Loaded.unreadable("cannot open '" + found.shown + "': " + reason(error)) }
+            }
+            reads += [Read { path = found.path, shown = found.shown, bytes, package = 0 }]
         }
-        reads += [Read { path = file, shown, bytes, package }]
+    }
+    var unit = 0
+    for package in gathered.packages {
+        if unit > 0 || files is none {
+            let directory = try source.subdirectory(package.directory) recover {
+                error: FileError => {
+                    return Loaded.unreadable("cannot open directory '" + package.shown + "': " + reason(error))
+                }
+            }
+            reads += try read_package(directory, gathered.paths, unit) recover {
+                message: Text => { return Loaded.unreadable(message) }
+            }
+        }
+        unit += 1
     }
     if gathered.packaged && !(any read in reads { read.package == 0 }) {
         return Loaded.rejected(reads, [Located {
@@ -189,6 +211,22 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
     return Loaded.built(Build { sources, packages = gathered.packages, packaged = gathered.packaged })
 }
 
+/// The files of the package at unit, in the order they were found, read
+/// through package, a ReadDirectory of that package's directory.
+function read_package(package: borrow capability ReadDirectory, paths: List<Found>, unit: Int64) -> List<Read>
+effects { filesystem.read<package>, fails<Text> }
+{
+    var reads: List<Read> = []
+    for found in paths {
+        if found.package != unit { continue }
+        let bytes = try package.read_bytes(found.within) recover {
+            error: FileError => { fail "cannot open '" + found.shown + "': " + reason(error) }
+        }
+        reads += [Read { path = found.path, shown = found.shown, bytes, package = unit }]
+    }
+    return reads
+}
+
 /// The files of the package or the file at path, and the packages of the
 /// build.
 function gather(source: borrow capability ReadDirectory, package_paths: borrow capability PackagePaths, path: Text,
@@ -204,9 +242,10 @@ effects { filesystem.read<source>, package_paths.resolve<package_paths>, fails<T
     // The name the user gave must end in `.bone`, not the one it resolves to.
     if kind == EntryKind.file && ends_with(shown, ".bone") {
         if files is some(given) && length(given) == 1 {
-            return Gathered { paths = [(given[0].path, given[0].shown, 0)], packages = [], loading = [], packaged = false }
+            let lone = Found { path = given[0].path, shown = given[0].shown, package = 0, within = given[0].path }
+            return Gathered { paths = [lone], packages = [], loading = [], packaged = false }
         }
-        return Gathered { paths = [(path, shown, 0)], packages = [], loading = [], packaged = false }
+        return Gathered { paths = [Found { path, shown, package = 0, within = path }], packages = [], loading = [], packaged = false }
     }
     if kind != EntryKind.directory { fail "not a directory or regular .bone file: '" + shown + "'" }
     var gathered = Gathered {
@@ -216,10 +255,13 @@ effects { filesystem.read<source>, package_paths.resolve<package_paths>, fails<T
         packaged = true,
     }
     if files is some(given) {
-        for file in given { try add_path(inout gathered, file.path, file.shown, 0) }
+        for file in given { try add_path(inout gathered, Found { path = file.path, shown = file.shown, package = 0, within = "" }) }
     } else {
-        for (file, named) in sorted_files(try discover(source, path, shown, deepest_directory())) {
-            try add_path(inout gathered, file, named, 0)
+        let package = try source.subdirectory(path) recover {
+            error: FileError => { fail "cannot open directory '" + shown + "': " + reason(error) }
+        }
+        for (file, named) in sorted_files(try discover(package, "", shown, deepest_directory())) {
+            try add_path(inout gathered, Found { path = child(path, file), shown = named, package = 0, within = file })
         }
     }
     try add_dependencies(source, package_paths, inout gathered, 0, naming.rooted, deepest_directory())
@@ -259,12 +301,14 @@ public function normalized(path: Text) -> Text effects { pure } {
     return if joined == "" { "." } else { joined }
 }
 
-/// Adds the file at path, named shown, to the package at index; a file
-/// found twice, as the files of a dependency in a directory of the package
-/// that depends on it without a manifest of its own, is an error.
-function add_path(gathered: inout Gathered, path: Text, shown: Text, package: Int64) -> () effects { fails<Text> } {
-    if any (known, _, _) in gathered.paths { known == path } { fail "duplicate source file identity: '" + shown + "'" }
-    gathered.paths += [(path, shown, package)]
+/// Adds the file found; a file found twice, as the files of a dependency in
+/// a directory of the package that depends on it without a manifest of its
+/// own, is an error.
+function add_path(gathered: inout Gathered, found: Found) -> () effects { fails<Text> } {
+    if any known in gathered.paths { known.path == found.path } {
+        fail "duplicate source file identity: '" + found.shown + "'"
+    }
+    gathered.paths += [found]
 }
 
 /// Why the host could not do what a load asked, in the words the C library
@@ -294,17 +338,18 @@ function sorted_files(files: List<(Text, Text)>) -> List<(Text, Text)> effects {
     return sort_by(files, function(a: (Text, Text), b: (Text, Text)) -> Bool effects { pure } { a.0 < b.0 })
 }
 
-/// The `.bone` files in directory and below it, each with the path
-/// diagnostics name it by, in no particular order: a directory with a
-/// manifest is a package of its own, and a symbolic link is not followed.
-/// shown is the path diagnostics name directory by.
-function discover(source: borrow capability ReadDirectory, directory: Text, shown: Text, depth: Int64) -> List<(Text, Text)>
-effects { filesystem.read<source>, fails<Text> }
+/// The `.bone` files in directory and below it, in package, a ReadDirectory
+/// of one package's directory, each with the path diagnostics name it by, in
+/// no particular order: a directory with a manifest is a package of its
+/// own, and a symbolic link is not followed. shown is the path diagnostics
+/// name directory by.
+function discover(package: borrow capability ReadDirectory, directory: Text, shown: Text, depth: Int64) -> List<(Text, Text)>
+effects { filesystem.read<package>, fails<Text> }
 requires { depth >= 0 }
 decreases { depth }
 {
     if depth == 0 { fail "package directory resource limit exceeded at '" + shown + "'" }
-    let entries = try source.entries(directory) recover {
+    let entries = try package.entries(directory) recover {
         error: FileError => { fail "cannot open directory '" + shown + "': " + reason(error) }
     }
     var found: List<(Text, Text)> = []
@@ -312,10 +357,10 @@ decreases { depth }
         let path = child(directory, entry.name)
         let named = child(shown, entry.name)
         if entry.kind == EntryKind.directory {
-            let manifest = try source.exists(path + "/bone.package") recover {
+            let manifest = try package.exists(path + "/bone.package") recover {
                 error: FileError => { fail "cannot inspect '" + named + "': " + reason(error) }
             }
-            if !manifest { found += try discover(source, path, named, depth - 1) }
+            if !manifest { found += try discover(package, path, named, depth - 1) }
         } else if entry.kind == EntryKind.file && ends_with(entry.name, ".bone") {
             found += [(path, named)]
         }
@@ -414,11 +459,16 @@ decreases { budget }
                 existing = length(gathered.packages)
                 gathered.packages += [Package { directory = target, shown = named, dependencies = [], manifest = Option.none }]
                 gathered.loading += [true]
-                let files = sorted_files(try discover(source, target, named, deepest_directory()))
+                let package = try source.subdirectory(target) recover {
+                    _: FileError => { fail at + "dependency '" + name + "' at '" + named + "' is not a directory" }
+                }
+                let files = sorted_files(try discover(package, "", named, deepest_directory()))
                 if length(files) == 0 {
                     fail at + "dependency '" + name + "' at '" + named + "' contains no .bone source files"
                 }
-                for (file, file_shown) in files { try add_path(inout gathered, file, file_shown, existing) }
+                for (file, file_shown) in files {
+                    try add_path(inout gathered, Found { path = child(target, file), shown = file_shown, package = existing, within = file })
+                }
                 try add_dependencies(source, package_paths, inout gathered, existing, rooted, budget - 1)
             }
             gathered.packages[unit].dependencies += [(name, existing)]

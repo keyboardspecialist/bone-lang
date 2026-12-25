@@ -28,7 +28,10 @@ the ones after it.
 - **Loading.** `load.bone` reads a lone file, or a package directory with
   its modules and the path dependencies its `bone.package` names, and the
   prelude, and parses each file. It keeps each manifest's `confine` and
-  `deny` lines.
+  `deny` lines. It finds and reads each package's files through a
+  `ReadDirectory` of that package's directory, made with `subdirectory`;
+  only `gather` and `add_dependencies`, which read manifests and resolve
+  dependencies, and `load_files`, which makes those, hold the whole one.
 - **Resolution.** `resolver.bone` and `resolve_bodies.bone` find what each
   name means. `resolved.bone` is the result, flat lists that refer to one
   another by index: the declarations, the locals, and each name written in
