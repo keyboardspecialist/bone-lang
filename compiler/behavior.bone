@@ -8,7 +8,7 @@ use host.{ProbeModules, Refused}
 use ir.{Ir, IrType}
 use probe_inputs.{Material, both_literals, function_literals, material_of, with_literals}
 use probe_values.{Shape, Shapes, shapes_of}
-use probes.{LimitedModule, TestCalls, held_in, limited, not_run, probe_limits, recording_of, test_limits}
+use probes.{ProbeRunner, TestCalls, held_in, limited, not_run, probe_limits, recording_of, runner, test_limits}
 use reach.{Outline, distances, outline, widened_types}
 use trials.{Tally, Trial, Version, cut, cut_apart, probes_module, shown, stopped_alike, test_calls, tried}
 use wasm.Probed
@@ -320,7 +320,7 @@ function probed_of(ir: Ir, functions: List<Int64>) -> Probed effects { pure } {
 
 /// Runs the tests of a version in its module and gathers what its inputs are
 /// made of.
-function side_of(module_: borrow capability LimitedModule, version: Version, functions: List<Int64>, probed: Probed) -> Side
+function side_of(module_: borrow capability ProbeRunner, version: Version, functions: List<Int64>, probed: Probed) -> Side
 effects { probe_modules.call<module_>, fails<Refused> }
 {
     let calls = try test_calls(module_, probed.tests)
@@ -393,10 +393,10 @@ effects { probe_modules.load<probe_modules>, probe_modules.call<probe_modules>, 
         let new_probed = probed_of(new.ir, new_callables)
         let old_tested = limited(try probe_modules.load(try probes_module(old.ir, old.build, old_probed)), test_limits())
         let new_tested = limited(try probe_modules.load(try probes_module(new.ir, new.build, new_probed)), test_limits())
-        var old_side = try side_of(old_tested, old, old_callables, old_probed)
-        var new_side = try side_of(new_tested, new, new_callables, new_probed)
-        let old_module = old_tested.narrow(probe_limits())
-        let new_module = new_tested.narrow(probe_limits())
+        var old_side = try side_of(runner(old_tested.narrow(test_limits())), old, old_callables, old_probed)
+        var new_side = try side_of(runner(new_tested.narrow(test_limits())), new, new_callables, new_probed)
+        let old_module = runner(old_tested.narrow(probe_limits()))
+        let new_module = runner(new_tested.narrow(probe_limits()))
         let literals = both_literals(old_side.material.literals, new_side.material.literals)
         old_side.material = with_literals(old_side.material, literals)
         new_side.material = with_literals(new_side.material, literals)
@@ -442,7 +442,7 @@ function count_unrun(one: Compared, choice: Choice, counts: inout Counts) -> Opt
 
 /// Runs a function and says what came of it; none when nothing is to be said of
 /// one whose text did not change.
-function found_by_running(old_module: borrow capability LimitedModule, new_module: borrow capability LimitedModule, old_side: Side, new_side: Side,
+function found_by_running(old_module: borrow capability ProbeRunner, new_module: borrow capability ProbeRunner, old_side: Side, new_side: Side,
     old_index: Index, new_index: Index, one: Compared, seed: Text, counts: inout Counts) -> Option<Finding>
 effects { probe_modules.call<old_module>, probe_modules.call<new_module>, fails<Refused> }
 {

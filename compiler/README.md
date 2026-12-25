@@ -47,7 +47,9 @@ the ones after it.
   which fits everywhere, so that one mistake is reported once.
 - **Boundaries.** `type_boundaries.bone` resolves the manifests' `confine`
   and `deny` lines and reports what holds a capability where a line does not
-  allow it.
+  allow it, and gathers what the contract tools need of authority:
+  `narrowing.bone` says which functions and operations narrow or mint a
+  capability, by the declarations their types resolve to.
 - **Effects and contracts.** `type_effects.bone` infers and checks the
   effect rows, component by component of the call graph.
   `type_contracts.bone` checks what a predicate may do and which loops need
@@ -76,7 +78,11 @@ the ones after it.
   `reach.bone` and the generator. `probe_inputs.bone` generates the inputs,
   `probe_values.bone` has them as values and reads and writes them as text,
   and `probes.bone` says which functions can be run and what the end of a
-  call means.
+  call means. A module of probes is a `probes::LimitedModule`, a host
+  `ProbeModule` with the limits its calls may take, held by `tools`,
+  `evidence` and `behavior`; `trials` and `probe_inputs` take a
+  `probes::ProbeRunner`, which only runs probes, checks and tests, and the
+  manifest confines both.
 
 `run` in `main.bone` runs one mode, named by its first argument. The host
 gives it the sources, the prelude and the output as directories, some of
@@ -102,7 +108,7 @@ them in memory:
   text that is no value or other limits.
 - `--show`, `--contracts`, `--diff`, `--patch`, `--merge`, `--merge-file`:
   the contract tools (`tools.bone`, over `declarations.bone`,
-  `contract_view.bone`, `contract_vacuity.bone`, `evidence.bone`,
+  `contract_view.bone`, `contract_vacuity.bone`, `narrowing.bone`, `evidence.bone`,
   `contract_diff.bone`, `behavior.bone`,
   `patch.bone`, `merge.bone` and `digest.bone`).
 - None: each file named is formatted, one report after another.

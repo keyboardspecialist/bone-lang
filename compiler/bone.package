@@ -5,3 +5,5 @@ confine host::ProbeModules to main, tools, contract_view, evidence, behavior, pa
 confine host::ProbeModule to main, tools, evidence, behavior, probes
 confine Authority to main
 confine main::HostOnlyEntry to main, wasm_build, wasm
+confine probes::LimitedModule to tools, evidence, behavior, probes
+confine probes::ProbeRunner to tools, evidence, behavior, trials, probe_inputs, probes

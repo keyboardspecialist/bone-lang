@@ -6,7 +6,7 @@ use ir.{CallKind, DefinitionKind, Intrinsic, Ir, IrExpr, IrType}
 use lexer.Kind
 use mentions.{Mentioned, mention_callable, nothing_mentioned}
 use probe_values.{Parameters, Shape, Shapes, Value, read_arguments, read_at, shapes_of, write_arguments, write_value}
-use probes.{LimitedModule, TestCalls, names_function, not_run, probe_limits, verdict_of, within}
+use probes.{ProbeRunner, TestCalls, names_function, not_run, probe_limits, verdict_of, within}
 use syntax.Mode
 
 // The inputs a function is tried on (specification, Where inputs come from):
@@ -767,7 +767,7 @@ function type_name(shapes: Shapes, ty: Int64) -> Text effects { pure } {
 
 /// A value of the type within what is stated of it, or none, when lacking or
 /// refusal says why. In what follows depth is how deep the value lies.
-function value_of(module_: borrow capability LimitedModule, m: Material, g: inout Generator, ty: Int64, stated: Stated, depth: Int64) -> Option<Value>
+function value_of(module_: borrow capability ProbeRunner, m: Material, g: inout Generator, ty: Int64, stated: Stated, depth: Int64) -> Option<Value>
 effects { probe_modules.call<module_> }
 decreases { 4 * (deepest_built(m) - depth) + 3 }
 {
@@ -815,7 +815,7 @@ function repeated(ty: Int64, count: Int64) -> List<Int64> effects { pure } {
 
 /// A value of each type; what is stated of them is by names, or by number
 /// when there are none.
-function values_of(module_: borrow capability LimitedModule, m: Material, g: inout Generator, types: List<Int64>, names: List<Text>, stated: Stated,
+function values_of(module_: borrow capability ProbeRunner, m: Material, g: inout Generator, types: List<Int64>, names: List<Text>, stated: Stated,
     depth: Int64) -> Option<List<Value>>
 effects { probe_modules.call<module_> }
 decreases { 4 * (deepest_built(m) - depth) }
@@ -831,7 +831,7 @@ decreases { 4 * (deepest_built(m) - depth) }
 
 /// A map of count entries. A key that is there already is drawn again, a few
 /// times.
-function map_of(module_: borrow capability LimitedModule, m: Material, g: inout Generator, ty: Int64, count: Int64, depth: Int64) -> Option<Value>
+function map_of(module_: borrow capability ProbeRunner, m: Material, g: inout Generator, ty: Int64, count: Int64, depth: Int64) -> Option<Value>
 effects { probe_modules.call<module_> }
 decreases { 4 * (deepest_built(m) - depth) + 1 }
 {
@@ -851,7 +851,7 @@ decreases { 4 * (deepest_built(m) - depth) + 1 }
 /// A record, an enum value or a value of a distinct or refined type: one the
 /// tests built, one the input holds, one a function of the program returns, or
 /// one built from its fields. What is stated of its parts leaves only the last.
-function nominal_of(module_: borrow capability LimitedModule, m: Material, g: inout Generator, ty: Int64, stated: Stated, smallest: Bool, depth: Int64) -> Option<Value>
+function nominal_of(module_: borrow capability ProbeRunner, m: Material, g: inout Generator, ty: Int64, stated: Stated, smallest: Bool, depth: Int64) -> Option<Value>
 effects { probe_modules.call<module_> }
 decreases { 4 * (deepest_built(m) - depth) + 2 }
 {
@@ -921,7 +921,7 @@ requires { length(fields) > 0 }
     return least
 }
 
-function variant_of(module_: borrow capability LimitedModule, m: Material, g: inout Generator, ty: Int64, index: Int64, depth: Int64) -> Option<Value>
+function variant_of(module_: borrow capability ProbeRunner, m: Material, g: inout Generator, ty: Int64, index: Int64, depth: Int64) -> Option<Value>
 effects { probe_modules.call<module_> }
 decreases { 4 * (deepest_built(m) - depth) + 1 }
 {
@@ -938,7 +938,7 @@ decreases { 4 * (deepest_built(m) - depth) + 1 }
 function most_failures() -> Int64 effects { pure } { return 200 }
 
 /// A value of a refined type whose predicate the module must check.
-function refined_of(module_: borrow capability LimitedModule, m: Material, g: inout Generator, ty: Int64, stated: Stated, smallest: Bool,
+function refined_of(module_: borrow capability ProbeRunner, m: Material, g: inout Generator, ty: Int64, stated: Stated, smallest: Bool,
     any_known: Bool, depth: Int64) -> Option<Value>
 effects { probe_modules.call<module_> }
 decreases { 4 * (deepest_built(m) - depth) + 1 }
@@ -989,7 +989,7 @@ decreases { 4 * (deepest_built(m) - depth) + 1 }
 
 /// The position of the first of the values that satisfies the predicate of
 /// their type, which `holds:checked` checks, or their number.
-function first_holding(module_: borrow capability LimitedModule, m: Material, g: inout Generator, ty: Int64, checked: Int64, candidates: List<Value>) -> Int64
+function first_holding(module_: borrow capability ProbeRunner, m: Material, g: inout Generator, ty: Int64, checked: Int64, candidates: List<Value>) -> Int64
 effects { probe_modules.call<module_> }
 {
     var from = 0
@@ -1020,7 +1020,7 @@ effects { probe_modules.call<module_> }
 /// A value of the type that a function of the program returns when it is
 /// called with generated arguments: what a program builds is more often well
 /// formed than what is put together from parts.
-function made(module_: borrow capability LimitedModule, m: Material, g: inout Generator, ty: Int64, depth: Int64) -> Option<Value>
+function made(module_: borrow capability ProbeRunner, m: Material, g: inout Generator, ty: Int64, depth: Int64) -> Option<Value>
 effects { probe_modules.call<module_> }
 decreases { 4 * (deepest_built(m) - depth) + 1 }
 {
@@ -1060,10 +1060,10 @@ decreases { 4 * (deepest_built(m) - depth) + 1 }
 
 /// The arguments of the generated input of this number, from 0, or none when no
 /// value could be built (Generator.lacking) or the module cannot be called.
-public function generated_input(module_: borrow capability LimitedModule, m: Material, g: inout Generator, parameters: Parameters,
+public function generated_input(module_: borrow capability ProbeRunner, m: Material, g: inout Generator, parameters: Parameters,
     number: Int64) -> Option<List<Value>>
 effects { probe_modules.call<module_> }
-requires { within(probe_limits(), module_.limits) }
+requires { within(probe_limits(), module_.limits()) }
 {
     g.nodes = 0
     g.seen = []
@@ -1074,9 +1074,9 @@ requires { within(probe_limits(), module_.limits) }
 }
 
 /// The smallest value of the enum with this variant, to shrink a value to.
-public function smallest_variant(module_: borrow capability LimitedModule, m: Material, g: inout Generator, ty: Int64, index: Int64) -> Option<Value>
+public function smallest_variant(module_: borrow capability ProbeRunner, m: Material, g: inout Generator, ty: Int64, index: Int64) -> Option<Value>
 effects { probe_modules.call<module_> }
-requires { within(probe_limits(), module_.limits) }
+requires { within(probe_limits(), module_.limits()) }
 {
     g.nodes = most_nodes()
     g.seen = []

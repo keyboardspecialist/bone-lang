@@ -9,7 +9,7 @@ use ir.{DefinitionKind, Ir}
 use load.{Build, Naming}
 use patch.{Asked, apply}
 use merge.{merge_file, merge_packages}
-use probes.{Stop, Verdict, definition_of, limited, not_run, predicate_type, probe_limits, recording_of, test_limits, verdict_of,
+use probes.{Stop, Verdict, definition_of, limited, not_run, predicate_type, probe_limits, recording_of, runner, test_limits, verdict_of,
     widest}
 use report.{check_program, human}
 use trials.{Version, probes_module, test_calls}
@@ -352,7 +352,7 @@ effects {
         Refused { reason } => { return err("bone: a module of probes cannot be loaded: " + reason + "\n") + exit(1) }
     }
     let module_ = limited(loaded, widest(asked))
-    let made = try test_calls(module_.narrow(test_limits()), tests) recover {
+    let made = try test_calls(runner(module_.narrow(test_limits())), tests) recover {
         Refused { reason } => { return err("bone: a test cannot be run: " + reason + "\n") + exit(1) }
     }
     var report = ""
