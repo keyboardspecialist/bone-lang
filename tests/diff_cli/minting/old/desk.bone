@@ -1,0 +1,7 @@
+module desk
+
+use ledger.coin.Coins
+
+public function count(coins: borrow capability Coins) -> Int64 effects { pure } {
+    return coins.amount
+}

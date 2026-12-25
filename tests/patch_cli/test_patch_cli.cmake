@@ -110,7 +110,7 @@ function(make_patch name)
     configure_file("${FIXTURE_DIR}/patches/${name}.patch" "${WORK_DIR}/${name}.patch" @ONLY)
 endfunction()
 foreach(patch append in after after_in remove multi stale unknown failing identity
-    stable_identity duplicate broken_ensures holding affected added_broken defect unfinished)
+    stable_identity duplicate broken_ensures holding affected added_broken defect unfinished minting)
     make_patch(${patch})
 endforeach()
 
@@ -419,6 +419,16 @@ foreach(step holding holding_undo)
         message(FATAL_ERROR "${step}: the delta is not that of bone diff:\n${${step}_output}${holding_diff_output}")
     endif()
 endforeach()
+
+# An added function that mints says so, as in bone diff, and the summary
+# counts it.
+fresh_copy(minting)
+run_bone(minting patch --no-behavior "${package}" "${WORK_DIR}/minting.patch")
+expect_success(minting)
+if(NOT minting_output MATCHES "\nadded public function shop.catalog::issue\n  holds: shop.catalog::Pass\n  authority: mints shop.catalog::Pass from nothing\n"
+    OR NOT minting_output MATCHES "\n  authority: changed in 1 declaration \\(0 capability parameters added, 0 removed; 1 minting added\\)\n")
+    message(FATAL_ERROR "minting report:\n${minting_output}")
+endif()
 
 # ---- A multi-operation patch, read from stdin, and its dry run ---------------
 

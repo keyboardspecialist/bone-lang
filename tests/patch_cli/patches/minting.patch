@@ -1,0 +1,16 @@
+bone-patch 1
+
+add shop.catalog
+<<<
+/// A pass to the stock room, of a level.
+public capability Pass {
+    level: Int64,
+}
+>>>
+
+add shop.catalog
+<<<
+public function issue(level: Int64) -> capability Pass effects { pure } ensures { result.level == level } {
+    return Pass { level }
+}
+>>>

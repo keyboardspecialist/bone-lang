@@ -1,0 +1,37 @@
+module approval
+
+public capability Approver from root: capability Authority {
+    limit: Int64,
+
+    function narrow(at_most: Int64) -> capability Approver
+    authority { result derives_from Self }
+    effects { pure }
+    ensures { result.limit <= limit }
+    {
+        return Self with { limit = min(at_most, limit) }
+    }
+}
+
+public function appoint(root: borrow capability Authority, limit: Int64) -> capability Approver
+authority { result derives_from root }
+effects { pure }
+ensures { result.limit == limit }
+{
+    return Approver { root = root.share(), limit }
+}
+
+public function issue(root: borrow capability Authority) -> capability Approver
+authority { result derives_from root }
+effects { pure }
+ensures { result.limit == 0 }
+{
+    return Approver { root = root.share(), limit = 0 }
+}
+
+public function relay(approver: capability Approver) -> capability Approver
+authority { result derives_from approver }
+effects { pure }
+ensures { result.limit <= approver.limit }
+{
+    return approver
+}

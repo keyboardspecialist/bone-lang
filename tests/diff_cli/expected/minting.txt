@@ -1,0 +1,67 @@
+changed public capability approval::Approver (body)
+  operation added: function reset(to: Int64) -> capability Approver authority { result derives_from Self } effects { pure }
+  effects added: reset: pure
+  authority: reset: narrows approval::Approver
+  (7 unchanged lines)
+     {
+         return Self with { limit = min(at_most, limit) }
+     }
++
++    /// An approver with a limit of its own, from the root it was built on.
++    function reset(to: Int64) -> capability Approver
++    authority { result derives_from Self }
++    effects { pure }
++    {
++        return Approver { root = root.share(), limit = to }
++    }
+ }
+added public capability approval::Token
++/// A permission with no source.
++public capability Token {
++    serial: Int64,
++}
+removed public function approval::issue
+  holds: Authority, approval::Approver
+  authority: no longer mints approval::Approver from Authority
+changed public function approval::relay (body)
+  signature was: (approver: capability Approver) -> capability Approver
+  signature now: (root: borrow capability Authority, approver: borrow capability Approver) -> capability Approver
+  authority added: root: borrow capability Authority
+  authority added: approver: borrow capability Approver
+  authority removed: approver: capability Approver
+  holds added: Authority
+  derives from was: approver
+  derives from now: root
+  authority: mints approval::Approver from Authority
+  authority: no longer narrows approval::Approver
+-public function relay(approver: capability Approver) -> capability Approver
+-authority { result derives_from approver }
++public function relay(root: borrow capability Authority, approver: borrow capability Approver) -> capability Approver
++authority { result derives_from root }
+ effects { pure }
+ ensures { result.limit <= approver.limit }
+ {
+-    return approver
++    return Approver { root = root.share(), limit = approver.limit }
+ }
+added public function approval::token
+  holds: approval::Token
+  authority: mints approval::Token from nothing
++public function token(serial: Int64) -> capability Token effects { pure } ensures { result.serial == serial } {
++    return Token { serial }
++}
+added public function desk::part
+  holds: ledger.coin::Coins
+  authority: narrows ledger.coin::Coins
++public function part(coins: capability Coins) -> capability Coins
++authority { result derives_from coins }
++effects { pure }
++{
++    return coins
++}
+
+summary
+  public API: 3 added, 1 removed, 2 changed in signature or shape
+  effects: changed in 1 declaration (1 added, 0 removed)
+  authority: changed in 5 declarations (2 capability parameters added, 1 removed; 1 holds added, 0 removed; 2 narrowings added; 2 mintings added)
+  behavior: unknown (not analyzed)

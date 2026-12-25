@@ -390,6 +390,15 @@ expect_report(fields fields.txt "${FIXTURE_DIR}/fields/old" "${FIXTURE_DIR}/fiel
 # declarations.
 expect_report(narrowing narrowing.txt "${FIXTURE_DIR}/narrowing/old" "${FIXTURE_DIR}/narrowing/new" --no-behavior)
 
+# A function or operation that mints or narrows and did not, an added one
+# included, gets an authority line, and one that no longer does, a removed one
+# included, a line that says so (@bone-diff): an added operation that narrows,
+# a removed minting, a narrowing turned into a minting, whose changed
+# authority clause is a facet of its own, a minting from nothing, and a
+# narrowing of a dependency's capability, named as the manifest names it. The
+# summary counts the declarations that newly mint and narrow.
+expect_report(minting minting.txt "${FIXTURE_DIR}/minting/old" "${FIXTURE_DIR}/minting/new" --no-behavior)
+
 # An added and a removed declaration list all the capabilities they hold, in
 # the new version and in the old one, under the header line; one that holds
 # none has no such line. A capability holds itself only where an operation

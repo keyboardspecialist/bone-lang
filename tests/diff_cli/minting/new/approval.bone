@@ -1,0 +1,46 @@
+module approval
+
+public capability Approver from root: capability Authority {
+    limit: Int64,
+
+    function narrow(at_most: Int64) -> capability Approver
+    authority { result derives_from Self }
+    effects { pure }
+    ensures { result.limit <= limit }
+    {
+        return Self with { limit = min(at_most, limit) }
+    }
+
+    /// An approver with a limit of its own, from the root it was built on.
+    function reset(to: Int64) -> capability Approver
+    authority { result derives_from Self }
+    effects { pure }
+    {
+        return Approver { root = root.share(), limit = to }
+    }
+}
+
+/// A permission with no source.
+public capability Token {
+    serial: Int64,
+}
+
+public function appoint(root: borrow capability Authority, limit: Int64) -> capability Approver
+authority { result derives_from root }
+effects { pure }
+ensures { result.limit == limit }
+{
+    return Approver { root = root.share(), limit }
+}
+
+public function relay(root: borrow capability Authority, approver: borrow capability Approver) -> capability Approver
+authority { result derives_from root }
+effects { pure }
+ensures { result.limit <= approver.limit }
+{
+    return Approver { root = root.share(), limit = approver.limit }
+}
+
+public function token(serial: Int64) -> capability Token effects { pure } ensures { result.serial == serial } {
+    return Token { serial }
+}

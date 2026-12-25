@@ -711,7 +711,7 @@ effects { pure }
     out += authority_added_lines + authority_removed_lines
     let (holds, holds_changed) = holds_lines(inout r, old_entry, new_entry, moved)
     out += holds
-    let derived = derives_lines(was.derives, now.derives)
+    let derived = derives_lines(was, now)
     out += derived
     let gives = giving_lines(inout r, Option.some(old_entry), Option.some(new_entry))
     out += gives
@@ -825,22 +825,26 @@ function given_in(given: Map<Identity, List<GivesOut>>, entry: Indexed, operatio
     return Option.none
 }
 
-/// The facet of a changed `authority` clause: for the declaration, or for
-/// each of its operations, the parameter its clause names in each version,
-/// `derives from was: p` and `derives from now: q`, `(none)` for no clause.
-function derives_lines(was: List<Text>, now: List<Text>) -> Text effects { pure } {
+/// The facet of a changed `authority` clause: for a function, or for each
+/// operation both versions have, the parameter its clause names in each
+/// version, `derives from was: p` and `derives from now: q`, `(none)` for no
+/// clause.
+function derives_lines(was: Surface, now: Surface) -> Text effects { pure } {
     var names: List<Text> = []
-    for clause in now + was {
+    for clause in now.derives + was.derives {
         let name = member_of(clause)
-        if !has(names, name) { names += [name] }
+        if has(names, name) { continue }
+        if name == "" || has(was.shape_names, name) && has(now.shape_names, name) { names += [name] }
     }
+    let before = was.derives
+    let after = now.derives
     var out = ""
     for name in names {
-        let before = clause_of(was, name)
-        let after = clause_of(now, name)
-        if before == after { continue }
-        out += line("derives from was:", prefixed(name, if before == "" { "(none)" } else { before }))
-            + line("derives from now:", prefixed(name, if after == "" { "(none)" } else { after }))
+        let old_clause = clause_of(before, name)
+        let new_clause = clause_of(after, name)
+        if old_clause == new_clause { continue }
+        out += line("derives from was:", prefixed(name, if old_clause == "" { "(none)" } else { old_clause }))
+            + line("derives from now:", prefixed(name, if new_clause == "" { "(none)" } else { new_clause }))
     }
     return out
 }
