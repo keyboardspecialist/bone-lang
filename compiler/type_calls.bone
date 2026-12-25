@@ -340,6 +340,17 @@ function call_type(c: inout Checker, key: (Int64, Int64, Int64), expression: Exp
             if !explicit && !arguments_are_data(inout c, generic_arguments, call_at) { result = Ty.error }
             c.call_arguments[key] = (target, generic_arguments)
         }
+        // A function value that derives from a capability is made, as a
+        // wrapper is built, from one whose sources are known.
+        if operation is none && result is signature(_, _, _, _, _) && authority_parameter(c, target) is some((_, start)) {
+            for index in 0 .. parameter_count {
+                if !used[index] || parameters[index].name.start != start { continue }
+                if origin_at(c, key_of(c, actual_values[index]), true) is none && actual_types[index] != Ty.error {
+                    report(inout c, c_span(c, actual_values[index]), "BONE-TYPE-015",
+                        "a function value that derives from a capability is made from one whose sources are known")
+                }
+            }
+        }
     }
     return if unknown_authority || !complete { Ty.error } else { result }
 }

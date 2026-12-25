@@ -126,7 +126,9 @@ effects { pure }
                     })
                 }
             }
-            c.returning = true
+            // A lambda's `return` gives the lambda's result, which says
+            // nothing of what it derives from.
+            c.returning = !c.entries[c.current].declared.lambda
             let fits = assignable(inout c, c.expected_return, value_type, Option.some(c_span(c, value)))
             c.returning = false
             if !fits {

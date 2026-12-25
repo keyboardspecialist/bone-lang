@@ -243,7 +243,7 @@ function normalize_effects(c: inout Checker, owner: Span, row: Row) -> List<Atom
                                 if c.row_authority != "" && named == c.row_authority {
                                     Atom.named(name, Option.some("Self"))
                                 } else {
-                                    report(inout c, argument_span, "BONE-EFFECT-010", if names_parameter(c, named) {
+                                    report(inout c, argument_span, "BONE-EFFECT-010", if names_parameter(c, named, argument_span) {
                                         "the row of a function type names no capability, but this one names " + named
                                     } else {
                                         "static authority is unavailable in callback function types"
@@ -275,10 +275,18 @@ function normalize_effects(c: inout Checker, owner: Span, row: Row) -> List<Atom
     return atoms
 }
 
-/// Whether name is a parameter's of the function being checked.
-function names_parameter(c: Checker, name: Text) -> Bool effects { pure } {
-    if c.current < 0 || c.current >= length(c.entries) || kind_of(c, c.current) != DeclarationKind.function_ { return false }
-    return any parameter in function_of(c, c.current).parameters { declared_text(c, c.current, parameter.name) == name }
+/// Whether name is a parameter's of a function written around at, in the
+/// source being checked.
+function names_parameter(c: Checker, name: Text, at: Span) -> Bool effects { pure } {
+    for index in 0 .. length(c.entries) {
+        let declared = c.entries[index].declared
+        if declared.source != c.source || declared.whole.start > at.start || declared.whole.end < at.end { continue }
+        if kind_of(c, index) != DeclarationKind.function_ { continue }
+        if any parameter in function_of(c, index).parameters { declared_text(c, index, parameter.name) == name } {
+            return true
+        }
+    }
+    return false
 }
 
 function syntax_effect_span(entry: Effect) -> Span effects { pure } {
