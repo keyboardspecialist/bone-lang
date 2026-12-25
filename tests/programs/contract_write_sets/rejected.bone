@@ -87,3 +87,11 @@ function counted(s: inout State, n: inout Int64) -> () effects { pure } writes {
     n += 1
     s = State { inner = s.inner, log = [], pair = s.pair, total = 0 }
 }
+
+/// writes nothing allows no write to a record or a tuple; a parameter of
+/// another type is covered by its mode.
+function untouched(s: inout State, n: inout Int64) -> () effects { pure } writes nothing {
+    n += 1
+    s.pair.0 = 2
+    bump(inout s.pair.1)
+}

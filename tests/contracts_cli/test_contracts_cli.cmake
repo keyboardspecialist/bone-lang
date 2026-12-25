@@ -187,7 +187,7 @@ endif()
 # A function shown with an inout parameter and no writes clause is preceded
 # by its inferred write set, a private one under --all: direct writes, the
 # set of a function called, in the place passed, a parameter of a generic
-# type whole, and nothing.
+# type whole, and nothing. A declared `writes nothing` is shown as written.
 set(writes "${FIXTURE_DIR}/writes")
 expect_view(writes writes.txt "${writes}")
 expect_view(writes_all writes_all.txt --all "${writes}")

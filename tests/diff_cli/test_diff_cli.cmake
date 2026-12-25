@@ -387,9 +387,12 @@ expect_report(nothing nothing.txt "${FIXTURE_DIR}/nothing/old" "${FIXTURE_DIR}/n
 # set when the other declares one: a first clause that states it reports
 # nothing (first), or nothing but the body (edited); one that covers more
 # guarantees less (wider); and taking a clause away for a narrower inferred
-# set guarantees more (dropped) (@bone-diff).
+# set guarantees more (dropped). `writes nothing` is a clause with no path:
+# first on a body that writes nothing it reports nothing (quiet), in place of
+# paths it removes them (stilled), and taken away for a body that writes it
+# adds them (woken) (@bone-diff).
 expect_report(writes writes.txt "${FIXTURE_DIR}/writes/old" "${FIXTURE_DIR}/writes/new" --no-source --no-behavior)
-if(last_report MATCHES "writes.a::first")
+if(last_report MATCHES "writes.a::(first|quiet)")
     message(FATAL_ERROR "a first writes clause that states the inferred set has an entry:\n${last_report}")
 endif()
 

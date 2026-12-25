@@ -23,11 +23,18 @@ public function writes_required() -> Bool effects { pure } {
 }
 
 /// The write set of a top-level function of the root package that has an
-/// `inout` parameter and declares no `writes` clause, as the contract tools
-/// show it: its source and its place among the source's declarations, the
-/// paths its body writes, and those of them in a parameter of a record or
-/// tuple type, the parameters a `writes` clause frames.
-public record InferredWrites { source: Int64, index: Int64, paths: List<Text>, framed: List<Text> }
+/// `inout` parameter, as the contract tools show and compare it: its source
+/// and its place among the source's declarations; whether it declares a
+/// `writes` clause; for one that does not, the paths its body writes, and
+/// those of them in a parameter of a record or tuple type, the parameters a
+/// `writes` clause frames.
+public record InferredWrites {
+    source: Int64,
+    index: Int64,
+    declared: Bool,
+    paths: List<Text>,
+    framed: List<Text>,
+}
 
 /// A path of a write set: its text, `e.helpers.maps`, and where each of its
 /// steps is, by which a set is ordered: the parameter's place among the
@@ -103,8 +110,18 @@ function write_sets(c: inout Checker, e: EffectState, required: Bool) -> (List<L
         let declared = function_of(c, index)
         let source = c.entries[index].declared.source
         c.source = source
+        let root = c.build.sources[source].package == 0
         if declared_paths(declared) is some(_) {
             errors += uncovered_writes(c, w, index)
+            if root {
+                inferred += [InferredWrites {
+                    source,
+                    index = c.entries[index].declared.index,
+                    declared = true,
+                    paths = [],
+                    framed = [],
+                }]
+            }
             continue
         }
         let paths = texts_of(w.sets[index])
@@ -122,8 +139,14 @@ function write_sets(c: inout Checker, e: EffectState, required: Bool) -> (List<L
                 },
             }]
         }
-        if c.build.sources[source].package == 0 {
-            inferred += [InferredWrites { source, index = c.entries[index].declared.index, paths, framed }]
+        if root {
+            inferred += [InferredWrites {
+                source,
+                index = c.entries[index].declared.index,
+                declared = false,
+                paths,
+                framed,
+            }]
         }
     }
     return (errors, inferred)

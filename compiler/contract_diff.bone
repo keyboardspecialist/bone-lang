@@ -468,8 +468,8 @@ function tokens_outside(v: Viewed, outside: Span) -> Text effects { pure } {
     return out
 }
 
-/// Whether two versions of a function differ only in that one declares a
-/// `writes` clause whose paths are the write set inferred for the other
+/// Whether two versions of a function differ only in their `writes`
+/// clauses and cover the same parts, as compared_writes gives them
 /// (@bone-diff): a first `writes` clause that states the inferred set
 /// changes nothing.
 function first_writes_only(r: Report, old: Index, new: Index, old_entry: Indexed, new_entry: Indexed) -> Bool effects { pure } {
@@ -479,19 +479,39 @@ function first_writes_only(r: Report, old: Index, new: Index, old_entry: Indexed
     let nowhere = Span { start = 0, end = 0 }
     let old_declaration = declaration_of(old, old_entry)
     let new_declaration = declaration_of(new, new_entry)
-    return match (writes_span(old_declaration), writes_span(new_declaration)) {
-        (none(), some(span)) => match get(r.old_written, old_entry.identity) {
-            some(inferred) => tokens_outside(was, nowhere) == tokens_outside(now, span)
-                && same_paths(written_paths(now, new_declaration), inferred.framed)
-            none => false
-        }
-        (some(span), none()) => match get(r.new_written, new_entry.identity) {
-            some(inferred) => tokens_outside(now, nowhere) == tokens_outside(was, span)
-                && same_paths(written_paths(was, old_declaration), inferred.framed)
-            none => false
-        }
-        _ => false
+    let old_span = writes_span(old_declaration)
+    let new_span = writes_span(new_declaration)
+    if old_span is none && new_span is none { return false }
+    let old_info = get(r.old_written, old_entry.identity)
+    let new_info = get(r.new_written, new_entry.identity)
+    let old_outside = match old_span {
+        some(span) => tokens_outside(was, span)
+        none => tokens_outside(was, nowhere)
     }
+    let new_outside = match new_span {
+        some(span) => tokens_outside(now, span)
+        none => tokens_outside(now, nowhere)
+    }
+    return old_outside == new_outside
+        && same_paths(compared_writes(written_paths(was, old_declaration), old_info),
+            compared_writes(written_paths(now, new_declaration), new_info))
+}
+
+/// Whether a function declares a `writes` clause, by what its version's
+/// write sets say of it.
+function declares_writes(info: Option<InferredWrites>) -> Bool effects { pure } {
+    return match info {
+        some(found) => found.declared
+        none => false
+    }
+}
+
+/// The parts a version of a function may write, as `bone diff` compares
+/// them (@write-sets): the paths of its `writes` clause, or the inferred
+/// set in its parameters of a record or tuple type when it declares none.
+function compared_writes(declared: List<Text>, info: Option<InferredWrites>) -> List<Text> effects { pure } {
+    let some(found) = info else { return declared }
+    return if found.declared { declared } else { found.framed }
 }
 
 /// The paths of a function's `writes` clause.
@@ -1113,21 +1133,17 @@ public function written_of(program: Program) -> Map<Identity, InferredWrites> ef
     return written_by_identity(program.build, program.facts.written)
 }
 
-/// Two versions of a function's facets, each that declares no `writes`
-/// clause compared by its inferred write set, in its parameters of a record
-/// or tuple type, when the other declares one (@bone-diff).
+/// Two versions of a function's facets, their write sets as compared_writes
+/// gives them when either declares a `writes` clause (@bone-diff).
 function writes_compared(was: Surface, now: Surface, old_written: Map<Identity, InferredWrites>,
     new_written: Map<Identity, InferredWrites>, old_entry: Indexed, new_entry: Indexed) -> (Surface, Surface)
 effects { pure }
 {
     if old_entry.kind != DeclarationKind.function_ || new_entry.kind != DeclarationKind.function_ { return (was, now) }
-    if length(was.writes) == 0 && length(now.writes) != 0 {
-        if get(old_written, old_entry.identity) is some(inferred) { return (was with { writes = inferred.framed }, now) }
-    }
-    if length(now.writes) == 0 && length(was.writes) != 0 {
-        if get(new_written, new_entry.identity) is some(inferred) { return (was, now with { writes = inferred.framed }) }
-    }
-    return (was, now)
+    let old_info = get(old_written, old_entry.identity)
+    let new_info = get(new_written, new_entry.identity)
+    if !declares_writes(old_info) && !declares_writes(new_info) { return (was, now) }
+    return (was with { writes = compared_writes(was.writes, old_info) }, now with { writes = compared_writes(now.writes, new_info) })
 }
 
 /// What gives out a capability in a program's root package, by the identity

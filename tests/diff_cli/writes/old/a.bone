@@ -29,3 +29,22 @@ writes { s.counters, s.items }
 public function edited(s: inout State) -> () effects { pure } {
     bump(inout s.counters)
 }
+
+/// Reads a hit.
+public function quiet(s: inout State) -> Int64 effects { pure } {
+    return s.counters.hits
+}
+
+/// Names it.
+public function stilled(s: inout State) -> () effects { pure }
+writes { s.name }
+{
+    s.name = "hit"
+}
+
+/// Reads a hit.
+public function woken(s: inout State) -> Int64 effects { pure }
+writes nothing
+{
+    return s.counters.hits
+}

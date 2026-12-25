@@ -4,11 +4,17 @@ changed public function writes.a::dropped
   writes removed: s.items
   contract: guarantees more / demands less (compatible for callers)
 changed public function writes.a::edited (body)
+changed public function writes.a::stilled (body)
+  writes removed: s.name
+  contract: guarantees more / demands less (compatible for callers)
 changed public function writes.a::wider
   writes added: s.counters
   writes removed: s.counters.hits
   contract: guarantees less / demands more (may break callers)
+changed public function writes.a::woken (body)
+  writes added: s.name
+  contract: guarantees less / demands more (may break callers)
 
 summary
-  contracts: 1 compatible, 1 may break callers, 0 unknown
+  contracts: 2 compatible, 2 may break callers, 0 unknown
   behavior: unknown (not analyzed)

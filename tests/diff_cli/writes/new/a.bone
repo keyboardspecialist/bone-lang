@@ -34,3 +34,23 @@ writes { s.counters.hits }
     bump(inout s.counters)
     bump(inout s.counters)
 }
+
+/// Reads a hit.
+public function quiet(s: inout State) -> Int64 effects { pure }
+writes nothing
+{
+    return s.counters.hits
+}
+
+/// Names it.
+public function stilled(s: inout State) -> () effects { pure }
+writes nothing
+{
+    let _ = s.name
+}
+
+/// Reads a hit.
+public function woken(s: inout State) -> Int64 effects { pure } {
+    s.name = "read"
+    return s.counters.hits
+}

@@ -189,3 +189,13 @@ test "a public function with an inout record and no writes clause is BONE-CONTRA
         == "shop/main.bone:5:17: error[BONE-CONTRACT-011]: public function shop.main::add writes cart.count, cart.total and declares no writes clause\n"
         + "shop/main.bone:14:17: error[BONE-CONTRACT-011]: public function shop.main::read writes nothing and declares no writes clause"
 }
+
+test "writes nothing satisfies BONE-CONTRACT-011 for a function that writes no part of its inout record" {
+    let declared = "module shop.main\n\n"
+        + "public record Cart { count: Int64, total: Int64 }\n\n"
+        + "public function read(cart: inout Cart, n: inout Int64) -> Int64 effects { pure } writes nothing {\n"
+        + "    n += 1\n"
+        + "    cart.count\n"
+        + "}\n"
+    checked_requiring(declared, small_prelude(), true) == "accepted, 2 declarations, lowered"
+}

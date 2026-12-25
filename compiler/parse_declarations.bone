@@ -581,10 +581,22 @@ function at_fails_guard(p: Parser) -> Bool effects { pure } {
 
 /// The paths of a `writes` clause, after `writes`: each a name, then any
 /// number of field names and element numbers after `.`, separated by
-/// newlines or commas.
+/// newlines or commas; or `nothing`, no path.
 function writes_clause(p: inout Parser, clause_token: Token) -> Clause effects { pure } {
-    need(inout p, Kind.left_brace, "expected '{' after writes")
+    if is_word(p, current(p), "nothing") {
+        let word = current(p)
+        advance(inout p)
+        return Clause.writes(Span { start = clause_token.start, end = word.end }, [])
+    }
+    need(inout p, Kind.left_brace, "expected '{' or nothing after writes")
     var paths: List<WritePath> = []
+    if kind(p) == Kind.right_brace {
+        let closing = current(p)
+        report(inout p, found("BONE-PARSE-017", closing,
+            "a writes block needs at least one path; a function that writes none says writes nothing"))
+        advance(inout p)
+        return Clause.writes(Span { start = clause_token.start, end = closing.end }, paths)
+    }
     while !p.abandoned decreases { length(p.tokens) - p.at } {
         let first = need(inout p, Kind.identifier, "expected a path in writes: an inout parameter, then fields")
         if p.abandoned { break }

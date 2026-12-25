@@ -224,12 +224,12 @@
 @corpus tests/programs/contract_vacuity/types.bone ok eece632aeaf0d365
 @ tests/programs/contract_with_aggregates/main.bone ok 3482062a271605f6
 @corpus tests/programs/contract_write_sets/accepted.bone ok 2ce46fd49116b475
-@corpus tests/programs/contract_write_sets/rejected.bone ok 62a270c08447cec9
-@corpus tests/programs/contract_writes/accepted.bone ok 4b0151b191fd6756
+@corpus tests/programs/contract_write_sets/rejected.bone ok bebc34475a466765
+@corpus tests/programs/contract_writes/accepted.bone ok ec87240cebc067ef
 @corpus tests/programs/contract_writes/dot.bone error
 5:72: error[BONE-PARSE-001]: expected a field name or element number after '.'; found }
 @corpus tests/programs/contract_writes/empty.bone error
-5:63: error[BONE-PARSE-001]: expected a path in writes: an inout parameter, then fields; found }
+5:63: error[BONE-PARSE-017]: a writes block needs at least one path; a function that writes none says writes nothing; found }
 @corpus tests/programs/contract_writes/rejected.bone ok 02e55585b5c2d6b6
 @corpus tests/programs/contract_writes/syntax.bone error
 6:81: error[BONE-PARSE-009]: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases

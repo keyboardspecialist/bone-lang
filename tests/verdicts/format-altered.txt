@@ -669,18 +669,18 @@
 @corpus tests__programs__contract_write_sets__accepted.cut.bone error
 92:91: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @corpus tests__programs__contract_write_sets__accepted.dropped.bone ok c95a4a75cff24ce0
-@corpus tests__programs__contract_write_sets__rejected.cut.bone error
-60:13: error[BONE-PARSE-001]: expected '}' after block; found end of file
-@corpus tests__programs__contract_write_sets__rejected.dropped.bone ok 64741ceb027b69ac
-@corpus tests__programs__contract_writes__accepted.cut.bone ok e510e98fc6545e99
-@corpus tests__programs__contract_writes__accepted.dropped.bone error
-26:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+@corpus tests__programs__contract_write_sets__rejected.cut.bone ok fa05b805192909d9
+@corpus tests__programs__contract_write_sets__rejected.dropped.bone error
+51:10: error[BONE-PARSE-033]: a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda; found identifier
+@corpus tests__programs__contract_writes__accepted.cut.bone error
+38:59: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__contract_writes__accepted.dropped.bone ok 5c22aa100a90fb4c
 @corpus tests__programs__contract_writes__dot.cut.bone error
 5:72: error[BONE-PARSE-001]: expected a field name or element number after '.'; found }
 @corpus tests__programs__contract_writes__dot.dropped.bone error
 5:5: error[BONE-PARSE-003]: expected a declaration; found identifier
 @corpus tests__programs__contract_writes__empty.cut.bone error
-5:63: error[BONE-PARSE-001]: expected a path in writes: an inout parameter, then fields; found }
+5:63: error[BONE-PARSE-017]: a writes block needs at least one path; a function that writes none says writes nothing; found }
 @corpus tests__programs__contract_writes__empty.dropped.bone error
 5:5: error[BONE-PARSE-003]: expected a declaration; found identifier
 @corpus tests__programs__contract_writes__rejected.cut.bone error

@@ -1,2 +1,4 @@
 # Where the seed and the current compiler differ on purpose, as
 # seed_differs.py describes. scripts/update-seed.sh empties this list.
+programs contract_writes: the seed does not parse writes nothing, and reports an empty writes block as BONE-PARSE-001, not BONE-PARSE-017
+programs contract_write_sets: the seed does not parse writes nothing
