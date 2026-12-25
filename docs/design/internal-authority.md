@@ -149,12 +149,15 @@ ensures { result.approved_by == Option.some(permission.approver) }
 ```
 
 ```text
-confine Authority to app, app.wiring
+confine Authority to app, app.wiring, billing.approval
 confine billing.approval::ApproveInvoices to app.wiring, billing.invoices
 ```
 
 `app` takes `root: capability Authority` from the host and passes it, borrowed,
-to `app.wiring`, which appoints approvers.
+to `app.wiring`, which appoints approvers by passing it on, borrowed, to
+`billing.approval::appoint`. `appoint` takes the `Authority`, so
+`billing.approval` holds it and its line names that module too (corrected on
+2026-12-25: without it the example is `BONE-BOUNDARY-001`).
 
 ## 3. Program-defined capabilities
 
@@ -477,7 +480,7 @@ uses a stage's feature only after a seed update (`scripts/update-seed.sh`).
 | 1 | Minting in the declaring module (3.2) | | built |
 | 2 | `Authority` and test parameters (3.4, question 7) | | built |
 | 3 | Data on capabilities, `with`, `Self` as a value (3.3, 4, questions 8, 9) | 1 | built |
-| 4 | Narrowing in the tools (5) | 3 | 5, 6 |
+| 4 | Narrowing in the tools (5) | 3 | built |
 | 5 | Row parameter carrying capability effects (7) | | built |
 | 6 | Lambdas capturing capabilities (7, questions 10, 11) | 5 | 4 |
 | 7 | `bone contracts --authority`, guarantees (8, 9) | 3, 4 | 6 |
@@ -545,7 +548,16 @@ uses a stage's feature only after a seed update (`scripts/update-seed.sh`).
    limited to package directories, a probe module's limits.
 4. **Narrowing in the tools** (5): `bone diff`'s `authority: narrowing
    guarantees less`, `bone contracts --stats`'s `narrowing states nothing`.
-   Code: `contract_diff.bone`, `contract_vacuity.bone`, `contract_view.bone`.
+   Built on 2026-12-25, with the text and every recommendation of section 4
+   of [internal-authority-spec-4-6-7.md](internal-authority-spec-4-6-7.md):
+   a narrowing gives out the type it derives from, any other function that
+   gives out a capability mints it, and both are reported; a lost or
+   reworded `requires` counts. Code: `narrowing.bone` (the classification,
+   by resolved declarations, carried in the boundary facts of
+   `type_boundaries.bone`), `contract_vacuity.bone`, `contract_view.bone`,
+   `contract_diff.bone`; `compiler/probes.bone` states the `ensures` of
+   `LimitedModule.narrow` and `limited`, and `trials` and `probe_inputs`
+   take a `probes::ProbeRunner` that only runs probes and tests.
    Tests: `tests/diff_cli`, `tests/contracts_cli`. Size: about 300 lines.
    Risk: low. `compiler/` gains: a weakened narrowing in its own code shows
    in review.
