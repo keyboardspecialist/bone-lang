@@ -4076,6 +4076,80 @@ main.bone:28:40: BONE-TYPE-005: function argument type does not match parameter 
 @ tests/programs/lambda_basic/main.bone errors
 13:29: BONE-TYPE-013: record field value has the wrong type
 28:40: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/lambda_capabilities errors
+src/approval.bone:8:16: BONE-TYPE-002: invalid operand types for binary operator
+src/approval.bone:16:44: BONE-TYPE-013: data field limit of Approver has the wrong type
+src/lines.bone:30:18: BONE-TYPE-005: function argument type does not match parameter type
+src/log.bone:17:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+src/main.bone:10:63: BONE-TYPE-002: invalid operand types for binary operator
+src/main.bone:19:24: BONE-TYPE-005: function argument type does not match parameter type
+src/main.bone:31:49: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
+src/main.bone:31:54: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
+src/main.bone:31:59: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
+src/main.bone:32:47: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
+src/main.bone:45:24: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+@corpus tests/programs/lambda_capabilities/src errors
+approval.bone:8:16: BONE-TYPE-002: invalid operand types for binary operator
+approval.bone:16:44: BONE-TYPE-013: data field limit of Approver has the wrong type
+lines.bone:30:18: BONE-TYPE-005: function argument type does not match parameter type
+log.bone:17:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+main.bone:10:63: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:19:24: BONE-TYPE-005: function argument type does not match parameter type
+main.bone:31:49: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
+main.bone:31:54: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
+main.bone:31:59: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
+main.bone:32:47: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
+main.bone:45:24: BONE-TYPE-034: no function of this name takes a first argument of type Bool
+@corpus tests/programs/lambda_capabilities/src/approval.bone errors
+8:16: BONE-TYPE-002: invalid operand types for binary operator
+16:44: BONE-TYPE-013: data field limit of Approver has the wrong type
+@corpus tests/programs/lambda_capabilities/src/lines.bone errors
+30:18: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/lambda_capabilities/src/log.bone errors
+16:9: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/lambda_capabilities/src/main.bone errors
+29:5: BONE-RESOLVE-002: unresolved name
+30:17: BONE-RESOLVE-002: unresolved name
+30:22: BONE-RESOLVE-002: unresolved name
+31:40: BONE-RESOLVE-002: unresolved name
+32:38: BONE-RESOLVE-002: unresolved name
+43:15: BONE-RESOLVE-002: unresolved name
+49:5: BONE-RESOLVE-002: unresolved name
+58:5: BONE-RESOLVE-002: unresolved name
+59:5: BONE-RESOLVE-002: unresolved name
+67:9: BONE-RESOLVE-002: unresolved name
+73:5: BONE-RESOLVE-002: unresolved name
+75:5: BONE-RESOLVE-002: unresolved name
+@corpus tests/programs/lambda_capabilities_rejected errors
+clause.bone:7:1: BONE-PARSE-016: return authority requires a capability or a function type as the result type; found identifier
+@corpus tests/programs/lambda_capabilities_rejected/clause.bone errors
+7:1: BONE-PARSE-016: return authority requires a capability or a function type as the result type; found identifier
+@corpus tests/programs/lambda_capabilities_rejected/recursion.bone errors
+8:63: BONE-TYPE-002: invalid operand types for binary operator
+15:24: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/lambda_capabilities_rejected/rows.bone errors
+8:69: BONE-TYPE-002: invalid operand types for binary operator
+19:69: BONE-TYPE-005: function argument type does not match parameter type
+24:27: BONE-TYPE-013: record field value has the wrong type
+29:77: BONE-TYPE-005: function argument type does not match parameter type
+34:109: BONE-TYPE-005: function argument type does not match parameter type
+40:71: BONE-TYPE-004: lambda body type mismatch: expected function(Int64) -> Bool effects { pure }, found capability operation
+42:9: BONE-TYPE-004: return type mismatch: expected function(Int64) -> Bool effects { pure }, found capability operation
+@corpus tests/programs/lambda_capabilities_rejected/types.bone errors
+8:69: BONE-TYPE-002: invalid operand types for binary operator
+12:26: BONE-TYPE-042: a lambda cannot take a capability or a value that holds one, but this parameter has type Approver
+12:83: BONE-TYPE-005: function argument type does not match parameter type
+17:30: BONE-TYPE-042: a lambda cannot return a capability or a value that holds one, but its result type is Approver
+23:5: BONE-AUTHORITY-001: the returned function value carries authority from approver, which no authority clause names
+23:62: BONE-TYPE-005: function argument type does not match parameter type
+31:5: BONE-AUTHORITY-001: the returned function value carries authority from second, which the authority clause does not name
+31:5: BONE-TYPE-004: return type mismatch: expected function(Int64) -> Bool effects { pure }, found capability operation
+39:5: BONE-AUTHORITY-001: the returned function value does not derive from the parameter its authority clause names, or its sources are not known
+43:124: BONE-EFFECT-010: the row of a function type names no capability, but this one names console
+47:71: BONE-TYPE-005: function argument type does not match parameter type
+55:62: BONE-TYPE-005: function argument type does not match parameter type
+62:22: BONE-TYPE-015: a function value that derives from a capability is made from one whose sources are known
+67:101: BONE-EFFECT-010: the row of a function type names no capability, but this one names console
 @ tests/programs/lambda_capture_snapshot errors
 main.bone:8:27: BONE-TYPE-013: record field value has the wrong type
 @ tests/programs/lambda_capture_snapshot/main.bone errors
@@ -5481,6 +5555,18 @@ main.bone:39:36: BONE-TYPE-005: function argument type does not match parameter 
 @ tests/programs/memory_inout_append/main.bone errors
 19:15: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 39:36: BONE-TYPE-005: function argument type does not match parameter type
+@corpus tests/programs/memory_lambda_capabilities_churn errors
+main.bone:15:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+main.bone:33:46: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:39:63: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:40:50: BONE-TYPE-002: invalid operand types for binary operator
+main.bone:44:57: BONE-TYPE-002: invalid operand types for binary operator
+@corpus tests/programs/memory_lambda_capabilities_churn/main.bone errors
+15:9: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
+33:46: BONE-TYPE-002: invalid operand types for binary operator
+39:63: BONE-TYPE-002: invalid operand types for binary operator
+40:50: BONE-TYPE-002: invalid operand types for binary operator
+44:57: BONE-TYPE-002: invalid operand types for binary operator
 @ tests/programs/memory_last_use errors
 main.bone:12:14: BONE-TYPE-035: the elements of a list have one type, but this one does not have type Bool
 main.bone:13:5: BONE-TYPE-004: return type mismatch: expected List<Int64>, found List<Bool>
@@ -7394,10 +7480,9 @@ result_in_contract.bone:5:50: BONE-CONTRACT-003: 'result' is not available insid
 10:18: BONE-TYPE-005: function argument type does not match parameter type
 @ tests/programs/session_lambdas/result_in_contract.bone errors
 5:50: BONE-CONTRACT-003: 'result' is not available inside a lambda, even one written in a contract
-@ tests/programs/session_lambdas/type_errors.bone errors
+@corpus tests/programs/session_lambdas/type_errors.bone errors
 7:9: BONE-TYPE-025: a lambda cannot assign to a name it captures: it holds a copy
 10:5: BONE-TYPE-004: return type mismatch: expected Bool, found Int64
-16:9: BONE-TYPE-042: a lambda cannot capture a capability or a value that holds one, but this name has type Console
 22:22: BONE-TYPE-042: a lambda cannot take a capability or a value that holds one, but this parameter has type Console
 28:14: BONE-TYPE-032: a type argument must be data, but function value is or holds a capability or a function
 @ tests/programs/session_method_contracts errors

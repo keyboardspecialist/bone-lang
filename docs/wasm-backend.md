@@ -537,8 +537,9 @@ arguments and evidence of the instance that evaluates the lambda expression,
 whose first parameter is its environment. Its value is
 `[table index][environment]`, and the environment is an immutable object
 `[captured values...]`: the captured values in the order they first occur
-in the body, each a reference the environment holds. A lambda with no
-captured values is one shared static object, as a named function's value is.
+in the body, each a reference the environment holds, a captured capability
+object or bound operation as any other. A lambda with no captured values is
+one shared static object, as a named function's value is.
 A lambda is a node of the call graph of its own, and may lie on a cycle.
 For each cycle that a lambda is on, three more globals hold the cycle's most
 recent activation on the stack: `bone.cycle.N.measured`, whether it is

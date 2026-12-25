@@ -70,9 +70,8 @@
     {
       "name": "bound_operation_called_twice",
       "program": "bound_called_twice.bone",
-      "status": 1,
-      "stdout": "",
-      "stderr": "value_semantics_moves/bound_called_twice.bone:10:5: error[BONE-OWNERSHIP-001]: 'write' is used after it was moved\n"
+      "status": 0,
+      "stderr": ""
     },
     {
       "name": "bound_operation_copied",
@@ -84,9 +83,8 @@
     {
       "name": "bound_operation_called_in_a_loop",
       "program": "bound_in_loop.bone",
-      "status": 1,
-      "stdout": "",
-      "stderr": "value_semantics_moves/bound_in_loop.bone:10:9: error[BONE-OWNERSHIP-001]: 'write' is used after it was moved\n"
+      "status": 0,
+      "stderr": ""
     },
     {
       "name": "capability_used_after_binding_an_operation",

@@ -1,0 +1,52 @@
+module returned
+
+// Function values returned under derives_from: a bound operation, a lambda,
+// and what another such function returns, named in the caller's terms.
+
+function prefixed(console: capability Console, prefix: Text) -> function(Text) -> () effects { console.write<console> }
+authority { result derives_from console }
+effects { pure }
+{
+    return function(line: Text) -> () { console.write(prefix + line + "\n") }
+}
+
+function framed(out: capability Console) -> function(Text) -> () effects { console.write<out> }
+authority { result derives_from out }
+effects { pure }
+{
+    return prefixed(out, "| ")
+}
+
+function writer(errors: capability ErrorConsole) -> function(Text) -> () effects { error_console.write<errors> }
+authority { result derives_from errors }
+effects { pure }
+{
+    return errors.write
+}
+
+function twice<effects E>(line: Text, write: borrow function(Text) -> () effects E) -> () effects { E } {
+    write(line + " 1")
+    write(line + " 2")
+}
+
+function spend<effects E>(line: Text, write: function(Text) -> () effects E) -> () effects { E } {
+    write(line)
+}
+
+@entry
+public function main(console: capability Console, errors: capability ErrorConsole) -> ()
+effects { console.write<console>, error_console.write<errors> }
+{
+    let bar = framed(console)
+    bar("one")
+    bar("two")
+    twice("three", bar)
+    let errors_held = (writer(errors), 2)
+    errors_held.0("to errors\n")
+    errors_held.0("again\n")
+    let held = (bar, "held")
+    held.0(held.1)
+    twice("four", held.0)
+    let (last, _) = held
+    spend("five", last)
+}

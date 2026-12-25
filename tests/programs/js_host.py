@@ -41,7 +41,8 @@ WHOLE = ["arith_add", "capability_inputs", "capability_failure_after_output",
          "files_bytes_round_trip", "files_subdirectory", "files_read_only_view",
          "text_rendered_controls",
          "files_read_only_root", "example_word_count", "example_json", "authority_entry",
-         "callbacks_capabilities", "capability_fields", "memory_capability_fields_churn"]
+         "callbacks_capabilities", "capability_fields", "memory_capability_fields_churn",
+         "lambda_capabilities", "lambda_capability_listings", "memory_lambda_capabilities_churn"]
 SOME = {
     "entry_arguments": [
         "every_kind", "other_forms", "unicode_text", "payload_free_variant", "rest_three",

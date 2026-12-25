@@ -1,0 +1,6 @@
+lambda_capabilities_rejected/rows.bone:19:19: error[BONE-EFFECT-007]: a lambda carries authority and is given for function(Int64) -> Bool effects { pure }; declare the parameter with <effects E>
+lambda_capabilities_rejected/rows.bone:24:27: error[BONE-EFFECT-007]: approver.allows carries authority and is given for function(Int64) -> Bool effects { pure }; declare the parameter with <effects E>
+lambda_capabilities_rejected/rows.bone:29:27: error[BONE-EFFECT-007]: a lambda carries authority and is given for function(Int64) -> Bool effects { pure }; declare the parameter with <effects E>
+lambda_capabilities_rejected/rows.bone:34:59: error[BONE-EFFECT-007]: a lambda carries authority and is given for function(Int64) -> Bool effects { pure }; declare the parameter with <effects E>
+lambda_capabilities_rejected/rows.bone:40:71: error[BONE-EFFECT-007]: { approver.allows } carries authority and is given for function(Int64) -> Bool effects { pure }; declare the parameter with <effects E>
+lambda_capabilities_rejected/rows.bone:42:16: error[BONE-EFFECT-007]: approver.allows carries authority and is given for function(Int64) -> Bool effects { pure }; declare the parameter with <effects E>

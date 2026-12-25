@@ -1,7 +1,7 @@
 module programs.recursion_lambda_nodes_rejected.bound_value
 
 /// A capability operation taken as a value is named like a function: `twice`
-/// names `Counter.next`, `apply` may run it, and it calls `twice`.
+/// names `Counter.next` for `apply`'s open callback, and it calls `twice`.
 capability Counter {
     function next(value: Int64) -> Int64 effects { pure } {
         if value <= 0 { return 0 }
@@ -9,7 +9,7 @@ capability Counter {
     }
 }
 
-function apply(step: function(Int64) -> Int64 effects { pure }, value: Int64) -> Int64 effects { pure } {
+function apply<effects E>(step: borrow function(Int64) -> Int64 effects E, value: Int64) -> Int64 effects { E } {
     return step(value)
 }
 

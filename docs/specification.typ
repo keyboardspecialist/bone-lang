@@ -1155,8 +1155,8 @@ This is the language's rule for data:
 - *Data is copied.* Assigning a value, passing it, returning it or storing it in a record produces an independent copy. No two variables ever observe each other's changes.
 - *Aggregates are immutable.* A record, enum value, tuple, text, list or map never changes once built. "Changing a field" of a `var` record, or an element of a `var` list, builds a new value and stores it in that variable. An implementation may do this in place when no other value can observe it (@collection-values).
 - *Mutation is local.* Only `var` bindings and `inout` parameters can be assigned, and only `inout` parameters carry a change back to the caller.
-- *Only capabilities are move-only*, together with records, enums and tuples that hold one in a field declared with a capability type, and bound capability operations: `console.write` taken as a value carries the authority of `console`, so it, and a tuple or record that holds it, is move-only too. Using a move-only value by value moves it out of its local, and any later use of that local is an error (`BONE-OWNERSHIP-001`). Taking an operation as a value uses its capability by value, so `let write = console.write` moves `console`, and taking it from a `borrow` or `inout` parameter is `BONE-OWNERSHIP-006`. The one exception is a bound operation written as the argument for a `borrow` parameter: it borrows its capability for the call, as passing the capability `borrow` would, and the capability may be a `borrow` parameter itself. Moving a field or tuple element of capability type out of a local, including calling a bound operation held in a field, moves the whole local: there are no partly moved values. Reading a data field before that copies it and moves nothing. So does reading a data field of a capability (@capabilities), whatever the capability's mode. A moved local cannot be given a value again (`BONE-OWNERSHIP-001`); which values may replace a capability a local still holds is stated in @mutation.
-- *Function values are data.* A function value that is not bound to a capability --- a named function, a lambda (@lambdas), a function-typed parameter or field --- may be copied, stored, called any number of times and assigned again, like an `Int64`. It still has no equality and is not a type argument (@generics), so it cannot be an element of a list or a map. A generic function is not a value (`BONE-TYPE-020`: call it, or wrap the call in a function with concrete types), nor is an enum variant with a payload (@enums), and neither are the prelude's intrinsic functions and the functions it declares several times (`BONE-TYPE-034`, @prelude).
+- *Only capabilities are move-only*, together with records, enums and tuples that hold one in a field declared with a capability type, and bound capability operations: `console.write` taken as a value _carries the authority_ of `console`, so it, and a tuple that holds it, is move-only too, and so is a lambda that captures any of these (@lambdas). Using a move-only value by value moves it out of its local, and any later use of that local is an error (`BONE-OWNERSHIP-001`). Taking an operation as a value uses its capability by value, so `let write = console.write` moves `console`, and taking it from a `borrow` or `inout` parameter is `BONE-OWNERSHIP-006`. The one exception is a bound operation written as the argument for a `borrow` parameter: it borrows its capability for the call, as passing the capability `borrow` would, and the capability may be a `borrow` parameter itself. Moving a field or tuple element of capability type out of a local moves the whole local: there are no partly moved values. Calling a function value that carries authority moves nothing: the call borrows it, wherever it is held, in a local, a tuple element of one or a parameter, so `let write = console.write` followed by `write("a")` and `write("b")` is allowed. Decided by the owner on 2026-12-19. Reading a data field before that copies it and moves nothing. So does reading a data field of a capability (@capabilities), whatever the capability's mode. A moved local cannot be given a value again (`BONE-OWNERSHIP-001`); which values may replace a capability a local still holds is stated in @mutation.
+- *Function values are data.* A function value that carries no authority --- a named function, a lambda that captures no capability (@lambdas), a function-typed parameter or field --- may be copied, stored, called any number of times and assigned again, like an `Int64`. It still has no equality and is not a type argument (@generics), so it cannot be an element of a list or a map. A generic function is not a value (`BONE-TYPE-020`: call it, or wrap the call in a function with concrete types), nor is an enum variant with a payload (@enums), and neither are the prelude's intrinsic functions and the functions it declares several times (`BONE-TYPE-034`, @prelude).
 - *There is no memory management in the language.* There are no reference values, no lifetimes, no destructors and no user-visible allocation. The runtime owns memory; because aggregates are immutable it may share them freely, so a copy costs nothing observable.
 
 #listing([A copy is independent of the original.], ```bone
@@ -1270,15 +1270,15 @@ An element of a list or map cannot be passed as an `inout` argument (`BONE-OWNER
 
 - a capability parameter is its own source, and a local has the sources of the value it holds;
 - a capability built from nothing, `FixedClock {}`, has none, and a wrapper has the sources of the capability it is built from (@wrappers); `x with { … }` on a capability has the sources of `x`, and `Self` in an operation those of the capability's source, or none when it has no source (@capabilities);
-- a call whose callee declares `authority { result derives_from p }` has the sources of its argument for `p`, and an operation declared `derives_from Self` those of its receiver; a bound operation has the sources of its capability;
-- a call of a function that returns a capability without an `authority` clause has none, and so has a call of an operation that returns one without `derives_from Self` (@wrappers), decided by the owner on 2026-12-23;
+- a call whose callee declares `authority { result derives_from p }` has the sources of its argument for `p`, and an operation declared `derives_from Self` those of its receiver; a bound operation has the sources of its capability; a lambda has the sources of the values it captures (@lambdas);
+- a call of a function that returns a capability, or a function type, without an `authority` clause has none, and so has a call of an operation that returns one without `derives_from Self` (@wrappers), decided by the owner on 2026-12-23;
 - a tuple, and each of its elements, has the sources of all its elements, and a block, `if`, `match` or `try` those of every value it may produce;
 - the sources of a record or enum value that holds a capability, and of a capability read from a field of one, are not known, and neither are those of a capability returned by a call of a function value, nor those of a tuple, block, `if`, `match` or `try` with a part whose sources are not known. A call whose result is a tuple that holds a capability has sources that are not known whatever its callee: only a result that is a capability can derive from nothing or from what an `authority` clause names (`BONE-PARSE-016`), so `pair().0.now()` is `BONE-TYPE-015`. Decided by the owner on 2026-12-23.
 
 A place whose type holds a capability or a bound operation is assigned under these rules:
 
 - A field or tuple element of a place cannot be assigned: `target.root = source.root`, where `target` is an `inout` parameter of a record type with a field `root: capability Root`, is an error, and so is `pair.0 = console`.
-- A whole `var` local or `inout` parameter may be assigned only a value whose sources are known and are those of the value it holds. Its capabilities and its bound operations are compared apart. So `var clock = FixedClock {}` followed by `clock = FixedClock {}` is allowed, and so is `var narrow = root.restrict()` followed by `narrow = root.restrict()`; `var value = left` followed by `value = right`, where `left` and `right` are capability parameters, is an error, and so is `target = source`, where both are of a record type that holds a capability.
+- A whole `var` local or `inout` parameter may be assigned only a value whose sources are known and are those of the value it holds. Its capabilities and its bound operations are compared apart. A lambda that carries authority counts as a bound operation here. So `var clock = FixedClock {}` followed by `clock = FixedClock {}` is allowed, and so is `var narrow = root.restrict()` followed by `narrow = root.restrict()`; `var value = left` followed by `value = right`, where `left` and `right` are capability parameters, is an error, and so is `target = source`, where both are of a record type that holds a capability.
 
 Assignments of data are not restricted. Decided by the owner on 2026-12-20.
 
@@ -1333,7 +1333,7 @@ test "swap exchanges the fields" swapped() == Pair { left = 2, right = 1 }
 
 #status-table((
   ([Copying, immutable aggregates, local mutation], [Implemented]),
-  ([Move-only capabilities and bound capability operations; no partial moves], [Implemented]),
+  ([Move-only capabilities and bound capability operations; no partial moves; calls that borrow], [Implemented]),
   ([Copyable function values], [Implemented]),
   ([`let`, initialized `var`, place assignment, compound assignment], [Implemented]),
   ([Destructuring `let`; `let … else`], [Implemented]),
@@ -1423,7 +1423,7 @@ The message names the capability's module as a `use` path in the literal's packa
 - *Immutable.* A field never changes: assigning to one is `BONE-TYPE-025` (@mutation). A capability with other data is a new capability, built with `with`.
 - A capability is not matched by a pattern: a record pattern of a capability type is `BONE-MATCH-001`. Capabilities have no equality, and their fields compare as data (@equality).
 
-*Inside an operation.* In the body and the contracts of a capability's operations, its source and its fields are in scope by their bare names, as parameters are: `limit` is the receiver's `limit`. A parameter of an operation with the name of the source or of a field is `BONE-RESOLVE-003`; a `let` may hide either, as it may hide a parameter. `Self` is the capability the operation was called on, as a value: it is used as a `borrow` parameter of type `capability C` is, so its fields can be read (`Self.limit`), its operations called, and it can be passed `borrow` or be the left side of `with`, but it cannot be moved (`BONE-OWNERSHIP-006`) or returned. Its sources are the capability's source, and it has none in a capability without one (@mutation). An interface's operations have no body, so no `Self` value. Decided by the owner on 2026-12-23.
+*Inside an operation.* In the body and the contracts of a capability's operations, its source and its fields are in scope by their bare names, as parameters are: `limit` is the receiver's `limit`. A parameter of an operation with the name of the source or of a field is `BONE-RESOLVE-003`; a `let` may hide either, as it may hide a parameter. `Self` is the capability the operation was called on, as a value: it is used as a `borrow` parameter of type `capability C` is, so its fields can be read (`Self.limit`), its operations called, and it can be passed `borrow` or be the left side of `with`, but it cannot be moved (`BONE-OWNERSHIP-006`) or returned. The source is used as `Self` is, as a `borrow` parameter: its operations can be called and it can be passed `borrow`, but moving it, returning it, taking its operation as a value other than for a `borrow` parameter, or capturing it other than in a lambda written for one is `BONE-OWNERSHIP-006`. Decided by the owner on 2026-12-25. Its sources are the capability's source, and it has none in a capability without one (@mutation). An interface's operations have no body, so no `Self` value. Decided by the owner on 2026-12-23.
 
 #listing([A logical permission that carries data. Only `approval` builds an `Approver` or copies one; any module reads its limit.], ```bone
 module approval
@@ -1578,6 +1578,26 @@ A function that returns a capability states where it comes from with `authority 
 
 A function that returns a capability without an `authority` clause returns one that derives from nothing: the checker verifies that the returned value has no sources (`BONE-AUTHORITY-001`), and a call of it has none (@mutation), so `fixed()` in @capabilities hands out a `FixedClock` whose operations can be called. An operation that returns a capability without `derives_from Self` follows the same rule: the value it returns must have no sources (`BONE-AUTHORITY-001`), so it cannot hand out its wrapper's source, and a call of it has none. An operation is called, or taken as a value, only on a capability whose sources are known (`BONE-TYPE-015`): not on one read from a field of a record or enum, nor on one returned by a call of a function value, nor on one in a tuple that a call returns. Decided by the owner on 2026-12-23.
 
+A function or operation may return a function value that carries authority (@value-semantics) in the same way: its result type is a function type, it declares `authority { result derives_from p }`, and the value it returns has the sources `p` alone (`BONE-AUTHORITY-001`). The row of the result type names the effects on `p`, on `Self` for `derives_from Self`, and on no other capability (`BONE-EFFECT-010`); a call names them in the caller's terms, as it does its own row (@rows), and its result carries authority, so its argument for `p` is a capability whose sources are known (`BONE-TYPE-015`). A function whose result is a function type and that has no `authority` clause returns a value that carries none: returning one that does is `BONE-AUTHORITY-001`. Taking an operation as a value, or capturing, from a `borrow` parameter is `BONE-OWNERSHIP-006` unless it is written as the argument for a `borrow` parameter, so the `p` of such a function is a by-value parameter. Decided by the owner on 2026-12-25.
+
+#listing([A writer that keeps its prefix. `main`'s row shows what `say` does with `console`.], ```bone
+module prefixes
+
+function prefixed(console: capability Console, prefix: Text) -> function(Text) -> () effects { console.write<console> }
+authority { result derives_from console }
+effects { pure }
+{
+    return function(line: Text) -> () { console.write(prefix + line + "\n") }
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    let say = prefixed(console, "> ")
+    say("one")
+    say("two")
+}
+```)
+
 *Minting and narrowing.* A function or operation whose result is `capability C` gives out a `C`. It _narrows_ when its `authority` clause names a parameter of type `capability C`, or `Self` in an operation of `C` or of a capability that implements the interface `C`: what it gives out has the type of what it derives from, and its `ensures` says how it is weaker, `result.limit <= limit`, with `requires` saying what may be asked. Every other function or operation that gives out a `C` _mints_ one: from a capability of another type, as `restrict` below builds a `ReadOnlyFiles` from a `Files` and `appoint` (@capabilities) an `Approver` from an `Authority`, or from nothing. Minting a wrapper is the other way to narrow: fewer operations instead of smaller data, and a wrapper of a narrowed value narrows further. A narrowing declared in an interface binds every implementation (@interfaces), so an implementation's operation that returns the interface's type derived from `Self` narrows too. Nothing else about either is special: their contracts are checked on every call, so a narrowing that gives out more than its `ensures` allows stops the program with `BONE-RUNTIME-ENSURE-VIOLATION`; and one with no `ensures` narrows nothing that is checked. The tools report both (@empty-contracts, @bone-diff). Decided by the owner on 2026-12-25.
 
 #listing([A read-only view of a file capability, as an implementation of a read-only interface.], ```bone
@@ -1628,8 +1648,10 @@ test "apply passes the argument" apply(increment, 2) == 3
 
 The row parameter can carry every effect: `panic`, `diverge`, `fails<E>` and effects on capabilities. A call through a callback with an open row is written without `try` (Chapter 7). A call infers `E` in the caller's terms: for each function value it passes for a parameter whose type's row is `E`, the effects a direct call of that value would perform in the caller. So `each(lines, console.write)` infers `console.write<console>`, which the caller's row must contain (`BONE-EFFECT-002`), and `each(lines, files.read)` where `files` is a `ReadOnlyFiles` restricted from a parameter `source` infers `filesystem.read<source>` (@mutation). Inside the callee `E` names no capability: the callee performs `E` when it calls the callback and knows nothing more about it. A function value whose effects are on its own parameters, such as a function given for `function(borrow capability Console, Text) -> () effects E`, has effects the caller cannot name, and is `BONE-EFFECT-007`. So is any function, bound operation or lambda given for a type whose row is `E` other than as the argument of a call, whatever its effects, `panic`, `diverge` and `fails<E>` among them, such as one assigned to a local of that type in the callee, since no call infers `E` there; a value whose type's row is already `E`, such as the callee's callback or a copy of it, is not given for it. Decided by the owner on 2026-12-24.
 
+The row of a function type names no capability: an effect on a capability in it is `BONE-EFFECT-010`, except in the result type of a function that declares what its result derives from (@wrappers). So a function value whose effects are on a capability is given only for a type whose row is an effect-row parameter. So is a function value that carries authority (@value-semantics), whatever its row, `pure` included: given for any other function type it is `BONE-EFFECT-007`, since only the code that holds it keeps track of what it carries. Decided by the owner on 2026-12-25.
+
 - *Inside the callee* a value whose type's row is `E` is a function value (@value-semantics): it may be copied and called any number of times. It cannot leave the call: `E` occurs in no result type, no type argument and no field, and not in the type of an `inout` parameter (`BONE-EFFECT-008`), whose value is written back to the caller.
-- *In the caller* a bound operation is passed as any value is: for a by-value parameter it moves its capability, and for a `borrow` parameter it borrows it for the call (@value-semantics), so a callback that the callee only calls is declared `borrow`, and the caller keeps its capability.
+- *In the caller* a bound operation, or a lambda that carries authority, is passed as any value is: for a by-value parameter it moves its capability, and for a `borrow` parameter it borrows it for the call (@value-semantics), so a callback that the callee only calls is declared `borrow`, and the caller keeps its capability. A lambda written as the argument for a `borrow` parameter borrows what it captures (@lambdas).
 - *Boundaries.* A function type holds nothing (@boundaries): a callee given `console.write` does not hold `Console`, and the caller, which wrote the bound operation, does.
 
 Decided by the owner on 2026-12-23.
@@ -1649,6 +1671,25 @@ effects { E }
 public function main(console: capability Console) -> () effects { console.write<console> } {
     each(["one", "two"], console.write)
     console.write("done\n")
+}
+```)
+
+#listing([A lambda that captures a borrowed capability, for a callback the callee only calls.], ```bone
+module report
+
+function each<effects E>(lines: List<Text>, write: borrow function(Text) -> () effects E) -> ()
+effects { E }
+{
+    for line in lines {
+        write(line)
+    }
+}
+
+function indented(console: borrow capability Console, lines: List<Text>) -> ()
+effects { console.write<console> }
+{
+    each(lines, function(line: Text) -> () { console.write("    " + line + "\n") })
+    console.write("end\n")
 }
 ```)
 
@@ -1694,13 +1735,15 @@ test "lambdas capture values" {
 
 - The value of a captured name is copied when the lambda expression is evaluated. Later changes to a `var` or an `inout` parameter that was captured do not reach the lambda, and the lambda cannot change it. Capture is the same as `let copy = name` written just before the lambda.
 - A captured name is immutable inside the lambda. Assigning to it is `BONE-TYPE-025`, and passing it as an `inout` argument is `BONE-OWNERSHIP-004`.
-- A name that is a capability, a bound capability operation, or a value that holds one, cannot be captured (`BONE-TYPE-042`). A lambda's parameters and result cannot be or hold a capability either (`BONE-TYPE-042`). A lambda therefore performs no capability effect of its own: its row holds only `panic`, `diverge`, `fails<E>` and the effect-row parameter of the function around it, which may stand for effects on its caller's capabilities (@callbacks).
+- A lambda may capture a capability, a bound operation or a value that holds one, and then carries authority (@value-semantics). Capture uses the value as `let copy = name` written just before the lambda would: it moves it into the lambda, so a later use of the name is `BONE-OWNERSHIP-001`, and capturing it from a `borrow` or `inout` parameter, or capturing `Self` or a wrapper's source in an operation (@capabilities), is `BONE-OWNERSHIP-006`. The one exception is a lambda written as the argument for a `borrow` parameter: it borrows what it captures for the call, as a bound operation written there borrows its capability (@value-semantics), and it may capture a `borrow` parameter, `Self` or the source.
+- A lambda's row is that of its body, with the effects on what it captured named in the terms of the function that creates it, as a direct call there would name them (@mutation): a lambda that captures `console` and writes performs `console.write<console>`, one that captures a `ReadOnlyFiles` restricted from a parameter `source` performs `filesystem.read<source>`, and in an operation an effect on the source or on `Self` is on `Self`.
+- A lambda's parameters and result cannot be or hold a capability or a bound operation (`BONE-TYPE-042`).
 - A loop variable is a fresh binding in each iteration, so a lambda created in a `for` loop captures that iteration's value.
 - A lambda inside a generic function may use its type parameters. A lambda has no type parameters of its own.
 
 *Effects.* A lambda without an `effects` clause has its row inferred from its body, as a private function does (@rows). A lambda with an `effects` clause has exactly that row, and its body MUST stay within it (`BONE-EFFECT-002`). Evaluating a lambda expression has no effect. Only calling it does.
 
-*Values.* A lambda value is a function value (@value-semantics): data that can be copied, stored in a record or tuple field, passed and returned, and called any number of times. It has no equality, and it is not a type argument (@generics), so it cannot be an element of a list or a map (`BONE-TYPE-032`). Two evaluations of one lambda expression give two values with no identity to tell them apart.
+*Values.* A lambda that carries no authority is a function value (@value-semantics): data that can be copied, stored in a record or tuple field, passed and returned, and called any number of times. A lambda that carries authority is move-only, as a bound operation is: it can be held in a local or a tuple, moved, passed for a parameter whose type's row is an effect-row parameter (@callbacks), by value or `borrow`, and returned by a function that says what it derives from (@wrappers); every call of it borrows it. It is never given for any other function type, a parameter's, a field's or a local's declared type (`BONE-EFFECT-007`), and so never stored in a record or enum field. Decided by the owner on 2026-12-25. It has no equality, and it is not a type argument (@generics), so it cannot be an element of a list or a map (`BONE-TYPE-032`). Two evaluations of one lambda expression give two values with no identity to tell them apart.
 
 *Contracts.* A lambda may be written in a predicate (@purity). Creating it is pure, and a call that receives it is charged the lambda's row, as with any function value. So `ensures { sort_by(result, function(a: Int64, b: Int64) -> Bool { a < b }) == result }` is allowed, because `sort_by` with that lambda has the empty row.
 
@@ -1710,7 +1753,7 @@ test "lambdas capture values" {
 
 #status-table((
   ([Lambda expressions; capture by value; inferred or written rows], [Implemented]),
-  ([Capturing capabilities], [Not supported (@not-part)]),
+  ([Capturing capabilities; returning a function value that carries authority], [Implemented]),
 ))
 
 == What the capability model guarantees
@@ -2293,7 +2336,7 @@ So a function that passes itself, or anything that calls it, as a value is recur
 
 *Lambdas.* Each lambda (@lambdas) is a node of its own, with the edges of its own body. A lambda's _function_ is the function, test, capability operation or method whose body or contracts contain it, through any lambdas around it; a lambda in a refined type's predicate has none. A lambda runs only when it is called: through a name known to hold it, through a value of a matching type, or as an open callback. Each has an edge to it, from the call or from where the callback is chosen (below), so creating a lambda adds no other edge. Decided by the owner on 2026-12-15.
 
-*Names known to hold a lambda.* A name is _known to hold a lambda_ when a `let` binds it to a lambda, or when a lambda captures it from a name known to hold a lambda: a capture is an immutable copy (@lambdas), so it holds the same lambda. Calling such a name runs that lambda, so the call's edge goes to that lambda only. Decided by the owner on 2026-12-15.
+*Names known to hold a lambda.* A name is _known to hold a lambda_ when a `let` binds it to a lambda, or when a `let` binds it to a name known to hold a lambda, or a lambda captures it from one: a `let` and a capture copy the value, or move it when it carries authority (@lambdas), so the name holds the same lambda. Decided by the owner on 2026-12-25. Calling such a name runs that lambda, so the call's edge goes to that lambda only. Decided by the owner on 2026-12-15.
 
 *Matching types.* A call through any other function value can run only a function, operation or lambda that was stored in a value of the called value's type, and a value of a function type holds only what is assignable to that type: the same number of parameters, each with the same mode and an equal type, and an equal result type; the row may be smaller. So the edges go only to those whose type matches. The type of a function named as a value, of an operation taken as a value and of a lambda is its parameters with their modes, its result type and its row. A function type _matches_ another when they have the same number of parameters, each parameter has the same mode in both, and the parameter types and the result types match in turn. Two other types match when they are the same type, or have the same constructor (the same declared type, or both tuples of the same length) and arguments that match in turn. A type parameter, the `Self` of a trait and `never` match any type, on either side: a lambda in a generic function may be called through a value whose type has the type argument in place of the parameter, and a function whose result is `never` may be stored where any result is expected. Effect rows are not compared, so no edge depends on which effects, or which capabilities' effects, a row names. Matching keeps every edge a real call can follow, because whatever a value holds was assignable to its type where it was stored. Decided by the owner on 2026-12-15.
 
@@ -2530,7 +2573,7 @@ A declaration _lies in_ a module place when its module is that module, or, for `
 
 *Scope.* A manifest's lines govern the declarations of its own package and of every package it depends on, directly or not. Its places name only modules of its own package and of its direct dependencies, so a place never covers a declaration the manifest cannot name, and such a declaration may not hold a capability the manifest confines: `confine Console to app` in the root's manifest keeps `Console` from every dependency. A dependency's lines never govern the packages that depend on it. Where several manifests govern a declaration, every one of them must allow what it holds. The prelude is governed by no manifest, and a single file has no manifest, so no boundaries.
 
-*What holding is.* The declarations that hold are the top-level functions, including the entry point; capabilities, together with their operations; implementations, together with their methods; and tests. A lambda is part of the declaration it is written in. A declaration _holds_ `C` when `C` occurs in the type of any of these:
+*What holding is.* The declarations that hold are the top-level functions, including the entry point; capabilities, together with their operations; implementations, together with their methods; and tests. A lambda is part of the declaration it is written in, so what it captures is held there. A declaration that receives it, as a callback or as the result of a call, holds a function value, which holds nothing; the call that creates it holds the arguments it is given (@callbacks, @wrappers). A declaration _holds_ `C` when `C` occurs in the type of any of these:
 
 - a parameter, in any mode (by value, `borrow`, `inout`), including the entry point's capabilities the host supplies;
 - its result;
@@ -4102,7 +4145,7 @@ These features are familiar from other languages or have been proposed for Bone,
     ([`modify` blocks; uninitialized `var` and definite-initialization analysis], [A `var` and an `inout` parameter are the places that change; an `if` or `match` expression initializes a `var` that depends on a condition.]),
     ([`function Type.name(self: Type, …)` declarations], [A function name is one identifier; trait methods are the only dot calls.]),
     ([A dot call on an ordinary function (`x.f(y)` for `f(x, y)`)], [Two spellings of one call, and a lookup rule that depends on the first argument's type, add review surface without making any contract shorter.]),
-    ([Lambdas that capture capabilities (deferred past v0.1)], [Capturing a capability needs the authority check to follow it into a function value. Revisited after v0.1.]),
+    ([Bound operations and lambdas that carry authority in record and enum fields (not in this version)], [A field's type cannot name the local the authority came from, so the checker would lose it; such a value stays in locals, tuples, callbacks and results that say what they derive from.]),
     ([Named arguments out of declaration order], [The written order must be the evaluation order.]),
     ([`unreachable because { … }`], [A predicate that is neither evaluated nor proved is an untrustworthy claim; plain `unreachable` says the same without one.]),
     ([Module, package and friend visibility levels; wildcard, relative and aliased imports, re-exports; capability-gated internal access], [Public and private suffice; visibility is not authority.]),
@@ -4138,6 +4181,8 @@ Each line below names one change to the language or its tools since version 0.1 
 - The prelude declares `Authority`, which an entry point and a test may take (@capabilities).
 - An operation that returns a capability without `derives_from Self` returns one that derives from nothing (`BONE-AUTHORITY-001`); a program whose operation returned a capability derived from its wrapper's source that way declares `authority { result derives_from Self }` (@wrappers).
 - An effect-row parameter may not occur in the type of an `inout` parameter (`BONE-EFFECT-008`); a program that passed a callback `inout` to a function with `<effects E>` returns it instead (@callbacks).
+- A bound operation given for a function type whose row is not an effect-row parameter is `BONE-EFFECT-007`, even when its row is `pure`; a program that passed one declares the parameter with `<effects E>` (@callbacks).
+- A wrapper's source is used in its operations as `Self` is: moving or returning it is `BONE-OWNERSHIP-006` (@capabilities).
 
 = Changes since the Sol specification v0.3 (December 13, 2026) <changes>
 
@@ -4403,7 +4448,7 @@ Lambdas (@lambdas) have these codes:
   ([Code], [Meaning]),
   (
     ([`BONE-PARSE-033`], [A lambda with a name, with an `authority`, `requires`, `ensures`, `fails` or `decreases` clause, without a result type, or with a parameter that has no type.]),
-    ([`BONE-TYPE-042`], [A value that must be data and is or holds a capability or a bound operation: a lambda's capture, parameter or result, a capability's data field (@capabilities).]),
+    ([`BONE-TYPE-042`], [A value that must be data and is or holds a capability or a bound operation: a lambda's parameter or result, a capability's data field (@capabilities).]),
     ([`BONE-TYPE-025`], [Also: assigning to a captured name.]),
     ([`BONE-OWNERSHIP-004`], [Also: passing a captured name as `inout`.]),
     ([`BONE-CONTRACT-003`], [Also: `old` or `result` inside a lambda, even one written in a contract.]),
@@ -4432,7 +4477,7 @@ Predicates and the arguments a call takes `inout` (decided by the owner on 2026-
     ([`BONE-CONTRACT-002`], [Also: every violation of the purity rule (@purity) in a `match` or `recover` guard or the body of a quantifier, wherever it is written, other than the statements the parser rejects (`BONE-PARSE-022`).]),
     ([`BONE-EFFECT-010`], [No longer: a guard or the body of a quantifier that breaks the purity rule. It still reports effect authority that is missing or static.]),
     ([`BONE-OWNERSHIP-004`], [An argument or receiver passed `inout` that is not a place that may be written: an element of a list or map, the `.value` of a distinct or refined value, a captured name, a `let` binding or a name a pattern binds, a by-value or `borrow` parameter, or a temporary value (@parameter-modes). No longer: moving a capability out of a parameter.]),
-    ([`BONE-OWNERSHIP-006`], [A capability or bound capability operation moved out of a `borrow` or `inout` parameter.]),
+    ([`BONE-OWNERSHIP-006`], [A capability or bound capability operation moved out of a `borrow` or `inout` parameter, `Self` or a wrapper's source in its operations, a lambda's capture included.]),
     ([`BONE-PARSE-001`], [No longer: a `break` or `continue` outside a loop that is already `BONE-PARSE-022`, in a predicate (@purity).]),
     ([`BONE-PARSE-022`], [One of the statements the parser rejects in a predicate, `return`, `fail`, `panic`, `loop`, `while`, `for`, `break` and `continue`, in a contract clause, a refinement predicate or its error, the body of a quantifier, a `match` or `recover` guard, or a loop's `invariant` or `decreases` clause, at any depth outside a lambda (@purity). No longer: `unreachable` and `require` in a contract clause or refinement, which are `BONE-CONTRACT-002`.]),
   ),
@@ -4460,7 +4505,7 @@ Type parameters, the recursion of generic functions and the authority of returne
   (
     ([`BONE-PARSE-018`], [A malformed or misplaced list of type parameters and an effect-row parameter: an empty one; a default; `_` as a name; a second effect-row parameter, or a type parameter after it; any on a trait, a capability, a trait method, an implementation method or a capability operation; an effect-row parameter on anything but a function; a trait bound on anything but a function's type parameter, or on an effect-row parameter (@generics, @traits).]),
     ([`BONE-TYPE-019`], [A function with type parameters or an effect-row parameter that calls itself by name, directly or through functions it calls by name. At the function's name (@recursion).]),
-    ([`BONE-AUTHORITY-001`], [A returned capability whose sources are not exactly the parameter its `authority` clause names, or for `derives_from Self` in a wrapper the wrapper's source, or that has sources, or sources not known, when the function has no `authority` clause or the operation is not declared `derives_from Self` (@wrappers); an assignment to a field or tuple element that holds a capability or a bound operation; an assignment to a whole `var` local or `inout` parameter whose type holds one, of a value whose sources are not known or are not those of the value it replaces (@mutation).]),
+    ([`BONE-AUTHORITY-001`], [A returned capability whose sources are not exactly the parameter its `authority` clause names, or for `derives_from Self` in a wrapper the wrapper's source, or that has sources, or sources not known, when the function has no `authority` clause or the operation is not declared `derives_from Self` (@wrappers); a returned bound operation or lambda that carries authority whose sources are not the one its `authority` clause names, or that a function without the clause returns (@wrappers); an assignment to a field or tuple element that holds a capability or a bound operation; an assignment to a whole `var` local or `inout` parameter whose type holds one, of a value whose sources are not known or are not those of the value it replaces (@mutation).]),
     ([`BONE-AUTHORITY-002`], [A capability literal, or `with` on a capability, outside the module that declares the capability (@capabilities, @record-update).]),
     ([`BONE-AUTHORITY-003`], [A capability that implements `Authority`, at the name after the colon: `no capability implements Authority; every Authority comes from the entry point or a test`. Such a capability is not checked for conformance (`BONE-TYPE-023`), so this is its one error (@capabilities).]),
   ),
@@ -4506,7 +4551,7 @@ Every code a command reports is listed here once, with the phase that reports it
     ([`BONE-PARSE-011`], [loading and syntax], [An expression missing where one is required, including a refinement predicate or its error; a `for` or a range `a .. b` used as a value.]),
     ([`BONE-PARSE-012`], [loading and syntax], [An `if` used as a value without `else`.]),
     ([`BONE-PARSE-013`], [loading and syntax], [Expressions nested deeper than the compiler's limit of 256.]),
-    ([`BONE-PARSE-016`], [loading and syntax; types], [A malformed pattern (@patterns); a malformed `authority` clause: written twice, on a function whose result is not a capability, or naming something other than a capability parameter or `Self`; a capability's source that is not a capability. The type checker reports a type name among the alternatives of a `recover` arm, and an alternative that matches none of the call's error types.]),
+    ([`BONE-PARSE-016`], [loading and syntax; types], [A malformed pattern (@patterns); a malformed `authority` clause: written twice, on a function whose result is neither a capability nor a function type, or naming something other than a capability parameter or `Self`; a capability's source that is not a capability. The type checker reports a type name among the alternatives of a `recover` arm, and an alternative that matches none of the call's error types.]),
     ([`BONE-PARSE-017`], [loading and syntax], [`old` or `result` outside an `ensures` clause, or in a `fails` guard; a malformed contract block, or a `fails` block with no line.]),
     ([`BONE-PARSE-018`], [loading and syntax], [A malformed or misplaced list of type parameters (@generics).]),
     ([`BONE-PARSE-019`], [loading and syntax], [A clause the declaration cannot have: `authority` on a trait or implementation method; `requires` on an implementation method or on an operation of a capability that implements an interface; `decreases` without a body; a trait or implementation method without `effects`; a capability some of whose operations have bodies and some not; an operation without a body in a capability that has a source, implements an interface or has a data field (@capabilities).]),
@@ -4558,7 +4603,7 @@ Every code a command reports is listed here once, with the phase that reports it
     ([`BONE-TYPE-012`], [types], [A named argument that names no parameter, a parameter given twice, a positional argument after a named one, or a named argument in a call of a function value.]),
     ([`BONE-TYPE-013`], [types], [A record field declared twice; a record literal or update with a field that is unknown, missing, given twice or of the wrong type; a data field of a capability declared twice, or with the name of the source or of an operation; a capability literal or update with a data field that is unknown, missing, given twice or of the wrong type (@capabilities).]),
     ([`BONE-TYPE-014`], [types], [A variant, or a payload field, declared twice; an unknown variant; a payload argument that is unknown, missing, extra, given twice, of the wrong type or positional after a named one.]),
-    ([`BONE-TYPE-015`], [types], [An operation, or an operation's parameter, declared twice; an unknown operation; a name after `.` on a capability that is neither a data field nor an operation, such as its source; an interface constructed; a capability constructed with the wrong source, or whose sources form a cycle; an operation called, or taken as a value, on a capability whose sources are not known, such as one read from a field of a record or enum, returned by a call of a function value or in a tuple that a call returns (@capabilities, @wrappers, @mutation).]),
+    ([`BONE-TYPE-015`], [types], [An operation, or an operation's parameter, declared twice; an unknown operation; a name after `.` on a capability that is neither a data field nor an operation, such as its source; an interface constructed; a capability constructed with the wrong source, or whose sources form a cycle; an operation called, or taken as a value, on a capability whose sources are not known, such as one read from a field of a record or enum, returned by a call of a function value or in a tuple that a call returns; such a capability given for the parameter that the `authority` clause of a function whose result is a function type names (@capabilities, @wrappers, @mutation).]),
     ([`BONE-TYPE-016`], [types], [Type arguments that cannot be inferred, written for a declaration that has none, or of the wrong number; a generic distinct or refined type constructed without type arguments.]),
     ([`BONE-TYPE-017`], [types], [Two different types inferred for one type parameter of a call.]),
     ([`BONE-TYPE-018`], [types], [A type parameter of a generic call that is not inferred.]),
@@ -4584,7 +4629,7 @@ Every code a command reports is listed here once, with the phase that reports it
     ([`BONE-TYPE-039`], [types], [An `inout` marker missing where an argument or receiver is `inout`, or written where it is not.]),
     ([`BONE-TYPE-040`], [types], [An implementation declared in neither the package of its trait nor that of its type.]),
     ([`BONE-TYPE-041`], [types], [An element of a bytes literal, or of `+=` on bytes, that is not an `Int64`, a constant outside 0 to 255, or a character literal of 128 or more (@bytes).]),
-    ([`BONE-TYPE-042`], [types], [A value that must be data and is or holds a capability or a bound operation: a lambda's capture, parameter or result, a capability's data field (@lambdas, @capabilities).]),
+    ([`BONE-TYPE-042`], [types], [A value that must be data and is or holds a capability or a bound operation: a lambda's parameter or result, a capability's data field (@lambdas, @capabilities).]),
     ([`BONE-TYPE-043`], [dropped values and ownership], [A value dropped in statement position that may not be dropped silently.]),
     ([`BONE-TYPE-044`], [types], [A test parameter of a capability type other than `Authority`, at the parameter's type: `a test takes only capability Authority, not capability Console` (@tests). A capability of the program named `Authority` is named after its module, as `BONE-AUTHORITY-002` names one (@capabilities): `a test takes only capability Authority, not capability main::Authority`. Decided by the owner on 2026-12-23.]),
     ([`BONE-MATCH-001`], [types], [A pattern that cannot match the type it is matched against; a `match` that is not exhaustive; an unreachable arm or alternative; an `is` test that always holds (@patterns).]),
@@ -4603,7 +4648,7 @@ Every code a command reports is listed here once, with the phase that reports it
     ([`BONE-FAIL-010`], [types], [`recover` on a call whose errors are still being inferred.]),
     ([`BONE-FAIL-011`], [types], [A `recover` arm that names a type that is both the result type and an error type of the call.]),
     ([`BONE-FAIL-012`], [types], [A guard on the success arm.]),
-    ([`BONE-AUTHORITY-001`], [types], [A returned capability or an assignment whose authority is not the one required (@wrappers, @mutation).]),
+    ([`BONE-AUTHORITY-001`], [types], [A returned capability or an assignment whose authority is not the one required; a returned bound operation or lambda that carries authority whose sources are not the one its `authority` clause names, or that a function without the clause returns (@wrappers, @mutation).]),
     ([`BONE-AUTHORITY-002`], [types], [A capability literal, or `with` on a capability, outside the module that declares the capability (@capabilities, @record-update).]),
     ([`BONE-AUTHORITY-003`], [types], [A capability that implements `Authority` (@capabilities).]),
     ([`BONE-BOUNDARY-001`], [boundaries], [A declaration that holds a capability a manifest line does not allow where it lies (@boundaries).]),
@@ -4617,10 +4662,10 @@ Every code a command reports is listed here once, with the phase that reports it
     ([`BONE-EFFECT-004`], [effects], [Expressions nested deeper than the compiler's limit of 256.]),
     ([`BONE-EFFECT-005`], [effects], [A public function, a capability operation, or a trait or implementation method without an `effects` clause (@rows).]),
     ([`BONE-EFFECT-006`], [effects], [A function value whose row is not contained in the row its expected type allows (@callbacks).]),
-    ([`BONE-EFFECT-007`], [effects], [A function value given for a function type with a closed row whose effects depend on a capability; for an effect-row parameter, a function value with effects on its own parameters, or any function value given other than as a call's argument (@callbacks).]),
+    ([`BONE-EFFECT-007`], [effects], [A function value given for a function type whose row is not an effect-row parameter, when its effects are on a capability or it carries authority (a bound operation, or a lambda that captures a capability, a bound operation or a value that holds one), other than as a result under `derives_from`; for an effect-row parameter, a function value with effects on its own parameters, or any function value given other than as a call's argument (@callbacks).]),
     ([`BONE-EFFECT-008`], [effects], [A misused effect-row parameter: in a result type or the type of an `inout` parameter, not in its function's row, given an authority, not determined or inferable from a parameter of function type; a callee's row that is still unknown and not in the caller's declared row (@callbacks).]),
     ([`BONE-EFFECT-009`], [effects], [An implementation method with an effect its trait's method does not declare; a trait method whose effects depend on its parameters or `Self`.]),
-    ([`BONE-EFFECT-010`], [types; effects], [An effect whose authority is missing or is not a capability parameter, such as a path to a declaration.]),
+    ([`BONE-EFFECT-010`], [types; effects], [An effect whose authority is missing or is not a capability parameter, such as a path to a declaration; an effect on a capability in the row of a function type, except that the row of a result type may name the parameter its `authority` clause names, or `Self` (@callbacks, @wrappers).]),
     ([`BONE-EFFECT-011`], [effects], [An operation with an effect its interface's operation does not declare.]),
     ([`BONE-CONTRACT-001`], [types; contracts], [A contract condition or loop invariant that is not `Bool`; a measure that is not one `Int64`.]),
     ([`BONE-CONTRACT-002`], [effects; contracts], [A predicate that breaks the purity rule (@purity).]),
@@ -4633,7 +4678,7 @@ Every code a command reports is listed here once, with the phase that reports it
     ([`BONE-OWNERSHIP-003`], [dropped values and ownership], [An argument that assigns to, or moves a capability out of, a place its call takes.]),
     ([`BONE-OWNERSHIP-004`], [dropped values and ownership], [An argument or receiver passed `inout` that is not a place that may be written.]),
     ([`BONE-OWNERSHIP-005`], [dropped values and ownership], [A capability or bound operation moved in a guard.]),
-    ([`BONE-OWNERSHIP-006`], [dropped values and ownership], [A capability or bound operation moved out of a `borrow` or `inout` parameter.]),
+    ([`BONE-OWNERSHIP-006`], [dropped values and ownership], [A capability or bound operation moved out of a `borrow` or `inout` parameter, `Self` or a wrapper's source in its operations, a lambda's capture included.]),
     ([`BONE-RUN-001`], [`bone run`, `bone build`], [A program with no `@entry` function.]),
     ([`BONE-RUN-002`], [`bone run`], [An entry point's `Int64` result outside 0 to 255 (@entry).]),
     ([`BONE-RUN-003`], [`bone run`, `bone build`], [An entry point that takes a capability the host does not supply (@host).]),

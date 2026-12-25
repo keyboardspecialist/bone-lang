@@ -185,7 +185,8 @@ function bind_parameters(r: inout Resolver, parameters: List<Parameter>) -> () e
     var receiver_names: List<(Text, Text)> = []
     if r.receiver is some(receiver) {
         if receiver.source is some(source) {
-            bind_as(inout r, text_of(r, source.name), source.name, LocalKind.parameter, source.mode, false, false)
+            // The source is used as `Self` is, as a `borrow` parameter.
+            bind_as(inout r, text_of(r, source.name), source.name, LocalKind.parameter, Mode.shared, false, false)
             receiver_names += [(text_of(r, source.name), "the source of " + receiver.name)]
         }
         for field in receiver.fields {

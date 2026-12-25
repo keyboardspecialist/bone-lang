@@ -482,7 +482,7 @@ uses a stage's feature only after a seed update (`scripts/update-seed.sh`).
 | 3 | Data on capabilities, `with`, `Self` as a value (3.3, 4, questions 8, 9) | 1 | built |
 | 4 | Narrowing in the tools (5) | 3 | built |
 | 5 | Row parameter carrying capability effects (7) | | built |
-| 6 | Lambdas capturing capabilities (7, questions 10, 11) | 5 | 4 |
+| 6 | Lambdas capturing capabilities (7, questions 10, 11) | 5 | built |
 | 7 | `bone contracts --authority`, guarantees (8, 9) | 3, 4 | 6 |
 
 1. **Minting in the declaring module** (3.2). Built on 2026-12-23, with
@@ -576,15 +576,22 @@ uses a stage's feature only after a seed update (`scripts/update-seed.sh`).
    programs passing host and Bone operations as callbacks, in both hosts,
    and the rejected forms. `compiler/` gains: helpers that take an output
    operation as a callback, after a seed update.
-6. **Lambdas capturing capabilities** (7). Specification: `@lambdas`,
-   `@value-semantics` (calling a bound operation or lambda held in a local
-   borrows it, question 10), `@recursion`. Code: `type_survey.bone`,
-   `type_expressions.bone`, `ownership.bone`, `type_authority.bone`,
-   `type_effects.bone`, `recursion.bone`, `lower_body.bone`,
-   `wasm_emit_functions.bone`, `wasm_emit_moves.bone`. Tests: corpus programs
-   for capture, move, return with `derives_from`, recursion, boundaries.
-   Size: 1,000 to 1,500 lines. Risk: high. `compiler/` gains: the trials get
-   a function that runs a probe instead of the probe module itself.
+6. **Lambdas capturing capabilities** (7). Built on 2026-12-25, with the
+   text and every recommendation of sections 5 and 7 of
+   [internal-authority-spec-4-6-7.md](internal-authority-spec-4-6-7.md);
+   `compiler/` uses it after a seed update. Specification: `@value-semantics`
+   (calls borrow, question 10), `@lambdas`, `@callbacks`, `@wrappers`,
+   `@mutation`, `@capabilities` (the source as `Self`), `@recursion`,
+   `@boundaries`, `@not-part`, the codes. Code: `type_expressions.bone`
+   (capture, a lambda's sources), `type_authority.bone` (what carries
+   authority, returned function values), `type_rules.bone` and
+   `typecheck.bone` (a result type's row, `-010`), `type_effects.bone`
+   (`-007` by kind, a lambda's effects in its creator's terms),
+   `ownership.bone`, `resolve_bodies.bone`, `parse_declarations.bone`,
+   `recursion.bone`. Back end and host: none; a lambda's environment already
+   counted what it holds, capability objects included. Tests: corpus
+   programs in both hosts, the rejected forms, a memory test. `compiler/`
+   gains nothing it needs (section 12 of that document).
 7. **`bone contracts --authority`** and the guarantees (8, 9), with `bone
    diff`'s new-minting-function facet. Code: `contract_view.bone`,
    `tools.bone`, `contract_diff.bone`, reusing what `type_boundaries.bone`

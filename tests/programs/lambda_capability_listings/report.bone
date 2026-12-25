@@ -1,0 +1,24 @@
+module report
+
+// The listing of @callbacks, with an entry point.
+
+function each<effects E>(lines: List<Text>, write: borrow function(Text) -> () effects E) -> ()
+effects { E }
+{
+    for line in lines {
+        write(line)
+    }
+}
+
+function indented(console: borrow capability Console, lines: List<Text>) -> ()
+effects { console.write<console> }
+{
+    each(lines, function(line: Text) -> () { console.write("    " + line + "\n") })
+    console.write("end\n")
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    indented(console, ["one", "two"])
+    indented(console, ["three"])
+}

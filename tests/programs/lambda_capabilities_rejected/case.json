@@ -1,0 +1,41 @@
+{
+  "program": "ownership.bone",
+  "runs": [
+    {
+      "name": "ownership",
+      "command": "check",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "rows",
+      "command": "check",
+      "program": "rows.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "types",
+      "command": "check",
+      "program": "types.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "clause",
+      "command": "check",
+      "program": "clause.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lambda_capabilities_rejected/clause.bone:7:1: error[BONE-PARSE-016]: return authority requires a capability or a function type as the result type; found identifier\n"
+    },
+    {
+      "name": "recursion",
+      "command": "check",
+      "program": "recursion.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "lambda_capabilities_rejected/recursion.bone:11:1: error[BONE-CONTRACT-006]: a recursive function needs 'decreases' unless it declares the 'diverge' effect\n"
+    }
+  ]
+}

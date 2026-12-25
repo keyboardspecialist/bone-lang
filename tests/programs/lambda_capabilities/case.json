@@ -1,0 +1,9 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "default",
+      "status": 0
+    }
+  ]
+}

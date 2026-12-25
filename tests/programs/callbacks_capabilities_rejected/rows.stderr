@@ -6,4 +6,4 @@ callbacks_capabilities_rejected/rows.bone:47:45: error[BONE-EFFECT-007]: console
 callbacks_capabilities_rejected/rows.bone:58:45: error[BONE-EFFECT-007]: quiet is given for a type whose row is E other than as the argument of a call, where no call infers E
 callbacks_capabilities_rejected/rows.bone:64:9: error[BONE-EFFECT-007]: loud is given for a type whose row is E other than as the argument of a call, where no call infers E
 callbacks_capabilities_rejected/rows.bone:70:45: error[BONE-EFFECT-007]: a lambda is given for a type whose row is E other than as the argument of a call, where no call infers E
-callbacks_capabilities_rejected/rows.bone:77:12: error[BONE-EFFECT-007]: function value has authority-dependent effects that a closed callback type cannot represent
+callbacks_capabilities_rejected/rows.bone:77:12: error[BONE-EFFECT-007]: console.write carries authority and is given for function(Text) -> () effects { pure }; declare the parameter with <effects E>

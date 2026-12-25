@@ -1,0 +1,86 @@
+module programs.lambda_capabilities_rejected.ownership
+
+// Capture moves what it captures, and a call of the lambda borrows it.
+
+function each<effects E>(lines: List<Text>, write: borrow function(Text) -> () effects E) -> () effects { E } {
+    for line in lines { write(line) }
+}
+
+function spend<effects E>(write: function(Text) -> () effects E) -> () effects { E } {
+    write("spent")
+}
+
+/// The capability is used after the lambda took it.
+function after(console: capability Console) -> () effects { console.write<console> } {
+    let say = function(line: Text) -> () { console.write(line) }
+    say("x")
+    console.write("y")
+}
+
+/// The lambda is used after a by-value callback took it.
+function spent(console: capability Console) -> () effects { console.write<console> } {
+    let say = function(line: Text) -> () { console.write(line) }
+    spend(say)
+    say("again")
+}
+
+/// A lambda made in a loop moves what it captures from outside the loop in
+/// the first pass.
+function looped(console: capability Console) -> () effects { console.write<console> } {
+    for index in 0 .. 2 {
+        let say = function(line: Text) -> () { console.write(line) }
+        say(to_text(index))
+    }
+}
+
+/// A borrow parameter is captured only by a lambda written for a borrow
+/// parameter.
+function from_borrow(console: borrow capability Console) -> () effects { console.write<console> } {
+    let say = function(line: Text) -> () { console.write(line) }
+    each(["x"], say)
+}
+
+/// So is an inout one.
+function from_inout(console: inout capability Console) -> () effects { console.write<console> } {
+    each(["x"], function(line: Text) -> () { console.write(line) })
+    spend(function(line: Text) -> () { console.write(line) })
+}
+
+/// What a lambda captured is borrowed by each of its calls: it cannot be
+/// moved out.
+function moved_inside(console: capability Console) -> () effects { console.write<console> } {
+    let say = function(line: Text) -> () {
+        let taken = console
+        taken.write(line)
+    }
+    say("x")
+}
+
+capability Shouting from sink: capability Console {
+    /// The source is used as Self is.
+    function unwrap() -> capability Console
+    authority { result derives_from Self }
+    effects { pure }
+    {
+        return sink
+    }
+
+    function moved() -> () effects { console.write<Self> } {
+        let taken = sink
+        taken.write("x")
+    }
+
+    function captured() -> () effects { console.write<Self> } {
+        let say = function(line: Text) -> () { sink.write(line) }
+        say("x")
+    }
+
+    function captured_self() -> () effects { console.write<Self> } {
+        spend(function(line: Text) -> () { Self.moved() })
+    }
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    after(console)
+}

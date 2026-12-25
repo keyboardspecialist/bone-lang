@@ -298,6 +298,20 @@ function has_row(c: Checker, declaration: Int64) -> Bool effects { pure } {
     return kind_of(c, declaration) is function_ | test_
 }
 
+/// The parameters of the function that creates a lambda, through the
+/// lambdas around it, in whose terms the lambda's row names the effects on
+/// what it captures (@lambdas); none for another declaration.
+function creator_parameters(c: Checker, index: Int64) -> List<Parameter> effects { pure } {
+    var at = index
+    for _ in 0 .. length(c.entries) {
+        if !c.entries[at].declared.lambda { break }
+        at = c.entries[at].owner
+        if at < 0 || at >= length(c.entries) { return [] }
+    }
+    if at == index || c.entries[at].declared.lambda || kind_of(c, at) != DeclarationKind.function_ { return [] }
+    return function_of(c, at).parameters
+}
+
 /// The declared rows of functions, operations and methods, and the checks
 /// on them.
 function declared_rows(c: Checker, e: inout EffectState, item_order: List<Int64>) -> () effects { pure } {
@@ -306,7 +320,8 @@ function declared_rows(c: Checker, e: inout EffectState, item_order: List<Int64>
         let source = c.entries[index].declared.source
         let declared = function_of(c, index)
         let at = item_span(c, index)
-        e.functions[index] = declared_row(c, inout e, source, effect_entries(declared), at, declared.parameters, false)
+        e.functions[index] = declared_row(c, inout e, source, effect_entries(declared), at,
+            declared.parameters + creator_parameters(c, index), false)
         if has_effect_parameter(c, index) {
             let input_determined = any parameter in declared.parameters {
                 written_at(c, source, parameter.written) is signature(_, _, _, _, tail) && tail == index
@@ -531,7 +546,10 @@ effects { pure }
     return Option.none
 }
 
-/// The atoms of a function type's row.
+/// The atoms of a function type's row. Only the result type of a function
+/// or an operation that says what its result derives from names a
+/// capability in its row (@wrappers), as `Self`: an effect on the sources of
+/// the function value, as an operation's on `Self` is on its capability's.
 function callback_atoms(row: List<Atom>, span: Span) -> List<EffectAtom> effects { pure } {
     var atoms: List<EffectAtom> = []
     for atom in row {
@@ -548,7 +566,7 @@ function callback_atoms(row: List<Atom>, span: Span) -> List<EffectAtom> effects
         }
         atoms += [match atom {
             named(name, argument) => match argument {
-                some(path) => base with { kind = 1, name, written = name, argument = path }
+                some(path) => base with { kind = 3, name, written = name, argument = path }
                 none => base with { name, written = name }
             }
             failing(failure) => base with { kind = 4, name = "fails", written = "fails", failure }
@@ -590,13 +608,20 @@ effects { pure }
         let signature(_, _, _, fixed, tail) = written_at(c, source, parameter.written) else { continue }
         if tail != function_id { continue }
         let some(actual) = actual_argument(parameters, source, root_of(source, parameter), arguments) else { continue }
-        let some((atoms, actual_tail, _)) = value_row(c, e, actual) else { continue }
+        let some((atoms, actual_tail, exact)) = value_row(c, e, actual) else { continue }
         determined = true
         let actual_at = c_span(c, actual)
         if e.mode == 3 { e.inferred[(e.source, actual_at.start, actual_at.end)] = () }
         let fixed_atoms = callback_atoms(fixed, Span { start = 0, end = 0 })
         var own_reported = false
+        let lambda = exact >= 0 && c.entries[exact].declared.lambda
         for atom in atoms {
+            if atom.kind == 2 && lambda {
+                // An effect of a lambda on what it captured is named in the
+                // terms of the function that creates it, the caller's.
+                row = with_atom(row, atom with { kind = 5 })
+                continue
+            }
             if atom.kind == 2 {
                 // An effect on the function value's own parameter: the
                 // caller has no name for it.
@@ -609,8 +634,9 @@ effects { pure }
                 continue
             }
             if atom.kind == 3 {
-                // An effect on the capability of a bound operation is the
-                // caller's effect on that capability.
+                // An effect on the capability of a bound operation, or on the
+                // sources of a function value, is the caller's effect on
+                // them.
                 let some(roots) = origin_at(c, key_of(c, actual), false) else { continue }
                 for root in roots {
                     row = with_atom(row, atom with { kind = 5, parameter = root, parameter_name = parameter_named(c, root) })
@@ -695,8 +721,14 @@ function effect_call(c: Checker, e: inout EffectState, expression: Expr) -> () e
     }
     let (parameters, parameter_source) = callee_parameters(c, resolved)
     let receiver = match resolved {
-        operation(_, _) => origin_at(c, key_of(c, callee), false)
+        operation(_, _) | callback(_, _) => origin_at(c, key_of(c, callee), false)
         _ => Option.none
+    }
+    // A lambda's parameters hold no capability, so an effect of its row on
+    // a parameter is on one it captured, named in the caller's terms.
+    let lambda = match resolved {
+        routine(target) => c.entries[target].declared.lambda
+        _ => false
     }
     var caller = caller_row(e)
     if required.tail >= 0 {
@@ -719,7 +751,7 @@ function effect_call(c: Checker, e: inout EffectState, expression: Expr) -> () e
         if atom.kind == 3 {
             instance = atom with { kind = 2 }
             if receiver is some(found) { roots = found }
-        } else if atom.kind == 5 {
+        } else if atom.kind == 5 || (atom.kind == 2 && lambda) {
             instance = atom with { kind = 2 }
             roots = [atom.parameter]
         } else if atom.kind == 2 {
@@ -1118,7 +1150,7 @@ function infer_rows(c: inout Checker, e: inout EffectState) -> () effects { pure
 // Function values passed as callbacks.
 
 function effect_coercions(c: Checker, e: inout EffectState) -> () effects { pure } {
-    for (source, at, actual, expected) in c.coercions {
+    for (source, at, actual, expected, result) in c.coercions {
         e.source = source
         let (atoms, actual_tail) = match actual {
             function_value(declaration) => (e.functions[declaration].atoms, e.functions[declaration].tail)
@@ -1126,16 +1158,26 @@ function effect_coercions(c: Checker, e: inout EffectState) -> () effects { pure
             _ => ([], -1)
         }
         let signature(_, _, _, row, expected_tail) = expected else { continue }
+        let lambda = actual is function_value(declaration) && c.entries[declaration].declared.lambda
+        let given = if lambda { "a lambda" } else { source_text(c, source, at) }
         if expected_tail >= 0 {
             // Only a call infers its effect-row parameter, from the values
             // given as its arguments, and call_row has judged those.
             if get(e.inferred, (source, at.start, at.end)) is none {
-                let lambda = actual is function_value(declaration) && c.entries[declaration].declared.lambda
-                let given = if lambda { "a lambda" } else { source_text(c, source, at) }
                 effect_error(inout e, at, "BONE-EFFECT-007",
                     given + " is given for a type whose row is " + row_parameter(c, expected_tail)
                     + " other than as the argument of a call, where no call infers " + row_parameter(c, expected_tail))
             }
+            continue
+        }
+        // A value that carries authority is given only for a type whose row
+        // is an effect-row parameter, or as a result that says what it
+        // derives from (@callbacks); a value of a function type is recorded
+        // only when it carries authority.
+        let carries = carries_by_kind(c, actual) || actual is signature(_, _, _, _, _)
+        if carries && !result {
+            effect_error(inout e, at, "BONE-EFFECT-007", given + " carries authority and is given for "
+                + spell(c, expected, 0) + "; declare the parameter with <effects E>")
             continue
         }
         let allowed = callback_atoms(row, at)
@@ -1145,6 +1187,16 @@ function effect_coercions(c: Checker, e: inout EffectState) -> () effects { pure
             continue
         }
         for atom in atoms {
+            // A returned value's effects on its sources are those the result
+            // type's row names on what it derives from.
+            if carries && (atom.kind == 2 || atom.kind == 3) {
+                if !(any named in allowed { named.kind == 3 && named.name == atom.name }) {
+                    effect_error(inout e, at, "BONE-EFFECT-006",
+                        "function value performs effects not permitted by the expected callback type")
+                    break
+                }
+                continue
+            }
             if atom.kind == 2 || atom.kind == 3 {
                 effect_error(inout e, at, "BONE-EFFECT-007",
                     "function value has authority-dependent effects that a closed callback type cannot represent")

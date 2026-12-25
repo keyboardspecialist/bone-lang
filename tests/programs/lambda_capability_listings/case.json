@@ -1,0 +1,21 @@
+{
+  "program": "report.bone",
+  "runs": [
+    {
+      "name": "captured_borrow",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "returned_lambda",
+      "program": "prefixes.bone",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "returned_values",
+      "program": "returned.bone",
+      "status": 0
+    }
+  ]
+}

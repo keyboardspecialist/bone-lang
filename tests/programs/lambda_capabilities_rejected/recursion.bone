@@ -1,0 +1,24 @@
+module programs.lambda_capabilities_rejected.recursion
+
+// A name a let binds to a name known to hold a lambda holds it too, so the
+// call through `step` runs `check`, which calls `countdown`: a cycle that
+// needs a measure.
+
+capability Meter {
+    function under(n: Int64) -> Bool effects { pure } { return n < 100 }
+}
+
+function countdown(n: Int64) -> Int64 effects { pure } {
+    if n <= 0 { return 0 }
+    let meter = Meter {}
+    let check = function(amount: Int64) -> Int64 {
+        if meter.under(amount) { countdown(amount - 1) + 1 } else { 0 }
+    }
+    let step = check
+    return step(n)
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return countdown(3)
+}

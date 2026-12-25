@@ -116,15 +116,22 @@ effects { pure }
             if value_type != Ty.error && expected_authority(c) is some(roots) {
                 // A value of another type is a type error, not one of authority.
                 let other = length(roots) == 0 && !assignable(inout c, c.expected_return, value_type, Option.none)
-                if !other && origin_at(c, key_of(c, value), true) != Option.some(roots) {
-                    report(inout c, span, "BONE-AUTHORITY-001", if length(roots) == 0 {
+                if !other && result_misderived(c, key_of(c, value), roots) {
+                    report(inout c, span, "BONE-AUTHORITY-001", if c.expected_return is signature(_, _, _, _, _) {
+                        function_result_message(c, key_of(c, value), roots)
+                    } else if length(roots) == 0 {
                         nothing_message(c)
                     } else {
                         "returned capability does not derive from the declared authority source"
                     })
                 }
             }
-            if !assignable(inout c, c.expected_return, value_type, Option.some(c_span(c, value))) {
+            // A lambda's `return` gives the lambda's result, which says
+            // nothing of what it derives from.
+            c.returning = !c.entries[c.current].declared.lambda
+            let fits = assignable(inout c, c.expected_return, value_type, Option.some(c_span(c, value)))
+            c.returning = false
+            if !fits {
                 report(inout c, span, "BONE-TYPE-004", "return type mismatch: expected "
                     + spell(c, c.expected_return, 0) + ", found " + spell(c, value_type, 0))
             }

@@ -1,0 +1,15 @@
+module prefixes
+
+function prefixed(console: capability Console, prefix: Text) -> function(Text) -> () effects { console.write<console> }
+authority { result derives_from console }
+effects { pure }
+{
+    return function(line: Text) -> () { console.write(prefix + line + "\n") }
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    let say = prefixed(console, "> ")
+    say("one")
+    say("two")
+}

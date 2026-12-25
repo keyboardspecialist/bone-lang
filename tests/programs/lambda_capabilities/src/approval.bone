@@ -1,0 +1,26 @@
+module approval
+
+/// A logical permission whose gate is a pure operation.
+public capability Approver from root: capability Authority {
+    limit: Int64,
+
+    function allows(amount: Int64) -> Bool effects { pure } {
+        return amount <= limit
+    }
+}
+
+public function open(root: borrow capability Authority, limit: Int64) -> capability Approver
+authority { result derives_from root }
+effects { pure }
+{
+    return Approver { root = root.share(), limit }
+}
+
+/// A gate that keeps the permission: its row is pure, and it still carries
+/// the authority of approver.
+public function gate(approver: capability Approver, slack: Int64) -> function(Int64) -> Bool effects { pure }
+authority { result derives_from approver }
+effects { pure }
+{
+    return function(amount: Int64) -> Bool { approver.allows(amount - slack) }
+}

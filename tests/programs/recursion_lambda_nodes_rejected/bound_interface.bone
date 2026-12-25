@@ -13,7 +13,7 @@ capability Back: Step {
     }
 }
 
-function apply(f: function(Int64) -> Int64 effects { pure }, n: Int64) -> Int64 effects { pure } {
+function apply<effects E>(f: borrow function(Int64) -> Int64 effects E, n: Int64) -> Int64 effects { E } {
     return f(n)
 }
 

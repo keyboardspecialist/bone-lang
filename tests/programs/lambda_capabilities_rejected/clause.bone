@@ -1,0 +1,16 @@
+module programs.lambda_capabilities_rejected.clause
+
+// An authority clause follows a result that is a capability or a function
+// type, not a tuple that holds either.
+
+function pair(console: capability Console) -> (function(Text) -> () effects { pure }, Int64)
+authority { result derives_from console }
+effects { pure }
+{
+    return (function(line: Text) -> () { let size = byte_length(line) }, 1)
+}
+
+@entry
+public function main() -> () effects { pure } {
+    return ()
+}

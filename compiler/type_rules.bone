@@ -44,6 +44,10 @@ function written_type(c: inout Checker, written: Type) -> Ty effects { pure } {
                     }
                 }
             }
+            // Only the row of the result type itself may name what the
+            // result derives from (@wrappers).
+            let authority = c.row_authority
+            c.row_authority = ""
             var resolved: List<Ty> = []
             var modes: List<Mode> = []
             for (mode, parameter) in parameters {
@@ -51,7 +55,9 @@ function written_type(c: inout Checker, written: Type) -> Ty effects { pure } {
                 modes += [mode]
             }
             let result_type = written_type(inout c, result)
+            c.row_authority = authority
             let atoms = normalize_effects(inout c, type_span(written), row)
+            c.row_authority = ""
             // A type with an error in a part of it is not known.
             if any ty in resolved + [result_type] { ty == Ty.error } || any atom in atoms { atom == Atom.failing(Ty.error) } {
                 Ty.error
@@ -229,9 +235,21 @@ function normalize_effects(c: inout Checker, owner: Span, row: Row) -> List<Atom
                                 } else {
                                     Span { start = parts[0].start, end = parts[length(parts) - 1].end }
                                 }
-                                report(inout c, argument_span, "BONE-EFFECT-010",
-                                    "static authority is unavailable in callback function types")
-                                Atom.named(name, Option.some(compact(c, argument_span)))
+                                let named = compact(c, argument_span)
+                                // An effect on what a returned function value
+                                // derives from is on the value's sources, as
+                                // an operation's on `Self` is on its
+                                // capability's: the row names them `Self`.
+                                if c.row_authority != "" && named == c.row_authority {
+                                    Atom.named(name, Option.some("Self"))
+                                } else {
+                                    report(inout c, argument_span, "BONE-EFFECT-010", if names_parameter(c, named, argument_span) {
+                                        "the row of a function type names no capability, but this one names " + named
+                                    } else {
+                                        "static authority is unavailable in callback function types"
+                                    })
+                                    Atom.named(name, Option.some(named))
+                                }
                             }
                             none => {
                                 if name != "panic" && name != "diverge" {
@@ -255,6 +273,20 @@ function normalize_effects(c: inout Checker, owner: Span, row: Row) -> List<Atom
         report(inout c, owner, "BONE-EFFECT-001", "pure cannot be combined with other effects in a function type row")
     }
     return atoms
+}
+
+/// Whether name is a parameter's of a function written around at, in the
+/// source being checked.
+function names_parameter(c: Checker, name: Text, at: Span) -> Bool effects { pure } {
+    for index in 0 .. length(c.entries) {
+        let declared = c.entries[index].declared
+        if declared.source != c.source || declared.whole.start > at.start || declared.whole.end < at.end { continue }
+        if kind_of(c, index) != DeclarationKind.function_ { continue }
+        if any parameter in function_of(c, index).parameters { declared_text(c, index, parameter.name) == name } {
+            return true
+        }
+    }
+    return false
 }
 
 function syntax_effect_span(entry: Effect) -> Span effects { pure } {
@@ -601,7 +633,13 @@ function assignable(c: inout Checker, expected: Ty, actual: Ty, at: Option<Span>
                     return false
                 }
             }
-            return tail >= 0 || (actual_tail < 0 && atoms_within(actual_effects, row))
+            let fits = tail >= 0 || (actual_tail < 0 && atoms_within(actual_effects, row))
+            // A value that carries authority keeps it only where an
+            // effect-row parameter or a result says what it derives from.
+            if fits && at is some(span) && carries_at(c, (c.source, span.start, span.end)) {
+                c.coercions += [(c.source, span, actual, expected, c.returning)]
+            }
+            return fits
         }
         function_value(declaration) => {
             if parameter_count(c, declaration) != 0 || has_effect_parameter(c, declaration) {
@@ -630,7 +668,7 @@ function assignable(c: inout Checker, expected: Ty, actual: Ty, at: Option<Span>
         if !loosely_equal(parameter_type, parameters[index]) || parameter.mode != modes[index] { return false }
     }
     if !loosely_equal(given_result, result) { return false }
-    if at is some(span) { c.coercions += [(c.source, span, actual, expected)] }
+    if at is some(span) { c.coercions += [(c.source, span, actual, expected, c.returning)] }
     return true
 }
 

@@ -1,6 +1,6 @@
 module programs.value_semantics_moves.bound_called_twice
 
-// A bound operation carries authority: calling it moves it.
+// A bound operation carries authority, and calling it borrows it.
 @entry
 public function launch(console: capability Console) -> ()
 effects { console.write<console> }

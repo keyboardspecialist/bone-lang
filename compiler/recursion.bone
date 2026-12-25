@@ -648,16 +648,25 @@ function lambda_node(c: Checker, g: Graph, expression: Expr) -> Int64 effects { 
 }
 
 /// The value a `let` binds a name to, when the name is a place bound by an
-/// immutable `let`, or a name a lambda captures from one.
+/// immutable `let`, or a name a lambda captures from one; through a `let`
+/// that binds it to another such name, which copies the value, or moves it
+/// when it carries authority, so holds the same one (@recursion).
 function let_value(c: Checker, g: Graph, expression: Expr) -> Option<Expr> effects { pure } {
-    let name(span) = bare(expression) else { return Option.none }
-    var local = local_of(target_at(c, span))
-    // A name a lambda captures is the name it copies.
-    for _ in 0 .. length(c.resolution.locals) {
-        if local < 0 || c.resolution.locals[local].kind != LocalKind.capture { break }
-        local = c.resolution.locals[local].copies
+    var current = expression
+    var found: Option<Expr> = Option.none
+    for _ in 0 .. length(c.resolution.locals) + 1 {
+        let name(span) = bare(current) else { return found }
+        var local = local_of(target_at(c, span))
+        // A name a lambda captures is the name it copies.
+        for _ in 0 .. length(c.resolution.locals) {
+            if local < 0 || c.resolution.locals[local].kind != LocalKind.capture { break }
+            local = c.resolution.locals[local].copies
+        }
+        let some(initializer) = get(g.initializers, local) else { return found }
+        found = Option.some(initializer)
+        current = initializer
     }
-    return get(g.initializers, local)
+    return found
 }
 
 /// The lambda node a value holds when it is known (`held_lambda`): a

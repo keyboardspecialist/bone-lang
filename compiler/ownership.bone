@@ -120,6 +120,11 @@ function move_only_declarations(c: inout Checker) -> List<Bool> effects { pure }
                 move_only[index] = true
                 changed = true
             }
+            // A lambda that carries authority is move-only (@lambdas).
+            if entry.declared.lambda && carrying_lambda(c, index) {
+                move_only[index] = true
+                changed = true
+            }
         }
     }
     return move_only
@@ -127,12 +132,14 @@ function move_only_declarations(c: inout Checker) -> List<Bool> effects { pure }
 
 /// Whether a value of the type is move-only, given which declarations
 /// are. A type parameter stands for data, so a generic type is judged by
-/// its declared fields alone; a function value is data unless it is bound
-/// to a capability, which is a fact about the value (see moves_value).
+/// its declared fields alone; a function value is data unless it is a
+/// lambda that carries authority or it is bound to a capability, which is
+/// a fact about the value (see moves_value).
 function type_move_only(move_only: List<Bool>, ty: Ty) -> Bool effects { pure } {
     return match ty {
         int64 | boolean | text | unit | never | parameter(_, _) | self_type(_) => false
-        function_value(_) | signature(_, _, _, _, _) | operation(_, _) => false
+        function_value(declaration) => move_only[declaration]
+        signature(_, _, _, _, _) | operation(_, _) => false
         tuple(elements) => any element in elements { type_move_only(move_only, element) }
         nominal(declaration) | applied(declaration, _) => move_only[declaration]
         _ => true
@@ -145,7 +152,7 @@ function moves_value(c: Checker, o: Own, expression: Expr) -> Bool effects { pur
     let key = key_of(c, expression)
     if type_move_only(o.move_only, type_at(c, key)) { return true }
     return match origin_at(c, key, false) {
-        some(roots) => length(roots) != 0
+        some(roots) => length(roots) != 0 || type_at(c, key) is signature(_, _, _, _, _)
         none => false
     }
 }
@@ -537,6 +544,88 @@ function lent_operation(c: Checker, mode: Mode, value: Expr) -> Bool effects { p
     return mode == Mode.shared && !borrowed_place(c, value) && bound_operation(c, value) && borrowed_receiver(c, value)
 }
 
+/// Whether an argument is a lambda written for a `borrow` parameter: the
+/// call borrows what it captures, as it would a bound operation's
+/// capability (@lambdas).
+function lent_lambda(mode: Mode, value: Expr) -> Bool effects { pure } {
+    return mode == Mode.shared && bare(value) is lambda(_, _, _, _, _)
+}
+
+/// What a lambda captures (`own_captures`). A capture that carries
+/// authority is used as `let copy = name` would use it: it is moved into the
+/// lambda, or, for a lambda written for a `borrow` parameter (lent), borrowed
+/// for the call; data is copied and moves nothing.
+function own_captures(c: Checker, o: inout Own, expression: Expr, lent: Bool) -> () effects { pure } {
+    let lambda(span, _, _, _, _) = bare(expression) else { return }
+    let some(lambda) = get(c.lambda_at, (o.source, span.start)) else { return }
+    let some(captured) = get(c.captures, lambda) else { return }
+    for (inner, outer) in captured {
+        if !o.reachable { return }
+        if outer < 0 || c.resolution.locals[outer].owner != o.owner { continue }
+        let at = c.resolution.locals[inner].span
+        if is_moved(c, o, outer) {
+            used_after_move(c, inout o, outer, at)
+            continue
+        }
+        let ty = c.locals[outer]
+        let carries = type_move_only(o.move_only, ty) || carries_by_kind(c, ty) || local_origin(c, outer, false) is some(_)
+            || local_origin(c, outer, true) is some(_)
+        if !carries { continue }
+        if lent {
+            lend_local(inout o, outer, at)
+            continue
+        }
+        if loaned(o, outer, []) {
+            own_error(inout o, at, "BONE-OWNERSHIP-003", "a capability is moved out of a place its call takes as inout or borrow")
+            continue
+        }
+        let root = c.resolution.locals[outer]
+        if root.mode != Mode.owned || root.kind == LocalKind.capture {
+            let what = if root.kind == LocalKind.capture {
+                "a name the lambda around it captures"
+            } else if root.name == "Self" {
+                "Self"
+            } else if root.kind == LocalKind.parameter && root.mode == Mode.shared && source_of_operation(c, outer) {
+                "the source"
+            } else if root.mode == Mode.shared {
+                "a borrow parameter"
+            } else {
+                "an inout parameter"
+            }
+            let named = if root.name == "Self" { "Self" } else { root.name + ", " + what + "," }
+            own_error(inout o, at, "BONE-OWNERSHIP-006", "a lambda cannot capture " + named
+                + " unless it is written as the argument for a borrow parameter")
+            continue
+        }
+        set_moved(c, inout o, outer, true)
+    }
+}
+
+/// Whether a parameter local is the source of a capability in one of its
+/// operations, which the resolver declares at the source's name.
+function source_of_operation(c: Checker, local: Int64) -> Bool effects { pure } {
+    let entry = c.resolution.locals[local]
+    if c.entries[entry.owner].declared.lambda || kind_of(c, entry.owner) != DeclarationKind.capability_ { return false }
+    return match capability_source(c, entry.owner) {
+        some(source) => source.name.start == entry.span.start
+        none => false
+    }
+}
+
+/// A whole local a call borrows for a lambda written as its argument.
+function lend_local(o: inout Own, local: Int64, at: Span) -> () effects { pure } {
+    var index = 0
+    for loan in o.loans {
+        let own_call = index >= o.call_loans
+        index += 1
+        if loan.local == local && own_call && loan.mode == Mode.exclusive {
+            own_error(inout o, at, "BONE-OWNERSHIP-002", "borrow conflicts with an overlapping loan")
+            return
+        }
+    }
+    o.loans += [Loan { local, steps = [], mode = Mode.shared }]
+}
+
 /// Whether a receiver taken by `borrow` is a place the call takes.
 function borrowed_receiver(c: Checker, callee: Expr) -> Bool effects { pure } {
     return match callee {
@@ -568,19 +657,33 @@ function own_call(c: Checker, o: inout Own, expression: Expr) -> () effects { pu
         let value = arguments[position].value
         if loaned_argument(c, shape.modes[position], value) { begin_loan(c, inout o, value, shape.modes[position]) }
         if lent_operation(c, shape.modes[position], value) { loan_receiver(c, inout o, value, Mode.shared) }
+        if lent_lambda(shape.modes[position], value) { own_captures(c, inout o, value, true) }
     }
     if direct && !loaned_operation { own_receiver(c, inout o, callee) }
-    if !direct && (shape.kind == 1 || shape.kind == 2) { own_expression(c, inout o, callee) }
+    if !direct && (shape.kind == 1 || shape.kind == 2) { own_callee(c, inout o, callee) }
     if shape.kind == 3 && !loaned_receiver { own_receiver(c, inout o, callee) }
     for position in shape.order {
         if !o.reachable { break }
         let value = arguments[position].value
-        if !loaned_argument(c, shape.modes[position], value) && !lent_operation(c, shape.modes[position], value) {
-            own_expression(c, inout o, value)
-        }
+        if !loaned_argument(c, shape.modes[position], value) && !lent_operation(c, shape.modes[position], value)
+            && !lent_lambda(shape.modes[position], value) {
+                own_expression(c, inout o, value)
+            }
     }
     o.call_loans = enclosing
     o.loans = slice(o.loans, 0, loan_base)
+}
+
+/// The function value a call calls: the call borrows it, wherever it is
+/// held, so a place is read and moves nothing (@value-semantics).
+function own_callee(c: Checker, o: inout Own, callee: Expr) -> () effects { pure } {
+    let some((local, steps)) = place_of(c, callee) else {
+        own_expression(c, inout o, callee)
+        return
+    }
+    own_chain(c, inout o, callee)
+    if !o.reachable || c.resolution.locals[local].owner != o.owner { return }
+    read_place(c, inout o, local, steps, root_span(c, callee), false)
 }
 
 // Expressions.
@@ -607,6 +710,7 @@ function own_inner(c: Checker, o: inout Own, expression: Expr) -> () effects { p
                 own_expression(c, inout o, base)
             }
         }
+        lambda(_, _, _, _, _) => own_captures(c, inout o, expression, false)
         unary(_, _, operand) => own_expression(c, inout o, operand)
         binary(_, operator, left, right) => {
             if operator == Kind.amp_amp {
@@ -774,8 +878,17 @@ effects { pure }
         return
     }
     if c.resolution.locals[local].mode != Mode.owned {
+        own_error(inout o, at, "BONE-OWNERSHIP-006", if source_of_operation(c, local) {
+            "a capability or bound operation cannot be moved out of a wrapper's source in its operations, which use it as they use Self"
+        } else {
+            "a capability or bound operation cannot be moved out of a borrow or inout parameter"
+        })
+        return
+    }
+    // Every call of a lambda borrows it, and so what it captured.
+    if c.resolution.locals[local].kind == LocalKind.capture {
         own_error(inout o, at, "BONE-OWNERSHIP-006",
-            "a capability or bound operation cannot be moved out of a borrow or inout parameter")
+            "a capability or bound operation cannot be moved out of what a lambda captures: every call of the lambda borrows it")
         return
     }
     // Moving a field out moves the whole local: there are no partly moved

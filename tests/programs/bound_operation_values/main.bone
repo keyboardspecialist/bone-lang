@@ -1,9 +1,9 @@
 module programs.bound_operation_values
 
-// A capability operation taken as a value is named like a function, and a
-// call through a function value of its type may run it. `apply` may run
-// `Counter.next`, `Back.step` and `Stuck.next`, so all of these functions
-// lie on one cycle and measure on one scale.
+// A capability operation taken as a value is named like a function, and
+// `apply` takes it as an open callback: the functions that give it
+// `Counter.next`, `Back.step` and `Stuck.next` name them, so all of these
+// functions lie on one cycle and measure on one scale.
 capability Counter {
     function next(value: Int64) -> Int64 effects { pure } decreases { 4 * value } {
         if value <= 0 { return 0 }
@@ -29,7 +29,7 @@ capability Stuck {
     }
 }
 
-function apply(f: function(Int64) -> Int64 effects { pure }, value: Int64) -> Int64 effects { pure }
+function apply<effects E>(f: borrow function(Int64) -> Int64 effects E, value: Int64) -> Int64 effects { E }
 decreases { 4 * value + 1 } {
     return f(value)
 }
