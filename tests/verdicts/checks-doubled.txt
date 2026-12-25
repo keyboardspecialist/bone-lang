@@ -2048,6 +2048,10 @@ main.bone:15:17: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:47:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/files_kind_exists/main.bone errors
 47:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/files_package_narrowing errors
+main.bone:51:17: BONE-RESOLVE-001: duplicate declaration in module
+@corpus tests/programs/files_package_narrowing/main.bone errors
+51:17: BONE-RESOLVE-001: duplicate declaration in module
 @ tests/programs/files_read_only_root errors
 lines.bone:20:17: BONE-RESOLVE-001: duplicate declaration in module
 main.bone:3:5: BONE-RESOLVE-009: import refers to an unknown or ambiguous symbol

@@ -354,6 +354,10 @@ main.bone:21:22: BONE-TYPE-003: if condition must have type Bool
 @ tests/programs/files_bytes_round_trip/main.bone errors
 18:35: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 21:22: BONE-TYPE-003: if condition must have type Bool
+@corpus tests/programs/files_package_narrowing errors
+main.bone:43:87: BONE-PARSE-001: expected a newline between statements; found true
+@corpus tests/programs/files_package_narrowing/main.bone errors
+43:87: BONE-PARSE-001: expected a newline between statements; found true
 @corpus tests/programs/follow_on_errors_rejected errors
 ambiguous_methods.bone:83:74: BONE-TYPE-021: method call is ambiguous across trait implementations
 ambiguous_methods.bone:85:69: BONE-TYPE-021: method call is ambiguous across trait implementations

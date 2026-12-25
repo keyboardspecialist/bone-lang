@@ -1,0 +1,12 @@
+app has bone.package
+app has notes.txt
+app has shared
+app has up
+bone.package: confine Console to app
+lib/lib.txt: not_found(lib/lib.txt)
+shared/lib.txt: symbolic_link(shared/lib.txt)
+up/lib/lib.txt: symbolic_link(up/lib/lib.txt)
+subdirectory shared: symbolic_link(shared)
+subdirectory up: symbolic_link(up)
+valid_path ../lib/lib.txt: false
+from the whole tree, lib/lib.txt: text of lib

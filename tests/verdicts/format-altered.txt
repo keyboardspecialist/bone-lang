@@ -1173,6 +1173,9 @@
 @ tests__programs__files_kind_exists__main.cut.bone ok 5dd1130e84478c8d
 @ tests__programs__files_kind_exists__main.dropped.bone error
 23:27: error[BONE-PARSE-011]: expected an expression; found =>
+@corpus tests__programs__files_package_narrowing__main.cut.bone error
+32:80: error[BONE-PARSE-001]: expected '}' after block; found end of file
+@corpus tests__programs__files_package_narrowing__main.dropped.bone ok 2c45a2c4758bfa55
 @ tests__programs__files_read_only_root__lines.cut.bone error
 12:55: error[BONE-PARSE-001]: expected '}' after block; found end of file
 @ tests__programs__files_read_only_root__lines.dropped.bone ok 964d84fea5b983d2

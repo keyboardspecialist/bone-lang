@@ -161,7 +161,7 @@ expect_view(authority_human authority_shop.txt --diagnostic-format=human --autho
 foreach(other --all --stats --targets --evidence --diagnostic-format=json)
     run_bone(authority_other contracts --authority ${other} "${shop}")
     if(NOT authority_other_result EQUAL 2 OR NOT authority_other_output STREQUAL ""
-        OR NOT authority_other_error STREQUAL "bone: contracts --authority takes no other option\n")
+        OR NOT authority_other_error STREQUAL "bone: contracts --authority takes no other option but --diagnostic-format=human\n")
         message(FATAL_ERROR "authority with ${other}: ${authority_other_result}\n${authority_other_error}")
     endif()
 endforeach()

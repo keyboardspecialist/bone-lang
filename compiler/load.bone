@@ -191,7 +191,15 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
     let standard = try prelude.read_bytes("prelude.bone") recover {
         _: FileError => { return Loaded.unreadable("cannot read the prelude") }
     }
-    reads += [Read { path = prelude_path(), shown = prelude_path(), bytes = standard, package = -1 }]
+    return parsed(reads, standard, gathered.packages, gathered.packaged)
+}
+
+/// The build of the files read, of the packages given, with standard, the
+/// text of the prelude, after them; or what is wrong in any of them.
+public function parsed(files: List<Read>, standard: Bytes, packages: List<Package>, packaged: Bool) -> Loaded
+effects { pure }
+{
+    let reads = files + [Read { path = prelude_path(), shown = prelude_path(), bytes = standard, package = -1 }]
     var sources: List<Source> = []
     var diagnostics: List<Located> = []
     var index = 0
@@ -208,7 +216,7 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
         index += 1
     }
     if length(diagnostics) > 0 { return Loaded.rejected(reads, diagnostics) }
-    return Loaded.built(Build { sources, packages = gathered.packages, packaged = gathered.packaged })
+    return Loaded.built(Build { sources, packages, packaged })
 }
 
 /// The files of the package at unit, in the order they were found, read

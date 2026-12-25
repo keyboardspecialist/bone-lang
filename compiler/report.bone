@@ -5,7 +5,7 @@ use host.PackagePaths
 use inspect.inspection_json
 use ir.Ir
 use lexer.{Diagnostic, utf8_length}
-use load.{Build, Given, Located, Naming, Read, load, load_files, located_in_source_order, plain_naming}
+use load.{Build, Given, Located, Naming, Package, Read, load, load_files, located_in_source_order, parsed, plain_naming}
 use resolver.resolve
 use syntax.Span
 use typecheck.{BoundaryFacts, Bounded, inspect_build, lower_build}
@@ -150,6 +150,29 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
         rejected(reads, diagnostics) => { return Checked.rejected(reported_reads(reads, diagnostics, naming.shown)) }
         built(found) => found
     }
+    return checked(build, path, lowered)
+}
+
+/// Checks, as check_program does, the program of one package whose files are
+/// given, in package order, with standard as the text of the prelude, and
+/// reads nothing: a test can run every phase on source it holds. The
+/// package is in the directory at path, with no manifest.
+public function check_sources(path: Text, files: List<Given>, standard: Bytes, lowered: Bool) -> Checked
+effects { pure }
+{
+    var reads: List<Read> = []
+    for file in files { reads += [Read { path = file.path, shown = file.shown, bytes = file.bytes, package = 0 }] }
+    let package = Package { directory = path, shown = path, dependencies = [], manifest = Option.none }
+    let build = match parsed(reads, standard, [package], true) {
+        unreadable(message) => { return Checked.unloadable(message) }
+        rejected(read, diagnostics) => { return Checked.rejected(reported_reads(read, diagnostics, path)) }
+        built(found) => found
+    }
+    return checked(build, path, lowered)
+}
+
+/// The phases after loading, on build, the program at path.
+function checked(build: Build, path: Text, lowered: Bool) -> Checked effects { pure } {
     let resolution = resolve(build)
     if length(resolution.diagnostics) != 0 { return Checked.rejected(reported_sources(build, resolution.diagnostics)) }
     return match lower_build(build, resolution, path, lowered) {

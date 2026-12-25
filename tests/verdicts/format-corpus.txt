@@ -409,6 +409,7 @@
 @ tests/programs/files_entries_sorted/main.bone ok d7092e985134cff0
 @ tests/programs/files_invalid_path/main.bone ok ede9ffd1c1d19244
 @ tests/programs/files_kind_exists/main.bone ok a509fcdffe73909c
+@corpus tests/programs/files_package_narrowing/main.bone ok 24265371383b90ce
 @ tests/programs/files_read_only_root/lines.bone ok 7775d3c25c51d1cc
 @ tests/programs/files_read_only_root/main.bone ok 8ca4019d707da455
 @ tests/programs/files_read_only_view/lines.bone ok 66ca2f31d579ed70

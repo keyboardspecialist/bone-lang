@@ -1616,6 +1616,12 @@ main.bone:23:12: BONE-FAIL-002: this call cannot fail, so it must not be marked 
 @ tests/programs/files_invalid_path/main.bone ok
 @ tests/programs/files_kind_exists ok
 @ tests/programs/files_kind_exists/main.bone ok
+@corpus tests/programs/files_package_narrowing ok
+@corpus tests/programs/files_package_narrowing/main.bone ok
+@corpus tests/programs/files_package_narrowing/tree/app errors
+1:1: BONE-PACKAGE-001: package contains no .bone source files
+@corpus tests/programs/files_package_narrowing/tree/lib errors
+1:1: BONE-PACKAGE-001: package contains no .bone source files
 @ tests/programs/files_read_only_root ok
 @ tests/programs/files_read_only_root/lines.bone ok
 @ tests/programs/files_read_only_root/main.bone errors
