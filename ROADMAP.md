@@ -20,7 +20,6 @@ layer (attestations, evidence envelopes, `bone verify`; Appendix B).
 
 ## v0.2 is done when (owner, 2026-12-22)
 
-- Internal authority is built, and `compiler/` uses it.
 - Public functions of `compiler/` state real contracts, checked by
   `--evidence`.
 - The host design for tools is in: streaming standard input, files over
@@ -28,21 +27,17 @@ layer (attestations, evidence envelopes, `bone verify`; Appendix B).
 
 ## Order of work (owner, 2026-12-22)
 
-1. **Internal authority** ([docs/design/internal-authority.md](docs/design/internal-authority.md),
-   decided 2026-12-19): minting in the declaring module, a root `Authority`,
-   data on capabilities, narrowing by contracts, capabilities in callbacks and
-   lambdas. `compiler/` first.
-2. **Contracts that carry meaning**, starting in `compiler/` (2 of 36 public
+1. **Contracts that carry meaning**, starting in `compiler/` (2 of 36 public
    functions state one): public functions state `ensures` or say `ensures
    nothing`; an `inout` record's write set inferred, shown and declared;
    vacuous contracts are errors. Not designed yet.
-3. **Static checks** ([docs/static-checks.md](docs/static-checks.md)): show
+2. **Static checks** ([docs/static-checks.md](docs/static-checks.md)): show
    call-site `requires` and ranges hold at compile time, no SMT, so that
    `diff` and `--evidence` stop flagging inputs no caller produces.
-4. **Real programs:** the host design above, then `grep`, `wc`, `sort`,
+3. **Real programs:** the host design above, then `grep`, `wc`, `sort`,
    `uniq`, `cut`, `head`/`tail`, `sed`, each timed against the system tool;
    then `Float64` and `awk`.
-5. **Contract tools:** methods in probes, then comparing two compilers
+4. **Contract tools:** methods in probes, then comparing two compilers
    ([docs/design/probes.md](docs/design/probes.md)); `bone merge` runs the
    behavior check and merges manifests; private declarations keep their
    identity through a rename; `bone diff` on `compiler/` back to about 4.5 s.

@@ -21,7 +21,7 @@ static void bone_print_usage(FILE *stream) {
         "       bone inspect <file.bone|package-directory>\n"
         "       bone contracts [--all] [--stats] [--targets] [--evidence] [--seed N] [--diagnostic-format=human|json] <file.bone|package-directory>\n"
         "       bone contracts [--calls] [--stats] [--targets] [--evidence] [--seed N] [--diagnostic-format=human|json] <file.bone|package-directory> <target>...\n"
-        "       bone contracts --authority <file.bone|package-directory> [<capability>...]\n"
+        "       bone contracts --authority [--diagnostic-format=human] <file.bone|package-directory> [<capability>...]\n"
         "       bone diff [--source|--no-source] [--no-behavior] [--seed N] <old-file.bone|old-package> <new-file.bone|new-package>\n"
         "       bone show <file.bone|package-directory> <target>\n"
         "       bone patch [--dry-run] [--no-behavior] [--accept-broken] [--seed N] <file.bone|package-directory> <patch-file|->\n"
@@ -2100,7 +2100,8 @@ static int bone_main(int argc, char **argv) {
         bool stats = false;
         bool json = false;
         bool authority = false;
-        /* Whether an option other than --authority is given. */
+        /* Whether an option other than --authority and
+           --diagnostic-format=human, the default, is given. */
         bool other_option = false;
         /* Every operand after the package is a target; they are gathered in
            argv from argv[2], which parsing has passed by then. */
@@ -2112,7 +2113,8 @@ static int bone_main(int argc, char **argv) {
                 other_option = true;
                 continue;
             }
-            if (argv[index][0] == '-' && strcmp(argv[index], "--authority") != 0) other_option = true;
+            if (argv[index][0] == '-' && strcmp(argv[index], "--authority") != 0
+                && strcmp(argv[index], "--diagnostic-format=human") != 0) other_option = true;
             if (strcmp(argv[index], "--authority") == 0) authority = true;
             else if (strcmp(argv[index], "--all") == 0) all = true;
             else if (strcmp(argv[index], "--calls") == 0) calls = true;

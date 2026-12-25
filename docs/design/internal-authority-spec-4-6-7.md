@@ -5,7 +5,8 @@ every recommendation of its questions (4.1 to 4.4, 6.1 to 6.8, 7.1 to 7.5
 and 11.1), a wrapper of `LimitedModule` that only runs probes in place of
 probes taking a function, and the fix of example (d). Stages 4, 6 and 7
 are built (2026-12-25; [internal-authority.md](internal-authority.md),
-section 10). Written on 2026-12-24,
+section 10), and so is the loader of section 12: it reads each package's
+files through `subdirectory`. Written on 2026-12-24,
 it gives the
 text of stage 4 (narrowing in the tools: design 5), stage 6 (lambdas
 capturing capabilities: design 7, with questions 10 and 11) and stage 7
@@ -892,7 +893,9 @@ half is built (`probes::LimitedModule`, fa4e2451).
 - **The loader, now:** `discover` and the reads of one package's files can
   take `source.subdirectory(directory)` instead of `source`, so only
   `gather` and `add_dependencies` hold the whole `ReadDirectory` (question
-  11.1).
+  11.1). Done on 2026-12-25: `discover` and `read_package` take the
+  package's directory, which `gather`, `add_dependencies` and `load_files`
+  make with `subdirectory`.
 - **Stage 7:** `bone contracts --authority compiler ReadDirectory` answers
   which modules read files, and `Directory` which write them; worth a line
   in `compiler/README.md` once built.

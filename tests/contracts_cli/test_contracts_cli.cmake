@@ -155,7 +155,9 @@ if(NOT authority_unknown_result EQUAL 1 OR NOT authority_unknown_output STREQUAL
     OR NOT authority_unknown_error STREQUAL "bone: no capability matches 'billing.invoices::approve'\nbone: no capability matches 'Approver'\ncandidates:\n  capability billing.approval::Approver\n")
     message(FATAL_ERROR "authority unknown mismatch: ${authority_unknown_result}\n${authority_unknown_output}${authority_unknown_error}")
 endif()
-# --authority takes none of the other options.
+# --authority takes none of the other options but the default
+# --diagnostic-format=human, which changes nothing.
+expect_view(authority_human authority_shop.txt --diagnostic-format=human --authority "${shop}")
 foreach(other --all --stats --targets --evidence --diagnostic-format=json)
     run_bone(authority_other contracts --authority ${other} "${shop}")
     if(NOT authority_other_result EQUAL 2 OR NOT authority_other_output STREQUAL ""

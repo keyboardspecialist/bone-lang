@@ -607,7 +607,10 @@ source, `prelude` and `package_paths` must still reach `load` through `report`,
 `tools`, `contract_view`, `patch`, `merge` and `wasm_build`, and the dependency
 directories are known only after `load` reads the manifests, so a wrapper
 could not narrow anything. It waits until a wrapper can carry more than one
-capability. **After stage
+capability. Meanwhile, done on 2026-12-25, the loader reads each package's
+files through the host's `subdirectory` of that package's directory
+([internal-authority-spec-4-6-7.md](internal-authority-spec-4-6-7.md),
+section 12). **After stage
 5:** the helpers of `report.bone` and `wasm_build.bone` that take `console`
 or `errors` only to write (ten `borrow` parameters of `Console` and
 `ErrorConsole` across `main`, `report`, `tools`, `wasm_build`) can take
