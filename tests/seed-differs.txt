@@ -1,2 +1,3 @@
 # Where the seed and the current compiler differ on purpose, as
 # seed_differs.py describes. scripts/update-seed.sh empties this list.
+programs contract_write_sets: write sets inferred and checked (BONE-CONTRACT-012), which the seed does not know (@write-sets)

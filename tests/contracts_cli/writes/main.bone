@@ -1,0 +1,43 @@
+module writes.main
+
+public record Counters { hits: Int64, misses: Int64 }
+
+public record Cache { counters: Counters, entries: List<(Text, Int64)>, last: (Int64, Counters) }
+
+/// Counts a hit.
+function bump(c: inout Counters) -> () effects { pure } {
+    c.hits += 1
+}
+
+/// Remembers a key: what bump writes, in the place passed, and the entries.
+function remember(cache: inout Cache, key: Text) -> () effects { pure } {
+    bump(inout cache.last.1)
+    cache.entries += [(key, 1)]
+}
+
+/// Reads and writes nothing.
+function peek(cache: inout Cache) -> Int64 effects { pure } {
+    return cache.counters.hits
+}
+
+/// Writes its parameters whole.
+function swap<T>(a: inout T, b: inout T) -> () effects { pure } {
+    let kept = a
+    a = b
+    b = kept
+}
+
+/// Declares no writes clause: the view shows what its body writes.
+public function hit(cache: inout Cache, out: inout Bytes, key: Text) -> Int64 effects { pure } {
+    remember(inout cache, key)
+    swap(inout cache.counters.hits, inout cache.counters.misses)
+    out += to_bytes(key)
+    return peek(inout cache)
+}
+
+/// Declares its write set, which the view shows as written.
+public function clear(cache: inout Cache) -> () effects { pure }
+writes { cache.entries }
+{
+    cache.entries = []
+}

@@ -434,7 +434,10 @@ function surface_of(index: Index, entry: Indexed) -> Surface effects { pure } {
     }
     // A `writes` clause is compared by its paths.
     let surface = match writes_span(declaration) {
-        some(span) => collapse(v, entry.code_start, span.start, true) + " " + collapse(v, span.end, surface_end, true)
+        some(span) => {
+            let after = collapse(v, span.end, surface_end, true)
+            collapse(v, entry.code_start, span.start, true) + (if after == "" { "" } else { " " + after })
+        }
         none => collapse(v, entry.code_start, surface_end, true)
     }
     return s with { surface, body = body_of(v, label_end) }

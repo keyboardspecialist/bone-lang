@@ -68,6 +68,7 @@ fails {
 }
 
 // evidence: runtime-checked; broken on 19 inputs, tried on 40 test calls and 75 generated inputs; with input = [0x61], text = "", at = 0, depth = 0: stopped: requires contract was not satisfied (in code_point_at)
+// writes { at }
 /// The value at at, which is moved past it. Arrays and objects in it may
 /// nest deepest() - depth levels.
 function parse_value(input: Bytes, text: Text, at: inout Int64, depth: Int64) -> Json
@@ -76,12 +77,14 @@ requires { at >= 0 && at <= length(input) && depth >= 0 && depth <= deepest() }
 decreases { 2 * (deepest() - depth) + 1 }
 
 // evidence: runtime-checked; broken on 19 inputs, tried on 13 test calls and 82 generated inputs; with input = [0x63], text = "", at = 0, word = "'": stopped: requires contract was not satisfied (in code_point_at)
+// writes { at }
 /// Moves at past word, which must be what the input holds there.
 function expect_word(input: Bytes, text: Text, at: inout Int64, word: Text) -> ()
 effects { fails<JsonError> }
 requires { at >= 0 && at < length(input) }
 
 // evidence: runtime-checked; held on 40 test calls and 1 generated input, 36 of which returned (it states no ensures)
+// writes { at }
 /// The array at at, which starts with `[`.
 function parse_array(input: Bytes, text: Text, at: inout Int64, depth: Int64) -> Json
 effects { fails<JsonError> }
@@ -89,6 +92,7 @@ requires { at >= 0 && at < length(input) && input[at] == '[' && depth >= 0 }
 decreases { 2 * (deepest() - depth) }
 
 // evidence: runtime-checked; broken on 2 inputs, tried on 17 test calls and 2 generated inputs; with input = [0x09, 0x2d, 0x00, 0x7b, 0x19], text = "", at = 3, depth = 0: stopped: requires contract was not satisfied (in code_point_at)
+// writes { at }
 /// The object at at, which starts with `{`.
 function parse_object(input: Bytes, text: Text, at: inout Int64, depth: Int64) -> Json
 effects { fails<JsonError> }
@@ -105,12 +109,14 @@ requires { offset >= 0 }
 ensures { result >= -1 && result <= 0xFFFF }
 
 // evidence: runtime-checked; broken on 1 input, tried on 40 test calls and 2 generated inputs; with input = [0x20, 0x7b, 0x22, 0x22], text = "", at = 2: stopped: requires contract was not satisfied (in slice)
+// writes { at }
 /// The string at at, which starts with `"`, with its escapes decoded.
 function parse_text(input: Bytes, text: Text, at: inout Int64) -> Text
 effects { fails<JsonError> }
 requires { at >= 0 && at < length(input) && input[at] == '"' }
 
 // evidence: runtime-checked; held on 34 test calls and 1 generated input, 29 of which returned (it states no ensures)
+// writes { at }
 /// The character the escape at at stands for; at is moved past it. A high
 /// surrogate must be followed by the escape of a low one, and the two stand
 /// for one character.
@@ -125,12 +131,14 @@ requires { offset >= 0 && offset <= length(input) }
 ensures { result >= offset && result <= length(input) }
 
 // evidence: runtime-checked; broken on 24 inputs, tried on 40 test calls and 128 generated inputs; with input = [0x61], text = "", at = 0: stopped: requires contract was not satisfied (in code_point_at)
+// writes { at }
 /// Moves at past at least one digit, which must be there.
 function expect_digits(input: Bytes, text: Text, at: inout Int64) -> ()
 effects { fails<JsonError> }
 requires { at >= 0 && at <= length(input) }
 
 // evidence: runtime-checked; broken on 26 inputs, tried on 30 test calls and 73 generated inputs; with input = [0xef], text = "", at = 0: stopped: requires contract was not satisfied (in code_point_at)
+// writes { at }
 /// The number at at, which starts with `-` or a digit.
 function parse_number(input: Bytes, text: Text, at: inout Int64) -> Json
 effects { fails<JsonError> }
@@ -248,6 +256,7 @@ public function format(value: Json) -> Text
 effects { pure }
 ensures { ends_with(result, "\n") }
 
+// writes { out }
 /// Appends value to out. newline is a line feed and the indentation of the
 /// line value starts on.
 function write_value(value: Json, newline: Text, out: inout Text) -> () effects { pure }
@@ -255,6 +264,7 @@ function write_value(value: Json, newline: Text, out: inout Text) -> () effects 
 /// The escape for a byte of a string, or "" when the byte stands for itself.
 function escape(byte: Int64) -> Text effects { pure }
 
+// writes { out }
 /// Appends text to out as a JSON string. Characters are written as they are
 /// except `"`, `\` and the controls below U+0020.
 function write_text(text: Text, out: inout Text) -> () effects { pure }

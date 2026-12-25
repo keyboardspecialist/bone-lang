@@ -383,6 +383,16 @@ expect_report(authority authority.txt "${FIXTURE_DIR}/authority/old" "${FIXTURE_
 # one inside it writes less (@bone-diff).
 expect_report(nothing nothing.txt "${FIXTURE_DIR}/nothing/old" "${FIXTURE_DIR}/nothing/new" --no-source --no-behavior)
 
+# A version that declares no writes clause is compared by its inferred write
+# set when the other declares one: a first clause that states it reports
+# nothing (first), or nothing but the body (edited); one that covers more
+# guarantees less (wider); and taking a clause away for a narrower inferred
+# set guarantees more (dropped) (@bone-diff).
+expect_report(writes writes.txt "${FIXTURE_DIR}/writes/old" "${FIXTURE_DIR}/writes/new" --no-source --no-behavior)
+if(last_report MATCHES "writes.a::first")
+    message(FATAL_ERROR "a first writes clause that states the inferred set has an entry:\n${last_report}")
+endif()
+
 # A capability's data fields are type shape, as a record's are: added,
 # removed and retyped (@bone-diff).
 expect_report(fields fields.txt "${FIXTURE_DIR}/fields/old" "${FIXTURE_DIR}/fields/new" --no-behavior)

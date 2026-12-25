@@ -1,0 +1,31 @@
+module writes.a
+
+public record Counters { hits: Int64, misses: Int64 }
+public record State { counters: Counters, name: Text, items: List<Int64> }
+
+function bump(c: inout Counters) -> () effects { pure } {
+    c.hits += 1
+}
+
+/// Counts a hit and names it.
+public function first(s: inout State) -> () effects { pure } {
+    bump(inout s.counters)
+    s.name = "hit"
+}
+
+/// Counts a hit.
+public function wider(s: inout State) -> () effects { pure } {
+    bump(inout s.counters)
+}
+
+/// Counts a hit.
+public function dropped(s: inout State) -> () effects { pure }
+writes { s.counters, s.items }
+{
+    bump(inout s.counters)
+}
+
+/// Counts a hit.
+public function edited(s: inout State) -> () effects { pure } {
+    bump(inout s.counters)
+}

@@ -3,7 +3,7 @@ module typecheck
 use lexer.Diagnostic
 use load.Located
 use resolved.{DeclarationKind, LocalKind}
-use syntax.{Arm, Block, Expr, Function, Mode, Statement, Span, WritePath}
+use syntax.{Arm, Block, Expr, Function, Mode, Span, Statement, WritePath}
 use types.{Ty, nominal_declaration}
 
 // Write sets (specification, @write-sets): the paths of its `inout`

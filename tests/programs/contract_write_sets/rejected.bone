@@ -1,0 +1,89 @@
+module programs.contract_write_sets_rejected
+
+record Counters { hits: Int64, misses: Int64 }
+
+record Inner { counters: Counters, tag: Text }
+
+record State { inner: Inner, log: List<Text>, pair: (Int64, Counters), total: Int64 }
+
+trait Grow {
+    function grow(self: inout Self) -> () effects { pure }
+}
+
+implementation Grow for Counters {
+    function grow(self: inout Self) -> () effects { pure } {
+        self.misses += 1
+    }
+}
+
+function bump(c: inout Counters) -> () effects { pure } {
+    c.hits += 1
+}
+
+/// A direct write, each path once, at the first assignment that writes it.
+function direct(s: inout State) -> () effects { pure } writes { s.total } {
+    s.inner.tag = "a"
+    s.total += 1
+    s.inner.tag = "b"
+    s.log[0] = "c"
+}
+
+/// Through a call: the callee's set, in the place passed.
+function through(s: inout State) -> () effects { pure } writes { s.inner.counters.misses } {
+    bump(inout s.inner.counters)
+}
+
+/// A tuple element, and a path that is wider than the one declared.
+function element(s: inout State) -> () effects { pure } writes { s.pair.1.hits } {
+    bump(inout s.pair.1)
+    s.pair = (1, Counters { hits = 0, misses = 0 })
+}
+
+/// Through a cycle of calls.
+function even(s: inout State, n: Int64) -> () effects { pure } decreases { n } {
+    if n > 0 { odd(inout s, n - 1) }
+}
+
+function odd(s: inout State, n: Int64) -> () effects { pure } decreases { n } {
+    s.log += ["odd"]
+    if n > 0 { even(inout s, n - 1) }
+}
+
+function walk(s: inout State) -> () effects { pure } writes { s.total } {
+    even(inout s, 2)
+}
+
+/// A generic callee writes its parameters whole.
+function swap<T>(a: inout T, b: inout T) -> () effects { pure } {
+    let kept = a
+    a = b
+    b = kept
+}
+
+function swapped(s: inout State) -> () effects { pure } writes { s.inner.counters.hits } {
+    swap(inout s.inner.counters.hits, inout s.inner.counters.misses)
+}
+
+/// A method and a function value write the place whole.
+function grown(s: inout State, f: function(inout Counters) -> () effects { pure }) -> () effects { pure }
+writes { s.inner.counters.misses }
+{
+    inout s.inner.counters.grow()
+    f(inout s.pair.1)
+}
+
+/// A declared callee's set is its declared one, not what its body writes.
+function declared(s: inout State) -> () effects { pure } writes { s.inner } {
+    s.inner.tag = "d"
+}
+
+function caller(s: inout State) -> () effects { pure } writes { s.inner.tag } {
+    declared(inout s)
+}
+
+/// A parameter of another type than a record or a tuple is covered by its
+/// mode; a parameter assigned whole is written whole.
+function counted(s: inout State, n: inout Int64) -> () effects { pure } writes { s.total } {
+    n += 1
+    s = State { inner = s.inner, log = [], pair = s.pair, total = 0 }
+}
