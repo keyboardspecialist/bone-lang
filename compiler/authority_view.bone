@@ -1,0 +1,220 @@
+module authority_view
+
+use declarations.{ViewFile, boundary_line_text, token_at, view_file}
+use lexer.Kind
+use load.Build
+use narrowing.{GivesOut, Giving}
+use syntax.Function
+use tools.{err, exit, out}
+use typecheck.{BoundaryFacts, CapabilityFacts}
+
+// `bone contracts --authority` (specification, "Who can reach a
+// capability"): per capability, where it is declared and what it is built
+// on, the manifest lines that confine it, the modules that hold it, its
+// wrappers, and the functions and operations that mint or narrow it, shown
+// without bodies. Everything comes from what the boundary check collects
+// (type_boundaries.bone, boundary_facts) and from narrowing.bone's
+// classification, so the view never disagrees with the check.
+
+/// `bone contracts --authority`, of a program that checks, for the
+/// capabilities named, or every one a declaration of the program declares
+/// or holds. What the host is to do, as records (see tool_main).
+public function authority_view(build: Build, facts: BoundaryFacts, names: List<Text>) -> Text effects { pure } {
+    var chosen: List<CapabilityFacts> = []
+    var message = ""
+    if length(names) == 0 {
+        for described in facts.catalog {
+            if described.listed { chosen += [described] }
+        }
+    } else {
+        for name in names {
+            var found = false
+            for described in facts.catalog {
+                if described.name != name || found { continue }
+                found = true
+                if !(any known in chosen { known.name == name }) { chosen += [described] }
+            }
+            if !found { message += unknown(facts.catalog, name) }
+        }
+    }
+    if message != "" { return err(message) + exit(1) }
+    let ordered = sort_by(chosen, function(left: CapabilityFacts, right: CapabilityFacts) -> Bool effects { pure } {
+        to_bytes(left.name) < to_bytes(right.name)
+    })
+    var views: Map<Int64, ViewFile> = [:]
+    var text = ""
+    for described in ordered { text += entry(build, facts, inout views, described) }
+    return out(text) + exit(0)
+}
+
+/// Why a name names no capability, as `bone show` says a target names
+/// nothing: with the capabilities of the same name, or else those declared
+/// in the module it names, as candidates.
+function unknown(catalog: List<CapabilityFacts>, name: Text) -> Text effects { pure } {
+    var report = "bone: no capability matches '" + name + "'\n"
+    let (module_name, bare) = match find(name, "::") {
+        some(at) => (slice(name, 0, at), slice(name, at + 2, byte_length(name)))
+        none => ("", name)
+    }
+    for pass in 0 .. 2 {
+        var listed = ""
+        for described in catalog {
+            let plausible = if pass == 0 { last_name(described.name) == bare } else {
+                module_name != "" && described.declared_in == module_name
+            }
+            if plausible { listed += "  capability " + described.name + "\n" }
+        }
+        if listed != "" { return report + "candidates:\n" + listed }
+    }
+    return report
+}
+
+/// A capability's name without its module.
+function last_name(name: Text) -> Text effects { pure } {
+    let parts = split(name, "::")
+    return parts[length(parts) - 1]
+}
+
+/// The entry of one capability.
+function entry(build: Build, facts: BoundaryFacts, views: inout Map<Int64, ViewFile>, described: CapabilityFacts) -> Text effects { pure } {
+    let name = described.name
+    var text = "capability " + name + "\n"
+    text += line("declared in:", if described.prelude { "the prelude" } else { described.declared_in })
+    if described.source != "" { text += line("source:", "capability " + described.source) }
+    if described.implements != "" { text += line("implements:", described.implements) }
+    if described.interface {
+        var implementers: List<Text> = []
+        for other in facts.catalog {
+            if other.implements == name { implementers += [other.name] }
+        }
+        if length(implementers) != 0 { text += line("implemented by:", join(implementers, ", ")) }
+    }
+    if length(described.data) != 0 { text += line("data:", join(described.data, ", ")) }
+    var bounded = false
+    for placed in facts.placed_lines {
+        if !(any named in placed.capabilities { named == name }) { continue }
+        let some(manifest) = build.packages[placed.package].manifest else { continue }
+        text += line("boundary:", placed.place + ": " + boundary_line_text(manifest, manifest.boundaries[placed.line]))
+        bounded = true
+    }
+    if !bounded { text += line("boundary:", "none") }
+    var counts: Map<Text, Int64> = [:]
+    for held in facts.held_in {
+        if held.held != name { continue }
+        counts[held.module_name] = (match get(counts, held.module_name) {
+            some(count) => count
+            none => 0
+        }) + 1
+    }
+    if length(counts) != 0 {
+        let modules = sort_by(keys(counts), function(left: Text, right: Text) -> Bool effects { pure } { to_bytes(left) < to_bytes(right) })
+        var parts: List<Text> = []
+        for module_name in modules {
+            let some(count) = get(counts, module_name) else { continue }
+            parts += [module_name + " (" + to_text(count) + ")"]
+        }
+        text += line("held in:", join(parts, ", "))
+    }
+    var wrappers: List<Text> = []
+    for other in facts.catalog {
+        if other.source == name { wrappers += [other.name] }
+    }
+    if length(wrappers) != 0 { text += line("wrapped by:", join(wrappers, ", ")) }
+    for giving in [Giving.mints, Giving.narrows] {
+        var shown = ""
+        for given in facts.gives_out {
+            if given.gives_name != name || given.giving != giving { continue }
+            shown += signature_shown(build, facts, inout views, given)
+        }
+        if shown != "" { text += "  " + (if giving == Giving.mints { "minted by:" } else { "narrowed by:" }) + "\n" + shown }
+    }
+    return text
+}
+
+function line(label: Text, value: Text) -> Text effects { pure } {
+    return "  " + label + " " + value + "\n"
+}
+
+/// A function or operation that gives out a capability, as the contract
+/// view shows it, without its documentation, its comments and its body, and
+/// with its name qualified, `module::name` or `module::Capability.operation`;
+/// each line indented by four spaces.
+function signature_shown(build: Build, facts: BoundaryFacts, views: inout Map<Int64, ViewFile>, given: GivesOut) -> Text effects { pure } {
+    let file = match get(views, given.source) {
+        some(known) => known
+        none => {
+            let made = view_file(build.sources[given.source])
+            views[given.source] = made
+            made
+        }
+    }
+    let declaration = file.tree.declarations[given.index]
+    let module_name = facts.files[given.source].shown
+    let (routine, start, qualified) = match declaration.item {
+        function_item(routine) => (routine, declaration.span.start, module_name + "::" + text_of(file, routine.name.start, routine.name.end))
+        capability_item(owner, _, _, _, operations) => {
+            let routine = operations[given.operation]
+            (routine, routine.span.start, module_name + "::" + text_of(file, owner.start, owner.end) + "."
+                + text_of(file, routine.name.start, routine.name.end))
+        }
+        _ => { return "" }
+    }
+    return indented(without_body(file, routine, start, qualified))
+}
+
+/// The text of a routine from start to its end, its name replaced, without
+/// its body and its comments.
+function without_body(file: ViewFile, routine: Function, start: Int64, qualified: Text) -> Text effects { pure } {
+    let body = match routine.body {
+        some(block) => block.span
+        none => routine.span with { start = routine.span.end }
+    }
+    // The first line keeps its indentation, which the others share.
+    var text = ""
+    var column = start
+    while column > 0 && file.bytes[column - 1] is ' ' | '\t' decreases { column } {
+        column -= 1
+        text += " "
+    }
+    var at = token_at(file.tokens, start)
+    while at < length(file.tokens) decreases { length(file.tokens) - at } {
+        let token = file.tokens[at]
+        at += 1
+        if token.kind == Kind.eof || token.start >= routine.span.end { break }
+        if token.start >= body.start && token.start < body.end { continue }
+        if token.kind is line_comment | block_comment { continue }
+        text += if token.start == routine.name.start { qualified } else { text_of(file, token.start, token.end) }
+    }
+    return text
+}
+
+/// The lines of text that are not blank, without the spaces at their ends
+/// and the indentation they share, each after four spaces.
+function indented(text: Text) -> Text effects { pure } {
+    var lines: List<Text> = []
+    var shared = -1
+    for written in split(text, "\n") {
+        let trimmed = trim_end(written)
+        if trimmed == "" { continue }
+        let bytes = to_bytes(trimmed)
+        var indent = 0
+        while indent < length(bytes) && bytes[indent] == ' ' decreases { length(bytes) - indent } { indent += 1 }
+        if shared < 0 || indent < shared { shared = indent }
+        lines += [trimmed]
+    }
+    var shown = ""
+    for kept in lines { shown += "    " + slice(kept, shared, byte_length(kept)) + "\n" }
+    return shown
+}
+
+function trim_end(text: Text) -> Text effects { pure } {
+    let bytes = to_bytes(text)
+    var end = length(bytes)
+    while end > 0 && bytes[end - 1] is ' ' | '\t' | '\r' decreases { end } { end -= 1 }
+    return slice(text, 0, end)
+}
+
+function text_of(file: ViewFile, start: Int64, end: Int64) -> Text effects { pure } {
+    let some(text) = to_text(slice(file.bytes, start, end)) else { return "" }
+    return text
+}

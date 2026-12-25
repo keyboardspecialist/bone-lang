@@ -112,7 +112,8 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
 ///   `--every-function`, which no help names (behavior.Choice).
 /// - `--contracts [--all] [--calls] [--targets] [--stats] [--json]
 ///   [--evidence SEED] PATH RESOLVED [TARGET...]`: `bone contracts` (see
-///   contract_view.bone).
+///   contract_view.bone); `--contracts --authority PATH RESOLVED
+///   [CAPABILITY...]`: `bone contracts --authority` (authority_view.bone).
 /// - `--merge MODE OUTPUT BASE RESOLVED OURS RESOLVED THEIRS RESOLVED`:
 ///   `bone merge` (merge.merge_packages; MODE is `dry`, `new` or `place`,
 ///   OUTPUT empty when none is given).

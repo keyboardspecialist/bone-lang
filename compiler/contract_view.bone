@@ -1,5 +1,6 @@
 module contract_view
 
+use authority_view.authority_view
 use declarations.{Index, Indexed, ViewFile, boundary_line_text, declaration_of, header_of, index_build, is_doc_comment, path_of,
     resolve_target, token_at, unresolved}
 use digest.Identity
@@ -23,8 +24,10 @@ public record Request { all: Bool, calls: Bool, headers: Bool, stats: Bool, json
 
 /// `bone contracts`, for the arguments after `--contracts`: `--all`,
 /// `--calls`, `--targets`, `--stats`, `--json` and `--evidence SEED` as asked,
-/// then the operand (two arguments, see operand_at), then the targets. What
-/// the host is to do, as records (see tool_main).
+/// then the operand (two arguments, see operand_at), then the targets; or
+/// `--authority`, the operand and the capabilities named
+/// (authority_view.bone). What the host is to do, as records (see
+/// tool_main).
 public function contracts_command(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     package_paths: borrow capability PackagePaths, probe_modules: borrow capability ProbeModules, arguments: List<Text>) -> Text
 effects {
@@ -35,6 +38,15 @@ effects {
     probe_modules.call<probe_modules>,
 }
 {
+    if length(arguments) >= 4 && arguments[1] == "--authority" {
+        let operand = operand_at(arguments, 2)
+        let some(path) = operand.path else { return load_failure(operand.shown, operand.failure, false) }
+        return match check_program(source, prelude, package_paths, path, Naming { shown = operand.shown, rooted = true }, false) {
+            unloadable(message) => load_failure(operand.shown, message, false)
+            rejected(diagnostics) => err(join(human(diagnostics), "\n") + "\n") + exit(1)
+            accepted(build, _, _, facts) => authority_view(build, facts, slice(arguments, 4, length(arguments)))
+        }
+    }
     var request = Request { all = false, calls = false, headers = false, stats = false, json = false, evidence = Option.none, targets = [] }
     var at = 1
     while at < length(arguments) && starts_with(arguments[at], "--") decreases { length(arguments) - at } {

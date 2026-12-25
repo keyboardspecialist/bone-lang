@@ -80,6 +80,7 @@ function check_boundaries(c: inout Checker) -> () effects { pure } {
     if length(c.boundaries) != 0 { return }
     let holds = collect_holds(c, inout b)
     report_boundaries(inout c, b, holds)
+    c.bounded = Option.some((b, holds))
 }
 
 function placed_files(c: Checker) -> List<Placed> effects { pure } {
@@ -754,28 +755,77 @@ public record LinePlace { qualifier: Text, module_name: Text, directory: Option<
 /// its places.
 public record LineMeaning { confine: Bool, capabilities: List<Int64>, places: List<LinePlace> }
 
+/// A capability as `bone contracts --authority` describes it
+/// (@contracts-authority): its name as the root's manifest names it; the
+/// module that declares it as the root names it, empty for the prelude's;
+/// whether a declaration outside the prelude declares or holds it; its
+/// source and the interface it implements, named so, or empty; whether it is
+/// an interface; and its data fields, `f: T`.
+public record CapabilityFacts {
+    name: Text,
+    declared_in: Text,
+    prelude: Bool,
+    listed: Bool,
+    source: Text,
+    implements: Text,
+    interface: Bool,
+    data: List<Text>,
+}
+
+/// A boundary line of any manifest of the program: its place,
+/// `bone.package:3`, its package and its place among the manifest's lines,
+/// and the capabilities it names, named as the root's manifest names them.
+public record PlacedLine { place: Text, package: Int64, line: Int64, capabilities: List<Text> }
+
+/// A capability a top-level declaration of any package but the prelude
+/// holds: the declaration's module, as the root's manifest names it, and the
+/// capability held.
+public record HeldIn { module_name: Text, held: Text }
+
 /// What a program's boundaries are to the contract tools: what each
 /// top-level declaration of the root package holds, ordered by declaration
 /// and capability; the capabilities the root's lines name, in the order
 /// they first name them; the lines, in manifest order; the files outside
-/// the prelude; and the functions and operations that mint or narrow a
-/// capability (narrowing.bone).
+/// the prelude; the functions and operations that mint or narrow a
+/// capability (narrowing.bone), with their capabilities named as the
+/// root's manifest names them; and for `bone contracts --authority`, every
+/// capability of the program, every boundary line of every manifest, in
+/// package and line order, and what every declaration outside the prelude
+/// holds, one for each declaration and capability.
 public record BoundaryFacts {
     held: List<HeldBy>,
     capabilities: List<NamedCapability>,
     lines: List<LineMeaning>,
     files: List<FilePlace>,
     gives_out: List<GivesOut>,
+    catalog: List<CapabilityFacts>,
+    placed_lines: List<PlacedLine>,
+    held_in: List<HeldIn>,
 }
 
 /// The facts of a build whose types and boundaries check.
 function boundary_facts(c: Checker) -> BoundaryFacts effects { pure } {
-    var b = Bounds { files = placed_files(c), resolved = [], reaches = reaches_of(c), known = [:] }
+    // What the boundary check found, when it ran; else the lines resolve to
+    // nothing, as no manifest has any.
+    let (b, holds) = match c.bounded {
+        some(checked) => checked
+        none => {
+            var fresh = Bounds { files = placed_files(c), resolved = [], reaches = reaches_of(c), known = [:] }
+            let found = collect_holds(c, inout fresh)
+            (fresh, found)
+        }
+    }
     var held: List<HeldBy> = []
-    for hold in collect_holds(c, inout b) {
+    var held_in: List<HeldIn> = []
+    var holding: Map<Int64, ()> = [:]
+    for hold in holds {
         let declared = c.entries[hold.item].declared
+        let name = capability_name(c, b, hold.capability_id)
+        let file = b.files[declared.source]
+        held_in += [HeldIn { module_name = module_as_root_names_it(c, file.package, file.module_name), held = name }]
+        holding[hold.capability_id] = ()
         if c.build.sources[declared.source].package != 0 { continue }
-        held += [HeldBy { source = declared.source, index = declared.index, name = capability_name(c, b, hold.capability_id) }]
+        held += [HeldBy { source = declared.source, index = declared.index, name }]
     }
     var files: List<FilePlace> = []
     for file in b.files {
@@ -788,9 +838,27 @@ function boundary_facts(c: Checker) -> BoundaryFacts effects { pure } {
     }
     var capabilities: List<NamedCapability> = []
     var lines: List<LineMeaning> = []
+    var placed_lines: List<PlacedLine> = []
+    if c.bounded is some(_) {
+        for unit in 0 .. length(c.build.packages) {
+            let some(manifest) = c.build.packages[unit].manifest else { continue }
+            for index in 0 .. length(manifest.boundaries) {
+                let line = manifest.boundaries[index]
+                var named: List<Text> = []
+                for offset in 0 .. length(line.capabilities) {
+                    let capability_id = b.resolved[unit][index][offset].capability_id
+                    if capability_id >= 0 { named += [capability_name(c, b, capability_id)] }
+                }
+                placed_lines += [PlacedLine {
+                    place = manifest_name(c, unit) + ":" + to_text(line.number),
+                    package = unit,
+                    line = index,
+                    capabilities = named,
+                }]
+            }
+        }
+    }
     if length(c.build.packages) != 0 && c.build.packages[0].manifest is some(manifest) && length(manifest.boundaries) != 0 {
-        var scratch = c
-        resolve_boundaries(inout scratch, inout b)
         for index in 0 .. length(manifest.boundaries) {
             let line = manifest.boundaries[index]
             let items = b.resolved[0][index]
@@ -823,7 +891,65 @@ function boundary_facts(c: Checker) -> BoundaryFacts effects { pure } {
             lines += [LineMeaning { confine = line.confine, capabilities = named, places }]
         }
     }
-    return BoundaryFacts { held, capabilities, lines, files, gives_out = classify(c.build, c.resolution.declarations, c.refs) }
+    var gives_out: List<GivesOut> = []
+    for given in classify(c.build, c.resolution.declarations, c.refs) {
+        gives_out += [given with {
+            gives_name = capability_name(c, b, given.gives),
+            from_name = if given.from < 0 { "" } else { capability_name(c, b, given.from) },
+        }]
+    }
+    return BoundaryFacts {
+        held,
+        capabilities,
+        lines,
+        files,
+        gives_out,
+        catalog = catalog_of(c, b, holding),
+        placed_lines,
+        held_in,
+    }
+}
+
+/// Every capability of the program, the prelude's public ones among them,
+/// in declaration order; holding has the capabilities some declaration
+/// outside the prelude holds.
+function catalog_of(c: Checker, b: Bounds, holding: Map<Int64, ()>) -> List<CapabilityFacts> effects { pure } {
+    var catalog: List<CapabilityFacts> = []
+    for id in 0 .. length(c.entries) {
+        let entry = c.entries[id]
+        if entry.declared.lambda || entry.declared.kind != DeclarationKind.capability_ { continue }
+        let prelude = in_prelude(c, id)
+        if prelude && !entry.declared.exported { continue }
+        let capability_item(_, _, written_source, fields, _) = entry.tree.item else { continue }
+        let source = match written_source {
+            some(parameter) => match written_of(c, id, parameter.written) {
+                nominal(declaration) => capability_name(c, b, declaration)
+                _ => ""
+            }
+            none => ""
+        }
+        let interface = interface_of(c, id)
+        var data: List<Text> = []
+        let text = c.build.sources[entry.declared.source].text
+        for field in fields {
+            data += [collapsed(slice(text, field.name.start, type_span(field.written).end), DeclarationKind.record_)]
+        }
+        let declared_in = if prelude { "" } else {
+            let file = b.files[entry.declared.source]
+            module_as_root_names_it(c, file.package, file.module_name)
+        }
+        catalog += [CapabilityFacts {
+            name = capability_name(c, b, id),
+            declared_in,
+            prelude,
+            listed = !prelude || get(holding, id) is some(_),
+            source,
+            implements = if interface < 0 { "" } else { capability_name(c, b, interface) },
+            interface = is_interface(c, id),
+            data,
+        }]
+    }
+    return catalog
 }
 
 /// The qualifier of a package: its directory relative to the root's, or

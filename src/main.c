@@ -21,6 +21,7 @@ static void bone_print_usage(FILE *stream) {
         "       bone inspect <file.bone|package-directory>\n"
         "       bone contracts [--all] [--stats] [--targets] [--evidence] [--seed N] [--diagnostic-format=human|json] <file.bone|package-directory>\n"
         "       bone contracts [--calls] [--stats] [--targets] [--evidence] [--seed N] [--diagnostic-format=human|json] <file.bone|package-directory> <target>...\n"
+        "       bone contracts --authority <file.bone|package-directory> [<capability>...]\n"
         "       bone diff [--source|--no-source] [--no-behavior] [--seed N] <old-file.bone|old-package> <new-file.bone|new-package>\n"
         "       bone show <file.bone|package-directory> <target>\n"
         "       bone patch [--dry-run] [--no-behavior] [--accept-broken] [--seed N] <file.bone|package-directory> <patch-file|->\n"
@@ -1422,7 +1423,7 @@ static bool bone_commit_patch(void *context, const BoneWasmCliWrite *writes, siz
 /* `bone contracts`, on the embedded compiler (compiler/contract_view.bone):
    the options as tool_main reads them, the operand, then the targets. */
 static int bone_contracts_command(const char *path, const char *const *targets,
-    size_t target_count, bool all, bool calls, bool headers, bool stats, bool json,
+    size_t target_count, bool authority, bool all, bool calls, bool headers, bool stats, bool json,
     const uint64_t *evidence_seed) {
     size_t capacity = 9 + target_count;
     const char **arguments = calloc(capacity, sizeof(*arguments));
@@ -1435,6 +1436,7 @@ static int bone_contracts_command(const char *path, const char *const *targets,
     }
     size_t count = 0;
     arguments[count++] = "--contracts";
+    if (authority) arguments[count++] = "--authority";
     if (all) arguments[count++] = "--all";
     if (calls) arguments[count++] = "--calls";
     if (headers) arguments[count++] = "--targets";
@@ -2097,14 +2099,22 @@ static int bone_main(int argc, char **argv) {
         bool headers = false;
         bool stats = false;
         bool json = false;
+        bool authority = false;
+        /* Whether an option other than --authority is given. */
+        bool other_option = false;
         /* Every operand after the package is a target; they are gathered in
            argv from argv[2], which parsing has passed by then. */
         int target_count = 0;
         for (int index = 2; index < argc; ++index) {
             int seed_status = bone_seed_option(argc, argv, &index, &seed);
             if (seed_status == 2) return 2;
-            if (seed_status == 1) continue;
-            if (strcmp(argv[index], "--all") == 0) all = true;
+            if (seed_status == 1) {
+                other_option = true;
+                continue;
+            }
+            if (argv[index][0] == '-' && strcmp(argv[index], "--authority") != 0) other_option = true;
+            if (strcmp(argv[index], "--authority") == 0) authority = true;
+            else if (strcmp(argv[index], "--all") == 0) all = true;
             else if (strcmp(argv[index], "--calls") == 0) calls = true;
             else if (strcmp(argv[index], "--stats") == 0) stats = true;
             else if (strcmp(argv[index], "--targets") == 0) headers = true;
@@ -2124,6 +2134,10 @@ static int bone_main(int argc, char **argv) {
             bone_print_usage(stderr);
             return 2;
         }
+        if (authority && other_option) {
+            fputs("bone: contracts --authority takes no other option\n", stderr);
+            return 2;
+        }
         if (all && target_count != 0) {
             fputs("bone: contracts --all shows every declaration; it takes no targets\n", stderr);
             return 2;
@@ -2133,7 +2147,7 @@ static int bone_main(int argc, char **argv) {
             return 2;
         }
         return bone_contracts_command(path, (const char *const *)argv + 2, (size_t)target_count,
-            all, calls, headers, stats, json, evidence ? &seed : NULL);
+            authority, all, calls, headers, stats, json, evidence ? &seed : NULL);
     }
 
     if (strcmp(argv[1], "patch") == 0) {
