@@ -1808,13 +1808,26 @@ function recursion_of(c: inout Checker, rows: Rows) -> (List<Located>, Recursion
     var found: List<Located> = []
     var summary: Option<List<List<Bool>>> = Option.none
     var reached: List<Reach> = []
+    // The callables of each cyclic component and the calls inside it, in
+    // order, found in one pass rather than one for each cycle.
+    var members_of_cycle: List<List<Int64>> = []
+    var inside_of_cycle: List<List<CallEdge>> = []
+    for _ in 0 .. count + 1 {
+        members_of_cycle += [[]]
+        inside_of_cycle += [[]]
+    }
+    for node in 0 .. length(callables) {
+        if cyclic[component[node]] { members_of_cycle[component[node]] += [node] }
+    }
+    for edge in g.edges {
+        if component[edge.from] == component[edge.to] && cyclic[component[edge.from]] { inside_of_cycle[component[edge.from]] += [edge] }
+    }
     for cycle in 1 .. count + 1 {
         if !cyclic[cycle] { continue }
         var cycle_members: List<Int64> = []
         var unmeasured = false
         var through_lambda = false
-        for node in 0 .. length(callables) {
-            if component[node] != cycle { continue }
+        for node in members_of_cycle[cycle] {
             cycle_members += [node]
             if callables[node].kind == 2 {
                 through_lambda = true
@@ -1873,14 +1886,8 @@ function recursion_of(c: inout Checker, rows: Rows) -> (List<Located>, Recursion
             }]
         }
         if through_predicate { continue }
-        var inside: List<CallEdge> = []
-        var through_contract = false
-        for edge in g.edges {
-            if component[edge.from] == cycle && component[edge.to] == cycle {
-                through_contract = through_contract || edge.contract
-                inside += [edge]
-            }
-        }
+        let inside = inside_of_cycle[cycle]
+        let through_contract = any edge in inside { edge.contract }
         if !unmeasured && !through_contract { continue }
         // A call through a function value never passes a part.
         let choice = if through_lambda { choice_none() } else {
