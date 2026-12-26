@@ -4,7 +4,7 @@ use host.PackagePaths
 use ir.{DefinitionKind, Ir, IrFile}
 use load.{Build, Source, normalized, prelude_path}
 use main.{HostOnlyEntry, line_and_column}
-use probes.{names_function, not_run, predicate_type, recording_of}
+use probes.{names_function, obstacles, predicate_type, recording_of}
 use report.{Options, check_program, escaped_field, human, json, naming_of, options_of, section}
 use wasm.{Built, Probed, build_host_only_module, build_module, build_probes, build_tests}
 
@@ -213,12 +213,13 @@ ensures { result == "offset " + to_text(offset) || any read in build.sources { s
 /// inputs, its refined types without type parameters, as IR types, and its
 /// tests, with the functions they are to record the calls of.
 function probed_of(ir: Ir) -> Probed effects { pure } {
+    let reasons = obstacles(ir)
     var functions: List<Int64> = []
     var predicated: List<Int64> = []
     for index in 0 .. length(ir.definitions) {
         let definition = ir.definitions[index]
         if definition.in_dependency || definition.span.start >= ir.prelude_start { continue }
-        if names_function(ir, definition) && not_run(ir, definition.callable) is none { functions += [definition.callable] }
+        if names_function(ir, definition) && reasons[definition.callable] is none { functions += [definition.callable] }
         if predicate_type(ir, index) is some(ty) { predicated += [ty] }
     }
     let (tests, recorded) = recording_of(ir)

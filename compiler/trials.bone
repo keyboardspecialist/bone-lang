@@ -3,8 +3,8 @@ module trials
 use host.{Phase, Refused}
 use ir.{CallableKind, Ir}
 use load.Build
-use probe_inputs.{Generator, Literals, Material, combination, combinations, few, generated_input, generator, material_holds,
-    parameters_of, part_type, smallest_variant}
+use probe_inputs.{Generator, Literals, Material, combination, combinations, few, generated_input, generator, parameters_of,
+    part_type, smallest_variant}
 use probe_values.{Parameters, Shape, Value, part_at, read_arguments, with_part, write_arguments}
 use probes.{ProbeRunner, Stop, TestCalls, Verdict, add_calls, indexes_in_range, probe_limits, test_limits, verdict_of, within}
 use syntax.Span
@@ -362,7 +362,7 @@ public function tried(module_: borrow capability ProbeRunner, other: borrow capa
     identity: Text, seed: Text, calls: Map<Text, ()>) -> (Tally, Text)
 effects { probe_modules.call<module_>, probe_modules.call<other>, fails<Refused> }
 requires {
-    within(probe_limits(), module_.limits()) && within(probe_limits(), other.limits()) && material_holds(m)
+    within(probe_limits(), module_.limits()) && within(probe_limits(), other.limits())
     t.callable >= 0 && t.callable < length(t.version.ir.callables)
 }
 ensures {

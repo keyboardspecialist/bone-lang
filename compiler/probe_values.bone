@@ -264,7 +264,7 @@ ensures {
 
 /// Adds the value of the type to out, as modules of probes read and write it.
 public function write_value(shapes: Shapes, ty: Int64, value: Value, out: inout Text) -> () effects { pure }
-requires { well_formed(shapes) && fits(shapes, ty, value) }
+requires { fits(shapes, ty, value) }
 ensures { read_at(shapes, ty, out, old(byte_length(out))) == Option.some(value) }
 {
     write_part(shapes, ty, value, inout out)
@@ -349,7 +349,7 @@ public record Parameters { names: List<Text>, types: List<Int64> }
 
 /// The arguments as `probe:N` reads them: `name = value, name = value`.
 public function write_arguments(shapes: Shapes, parameters: Parameters, arguments: List<Value>) -> Text effects { pure }
-requires { well_formed(shapes) && arguments_fit(shapes, parameters, arguments) }
+requires { arguments_fit(shapes, parameters, arguments) }
 ensures { read_arguments(shapes, parameters, result) == Option.some(arguments) }
 {
     return written_arguments(shapes, parameters, arguments)
@@ -379,7 +379,7 @@ record Reader { text: Text, bytes: Bytes, at: Int64, stopped: Bool }
 /// The arguments that write_arguments writes as text, or none, as when they
 /// are nested too deeply or text is no text it writes.
 public function read_arguments(shapes: Shapes, parameters: Parameters, text: Text) -> Option<List<Value>> effects { pure }
-requires { well_formed(shapes) && parameters_within(shapes, parameters) }
+requires { parameters_within(shapes, parameters) }
 ensures {
     match result {
         some(arguments) => arguments_fit(shapes, parameters, arguments)
@@ -400,7 +400,7 @@ ensures {
 /// The value at an offset of a text; none when it is nested too deeply or
 /// no value of the type is there.
 public function read_at(shapes: Shapes, ty: Int64, text: Text, offset: Int64) -> Option<Value> effects { pure }
-requires { well_formed(shapes) && ty >= 0 && ty < length(shapes.list) && offset >= 0 }
+requires { ty >= 0 && ty < length(shapes.list) && offset >= 0 }
 ensures {
     match result {
         some(value) => fits(shapes, ty, value)
@@ -429,7 +429,7 @@ function piece(r: Reader, start: Int64, end: Int64) -> Option<Text> effects { pu
 function read_value(shapes: Shapes, r: inout Reader, ty: Int64, depth: Int64) -> Value effects { pure }
 decreases { 2 * depth }
 {
-    if depth == 0 || r.at > length(r.bytes) { r.stopped = true }
+    if depth == 0 || r.at > length(r.bytes) || ty < 0 || ty >= length(shapes.list) { r.stopped = true }
     if r.stopped { return Value.unit }
     match shapes.list[ty] {
         integer => { return Value.integer(read_integer(inout r)) }
@@ -476,6 +476,10 @@ decreases { 2 * depth }
             // `Name {}`, or `Name { a = 1 }`, which ends in a space more than
             // a list.
             r.at += byte_length(name) + 2
+            if length(fields) != length(types) {
+                r.stopped = true
+                return Value.unit
+            }
             if length(types) == 0 {
                 r.at += 1
                 return Value.parts([])
@@ -492,6 +496,10 @@ decreases { 2 * depth }
                 r.at += 1
             }
             let some(written) = piece(r, start, r.at) else {
+                r.stopped = true
+                return Value.unit
+            }
+            if written == "" || length(variants) != length(fields) {
                 r.stopped = true
                 return Value.unit
             }
@@ -702,7 +710,10 @@ function is_name(text: Text) -> Bool effects { pure } {
     return text != "" && all byte in to_bytes(text) { byte is 'a' ..= 'z' | 'A' ..= 'Z' | '0' ..= '9' | '_' }
 }
 
-/// Whether value is a value of the type at the position ty of the shapes.
+/// Whether value is a value of the type at the position ty of the shapes,
+/// written as it reads back: the types in it are positions in the shapes, a
+/// record type has a name for each field, and the variant of an enum value is
+/// one of its type, named by letters, digits and `_`, the first of that name.
 public function fits(shapes: Shapes, ty: Int64, value: Value) -> Bool effects { pure }
 ensures nothing
 {
@@ -713,8 +724,13 @@ ensures nothing
         text => value is text(_)
         bytes => value is bytes(_)
         unit => value is unit
-        tuple(types) | record_(_, _, types) => match value {
+        tuple(types) => match value {
             parts(values) => length(values) == length(types) && all at in 0 .. length(types) { fits(shapes, types[at], values[at]) }
+            _ => false
+        }
+        record_(_, names, types) => match value {
+            parts(values) => length(names) == length(types) && length(values) == length(types)
+                && all at in 0 .. length(types) { fits(shapes, types[at], values[at]) }
             _ => false
         }
         list(item) => match value {
@@ -726,9 +742,10 @@ ensures nothing
                 && all part in values { fits(shapes, item, part) }
             _ => false
         }
-        enum_(_, _, fields) => match value {
-            variant(index, values) => index >= 0 && index < length(fields) && length(values) == length(fields[index])
-                && all at in 0 .. length(values) { fits(shapes, fields[index][at], values[at]) }
+        enum_(_, variants, fields) => match value {
+            variant(index, values) => index >= 0 && index < length(fields) && length(variants) == length(fields)
+                && is_name(variants[index]) && !(any earlier in 0 .. index { variants[earlier] == variants[index] })
+                && length(values) == length(fields[index]) && all at in 0 .. length(values) { fits(shapes, fields[index][at], values[at]) }
             _ => false
         }
         wrapper(_, inner, _, _, _) => match value {

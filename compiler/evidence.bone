@@ -7,7 +7,7 @@ use ir.{ClauseKind, Ir}
 use load.Build
 use probe_inputs.{function_literals, material_of}
 use probe_values.Shape
-use probes.{TestCalls, definition_of, indexes_in_range, limited, not_run, probe_limits, recording_of, runner, test_limits}
+use probes.{TestCalls, definition_of, indexes_in_range, limited, obstacles, probe_limits, recording_of, runner, test_limits}
 use trials.{Tally, Trial, Version, cut, probes_module, shown, test_calls, tried}
 use wasm.Probed
 
@@ -27,19 +27,23 @@ effects { probe_modules.load<probe_modules>, probe_modules.call<probe_modules>, 
 requires { indexes_in_range(ir) && all place in places { place >= 0 && place < length(index.declarations) } }
 ensures { all place in places { get(result.lines, place) is some(_) } }
 {
+    let reasons = obstacles(ir)
     var callables: Map<Int64, Int64> = [:]
     var functions: List<Int64> = []
     for place in places {
         let some(definition) = definition_of(ir, build, index, index.declarations[place]) else { unreachable }
         callables[place] = ir.definitions[definition].callable
-        if not_run(ir, callables[place]) is none { functions += [callables[place]] }
+        if reasons[callables[place]] is none { functions += [callables[place]] }
     }
     var evidence = Evidence { lines = [:], counts = "", recording = "" }
     // Held, without ensures, broken, stopped on a defect, not run, not called
     // by a test.
     var counts = [0, 0, 0, 0, 0, 0]
     if length(functions) == 0 {
-        for place in places { evidence.lines[place] = "not run (" + obstacle(ir, callables[place]) + ")" }
+        for place in places {
+            let some(reason) = reasons[callables[place]] else { unreachable }
+            evidence.lines[place] = "not run (" + reason + ")"
+        }
         counts[4] = length(places)
         evidence.counts = counted(counts)
         return evidence
@@ -70,7 +74,7 @@ ensures { all place in places { get(result.lines, place) is some(_) } }
         // The calls of a generic function are not recorded.
         let untested = length(called) == 0 && length(ir.callables[callable].generics) == 0
         var line = ""
-        if not_run(ir, callable) is some(reason) {
+        if reasons[callable] is some(reason) {
             line = "not run (" + reason + ")"
             counts[4] += 1
         } else {
@@ -101,13 +105,6 @@ ensures { all place in places { get(result.lines, place) is some(_) } }
     }
     evidence.counts = counted(counts)
     return evidence
-}
-
-function obstacle(ir: Ir, callable: Int64) -> Text effects { pure } {
-    return match not_run(ir, callable) {
-        some(reason) => reason
-        none => ""
-    }
 }
 
 function counted(counts: List<Int64>) -> Text effects { pure } {

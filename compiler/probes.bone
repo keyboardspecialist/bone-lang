@@ -20,10 +20,33 @@ ensures {
     }
 }
 {
+    return obstacle(ir, callable)
+}
+
+/// Why each callable cannot be run on inputs, by its index (see not_run): for
+/// a loop over the callables, which checks the indexes of the IR once.
+public function obstacles(ir: Ir) -> List<Option<Text>> effects { pure }
+requires { indexes_in_range(ir) }
+ensures {
+    length(result) == length(ir.callables)
+    all reason in result {
+        match reason {
+            some(text) => starts_with(text, "takes ")
+            none => true
+        }
+    }
+}
+{
+    var found: List<Option<Text>> = []
+    for callable in 0 .. length(ir.callables) { found += [obstacle(ir, callable)] }
+    return found
+}
+
+function obstacle(ir: Ir, callable: Int64) -> Option<Text> effects { pure } {
     let tried = ir.callables[callable]
     var parts: List<Int64> = []
     for local in tried.parameters { parts += [ir.locals[local].ty] }
-    if held_in(ir, parts) is some(held) { return Option.some("takes " + held) }
+    if held(ir, parts) is some(found) { return Option.some("takes " + found) }
     for generic in tried.generics {
         if ir.generics[generic].bound >= 0 { return Option.some("takes a type parameter with a trait bound") }
     }
@@ -39,6 +62,10 @@ ensures {
     length(types) != 0 || result is none
 }
 {
+    return held(ir, types)
+}
+
+function held(ir: Ir, types: List<Int64>) -> Option<Text> effects { pure } {
     var parts = types
     // Every type a value of these types can hold, each once.
     var found: List<Int64> = []
@@ -87,7 +114,7 @@ requires { indexes_in_range(ir) }
 ensures {
     length(result.0) <= length(ir.definitions) && length(result.1) <= length(ir.definitions)
     all test_ in result.0 { ir.callables[test_].kind == CallableKind.test_ }
-    all callable in result.1 { length(ir.callables[callable].generics) == 0 && not_run(ir, callable) is none }
+    all callable in result.1 { ir.callables[callable].kind == CallableKind.function_ && length(ir.callables[callable].generics) == 0 }
 }
 {
     var tests: List<Int64> = []
@@ -96,7 +123,7 @@ ensures {
         if definition.in_dependency || definition.span.start >= ir.prelude_start { continue }
         if definition.kind == DefinitionKind.test_ { tests += [definition.callable] }
         if names_function(ir, definition) && length(ir.callables[definition.callable].generics) == 0
-            && not_run(ir, definition.callable) is none {
+            && obstacle(ir, definition.callable) is none {
                 recorded += [definition.callable]
             }
     }

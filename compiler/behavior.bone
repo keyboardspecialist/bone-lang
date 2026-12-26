@@ -8,7 +8,7 @@ use host.{ProbeModules, Refused}
 use ir.{Ir, IrType}
 use probe_inputs.{Material, both_literals, function_literals, material_of, with_literals}
 use probe_values.{Shape, Shapes, shapes_of}
-use probes.{ProbeRunner, TestCalls, held_in, limited, not_run, probe_limits, recording_of, runner, test_limits}
+use probes.{ProbeRunner, TestCalls, held_in, limited, obstacles, probe_limits, recording_of, runner, test_limits}
 use reach.{Outline, distances, outline, widened_types}
 use trials.{Tally, Trial, Version, cut, cut_apart, probes_module, shown, stopped_alike, test_calls, tried}
 use wasm.Probed
@@ -211,6 +211,8 @@ effects { pure }
     let old_outline = outline(old.ir, old.build)
     let new_outline = outline(new.ir, new.build)
     let far = distances(old_outline, old.build, new_outline, new.build)
+    let old_reasons = obstacles(old.ir)
+    let new_reasons = obstacles(new.ir)
     var functions: List<Compared> = []
     var old_callables: List<Int64> = []
     var new_callables: List<Int64> = []
@@ -227,7 +229,7 @@ effects { pure }
             was,
             changed,
             distance = far[pair.new_position],
-            obstacle = obstacle(new.ir, now),
+            obstacle = obstacle(new_reasons, now),
             uncompared = "",
             answers = false,
             widened = false,
@@ -237,7 +239,7 @@ effects { pure }
             one.uncompared = if changed && !same_signature(old_index, pair.old_position, new_index, pair.new_position) {
                 "its signature changed"
             } else {
-                obstacle(old.ir, was)
+                obstacle(old_reasons, was)
             }
             if one.uncompared == "" && one.obstacle != "" { one.uncompared = one.obstacle }
             if one.uncompared == "" {
@@ -269,8 +271,8 @@ effects { pure }
     return (functions, any at in far { at == 0 })
 }
 
-function obstacle(ir: Ir, callable: Int64) -> Text effects { pure } {
-    return match not_run(ir, callable) {
+function obstacle(reasons: List<Option<Text>>, callable: Int64) -> Text effects { pure } {
+    return match reasons[callable] {
         some(reason) => reason
         none => ""
     }

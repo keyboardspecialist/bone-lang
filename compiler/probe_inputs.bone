@@ -7,7 +7,7 @@ use lexer.Kind
 use mentions.{Mentioned, mention_callable, nothing_mentioned}
 use probe_values.{Parameters, Shape, Shapes, Value, arguments_fit, deepest, fits, parameters_within, read_arguments, read_at, shapes_of,
     well_formed, write_arguments, write_value}
-use probes.{ProbeRunner, TestCalls, indexes_in_range, names_function, not_run, probe_limits, verdict_of, within}
+use probes.{ProbeRunner, TestCalls, indexes_in_range, names_function, obstacles, probe_limits, verdict_of, within}
 use syntax.Mode
 
 // The inputs a function is tried on (specification, Where inputs come from):
@@ -351,6 +351,7 @@ function most_made() -> Int64 effects { pure } { return 2 }
 /// The functions that return each type, by its index in the IR: the first 16
 /// of the program that take only data, without type parameters or `inout`.
 function returning(ir: Ir) -> Map<Int64, List<Int64>> effects { pure } {
+    let reasons = obstacles(ir)
     var found: Map<Int64, List<Int64>> = [:]
     for definition in ir.definitions {
         if !names_function(ir, definition) || definition.span.start >= ir.prelude_start { continue }
@@ -365,7 +366,7 @@ function returning(ir: Ir) -> Map<Int64, List<Int64>> effects { pure } {
             some(earlier) => earlier
             none => []
         }
-        if length(known) < 16 && not_run(ir, definition.callable) is none { found[callable.result] = known + [definition.callable] }
+        if length(known) < 16 && reasons[definition.callable] is none { found[callable.result] = known + [definition.callable] }
     }
     return found
 }
@@ -460,16 +461,16 @@ function keep_built(shapes: Shapes, built: inout List<Map<Value, ()>>, ty: Int64
     if nominal && length(built[ty]) < 24 { built[ty][value] = () }
     match value {
         parts(values) | variant(_, values) => {
-            for at in 0 .. length(values) { keep_built(shapes, inout built, part_type(shapes, ty, value, at), values[at]) }
+            for at in 0 .. length(values) { keep_built(shapes, inout built, type_of_part(shapes, ty, value, at), values[at]) }
         }
         entries(keys, values) => {
             let map(key, _) = shapes.list[ty] else { unreachable }
             for at in 0 .. length(values) {
                 keep_built(shapes, inout built, key, keys[at])
-                keep_built(shapes, inout built, part_type(shapes, ty, value, at), values[at])
+                keep_built(shapes, inout built, type_of_part(shapes, ty, value, at), values[at])
             }
         }
-        wrapped(inner) => keep_built(shapes, inout built, part_type(shapes, ty, value, 0), inner)
+        wrapped(inner) => keep_built(shapes, inout built, type_of_part(shapes, ty, value, 0), inner)
         _ => ()
     }
 }
@@ -477,7 +478,7 @@ function keep_built(shapes: Shapes, built: inout List<Map<Value, ()>>, ty: Int64
 /// The type of the part of a value of the type at a position (see
 /// probe_values.part_at).
 public function part_type(shapes: Shapes, ty: Int64, value: Value, at: Int64) -> Int64 effects { pure }
-requires { well_formed(shapes) && fits(shapes, ty, value) && at >= 0 && at < part_count(value) }
+requires { fits(shapes, ty, value) && at >= 0 && at < part_count(value) }
 ensures {
     match value {
         parts(values) | variant(_, values) | entries(_, values) => fits(shapes, result, values[at])
@@ -486,6 +487,11 @@ ensures {
     }
 }
 {
+    return type_of_part(shapes, ty, value, at)
+}
+
+/// part_type, for the values inside a value, whose type is known to fit.
+function type_of_part(shapes: Shapes, ty: Int64, value: Value, at: Int64) -> Int64 effects { pure } {
     return match shapes.list[ty] {
         tuple(types) | record_(_, _, types) => types[at]
         list(item) => item
@@ -648,9 +654,9 @@ function see(g: inout Generator, ty: Int64, value: Value) -> () effects { pure }
 function see_all(shapes: Shapes, g: inout Generator, ty: Int64, value: Value) -> () effects { pure } {
     match value {
         parts(values) | variant(_, values) | entries(_, values) => {
-            for at in 0 .. length(values) { see_all(shapes, inout g, part_type(shapes, ty, value, at), values[at]) }
+            for at in 0 .. length(values) { see_all(shapes, inout g, type_of_part(shapes, ty, value, at), values[at]) }
         }
-        wrapped(inner) => see_all(shapes, inout g, part_type(shapes, ty, value, 0), inner)
+        wrapped(inner) => see_all(shapes, inout g, type_of_part(shapes, ty, value, 0), inner)
         _ => ()
     }
     see(inout g, ty, value)
@@ -1217,7 +1223,7 @@ ensures nothing
 /// The number of values of the types together, when they are few, or 0. A value
 /// of a refined type is counted when it is within what its predicate states.
 public function combinations(m: Material, types: List<Int64>) -> Int64 effects { pure }
-requires { material_holds(m) && all ty in types { ty >= 0 && ty < length(m.shapes.list) } }
+requires { well_formed(m.shapes) && length(m.stated) == length(m.shapes.list) && all ty in types { ty >= 0 && ty < length(m.shapes.list) } }
 ensures { result >= 0 && result <= few() }
 {
     return product(m, types, [], unstated(), 12)
@@ -1270,7 +1276,10 @@ function inner_stated(m: Material, ty: Int64, stated: Stated) -> Stated effects 
 
 /// The values of the types with this number, from 0 up to combinations.
 public function combination(m: Material, types: List<Int64>, number: Int64) -> List<Value> effects { pure }
-requires { material_holds(m) && all ty in types { ty >= 0 && ty < length(m.shapes.list) } && number >= 0 && number < combinations(m, types) }
+requires {
+    well_formed(m.shapes) && length(m.stated) == length(m.shapes.list) && all ty in types { ty >= 0 && ty < length(m.shapes.list) }
+    number >= 0 && number < combinations(m, types)
+}
 ensures { length(result) == length(types) && all at in 0 .. length(types) { fits(m.shapes, types[at], result[at]) } }
 {
     return factors(m, types, [], unstated(), number, 12)
