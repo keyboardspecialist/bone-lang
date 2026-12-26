@@ -1,7 +1,7 @@
 module format
 
 use lexer.{Diagnostic, Kind, Token, is_keyword, is_trivia, is_word, lex}
-use parser.parse
+use parser.{parse, tree_of}
 use syntax.{
     Arm,
     Block,
@@ -19,6 +19,7 @@ use syntax.{
     Statement,
     Type,
     expr_span,
+    laid_out,
     pattern_span,
     type_span,
 }
@@ -922,13 +923,23 @@ function fault(message: Text) -> List<Diagnostic> effects { pure } {
 /// It checks its own output: that it lexes and parses, keeps the tokens but
 /// trailing commas, and formats to itself; when it does not, the error is
 /// `BONE-FMT-001`.
-public function format_parsed(source: Bytes, file: File) -> Bytes effects { fails<List<Diagnostic>> } {
+public function format_parsed(source: Bytes, file: File) -> Bytes effects { fails<List<Diagnostic>> }
+requires { tree_of(source) == Option.some(file) }
+ensures { length(lex(result).errors) == 0 && (length(result) == 0 || result[length(result) - 1] == '\n') }
+{
     let (formatted, _, _) = try format_tree(source, file)
     return formatted
 }
 
 /// format_parsed's result with its tokens and its tree.
-public function format_tree(source: Bytes, file: File) -> (Bytes, List<Token>, File) effects { fails<List<Diagnostic>> } {
+public function format_tree(source: Bytes, file: File) -> (Bytes, List<Token>, File) effects { fails<List<Diagnostic>> }
+requires { tree_of(source) == Option.some(file) }
+ensures {
+    all i in 0 .. length(result.1) { result.1[i].start == (if i == 0 { 0 } else { result.1[i - 1].end }) }
+    length(result.1) == 0 || result.1[length(result.1) - 1].end == length(result.0)
+    length(result.2.declarations) == length(file.declarations) && laid_out(result.2, length(result.0))
+}
+{
     let original_tokens = lex(source).tokens
     let sorted = sort_imports(source, original_tokens, file)
     var input = source
@@ -960,7 +971,9 @@ public function format_tree(source: Bytes, file: File) -> (Bytes, List<Token>, F
 }
 
 /// source as `bone fmt` formats it, or the errors in it.
-public function format_source(source: Bytes) -> Bytes effects { fails<List<Diagnostic>> } {
+public function format_source(source: Bytes) -> Bytes effects { fails<List<Diagnostic>> }
+ensures { length(lex(result).errors) == 0 && (length(result) == 0 || result[length(result) - 1] == '\n') }
+{
     let file = try parse(source)
     return try format_parsed(source, file)
 }

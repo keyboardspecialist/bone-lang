@@ -1,13 +1,17 @@
 module tests
 
 use contract_view.percent
+use digest.{fingerprint, hexadecimal, hexadecimal64, identity_start, identity_target, identity_text, sha256}
 use format.format_source
 use lexer.{Diagnostic, Kind, Token, lex}
 use main.{describe, line_and_column}
-use load.Given
+use load.{Build, Given, Package, Source}
 use parser.parse
 use report.{check_sources, human}
+use resolved.Target
+use resolver.resolve
 use syntax.{Declaration, File}
+use types.{Ty, substitute}
 
 function kinds(source: Text) -> List<Kind> effects { pure } {
     return map(lex(to_bytes(source)).tokens, function(token: Token) -> Kind effects { pure } {
@@ -82,6 +86,45 @@ test "the tree of a function" {
 test "a source formatted as bone fmt formats it" {
     let source = "module m\nuse a.b.{z, Y, x}\nfunction f(xs: List<Int64>,\n)->Bool effects{pure}{\nlet n=[1,\n2]\n\n\n\nreturn xs[0]<-n[1]&&!(xs == [])\n}\n"
     formatted(source) == "module m\nuse a.b.{Y, x, z}\nfunction f(xs: List<Int64>,\n) -> Bool effects { pure } {\n    let n = [1,\n        2]\n\n    return xs[0] < -n[1] && !(xs == [])\n}\n"
+}
+
+test "the formatter sorts an import group" {
+    formatted("module m\nuse a.{c, b}\n") == "module m\nuse a.{b, c}\n"
+}
+
+test "the formatter lays out a declaration" {
+    formatted("module m\nfunction f()->Int64 effects{pure}{1}\n") == "module m\nfunction f() -> Int64 effects { pure } { 1 }\n"
+}
+
+test "a SHA-256 digest and a fingerprint" {
+    hexadecimal(sha256(to_bytes("abc"))) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        && fingerprint("") == "e3b0c44298fc1c14" && hexadecimal64(-1) == "ffffffffffffffff"
+        && identity_target(identity_text(identity_start(), "a")) != identity_target(identity_text(identity_start(), "b"))
+}
+
+test "substitute replaces the type parameters of their owner, at any depth" {
+    let list = Ty.applied(3, [Ty.parameter(5, 0)])
+    let pair = Ty.tuple([list, Ty.parameter(5, 1), Ty.parameter(6, 0)])
+    substitute(pair, 5, [Ty.int64, Ty.text])
+        == Ty.tuple([Ty.applied(3, [Ty.int64]), Ty.text, Ty.parameter(6, 0)])
+        && substitute(list, 5, [Ty.never]) == Ty.error
+}
+
+/// A source of a build: text parsed, with the package it belongs to.
+function source_of(path: Text, text: Text, package: Int64) -> Option<Source> effects { pure } {
+    let bytes = to_bytes(text)
+    let file = try parse(bytes) recover { _: List<Diagnostic> => { return Option.none } }
+    return Option.some(Source { path, shown = path, text, bytes, file, package })
+}
+
+test "resolve refers a parameter's name to its local and a type's to the builtin" {
+    let some(main) = source_of("m.bone", "module m\n\nfunction f(x: Int64) -> Int64 effects { pure } { x }\n", 0)
+    else { return false }
+    let some(prelude) = source_of("<prelude>", "module bone.prelude\n", -1) else { return false }
+    let package = Package { directory = "", shown = "", dependencies = [], manifest = Option.none }
+    let resolution = resolve(Build { sources = [main, prelude], packages = [package], packaged = false })
+    resolution.diagnostics == [] && (any reference in resolution.references { reference.target is local(_) })
+        && (any reference in resolution.references { reference.target == Target.builtin("Int64") })
 }
 
 test "a list is not a pattern, and nothing more is reported in its declaration" {

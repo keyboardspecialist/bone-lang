@@ -22,6 +22,7 @@ use syntax.{
     Pattern,
     Span,
     Visibility,
+    laid_out,
     type_span,
 }
 
@@ -135,7 +136,27 @@ effects { pure }
 /// Resolves the names of a build as `bone check` does before it checks types:
 /// the declarations and their identities, the imports, the types, and the
 /// names in every body.
-public function resolve(build: Build) -> Resolution effects { pure } {
+public function resolve(build: Build) -> Resolution effects { pure }
+requires {
+    length(build.sources) > 0
+    all source in build.sources { to_text(source.bytes) == Option.some(source.text) && laid_out(source.file, length(source.bytes)) }
+}
+ensures {
+    all declared in result.declarations { declared.source >= 0 && declared.source < length(build.sources) }
+    all local in result.locals {
+        local.source >= 0 && local.source < length(build.sources) && local.owner >= 0 && local.owner < length(result.declarations)
+    }
+    all reference in result.references {
+        reference.source >= 0 && reference.source < length(build.sources)
+            && reference.span.start <= reference.span.end && reference.span.end <= length(build.sources[reference.source].bytes)
+            && match reference.target {
+                declaration(id) => id >= 0 && id < length(result.declarations)
+                local(id) => id >= 0 && id < length(result.locals)
+                _ => true
+            }
+    }
+}
+{
     var modules: List<Text> = []
     var scopes: List<Text> = []
     var imports: List<List<Imported>> = []
@@ -321,7 +342,16 @@ function normalized(source: Source, span: Span) -> Text effects { pure } {
 
 /// The value of a text literal: its bytes, with escapes and the layout of a
 /// raw text resolved.
-public function text_value(source: Source, span: Span) -> Text effects { pure } {
+public function text_value(source: Source, span: Span) -> Text effects { pure }
+requires { span.start >= 0 && span.start < span.end && span.end <= length(source.bytes) }
+ensures {
+    byte_length(result) <= span.end - span.start
+    span.end - span.start < 2 || source.bytes[span.start] == 'R'
+        || (any at in span.start .. span.end { source.bytes[at] == '\\' })
+        || to_text(slice(source.bytes, span.start + 1, span.end - 1)) == Option.some(result)
+        || (to_text(slice(source.bytes, span.start + 1, span.end - 1)) == Option.none && result == "")
+}
+{
     let bytes = source.bytes
     var value: Bytes = []
     if bytes[span.start] == 'R' {
