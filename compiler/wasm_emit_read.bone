@@ -77,22 +77,25 @@ function code_invalid_request() -> Int64 effects { pure } { return 1 }
 
 public function read_start_global(e: inout Emitter) -> Int64 effects { pure }
 writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.read.start", i64()) }
 ensures {
-    get(e.global_ids, "bone.read.start") == Option.some(result)
+    is_global(e, "bone.read.start", i64(), result)
     length(e.globals) - old(length(e.globals)) <= 1
 }
 { return global(inout e, "bone.read.start", i64()) }
 public function read_at_global(e: inout Emitter) -> Int64 effects { pure }
 writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.read.at", i64()) }
 ensures {
-    get(e.global_ids, "bone.read.at") == Option.some(result)
+    is_global(e, "bone.read.at", i64(), result)
     length(e.globals) - old(length(e.globals)) <= 1
 }
 { return global(inout e, "bone.read.at", i64()) }
 public function read_end_global(e: inout Emitter) -> Int64 effects { pure }
 writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.read.end", i64()) }
 ensures {
-    get(e.global_ids, "bone.read.end") == Option.some(result)
+    is_global(e, "bone.read.end", i64(), result)
     length(e.globals) - old(length(e.globals)) <= 1
 }
 { return global(inout e, "bone.read.end", i64()) }
@@ -193,7 +196,7 @@ function readers_written(e: Emitter) -> Bool effects { pure } {
 /// Writes the readers requested so far, and those they request.
 public function define_readers(ir: Ir, e: inout Emitter) -> () effects { pure }
 writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, e.shapes, e.frame_slots, e.unsupported, e.internal, e.type_shapes, e.tag_objects, e.helpers.maps, e.probes.readers, e.probes.readers_defined }
-requires { routines_known(e) }
+requires { routines_known(e) && globals_typed(e) }
 ensures { readers_written(e) }
 {
     for _ in 0 .. type_search_limit() {
@@ -223,6 +226,7 @@ ensures { called_last(e, c, old(length(c.calls)), Routine.enter) }
 
 public function leave_helper(e: inout Emitter, c: inout Code) -> () effects { pure }
 writes { e.globals, e.global_ids, c.bytes }
+requires { globals_typed(e) }
 ensures {
     length(c.bytes) > old(length(c.bytes))
     get(e.global_ids, "bone.depth") is some(_)
@@ -609,7 +613,7 @@ function read_bytes(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { 
 /// it has.
 public function define_read_routine(ir: Ir, e: inout Emitter, c: inout Code, wanted: Routine) -> Int64 effects { pure }
 writes { e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, c.bytes, c.calls }
-requires { routines_known(e) }
+requires { routines_known(e) && globals_typed(e) }
 ensures {
     result >= 0
     length(c.bytes) > old(length(c.bytes))

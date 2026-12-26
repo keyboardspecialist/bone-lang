@@ -841,7 +841,7 @@ function type_helpers_written(e: Emitter) -> Bool effects { pure } {
 /// there were any. Writing one may request units.
 public function define_type_helpers(ir: Ir, e: inout Emitter) -> Bool effects { pure }
 writes { e.types, e.type_ids, e.units, e.unit_ids, e.unit_functions, e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, e.shapes, e.checks_refinements, e.dispatches, e.unsupported, e.internal, e.type_shapes, e.helpers.equality, e.helpers.equality_spans, e.helpers.equality_defined, e.helpers.hash, e.helpers.hash_spans, e.helpers.hash_defined, e.helpers.maps, e.helpers.maps_defined, e.helpers.refinements, e.helpers.refinements_defined, e.helpers.recursive, e.helpers.equal_walk, e.helpers.hash_walk }
-requires { routines_known(e) }
+requires { routines_known(e) && globals_typed(e) }
 ensures { type_helpers_written(e) }
 {
     var any = false
@@ -898,6 +898,7 @@ enum WalkKind { equal, hash }
 /// its helpers.
 public function define_walks(ir: Ir, e: inout Emitter) -> () effects { pure }
 writes { e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.helpers.equal_walk, e.helpers.hash_walk }
+requires { globals_typed(e) }
 ensures {
     length(e.functions) >= old(length(e.functions))
     e.helpers.equal_walk == old(e.helpers.equal_walk) || old(e.helpers.equal_walk) < 0 && is_target(e, e.helpers.equal_walk)

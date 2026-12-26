@@ -89,9 +89,10 @@ function code_unhandled_failure() -> Int64 effects { pure } { return 23 }
 
 public function pending_global(e: inout Emitter) -> Int64 effects { pure }
 writes { e.globals, e.global_ids, e.failures.used }
+requires { global_fits(e, "bone.pending", i64()) }
 ensures {
     e.failures.used
-    get(e.global_ids, "bone.pending") == Option.some(result)
+    is_global(e, "bone.pending", i64(), result)
     length(e.globals) - old(length(e.globals)) <= 1
 }
 {
@@ -101,22 +102,25 @@ ensures {
 
 public function pending_value_global(e: inout Emitter) -> Int64 effects { pure }
 writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.pending.value", i64()) }
 ensures {
-    get(e.global_ids, "bone.pending.value") == Option.some(result)
+    is_global(e, "bone.pending.value", i64(), result)
     length(e.globals) - old(length(e.globals)) <= 1
 }
 { return global(inout e, "bone.pending.value", i64()) }
 public function pending_start_global(e: inout Emitter) -> Int64 effects { pure }
 writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.pending.start", i32()) }
 ensures {
-    get(e.global_ids, "bone.pending.start") == Option.some(result)
+    is_global(e, "bone.pending.start", i32(), result)
     length(e.globals) - old(length(e.globals)) <= 1
 }
 { return global(inout e, "bone.pending.start", i32()) }
 public function pending_end_global(e: inout Emitter) -> Int64 effects { pure }
 writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.pending.end", i32()) }
 ensures {
-    get(e.global_ids, "bone.pending.end") == Option.some(result)
+    is_global(e, "bone.pending.end", i32(), result)
     length(e.globals) - old(length(e.globals)) <= 1
 }
 { return global(inout e, "bone.pending.end", i32()) }
@@ -172,6 +176,7 @@ function leave_call_failed(e: inout Emitter, b: inout Body, span: Span) -> () ef
 /// releases. The call's result stays on the stack.
 public function check_call_failure(e: inout Emitter, b: inout Body, span: Span) -> () effects { pure }
 writes { e.globals, e.global_ids, e.unsupported, e.failures.used, b.code.bytes, b.labels, b.next_label, b.call_may_fail, b.failing }
+requires { globals_typed(e) }
 ensures {
     !b.call_may_fail
     length(b.labels) == old(length(b.labels))
@@ -968,7 +973,7 @@ function define_renderer(ir: Ir, e: inout Emitter, ty: Int64, target: Int64) -> 
 /// whether there were any.
 public function define_renderers(ir: Ir, e: inout Emitter) -> Bool effects { pure }
 writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, e.unsupported, e.internal, e.helpers.recursive, e.failures.renderers, e.failures.renderers_defined, e.failures.render_walk }
-requires { routines_known(e) }
+requires { routines_known(e) && globals_typed(e) }
 ensures {
     result == (length(e.failures.renderers_defined) > old(length(e.failures.renderers_defined)))
     renderers_written(e)
@@ -1091,7 +1096,7 @@ function define_unhandled(ir: Ir, e: inout Emitter) -> () effects { pure } {
 /// that runs those of recursive types. Rendering requests no more units.
 public function define_failure_helpers(ir: Ir, e: inout Emitter) -> () effects { pure }
 writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, e.unsupported, e.internal, e.helpers.recursive, e.failures.used, e.failures.renderers, e.failures.renderers_defined, e.failures.render_walk, e.failures.unhandled }
-requires { routines_known(e) }
+requires { routines_known(e) && globals_typed(e) }
 ensures {
     renderers_written(e)
     !e.failures.used || e.probes.active || is_target(e, e.failures.unhandled) && e.failures.unhandled >= 0
@@ -1108,7 +1113,10 @@ ensures {
 /// true) reports one that is pending.
 public function entry_failure(e: inout Emitter, c: inout Code, after: Bool) -> () effects { pure }
 writes { e.globals, e.global_ids, e.failures.used, c.bytes, c.calls }
-requires { !after || !e.failures.used || is_target(e, e.failures.unhandled) }
+requires {
+    !after || !e.failures.used || is_target(e, e.failures.unhandled)
+    globals_typed(e)
+}
 ensures {
     e.failures.used == old(e.failures.used)
     (length(c.bytes) > old(length(c.bytes))) == e.failures.used

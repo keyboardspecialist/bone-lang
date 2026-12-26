@@ -129,6 +129,16 @@ function routines_known(e: Emitter) -> Bool effects { pure } {
     return all (_, target) in e.routines { is_target(e, target) }
 }
 
+/// Whether each named global is one of the module's, of the value type the
+/// back end asks for it with (`global`): i32 for the code and span of a
+/// failure and the span of the pending one, i64 for every other.
+function globals_typed(e: Emitter) -> Bool effects { pure } {
+    return all (name, _) in e.global_ids {
+        global_fits(e, name, if name == "bone_failure_code" || name == "bone_failure_span_start" || name == "bone_failure_span_end"
+            || name == "bone.pending.start" || name == "bone.pending.end" { i32() } else { i64() })
+    }
+}
+
 /// Whether code has one call more than the calls it had, and that call is of
 /// the routine.
 function called_last(e: Emitter, code: Code, calls: Int64, wanted: Routine) -> Bool effects { pure } {
@@ -154,7 +164,7 @@ ensures {
 /// Defines every routine called so far; defining one may call others.
 public function define_runtime(ir: Ir, e: inout Emitter) -> () effects { pure }
 writes { e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.defined_routines, e.data, e.texts, e.internal, e.tag_objects }
-requires { routines_known(e) }
+requires { routines_known(e) && globals_typed(e) }
 ensures {
     routines_known(e)
     length(e.defined_routines) >= 100 || all (wanted, _) in e.routines { get(e.defined_routines, wanted) is some(_) }
@@ -233,7 +243,7 @@ function fail_with(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure
 /// Ends the call with a failure at a span known now, with a static message.
 public function fail_static(ir: Ir, e: inout Emitter, c: inout Code, failure: Int64, span: Span, message: Text) -> () effects { pure }
 writes { e.function_types, e.function_type_ids, e.functions, e.routines, e.data, e.texts, c.bytes, c.calls }
-requires { routine_known(e, Routine.fail_) }
+requires { routine_known(e, Routine.fail_) && failure >= 0 && failure <= 2147483647 && span.start >= 0 && span.end >= 0 }
 ensures {
     length(c.bytes) > old(length(c.bytes))
     calls_known(e, c, old(length(c.calls)))

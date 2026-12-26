@@ -2373,6 +2373,7 @@ function unit_known(ir: Ir, e: Emitter, unit: Unit) -> Bool effects { pure } {
 public function emit_unit(ir: Ir, e: inout Emitter, index: Int64) -> () effects { pure }
 writes { e.types, e.type_ids, e.units, e.unit_ids, e.unit_functions, e.function_types, e.function_type_ids, e.functions, e.imports, e.import_ids, e.globals, e.global_ids, e.routines, e.data, e.texts, e.shapes, e.frame_slots, e.checks_refinements, e.dispatches, e.unsupported, e.internal, e.moves, e.type_shapes, e.tag_objects, e.helpers.equality, e.helpers.equality_spans, e.helpers.maps, e.helpers.recursive, e.helpers.equal_walk, e.table, e.table_ids, e.function_objects, e.failures.used, e.failures.errors, e.failures.renderers, e.failures.render_walk, e.tests.lowered, e.tests.comparing }
 requires {
+    globals_typed(e)
     index >= 0 && index < length(e.units) && length(e.unit_functions) == length(e.units)
     is_target(e, e.unit_functions[index]) && e.unit_functions[index] >= 0
     unit_known(ir, e, e.units[index])

@@ -49,7 +49,7 @@ function explanation_global(e: inout Emitter) -> Int64 effects { pure } { return
 /// global of explanations and finds the conjuncts of each test.
 public function explain_tests(ir: Ir, e: inout Emitter, entries: List<Int64>, sources: List<Source>) -> () effects { pure }
 writes { e.globals, e.global_ids, e.exports, e.tests.active, e.tests.conjuncts }
-requires { all entry in entries { entry >= 0 && entry < length(ir.callables) } }
+requires { global_fits(e, "bone_test_explanation", i64()) && all entry in entries { entry >= 0 && entry < length(ir.callables) } }
 ensures {
     e.tests.active
     get(e.global_ids, "bone_test_explanation") is some(_)
@@ -68,6 +68,7 @@ ensures {
 /// In the exported entry of a module of tests: no explanation yet.
 public function reset_explanation(e: inout Emitter, c: inout Code) -> () effects { pure }
 writes { e.globals, e.global_ids, c.bytes }
+requires { global_fits(e, "bone_test_explanation", i64()) }
 ensures { (length(c.bytes) > old(length(c.bytes))) == e.tests.active }
 {
     if !e.tests.active { return }

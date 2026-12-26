@@ -44,7 +44,7 @@ function heap_base_global(e: inout Emitter) -> Int64 effects { pure } { return g
 /// Whether the IR's map of its source can be described (description.bone):
 /// no offset is negative, and its lines start in ascending order.
 function source_mapped(ir: Ir) -> Bool effects { pure } {
-    return ir.source_length >= 0
+    return ir.source_length >= 0 && ir.prelude_start >= 0
         && (all file in ir.files { file.start >= 0 && file.end >= 0 })
         && (all at in 0 .. length(ir.line_starts) { ir.line_starts[at] >= if at == 0 { 0 } else { ir.line_starts[at - 1] } })
 }

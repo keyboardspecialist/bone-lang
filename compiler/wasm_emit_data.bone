@@ -67,7 +67,7 @@ use wasm_encode.{
 /// Int64 locals it uses after its parameters.
 public function define_data_routine(ir: Ir, e: inout Emitter, c: inout Code, wanted: Routine) -> Int64 effects { pure }
 writes { e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, c.bytes, c.calls }
-requires { routines_known(e) }
+requires { routines_known(e) && globals_typed(e) }
 ensures {
     result >= 0
     length(c.bytes) > old(length(c.bytes))
