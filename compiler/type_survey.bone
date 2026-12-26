@@ -60,12 +60,23 @@ function survey(c: Checker) -> Survey effects { pure } {
             _ => ()
         }
     }
-    let ordered = sort_by(walk.survey.nodes, function(a: Node, b: Node) -> Bool effects { pure } {
+    // The walk finds each node after those inside it, so the nodes are in
+    // order but where a body is not.
+    let ordered = ordered_by(walk.survey.nodes, function(a: Node, b: Node) -> Bool effects { pure } {
         let (a_source, a_start, a_end) = a.key
         let (b_source, b_start, b_end) = b.key
         a_source < b_source || (a_source == b_source && (a_end < b_end || (a_end == b_end && a_start > b_start)))
     })
     return walk.survey with { nodes = ordered }
+}
+
+/// A list in the order before gives, as sort_by puts it: the list itself
+/// when no element comes before the one ahead of it.
+function ordered_by<T>(list: List<T>, before: borrow function(T, T) -> Bool effects { pure }) -> List<T> effects { pure } {
+    for at in 1 .. length(list) {
+        if before(list[at], list[at - 1]) { return sort_by(list, before) }
+    }
+    return list
 }
 
 function walk_function(c: Checker, walk: inout Walk, declared: Function) -> () effects { pure } {
