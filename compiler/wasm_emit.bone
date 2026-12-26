@@ -760,7 +760,6 @@ function type_fits(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure } {
                     || ir.definitions[definition].representation >= 0 && ir.definitions[definition].representation < length(ir.types))
                 && all argument in arguments { argument >= 0 && argument < length(e.types) }
             tuple(elements) => all element in elements { element >= 0 && element < length(e.types) }
-            parameter(_) | self_type(_) => false
             _ => true
         }
 }
@@ -1238,7 +1237,7 @@ ensures nothing
 public function counted(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure }
 writes { e.types, e.type_ids, e.unsupported, e.internal }
 requires { type_fits(ir, e, ty) }
-ensures { wraps(ir, e, ty) || result == !(e.types[ty] is int64 | boolean | unit | never) }
+ensures { wraps(ir, e, ty) || result == (e.types[ty] is text | tuple(_) | signature(_, _, _, _, _, _) | nominal(_, _)) }
 {
     let held = underlying(ir, inout e, ty)
     return match e.types[held] {
