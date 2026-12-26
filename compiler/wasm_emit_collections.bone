@@ -58,7 +58,15 @@ use wasm_encode.{
 
 /// Writes the code of one of the routines this file defines; the number of
 /// Int64 locals it uses after its parameters.
-public function define_collection_routine(ir: Ir, e: inout Emitter, c: inout Code, wanted: Routine) -> Int64 effects { pure } {
+public function define_collection_routine(ir: Ir, e: inout Emitter, c: inout Code, wanted: Routine) -> Int64 effects { pure }
+writes { e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, e.internal, e.tag_objects, c.bytes, c.calls }
+requires { routines_known(e) }
+ensures {
+    result >= 0
+    length(c.bytes) > old(length(c.bytes))
+    calls_known(e, c, old(length(c.calls)))
+}
+{
     var locals = 0
     match wanted {
         copy => { locals = define_copy(ir, inout e, inout c) }

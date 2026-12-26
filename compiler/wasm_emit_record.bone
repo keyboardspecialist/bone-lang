@@ -48,7 +48,9 @@ use wasm_encode.{
 
 /// Of one function in one test: the calls that are kept, those that are looked
 /// at, and the bytes the arguments of one may take as text.
-public function calls_kept() -> Int64 effects { pure } { return 40 }
+public function calls_kept() -> Int64 effects { pure }
+ensures nothing
+{ return 40 }
 function calls_looked_at() -> Int64 effects { pure } { return 400 }
 function call_bytes() -> Int64 effects { pure } { return 65536 }
 
@@ -60,11 +62,25 @@ function entry_kept() -> Int64 effects { pure } { return 1 }
 function entry_texts() -> Int64 effects { pure } { return 2 }
 function entry_bytes() -> Int64 effects { pure } { return 8 * (entry_texts() + 2 * calls_kept()) }
 
-public function recording_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.recording", i64()) }
+public function recording_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+ensures {
+    get(e.global_ids, "bone.recording") == Option.some(result)
+    length(e.globals) - old(length(e.globals)) <= 1
+}
+{ return global(inout e, "bone.recording", i64()) }
 
 /// At the start of a body, once its parameters hold their values: records the
 /// call when a test is running, if the callable is one to be recorded.
-public function record_call(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure } {
+public function record_call(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure }
+writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, e.unsupported, e.internal, e.helpers.recursive, e.failures.renderers, e.failures.render_walk, b.code.bytes, b.code.calls, b.locals, b.labels, b.next_label, b.slots, b.owned, b.operands }
+requires { routines_known(e) }
+ensures {
+    length(b.labels) == old(length(b.labels))
+    calls_known(e, b.code, old(length(b.code.calls)))
+    (length(b.code.bytes) > old(length(b.code.bytes))) == (get(e.probes.recorded, b.unit.callable) is some(_))
+}
+{
     let callable = b.unit.callable
     let some(place) = get(e.probes.recorded, callable) else { return }
     let parameters = ir.callables[callable].parameters
@@ -144,7 +160,15 @@ function return_if(c: inout Code) -> () effects { pure } {
 
 /// (entry, most): adds the text in `bone.render` to the entry and the log,
 /// unless it takes more than most bytes or the entry has it; then it is freed.
-public function define_record_keep(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+public function define_record_keep(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure }
+writes { e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, c.bytes, c.calls }
+requires { routines_known(e) }
+ensures {
+    result >= 0
+    length(c.bytes) > old(length(c.bytes))
+    calls_known(e, c, old(length(c.calls)))
+}
+{
     let entry = 0
     let most = 1
     let text = 2
@@ -254,7 +278,15 @@ function text_end(c: inout Code, text: Int64) -> () effects { pure } {
 
 /// (text, added) -> the text, or a copy of it with twice the room it needs,
 /// when its block has no room for added more bytes.
-public function define_text_room(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+public function define_text_room(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure }
+writes { e.function_types, e.function_type_ids, e.functions, e.routines, c.bytes, c.calls }
+requires { routines_known(e) }
+ensures {
+    result >= 0
+    length(c.bytes) > old(length(c.bytes))
+    calls_known(e, c, old(length(c.calls)))
+}
+{
     let text = 0
     let added = 1
     let length = 2
@@ -287,7 +319,14 @@ public function define_text_room(ir: Ir, e: inout Emitter, c: inout Code) -> Int
 /// Appends the bytes of the text in local `text` from byte `index` on that
 /// are rendered as they are to `bone.render`, all of them unless quoted, and
 /// moves `index` past them. Uses three locals from `first` on.
-public function render_plain(ir: Ir, e: inout Emitter, c: inout Code, text: Int64, index: Int64, quoted: Bool, first: Int64) -> () effects { pure } {
+public function render_plain(ir: Ir, e: inout Emitter, c: inout Code, text: Int64, index: Int64, quoted: Bool, first: Int64) -> () effects { pure }
+writes { e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, c.bytes, c.calls }
+requires { routines_known(e) && text >= 0 && index >= 0 && first >= 0 }
+ensures {
+    length(c.bytes) > old(length(c.bytes))
+    calls_known(e, c, old(length(c.calls)))
+}
+{
     let start = first
     let byte = first + 1
     local_get(inout c, index)
@@ -330,7 +369,15 @@ public function render_plain(ir: Ir, e: inout Emitter, c: inout Code, text: Int6
 
 /// Appends the bytes in local 0 as `[0x00, 0x61]`, as render_bytes does; the
 /// locals it uses.
-public function render_bytes_at_once(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure } {
+public function render_bytes_at_once(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { pure }
+writes { e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, c.bytes, c.calls }
+requires { routines_known(e) }
+ensures {
+    result >= 0
+    length(c.bytes) > old(length(c.bytes))
+    calls_known(e, c, old(length(c.calls)))
+}
+{
     let index = 1
     let text = 2
     let next = 3

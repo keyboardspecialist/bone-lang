@@ -1,6 +1,6 @@
 module wasm
 
-use ir.{Call, ClauseKind, DefinitionKind, Ir, IrArm, IrExpr}
+use ir.{Call, ClauseKind, DefinitionKind, Ir, IrArm, IrExpr, IrType}
 use syntax.Span
 use wasm_encode.{
     Code,
@@ -74,7 +74,9 @@ public record Failures {
     unhandled: Int64,
 }
 
-public function no_failures() -> Failures effects { pure } {
+public function no_failures() -> Failures effects { pure }
+ensures nothing
+{
     return Failures { used = false, errors = [:], renderers = [:], renderers_defined = [:], render_walk = -1, unhandled = -1 }
 }
 
@@ -85,19 +87,48 @@ function code_unhandled_failure() -> Int64 effects { pure } { return 23 }
 
 // The pending failure.
 
-public function pending_global(e: inout Emitter) -> Int64 effects { pure } {
+public function pending_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids, e.failures.used }
+ensures {
+    e.failures.used
+    get(e.global_ids, "bone.pending") == Option.some(result)
+    length(e.globals) - old(length(e.globals)) <= 1
+}
+{
     e.failures.used = true
     return global(inout e, "bone.pending", i64())
 }
 
-public function pending_value_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.pending.value", i64()) }
-public function pending_start_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.pending.start", i32()) }
-public function pending_end_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.pending.end", i32()) }
+public function pending_value_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+ensures {
+    get(e.global_ids, "bone.pending.value") == Option.some(result)
+    length(e.globals) - old(length(e.globals)) <= 1
+}
+{ return global(inout e, "bone.pending.value", i64()) }
+public function pending_start_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+ensures {
+    get(e.global_ids, "bone.pending.start") == Option.some(result)
+    length(e.globals) - old(length(e.globals)) <= 1
+}
+{ return global(inout e, "bone.pending.start", i32()) }
+public function pending_end_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+ensures {
+    get(e.global_ids, "bone.pending.end") == Option.some(result)
+    length(e.globals) - old(length(e.globals)) <= 1
+}
+{ return global(inout e, "bone.pending.end", i32()) }
 
 /// The tag a pending error of the concrete type has: one more than the type.
 /// The type is an error type from now on, which an unhandled failure can
 /// render.
-public function error_tag(e: inout Emitter, ty: Int64) -> Int64 effects { pure } {
+public function error_tag(e: inout Emitter, ty: Int64) -> Int64 effects { pure }
+writes { e.failures.used, e.failures.errors }
+requires { ty >= 0 && ty < length(e.types) }
+ensures { result == ty + 1 && e.failures.used && get(e.failures.errors, ty) is some(_) }
+{
     e.failures.used = true
     e.failures.errors[ty] = ()
     return ty + 1
@@ -139,7 +170,14 @@ function leave_call_failed(e: inout Emitter, b: inout Body, span: Span) -> () ef
 /// a failed call leaves its `inout` arguments as they were, and before what
 /// was held for the arguments is dropped, which the code the failure goes to
 /// releases. The call's result stays on the stack.
-public function check_call_failure(e: inout Emitter, b: inout Body, span: Span) -> () effects { pure } {
+public function check_call_failure(e: inout Emitter, b: inout Body, span: Span) -> () effects { pure }
+writes { e.globals, e.global_ids, e.unsupported, e.failures.used, b.code.bytes, b.labels, b.next_label, b.call_may_fail, b.failing }
+ensures {
+    !b.call_may_fail
+    length(b.labels) == old(length(b.labels))
+    (length(b.code.bytes) > old(length(b.code.bytes))) == old(b.call_may_fail)
+}
+{
     if !b.call_may_fail { return }
     is_pending(inout e, inout b)
     let _ = open(inout b, 0x04, empty())
@@ -600,10 +638,33 @@ function box_minted(ir: Ir, e: inout Emitter, b: inout Body, minted: Int64, resu
 // `Name.variant(a, b)`, a distinct or refined value as `Name(value)`, a list
 // as `[a, b]`, a map as `[k: v, k: v]` or `[:]`, bytes as `[0x00, 0x61]`.
 
+/// Whether render_value writes the text of values of the type itself, with
+/// no render helper: Int64, Bool, () and Text.
+function rendered_inline(ty: IrType) -> Bool effects { pure } {
+    return match ty {
+        int64 | boolean | unit | text => true
+        _ => false
+    }
+}
+
+/// Whether the render helper of every type of the module that has one
+/// requested is written.
+function renderers_written(e: Emitter) -> Bool effects { pure } {
+    return all (ty, _) in e.failures.renderers { ty < 0 || ty >= length(e.types) || get(e.failures.renderers_defined, ty) is some(_) }
+}
+
 /// Appends the text of the value of the concrete type on the stack to
 /// `bone.render`, which render_start began, taking the value off
 /// (`render_value`). The entry point for rendering a value of a given type.
-public function render_value(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64) -> () effects { pure } {
+public function render_value(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64) -> () effects { pure }
+writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions, e.routines, e.data, e.texts, e.unsupported, e.internal, e.helpers.recursive, e.failures.renderers, e.failures.render_walk, c.bytes, c.calls }
+requires { type_closed(ir, e, ty) && routines_known(e) }
+ensures {
+    length(c.bytes) > old(length(c.bytes))
+    calls_known(e, c, old(length(c.calls)))
+    rendered_inline(e.types[ty]) || get(e.failures.renderers, ty) is some(_)
+}
+{
     match e.types[ty] {
         int64 => call(inout c, routine(ir, inout e, Routine.render_int))
         boolean => {
@@ -633,7 +694,11 @@ public function render_value(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64)
 }
 
 /// Starts a new text in `bone.render`, for render_value to append to.
-public function render_begin(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
+public function render_begin(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure }
+writes { e.function_types, e.function_type_ids, e.functions, e.routines, c.bytes, c.calls }
+requires { routine_known(e, Routine.render_start) }
+ensures { called_last(e, c, old(length(c.calls)), Routine.render_start) }
+{
     call(inout c, routine(ir, inout e, Routine.render_start))
 }
 
@@ -901,7 +966,14 @@ function define_renderer(ir: Ir, e: inout Emitter, ty: Int64, target: Int64) -> 
 
 /// Writes the render helpers requested so far, and those they request;
 /// whether there were any.
-public function define_renderers(ir: Ir, e: inout Emitter) -> Bool effects { pure } {
+public function define_renderers(ir: Ir, e: inout Emitter) -> Bool effects { pure }
+writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, e.unsupported, e.internal, e.helpers.recursive, e.failures.renderers, e.failures.renderers_defined, e.failures.render_walk }
+requires { routines_known(e) }
+ensures {
+    result == (length(e.failures.renderers_defined) > old(length(e.failures.renderers_defined)))
+    renderers_written(e)
+}
+{
     var any = false
     for _ in 0 .. type_search_limit() {
         var defined = false
@@ -1017,7 +1089,14 @@ function define_unhandled(ir: Ir, e: inout Emitter) -> () effects { pure } {
 /// raises or tests a failure, except in a module of probes, whose entries
 /// render the failure themselves; every render helper requested; and the walk
 /// that runs those of recursive types. Rendering requests no more units.
-public function define_failure_helpers(ir: Ir, e: inout Emitter) -> () effects { pure } {
+public function define_failure_helpers(ir: Ir, e: inout Emitter) -> () effects { pure }
+writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, e.unsupported, e.internal, e.helpers.recursive, e.failures.used, e.failures.renderers, e.failures.renderers_defined, e.failures.render_walk, e.failures.unhandled }
+requires { routines_known(e) }
+ensures {
+    renderers_written(e)
+    !e.failures.used || e.probes.active || is_target(e, e.failures.unhandled) && e.failures.unhandled >= 0
+}
+{
     if e.failures.used && !e.probes.active { define_unhandled(ir, inout e) }
     let _ = define_renderers(ir, inout e)
     define_render_walk(ir, inout e)
@@ -1027,7 +1106,15 @@ public function define_failure_helpers(ir: Ir, e: inout Emitter) -> () effects {
 /// nothing recovered from is still pending when the body returns. Before
 /// the call (after false) clears the pending failure; after it (after
 /// true) reports one that is pending.
-public function entry_failure(e: inout Emitter, c: inout Code, after: Bool) -> () effects { pure } {
+public function entry_failure(e: inout Emitter, c: inout Code, after: Bool) -> () effects { pure }
+writes { e.globals, e.global_ids, e.failures.used, c.bytes, c.calls }
+requires { !after || !e.failures.used || is_target(e, e.failures.unhandled) }
+ensures {
+    e.failures.used == old(e.failures.used)
+    (length(c.bytes) > old(length(c.bytes))) == e.failures.used
+    calls_known(e, c, old(length(c.calls)))
+}
+{
     if !e.failures.used { return }
     if !after {
         i64_const(inout c, 0)

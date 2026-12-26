@@ -79,7 +79,9 @@ the ones after it.
   `wasm_encode.bone`, which knows the binary format and nothing of Bone.
   `description.bone` encodes the program description a host reads.
   `wasm_emit_probes.bone` writes a module of probes instead, and
-  `wasm_emit_read.bone` its readers of values.
+  `wasm_emit_read.bone` its readers of values. `wasm_emit_samples.bone`
+  tests the emitters of values on an emitter as the back end builds one,
+  which `--evidence` cannot generate.
 - **Evidence.** `trials.bone` runs a function in a module of probes, on the
   calls the tests make and on generated inputs, against its contract or
   against the same function of another version, and shrinks the input to

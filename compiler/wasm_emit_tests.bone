@@ -36,7 +36,9 @@ public record Explanations {
     comparing: Option<Comparing>,
 }
 
-public function no_explanations() -> Explanations effects { pure } {
+public function no_explanations() -> Explanations effects { pure }
+ensures nothing
+{
     return Explanations { active = false, conjuncts = [:], lowered = [:], comparing = Option.none }
 }
 
@@ -45,7 +47,16 @@ function explanation_global(e: inout Emitter) -> Int64 effects { pure } { return
 
 /// Makes the module one of tests whose entries are the tests: exports the
 /// global of explanations and finds the conjuncts of each test.
-public function explain_tests(ir: Ir, e: inout Emitter, entries: List<Int64>, sources: List<Source>) -> () effects { pure } {
+public function explain_tests(ir: Ir, e: inout Emitter, entries: List<Int64>, sources: List<Source>) -> () effects { pure }
+writes { e.globals, e.global_ids, e.exports, e.tests.active, e.tests.conjuncts }
+requires { all entry in entries { entry >= 0 && entry < length(ir.callables) } }
+ensures {
+    e.tests.active
+    get(e.global_ids, "bone_test_explanation") is some(_)
+    length(e.exports) == old(length(e.exports)) + 1 && e.exports[length(e.exports) - 1].name == "bone_test_explanation"
+    length(e.tests.conjuncts) >= old(length(e.tests.conjuncts))
+}
+{
     e.tests.active = true
     let index = explanation_global(inout e)
     e.exports += [Export { name = "bone_test_explanation", kind = ExportKind.global_, index }]
@@ -55,7 +66,10 @@ public function explain_tests(ir: Ir, e: inout Emitter, entries: List<Int64>, so
 }
 
 /// In the exported entry of a module of tests: no explanation yet.
-public function reset_explanation(e: inout Emitter, c: inout Code) -> () effects { pure } {
+public function reset_explanation(e: inout Emitter, c: inout Code) -> () effects { pure }
+writes { e.globals, e.global_ids, c.bytes }
+ensures { (length(c.bytes) > old(length(c.bytes))) == e.tests.active }
+{
     if !e.tests.active { return }
     i64_const(inout c, 0)
     global_set(inout c, explanation_global(inout e))
