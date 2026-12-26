@@ -34,6 +34,12 @@ ensures {
     match expression.kind {
         integer(value) => get(found.integers, value) != Option.none
         text(value) => get(found.texts, value) != Option.none
+        call(call) => (call.kind != CallKind.function_ || get(found.callables, call.callable) != Option.none)
+            && (call.kind == CallKind.function_ || call.callable < 0 || get(found.members, call.callable) != Option.none)
+            && (call.definition < 0 || get(found.definitions, call.definition) != Option.none)
+        operation(_, callable) => get(found.members, callable) != Option.none
+        definition(id) | refinement_self(id) => get(found.definitions, id) != Option.none
+        lambda(callable, _) => get(found.callables, callable) != Option.none
         _ => true
     }
     length(found.integers) >= old(length(found.integers)) && length(found.texts) >= old(length(found.texts))
