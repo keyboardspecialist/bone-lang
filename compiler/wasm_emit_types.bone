@@ -371,7 +371,7 @@ writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions
 requires { type_closed(ir, e, ty) && routines_known(e) }
 ensures {
     length(c.bytes) > old(length(c.bytes)) || length(e.unsupported) > old(length(e.unsupported))
-    calls_known(e, c, old(length(c.calls)))
+    calls_known(e, c, old(length(c.calls))) && length(c.calls) - old(length(c.calls)) <= 1
 }
 {
     let held = helper_type(ir, inout e, ty)
@@ -601,7 +601,10 @@ function define_items_equality(ir: Ir, e: inout Emitter, ty: Int64, target: Int6
 public function hash_value(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64, span: Span) -> () effects { pure }
 writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions, e.routines, e.unsupported, e.internal, e.helpers.hash, e.helpers.hash_spans, e.helpers.recursive, e.helpers.hash_walk, c.bytes, c.calls }
 requires { type_closed(ir, e, ty) && routines_known(e) }
-ensures { calls_known(e, c, old(length(c.calls))) }
+ensures {
+    calls_known(e, c, old(length(c.calls))) && length(c.calls) - old(length(c.calls)) <= 1
+    length(c.calls) > old(length(c.calls)) || length(c.bytes) == old(length(c.bytes)) || length(e.unsupported) > old(length(e.unsupported))
+}
 {
     let held = helper_type(ir, inout e, ty)
     if is_bytes(ir, e, held) {
