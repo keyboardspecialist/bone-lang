@@ -148,12 +148,12 @@ ensures {
     }
     all reference in result.references {
         reference.source >= 0 && reference.source < length(build.sources)
-        && reference.span.start <= reference.span.end && reference.span.end <= length(build.sources[reference.source].bytes)
-        && match reference.target {
-            declaration(id) => id >= 0 && id < length(result.declarations)
-            local(id) => id >= 0 && id < length(result.locals)
-            _ => true
-        }
+            && reference.span.start <= reference.span.end && reference.span.end <= length(build.sources[reference.source].bytes)
+            && match reference.target {
+                declaration(id) => id >= 0 && id < length(result.declarations)
+                local(id) => id >= 0 && id < length(result.locals)
+                _ => true
+            }
     }
 }
 {

@@ -119,7 +119,7 @@ function source_of(path: Text, text: Text, package: Int64) -> Option<Source> eff
 
 test "resolve refers a parameter's name to its local and a type's to the builtin" {
     let some(main) = source_of("m.bone", "module m\n\nfunction f(x: Int64) -> Int64 effects { pure } { x }\n", 0)
-        else { return false }
+    else { return false }
     let some(prelude) = source_of("<prelude>", "module bone.prelude\n", -1) else { return false }
     let package = Package { directory = "", shown = "", dependencies = [], manifest = Option.none }
     let resolution = resolve(Build { sources = [main, prelude], packages = [package], packaged = false })

@@ -840,7 +840,7 @@ public function lex(source: Bytes) -> Lexed effects { pure }
 ensures {
     all i in 0 .. length(result.tokens) {
         result.tokens[i].end > result.tokens[i].start
-        && result.tokens[i].start == (if i == 0 { 0 } else { result.tokens[i - 1].end })
+            && result.tokens[i].start == (if i == 0 { 0 } else { result.tokens[i - 1].end })
     }
     length(result.tokens) == 0 || result.tokens[length(result.tokens) - 1].end == length(source)
     length(source) == 0 || length(result.tokens) > 0
