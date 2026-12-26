@@ -41,6 +41,14 @@ function phase_rendering() -> Int64 effects { pure } { return 3 }
 function probe_text_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone_probe_text", i64()) }
 function heap_base_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.heap.base", i64()) }
 
+/// Whether the IR's map of its source can be described (description.bone):
+/// no offset is negative, and its lines start in ascending order.
+function source_mapped(ir: Ir) -> Bool effects { pure } {
+    return ir.source_length >= 0
+        && (all file in ir.files { file.start >= 0 && file.end >= 0 })
+        && (all at in 0 .. length(ir.line_starts) { ir.line_starts[at] >= if at == 0 { 0 } else { ir.line_starts[at - 1] } })
+}
+
 /// What a module of probes is to try: callables, and types (see build_probes).
 public record Probed { functions: List<Int64>, predicated: List<Int64>, tests: List<Int64>, recorded: List<Int64> }
 
@@ -62,7 +70,20 @@ public record Probed { functions: List<Int64>, predicated: List<Int64>, tests: L
 ///   those of the first kind without type parameters, in the order of the
 ///   calls: the first calls_kept() of each function. What follows N is the
 ///   input of `probe:N`.
-public function build_probes(ir: Ir, probed: Probed) -> Built effects { pure } {
+public function build_probes(ir: Ir, probed: Probed) -> Built effects { pure }
+requires {
+    source_mapped(ir)
+    all callable in probed.functions + probed.tests + probed.recorded { callable >= 0 && callable < length(ir.callables) }
+    all ty in probed.predicated { ty >= 0 && ty < length(ir.types) }
+}
+ensures {
+    match result {
+        module_(bytes) => length(bytes) >= 8 && bytes[0] == 0x00 && bytes[1] == 0x61 && bytes[2] == 0x73 && bytes[3] == 0x6D
+        unsupported(found) => length(found) != 0
+        _ => true
+    }
+}
+{
     var e = new_emitter(ir)
     e.probes.active = true
     for callable in probed.recorded { e.probes.recorded[callable] = length(e.probes.recorded) }

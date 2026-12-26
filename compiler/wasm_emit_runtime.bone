@@ -65,7 +65,9 @@ use wasm_encode.{
 // is defined in the module only when something calls it.
 
 /// The least Int64.
-public function least_int64() -> Int64 effects { pure } { return -9223372036854775807 - 1 }
+public function least_int64() -> Int64 effects { pure }
+ensures nothing
+{ return -9223372036854775807 - 1 }
 
 function routine_type(e: inout Emitter, wanted: Routine) -> Int64 effects { pure } {
     return match wanted {
@@ -96,8 +98,52 @@ function routine_type(e: inout Emitter, wanted: Routine) -> Int64 effects { pure
     }
 }
 
+// What the contracts of this part say of code it writes: each call is to a
+// function or an import of the module, and the routines it calls are known.
+
+/// Whether target is the call target of a function or an import the module
+/// has: a function's index, or -1 minus an import's (`call`).
+function is_target(e: Emitter, target: Int64) -> Bool effects { pure } {
+    return target >= -length(e.imports) && target < length(e.functions)
+}
+
+/// Whether each call in code from the one at from on is to a target of the
+/// module, with its padded index inside the code.
+function calls_known(e: Emitter, code: Code, from: Int64) -> Bool effects { pure } {
+    return all i in from .. length(code.calls) {
+        is_target(e, code.calls[i].1) && code.calls[i].0 >= 0 && code.calls[i].0 + 5 <= length(code.bytes)
+    }
+}
+
+/// Whether the routine, if the module has it yet, has a call target of the
+/// module.
+function routine_known(e: Emitter, wanted: Routine) -> Bool effects { pure } {
+    return match get(e.routines, wanted) {
+        some(target) => is_target(e, target)
+        none => true
+    }
+}
+
+/// Whether every routine the module has has a call target of the module.
+function routines_known(e: Emitter) -> Bool effects { pure } {
+    return all (_, target) in e.routines { is_target(e, target) }
+}
+
+/// Whether code has one call more than the calls it had, and that call is of
+/// the routine.
+function called_last(e: Emitter, code: Code, calls: Int64, wanted: Routine) -> Bool effects { pure } {
+    return length(code.calls) == calls + 1 && calls_known(e, code, calls) && get(e.routines, wanted) == Option.some(code.calls[calls].1)
+}
+
 /// The call target of a routine, which the module will define.
-public function routine(ir: Ir, e: inout Emitter, wanted: Routine) -> Int64 effects { pure } {
+public function routine(ir: Ir, e: inout Emitter, wanted: Routine) -> Int64 effects { pure }
+writes { e.function_types, e.function_type_ids, e.functions, e.routines }
+requires { routine_known(e, wanted) }
+ensures {
+    get(e.routines, wanted) == Option.some(result) && is_target(e, result)
+    length(e.routines) - old(length(e.routines)) <= 1
+}
+{
     if get(e.routines, wanted) is some(target) { return target }
     let type_index = routine_type(inout e, wanted)
     let target = reserve_function(inout e, type_index)
@@ -106,7 +152,14 @@ public function routine(ir: Ir, e: inout Emitter, wanted: Routine) -> Int64 effe
 }
 
 /// Defines every routine called so far; defining one may call others.
-public function define_runtime(ir: Ir, e: inout Emitter) -> () effects { pure } {
+public function define_runtime(ir: Ir, e: inout Emitter) -> () effects { pure }
+writes { e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.defined_routines, e.data, e.texts, e.internal, e.tag_objects }
+requires { routines_known(e) }
+ensures {
+    routines_known(e)
+    length(e.defined_routines) >= 100 || all (wanted, _) in e.routines { get(e.defined_routines, wanted) is some(_) }
+}
+{
     var defined = true
     while defined decreases { 100 - length(e.defined_routines) } {
         defined = false
@@ -178,7 +231,15 @@ function fail_with(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure
 }
 
 /// Ends the call with a failure at a span known now, with a static message.
-public function fail_static(ir: Ir, e: inout Emitter, c: inout Code, failure: Int64, span: Span, message: Text) -> () effects { pure } {
+public function fail_static(ir: Ir, e: inout Emitter, c: inout Code, failure: Int64, span: Span, message: Text) -> () effects { pure }
+writes { e.function_types, e.function_type_ids, e.functions, e.routines, e.data, e.texts, c.bytes, c.calls }
+requires { routine_known(e, Routine.fail_) }
+ensures {
+    length(c.bytes) > old(length(c.bytes))
+    calls_known(e, c, old(length(c.calls)))
+    get(e.texts, message) is some(_)
+}
+{
     i32_const(inout c, failure)
     i32_const(inout c, offset(span.start))
     i32_const(inout c, offset(span.end))

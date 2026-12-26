@@ -1,0 +1,52 @@
+module wasm
+
+use ir.{Ir, IrType}
+use syntax.Span
+use wasm_encode.code
+
+// Emitters as the back end builds them, for tests and so for `bone contracts
+// --evidence`: the inputs it generates for a function that takes the IR
+// first are spent on the IR, and the emitter after it is the smallest one,
+// with no types.
+
+/// An IR with no declarations, whose types are those of Bone's own values.
+function plain_ir() -> Ir effects { pure } {
+    return Ir {
+        source_path = "",
+        source_length = 0,
+        line_starts = [],
+        files = [],
+        prelude_start = 0,
+        prelude_definitions = 0,
+        types = [IrType.int64, IrType.boolean, IrType.text, IrType.unit],
+        type_ids = [:],
+        definitions = [],
+        callables = [],
+        locals = [],
+        fields = [],
+        variants = [],
+        generics = [],
+        effect_parameters = [],
+        obligations = [],
+    }
+}
+
+test "values of Bone's own types and of a tuple are rendered, read, compared and hashed" {
+    let ir = plain_ir()
+    var e = new_emitter(ir)
+    var c = code()
+    let span = Span { start = 0, end = 0 }
+    var types: List<Int64> = []
+    for ty in [IrType.int64, IrType.boolean, IrType.text, IrType.unit] { types += [intern_type(inout e, ty)] }
+    types += [intern_type(inout e, IrType.tuple([types[0], types[2]]))]
+    for ty in types {
+        render_value(ir, inout e, inout c, ty)
+        equal_values(ir, inout e, inout c, ty, span)
+        hash_value(ir, inout e, inout c, ty, span)
+        let _ = refinements_check(ir, inout e, ty)
+    }
+    read_value(ir, inout e, inout c, types[0])
+    read_value(ir, inout e, inout c, types[2])
+    read_value(ir, inout e, inout c, types[4])
+    length(e.unsupported) == 0 && length(e.internal) == 0 && get(e.failures.renderers, types[4]) is some(_)
+}

@@ -66,16 +66,36 @@ use wasm_encode.{
 /// recorded (wasm_emit_record.bone).
 public record Probes { active: Bool, readers: Map<Int64, Int64>, readers_defined: Map<Int64, ()>, recorded: Map<Int64, Int64> }
 
-public function no_probes() -> Probes effects { pure } {
+public function no_probes() -> Probes effects { pure }
+ensures nothing
+{
     return Probes { active = false, readers = [:], readers_defined = [:], recorded = [:] }
 }
 
 /// The code of an input that cannot be read.
 function code_invalid_request() -> Int64 effects { pure } { return 1 }
 
-public function read_start_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.read.start", i64()) }
-public function read_at_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.read.at", i64()) }
-public function read_end_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.read.end", i64()) }
+public function read_start_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+ensures {
+    get(e.global_ids, "bone.read.start") == Option.some(result)
+    length(e.globals) - old(length(e.globals)) <= 1
+}
+{ return global(inout e, "bone.read.start", i64()) }
+public function read_at_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+ensures {
+    get(e.global_ids, "bone.read.at") == Option.some(result)
+    length(e.globals) - old(length(e.globals)) <= 1
+}
+{ return global(inout e, "bone.read.at", i64()) }
+public function read_end_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+ensures {
+    get(e.global_ids, "bone.read.end") == Option.some(result)
+    length(e.globals) - old(length(e.globals)) <= 1
+}
+{ return global(inout e, "bone.read.end", i64()) }
 
 /// Ends the call: the text at `bone.read.at` is not what message expects.
 function refuse(ir: Ir, e: inout Emitter, c: inout Code, message: Text) -> () effects { pure } {
@@ -85,7 +105,15 @@ function refuse(ir: Ir, e: inout Emitter, c: inout Code, message: Text) -> () ef
 }
 
 /// Reads the byte, or ends the call.
-public function read_byte(ir: Ir, e: inout Emitter, c: inout Code, byte: Int64, shown: Text) -> () effects { pure } {
+public function read_byte(ir: Ir, e: inout Emitter, c: inout Code, byte: Int64, shown: Text) -> () effects { pure }
+writes { e.function_types, e.function_type_ids, e.functions, e.routines, e.data, e.texts, c.bytes, c.calls }
+requires { routine_known(e, Routine.read_take) && routine_known(e, Routine.read_refuse) }
+ensures {
+    length(c.bytes) > old(length(c.bytes))
+    calls_known(e, c, old(length(c.calls)))
+    get(e.routines, Routine.read_take) is some(_) && get(e.routines, Routine.read_refuse) is some(_)
+}
+{
     read_optional(ir, inout e, inout c, byte)
     i32_eqz(inout c)
     if_(inout c, empty())
@@ -94,7 +122,15 @@ public function read_byte(ir: Ir, e: inout Emitter, c: inout Code, byte: Int64, 
 }
 
 /// Reads the byte if it comes next: whether it did (i32).
-public function read_optional(ir: Ir, e: inout Emitter, c: inout Code, byte: Int64) -> () effects { pure } {
+public function read_optional(ir: Ir, e: inout Emitter, c: inout Code, byte: Int64) -> () effects { pure }
+writes { e.function_types, e.function_type_ids, e.functions, e.routines, c.bytes, c.calls }
+requires { routine_known(e, Routine.read_take) }
+ensures {
+    length(c.bytes) > old(length(c.bytes))
+    calls_known(e, c, old(length(c.calls)))
+    get(e.routines, Routine.read_take) == Option.some(c.calls[length(c.calls) - 1].1)
+}
+{
     i64_const(inout c, byte)
     call(inout c, routine(ir, inout e, Routine.read_take))
     i32_wrap_i64(inout c)
@@ -109,7 +145,15 @@ function read_optional_word(ir: Ir, e: inout Emitter, c: inout Code, word: Text)
 }
 
 /// Reads the word, or ends the call.
-public function read_word(ir: Ir, e: inout Emitter, c: inout Code, word: Text) -> () effects { pure } {
+public function read_word(ir: Ir, e: inout Emitter, c: inout Code, word: Text) -> () effects { pure }
+writes { e.function_types, e.function_type_ids, e.functions, e.routines, e.data, e.texts, c.bytes, c.calls }
+requires { routine_known(e, Routine.read_word) && routine_known(e, Routine.read_refuse) }
+ensures {
+    length(c.bytes) > old(length(c.bytes))
+    calls_known(e, c, old(length(c.calls)))
+    get(e.texts, word) is some(_) && get(e.routines, Routine.read_word) is some(_) && get(e.routines, Routine.read_refuse) is some(_)
+}
+{
     read_optional_word(ir, inout e, inout c, word)
     i32_eqz(inout c)
     if_(inout c, empty())
@@ -118,7 +162,15 @@ public function read_word(ir: Ir, e: inout Emitter, c: inout Code, word: Text) -
 }
 
 /// Reads a value of the concrete type and pushes it, a reference of its own.
-public function read_value(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64) -> () effects { pure } {
+public function read_value(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64) -> () effects { pure }
+writes { e.function_types, e.function_type_ids, e.functions, e.routines, e.probes.readers, c.bytes, c.calls }
+requires { type_closed(ir, e, ty) && routine_known(e, Routine.read_int) && routine_known(e, Routine.read_text) }
+ensures {
+    length(c.calls) == old(length(c.calls)) + 1
+    calls_known(e, c, old(length(c.calls)))
+    e.types[ty] is int64 || e.types[ty] is text || get(e.probes.readers, ty) == Option.some(c.calls[length(c.calls) - 1].1)
+}
+{
     match e.types[ty] {
         int64 => call(inout c, routine(ir, inout e, Routine.read_int))
         text => call(inout c, routine(ir, inout e, Routine.read_text))
@@ -132,8 +184,18 @@ public function read_value(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64) -
     }
 }
 
+/// Whether the reader of every type of the module that has one requested is
+/// written.
+function readers_written(e: Emitter) -> Bool effects { pure } {
+    return all (ty, _) in e.probes.readers { ty < 0 || ty >= length(e.types) || get(e.probes.readers_defined, ty) is some(_) }
+}
+
 /// Writes the readers requested so far, and those they request.
-public function define_readers(ir: Ir, e: inout Emitter) -> () effects { pure } {
+public function define_readers(ir: Ir, e: inout Emitter) -> () effects { pure }
+writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, e.shapes, e.frame_slots, e.unsupported, e.internal, e.type_shapes, e.tag_objects, e.helpers.maps, e.probes.readers, e.probes.readers_defined }
+requires { routines_known(e) }
+ensures { readers_written(e) }
+{
     for _ in 0 .. type_search_limit() {
         var defined = false
         for ty in 0 .. length(e.types) {
@@ -149,13 +211,23 @@ public function define_readers(ir: Ir, e: inout Emitter) -> () effects { pure } 
 
 /// Counts a call of a helper that calls itself toward the call depth, on the
 /// way in; leave_helper is the way out.
-public function enter_helper(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure } {
+public function enter_helper(ir: Ir, e: inout Emitter, c: inout Code) -> () effects { pure }
+writes { e.function_types, e.function_type_ids, e.functions, e.routines, c.bytes, c.calls }
+requires { routine_known(e, Routine.enter) }
+ensures { called_last(e, c, old(length(c.calls)), Routine.enter) }
+{
     i32_const(inout c, 0)
     i32_const(inout c, 0)
     call(inout c, routine(ir, inout e, Routine.enter))
 }
 
-public function leave_helper(e: inout Emitter, c: inout Code) -> () effects { pure } {
+public function leave_helper(e: inout Emitter, c: inout Code) -> () effects { pure }
+writes { e.globals, e.global_ids, c.bytes }
+ensures {
+    length(c.bytes) > old(length(c.bytes))
+    get(e.global_ids, "bone.depth") is some(_)
+}
+{
     let depth = depth_global(inout e)
     global_get(inout c, depth)
     i64_const(inout c, 1)
@@ -535,7 +607,15 @@ function read_bytes(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { 
 
 /// Writes a routine that reads text (define_collection_routine): the locals
 /// it has.
-public function define_read_routine(ir: Ir, e: inout Emitter, c: inout Code, wanted: Routine) -> Int64 effects { pure } {
+public function define_read_routine(ir: Ir, e: inout Emitter, c: inout Code, wanted: Routine) -> Int64 effects { pure }
+writes { e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, c.bytes, c.calls }
+requires { routines_known(e) }
+ensures {
+    result >= 0
+    length(c.bytes) > old(length(c.bytes))
+    calls_known(e, c, old(length(c.calls)))
+}
+{
     return match wanted {
         read_refuse => define_read_refuse(ir, inout e, inout c)
         read_peek => define_read_peek(inout e, inout c)
@@ -1009,7 +1089,13 @@ function write_scalar(c: inout Code, to: Int64, point: Int64, lead: Int64, follo
 }
 
 /// The concrete type of a list of the concrete type.
-public function list_of(ir: Ir, e: inout Emitter, element: Int64) -> Int64 effects { pure } {
+public function list_of(ir: Ir, e: inout Emitter, element: Int64) -> Int64 effects { pure }
+writes { e.types, e.type_ids }
+ensures {
+    result == element || result >= 0 && result < length(e.types) && e.types[result] is nominal(_, _)
+    length(e.types) - old(length(e.types)) <= 1
+}
+{
     for definition in 0 .. length(ir.definitions) {
         if ir.definitions[definition].intrinsic == Intrinsic.list { return intern_type(inout e, IrType.nominal(definition, [element])) }
     }

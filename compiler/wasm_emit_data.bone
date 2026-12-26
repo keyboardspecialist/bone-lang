@@ -65,7 +65,15 @@ use wasm_encode.{
 
 /// Writes the code of one of the routines this file defines; the number of
 /// Int64 locals it uses after its parameters.
-public function define_data_routine(ir: Ir, e: inout Emitter, c: inout Code, wanted: Routine) -> Int64 effects { pure } {
+public function define_data_routine(ir: Ir, e: inout Emitter, c: inout Code, wanted: Routine) -> Int64 effects { pure }
+writes { e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, c.bytes, c.calls }
+requires { routines_known(e) }
+ensures {
+    result >= 0
+    length(c.bytes) > old(length(c.bytes))
+    calls_known(e, c, old(length(c.calls)))
+}
+{
     var locals = 0
     match wanted {
         release => { locals = define_release(ir, inout e, inout c) }

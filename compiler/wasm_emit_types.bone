@@ -98,7 +98,9 @@ public record TypeHelpers {
     hash_walk: Int64,
 }
 
-public function no_type_helpers() -> TypeHelpers effects { pure } {
+public function no_type_helpers() -> TypeHelpers effects { pure }
+ensures nothing
+{
     return TypeHelpers {
         equality = [:],
         equality_spans = [:],
@@ -209,6 +211,33 @@ function type_parts(ir: Ir, e: inout Emitter, ty: Int64, every: Bool) -> List<In
         return [concrete(ir, inout e, env, declared.representation, nowhere())]
     }
     return []
+}
+
+/// Whether the concrete type and the types it is built from are types of the
+/// emitter, none a type parameter or `Self`, and each nominal type's
+/// definition one of the IR's: what the helpers of a type walk.
+function type_closed(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure } {
+    var seen: Map<Int64, ()> = [:]
+    var pending = [ty]
+    for _ in 0 .. type_search_limit() {
+        if length(pending) == 0 { break }
+        let next = pending[length(pending) - 1]
+        pending = slice(pending, 0, length(pending) - 1)
+        if get(seen, next) is some(_) { continue }
+        seen[next] = ()
+        if next < 0 || next >= length(e.types) { return false }
+        match e.types[next] {
+            nominal(definition, arguments) => {
+                if definition < 0 || definition >= length(ir.definitions) { return false }
+                pending += arguments
+            }
+            tuple(elements) => { pending += elements }
+            signature(_, parameters, _, returned, _, _) => { pending += parameters + [returned] }
+            parameter(_) | self_type(_) => { return false }
+            _ => {}
+        }
+    }
+    return true
 }
 
 /// Whether the type is recursive: reachable from the types of its parts.
@@ -337,7 +366,14 @@ function give_i32(c: inout Code, value: Int64) -> () effects { pure } {
 
 /// `left == right` for two values of the concrete type, both on the stack
 /// (i64), as a Wasm condition (i32).
-public function equal_values(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64, span: Span) -> () effects { pure } {
+public function equal_values(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64, span: Span) -> () effects { pure }
+writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions, e.routines, e.unsupported, e.internal, e.helpers.equality, e.helpers.equality_spans, e.helpers.recursive, e.helpers.equal_walk, c.bytes, c.calls }
+requires { type_closed(ir, e, ty) && routines_known(e) }
+ensures {
+    length(c.bytes) > old(length(c.bytes)) || length(e.unsupported) > old(length(e.unsupported))
+    calls_known(e, c, old(length(c.calls)))
+}
+{
     let held = helper_type(ir, inout e, ty)
     if is_bytes(ir, e, held) {
         call(inout c, routine(ir, inout e, Routine.text_equal))
@@ -562,7 +598,11 @@ function define_items_equality(ir: Ir, e: inout Emitter, ty: Int64, target: Int6
 
 /// The hash of the value of the concrete type on the stack (i64), which
 /// agrees with `==`: an i64 in its place.
-public function hash_value(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64, span: Span) -> () effects { pure } {
+public function hash_value(ir: Ir, e: inout Emitter, c: inout Code, ty: Int64, span: Span) -> () effects { pure }
+writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions, e.routines, e.unsupported, e.internal, e.helpers.hash, e.helpers.hash_spans, e.helpers.recursive, e.helpers.hash_walk, c.bytes, c.calls }
+requires { type_closed(ir, e, ty) && routines_known(e) }
+ensures { calls_known(e, c, old(length(c.calls))) }
+{
     let held = helper_type(ir, inout e, ty)
     if is_bytes(ir, e, held) {
         call(inout c, routine(ir, inout e, Routine.text_hash))
@@ -784,9 +824,23 @@ function define_hash(ir: Ir, e: inout Emitter, ty: Int64, target: Int64) -> () e
 
 // Writing the helpers.
 
+/// Whether every helper requested for a type of the module, of maps,
+/// equality, hashing and refinements, is written.
+function type_helpers_written(e: Emitter) -> Bool effects { pure } {
+    let h = e.helpers
+    return (all (ty, _) in h.maps { ty < 0 || ty >= length(e.types) || get(h.maps_defined, ty) is some(_) })
+        && (all (ty, _) in h.equality { ty < 0 || ty >= length(e.types) || get(h.equality_defined, ty) is some(_) })
+        && (all (ty, _) in h.hash { ty < 0 || ty >= length(e.types) || get(h.hash_defined, ty) is some(_) })
+        && (all (ty, _) in h.refinements { ty < 0 || ty >= length(e.types) || get(h.refinements_defined, ty) is some(_) })
+}
+
 /// Writes the helpers requested so far, and those they request; whether
 /// there were any. Writing one may request units.
-public function define_type_helpers(ir: Ir, e: inout Emitter) -> Bool effects { pure } {
+public function define_type_helpers(ir: Ir, e: inout Emitter) -> Bool effects { pure }
+writes { e.types, e.type_ids, e.units, e.unit_ids, e.unit_functions, e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, e.shapes, e.checks_refinements, e.dispatches, e.unsupported, e.internal, e.type_shapes, e.helpers.equality, e.helpers.equality_spans, e.helpers.equality_defined, e.helpers.hash, e.helpers.hash_spans, e.helpers.hash_defined, e.helpers.maps, e.helpers.maps_defined, e.helpers.refinements, e.helpers.refinements_defined, e.helpers.recursive, e.helpers.equal_walk, e.helpers.hash_walk }
+requires { routines_known(e) }
+ensures { type_helpers_written(e) }
+{
     var any = false
     for _ in 0 .. type_search_limit() {
         var defined = false
@@ -839,7 +893,14 @@ enum WalkKind { equal, hash }
 /// type on top until the stack is back where it was: equality stops at the
 /// first helper that finds a difference, hashing threads the hash through
 /// its helpers.
-public function define_walks(ir: Ir, e: inout Emitter) -> () effects { pure } {
+public function define_walks(ir: Ir, e: inout Emitter) -> () effects { pure }
+writes { e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.helpers.equal_walk, e.helpers.hash_walk }
+ensures {
+    length(e.functions) >= old(length(e.functions))
+    e.helpers.equal_walk == old(e.helpers.equal_walk) || old(e.helpers.equal_walk) < 0 && is_target(e, e.helpers.equal_walk)
+    e.helpers.hash_walk == old(e.helpers.hash_walk) || old(e.helpers.hash_walk) < 0 && is_target(e, e.helpers.hash_walk)
+}
+{
     define_walk(ir, inout e, WalkKind.equal)
     define_walk(ir, inout e, WalkKind.hash)
 }
@@ -960,7 +1021,15 @@ function code_key_not_found() -> Int64 effects { pure } { return 25 }
 
 /// Calls a helper of the concrete map type, its operands on the stack (see
 /// MapHelper); leaves its i64 result.
-public function map_call(ir: Ir, e: inout Emitter, c: inout Code, map: Int64, helper: MapHelper) -> () effects { pure } {
+public function map_call(ir: Ir, e: inout Emitter, c: inout Code, map: Int64, helper: MapHelper) -> () effects { pure }
+writes { e.function_types, e.function_type_ids, e.functions, e.helpers.maps, c.bytes, c.calls }
+requires { match get(e.helpers.maps, map) { some(targets) => length(targets) == 6 && all target in targets { is_target(e, target) }, none => true } }
+ensures {
+    length(c.calls) == old(length(c.calls)) + 1
+    calls_known(e, c, old(length(c.calls)))
+    get(e.helpers.maps, map) is some(_) && length(e.helpers.maps[map]) == 6
+}
+{
     let targets = map_helpers(inout e, map)
     call(inout c, targets[map_helper_position(helper)])
 }
@@ -1396,7 +1465,13 @@ function define_map_remove(ir: Ir, e: inout Emitter, map: Int64, target: Int64) 
 /// says which type's predicate does not. It checks them depth first in the
 /// order the value holds them, a refined value's representation before the
 /// value itself. -1 when a value of the type holds none.
-public function refinements_check(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure } {
+public function refinements_check(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure }
+writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions, e.unsupported, e.internal, e.helpers.refinements }
+requires { type_closed(ir, e, ty) }
+ensures {
+    result == -1 && get(e.helpers.refinements, ty) is none || get(e.helpers.refinements, ty) == Option.some(result)
+}
+{
     if get(e.helpers.refinements, ty) is some(target) { return target }
     if !holds_refined(ir, inout e, ty) { return -1 }
     let type_index = values_type(inout e, 1)
