@@ -214,9 +214,9 @@ function type_parts(ir: Ir, e: inout Emitter, ty: Int64, every: Bool) -> List<In
 }
 
 /// Whether the concrete type and the types it is built from are types of the
-/// emitter, none a type parameter or `Self`, and the definition of each
-/// nominal type and of each function named as a value one of the IR's: what
-/// the helpers of a type walk.
+/// emitter, none a type parameter or `Self`, and each nominal type's
+/// definition one of the IR's: what the helpers of a type walk. Every
+/// function type is one concrete type, with no parts (concrete).
 function type_closed(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure } {
     var seen: Map<Int64, ()> = [:]
     var pending = [ty]
@@ -233,13 +233,6 @@ function type_closed(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure } {
                 pending += arguments
             }
             tuple(elements) => { pending += elements }
-            signature(definition, parameters, _, returned, _, _) => {
-                // A function named as a value has its definition, and no
-                // parameters or result.
-                if definition >= length(ir.definitions) { return false }
-                pending += parameters
-                if definition < 0 { pending += [returned] }
-            }
             parameter(_) | self_type(_) => { return false }
             _ => {}
         }
