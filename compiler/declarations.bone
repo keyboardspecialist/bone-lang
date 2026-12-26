@@ -426,18 +426,24 @@ function doc_start(bytes: Bytes, tokens: List<Token>, start: Int64) -> Int64 eff
 /// The spans of a declaration's implementation bodies.
 public function holes_of(declaration: Declaration) -> List<Span> effects { pure }
 ensures {
-    match declaration.item {
-        function_item(_) => length(result) <= 1
-        capability_item(_, _, _, _, operations) => length(result) <= length(operations)
-        trait_item(_, methods) | implementation_item(_, _, methods) => length(result) <= length(methods)
-        _ => length(result) == 0
-    }
+    length(result) == count routine in routines_of(declaration) { routine.body != Option.none }
+    all hole in result { any routine in routines_of(declaration) { routine.body is some(block) && block.span == hole } }
 }
 {
     return match declaration.item {
         function_item(declared) => bodies([declared])
         capability_item(_, _, _, _, operations) => bodies(operations)
         trait_item(_, methods) | implementation_item(_, _, methods) => bodies(methods)
+        _ => []
+    }
+}
+
+/// The function a declaration declares, or its operations or methods.
+function routines_of(declaration: Declaration) -> List<Function> effects { pure } {
+    return match declaration.item {
+        function_item(declared) => [declared]
+        capability_item(_, _, _, _, operations) => operations
+        trait_item(_, methods) | implementation_item(_, _, methods) => methods
         _ => []
     }
 }
@@ -542,6 +548,8 @@ ensures {
     byte_length(result) <= span.end - span.start
     !starts_with(result, " ") && !ends_with(result, " ") && !contains(result, "  ")
     !contains(result, "\t") && !contains(result, "\r") && !contains(result, "\n")
+    result == "" || byte_length(result) - count byte in to_bytes(result) { byte == ' ' }
+        == count at in span.start .. span.end { !(bytes[at] is ' ' | '\t' | '\r' | '\n') }
 }
 {
     var kept: Bytes = []
@@ -776,6 +784,7 @@ requires { all position in matches { position >= 0 && position < length(index.de
 ensures {
     length(matches) != 0 || starts_with(result, "bone: no declaration matches target '" + written + "'\n")
     length(matches) == 0 || starts_with(result, "bone: target '" + written + "' is ambiguous; candidates:\n")
+        && length(split(result, "\n")) == min(length(matches), 16) + 2
     ends_with(result, "\n")
 }
 {
@@ -821,4 +830,11 @@ ensures {
         index += 1
     }
     return out
+}
+
+test "each kind is named by its word" {
+    all kind in [DeclarationKind.record_, DeclarationKind.enum_, DeclarationKind.type_, DeclarationKind.capability_,
+        DeclarationKind.function_, DeclarationKind.trait_, DeclarationKind.implementation_, DeclarationKind.test_] {
+        kind_named(kind_word(kind)) == Option.some(kind)
+    } && kind_named("routine") == Option.none
 }

@@ -2,7 +2,7 @@ module tool_tests
 
 use authority_view.authority_view
 use contract_diff.{declaration_delta, pairs_of, same_signature}
-use declarations.{Index, ViewFile, consistent, index_build, index_files, path_of, resolve_target}
+use declarations.{Index, ViewFile, consistent, index_build, index_files, path_of, resolve_target, unresolved}
 use lexer.lex
 use load.{Build, Source}
 use merge.merge_file
@@ -62,6 +62,13 @@ test "the index of a build holds the declarations of its root package, formatted
     let index = index_build(Build { sources = [root, other], packages = [], packaged = false })
     length(index.declarations) == 1 && path_of(index.declarations[0]) == "shop::Line" && index.files[0].formatted
         && index.declarations[0].text == "/// A line.\npublic record Line { price: Int64 }\n"
+}
+
+test "a target that names two declarations lists both, and one that names none says so" {
+    let index = new_shop()
+    let listed = split(unresolved(index, "shop", [0, 1]), "\n")
+    length(listed) == 4 && starts_with(listed[1], "  record shop::Line  sem:1:") && starts_with(listed[2], "  function shop::total  sem:1:")
+        && starts_with(unresolved(index, "shop::none", []), "bone: no declaration matches target 'shop::none'\n")
 }
 
 test "declarations are paired by identity and compared by signature" {
