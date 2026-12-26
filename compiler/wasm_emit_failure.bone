@@ -1,6 +1,6 @@
 module wasm
 
-use ir.{Call, ClauseKind, DefinitionKind, Ir, IrArm, IrExpr, IrType}
+use ir.{Call, ClauseKind, DefinitionKind, Ir, IrArm, IrExpr}
 use syntax.Span
 use wasm_encode.{
     Code,
@@ -89,9 +89,10 @@ function code_unhandled_failure() -> Int64 effects { pure } { return 23 }
 
 public function pending_global(e: inout Emitter) -> Int64 effects { pure }
 writes { e.globals, e.global_ids, e.failures.used }
+requires { global_fits(e, "bone.pending", i64()) }
 ensures {
     e.failures.used
-    get(e.global_ids, "bone.pending") == Option.some(result)
+    is_global(e, "bone.pending", i64(), result)
     length(e.globals) - old(length(e.globals)) <= 1
 }
 {
@@ -101,22 +102,25 @@ ensures {
 
 public function pending_value_global(e: inout Emitter) -> Int64 effects { pure }
 writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.pending.value", i64()) }
 ensures {
-    get(e.global_ids, "bone.pending.value") == Option.some(result)
+    is_global(e, "bone.pending.value", i64(), result)
     length(e.globals) - old(length(e.globals)) <= 1
 }
 { return global(inout e, "bone.pending.value", i64()) }
 public function pending_start_global(e: inout Emitter) -> Int64 effects { pure }
 writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.pending.start", i32()) }
 ensures {
-    get(e.global_ids, "bone.pending.start") == Option.some(result)
+    is_global(e, "bone.pending.start", i32(), result)
     length(e.globals) - old(length(e.globals)) <= 1
 }
 { return global(inout e, "bone.pending.start", i32()) }
 public function pending_end_global(e: inout Emitter) -> Int64 effects { pure }
 writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.pending.end", i32()) }
 ensures {
-    get(e.global_ids, "bone.pending.end") == Option.some(result)
+    is_global(e, "bone.pending.end", i32(), result)
     length(e.globals) - old(length(e.globals)) <= 1
 }
 { return global(inout e, "bone.pending.end", i32()) }
@@ -172,10 +176,12 @@ function leave_call_failed(e: inout Emitter, b: inout Body, span: Span) -> () ef
 /// releases. The call's result stays on the stack.
 public function check_call_failure(e: inout Emitter, b: inout Body, span: Span) -> () effects { pure }
 writes { e.globals, e.global_ids, e.unsupported, e.failures.used, b.code.bytes, b.labels, b.next_label, b.call_may_fail, b.failing }
+requires { global_fits(e, "bone.pending", i64()) }
 ensures {
     !b.call_may_fail
     length(b.labels) == old(length(b.labels))
     (length(b.code.bytes) > old(length(b.code.bytes))) == old(b.call_may_fail)
+    !old(b.call_may_fail) || e.failures.used
 }
 {
     if !b.call_may_fail { return }
@@ -638,19 +644,30 @@ function box_minted(ir: Ir, e: inout Emitter, b: inout Body, minted: Int64, resu
 // `Name.variant(a, b)`, a distinct or refined value as `Name(value)`, a list
 // as `[a, b]`, a map as `[k: v, k: v]` or `[:]`, bytes as `[0x00, 0x61]`.
 
-/// Whether render_value writes the text of values of the type itself, with
-/// no render helper: Int64, Bool, () and Text.
-function rendered_inline(ty: IrType) -> Bool effects { pure } {
-    return match ty {
-        int64 | boolean | unit | text => true
-        _ => false
+/// Whether the last of the calls in code past the first calls is the one
+/// that renders a value of the concrete type: the routine of Int64 or Text,
+/// render_text for Bool and (), or else the type's render helper or the walk.
+function rendered_by(e: Emitter, c: Code, calls: Int64, ty: Int64) -> Bool effects { pure } {
+    if length(c.calls) <= calls { return false }
+    let last = c.calls[length(c.calls) - 1].1
+    return match e.types[ty] {
+        int64 => get(e.routines, Routine.render_int) == Option.some(last)
+        text => get(e.routines, Routine.render_quoted) == Option.some(last)
+        boolean | unit => get(e.routines, Routine.render_text) == Option.some(last)
+        _ => get(e.failures.renderers, ty) == Option.some(last) || get(e.failures.renderers, ty) is some(_) && last == e.failures.render_walk
     }
 }
 
 /// Whether the render helper of every type of the module that has one
-/// requested is written.
+/// requested is written. A function value renders as nothing, so the code of
+/// its helper may be empty: written means marked defined.
 function renderers_written(e: Emitter) -> Bool effects { pure } {
     return all (ty, _) in e.failures.renderers { ty < 0 || ty >= length(e.types) || get(e.failures.renderers_defined, ty) is some(_) }
+}
+
+/// Whether each render helper requested is a function of the module.
+function renderers_kept(e: Emitter) -> Bool effects { pure } {
+    return all (_, target) in e.failures.renderers { target >= 0 && target < length(e.functions) }
 }
 
 /// Appends the text of the value of the concrete type on the stack to
@@ -662,7 +679,7 @@ requires { type_closed(ir, e, ty) && routines_known(e) }
 ensures {
     length(c.bytes) > old(length(c.bytes))
     calls_known(e, c, old(length(c.calls)))
-    rendered_inline(e.types[ty]) || get(e.failures.renderers, ty) is some(_)
+    rendered_by(e, c, old(length(c.calls)), ty)
 }
 {
     match e.types[ty] {
@@ -968,7 +985,7 @@ function define_renderer(ir: Ir, e: inout Emitter, ty: Int64, target: Int64) -> 
 /// whether there were any.
 public function define_renderers(ir: Ir, e: inout Emitter) -> Bool effects { pure }
 writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, e.unsupported, e.internal, e.helpers.recursive, e.failures.renderers, e.failures.renderers_defined, e.failures.render_walk }
-requires { routines_known(e) }
+requires { routines_known(e) && renderers_kept(e) && globals_typed(e) }
 ensures {
     result == (length(e.failures.renderers_defined) > old(length(e.failures.renderers_defined)))
     renderers_written(e)
@@ -1091,7 +1108,7 @@ function define_unhandled(ir: Ir, e: inout Emitter) -> () effects { pure } {
 /// that runs those of recursive types. Rendering requests no more units.
 public function define_failure_helpers(ir: Ir, e: inout Emitter) -> () effects { pure }
 writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, e.unsupported, e.internal, e.helpers.recursive, e.failures.used, e.failures.renderers, e.failures.renderers_defined, e.failures.render_walk, e.failures.unhandled }
-requires { routines_known(e) }
+requires { routines_known(e) && renderers_kept(e) && globals_typed(e) }
 ensures {
     renderers_written(e)
     !e.failures.used || e.probes.active || is_target(e, e.failures.unhandled) && e.failures.unhandled >= 0
@@ -1108,11 +1125,19 @@ ensures {
 /// true) reports one that is pending.
 public function entry_failure(e: inout Emitter, c: inout Code, after: Bool) -> () effects { pure }
 writes { e.globals, e.global_ids, e.failures.used, c.bytes, c.calls }
-requires { !after || !e.failures.used || is_target(e, e.failures.unhandled) }
+requires {
+    !after || !e.failures.used || is_target(e, e.failures.unhandled)
+    global_fits(e, "bone.pending", i64())
+}
 ensures {
     e.failures.used == old(e.failures.used)
     (length(c.bytes) > old(length(c.bytes))) == e.failures.used
     calls_known(e, c, old(length(c.calls)))
+    if after && e.failures.used {
+        length(c.calls) == old(length(c.calls)) + 1 && c.calls[length(c.calls) - 1].1 == e.failures.unhandled
+    } else {
+        length(c.calls) == old(length(c.calls))
+    }
 }
 {
     if !e.failures.used { return }

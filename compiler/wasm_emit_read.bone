@@ -77,22 +77,25 @@ function code_invalid_request() -> Int64 effects { pure } { return 1 }
 
 public function read_start_global(e: inout Emitter) -> Int64 effects { pure }
 writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.read.start", i64()) }
 ensures {
-    get(e.global_ids, "bone.read.start") == Option.some(result)
+    is_global(e, "bone.read.start", i64(), result)
     length(e.globals) - old(length(e.globals)) <= 1
 }
 { return global(inout e, "bone.read.start", i64()) }
 public function read_at_global(e: inout Emitter) -> Int64 effects { pure }
 writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.read.at", i64()) }
 ensures {
-    get(e.global_ids, "bone.read.at") == Option.some(result)
+    is_global(e, "bone.read.at", i64(), result)
     length(e.globals) - old(length(e.globals)) <= 1
 }
 { return global(inout e, "bone.read.at", i64()) }
 public function read_end_global(e: inout Emitter) -> Int64 effects { pure }
 writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.read.end", i64()) }
 ensures {
-    get(e.global_ids, "bone.read.end") == Option.some(result)
+    is_global(e, "bone.read.end", i64(), result)
     length(e.globals) - old(length(e.globals)) <= 1
 }
 { return global(inout e, "bone.read.end", i64()) }
@@ -168,7 +171,11 @@ requires { type_closed(ir, e, ty) && routine_known(e, Routine.read_int) && routi
 ensures {
     length(c.calls) == old(length(c.calls)) + 1
     calls_known(e, c, old(length(c.calls)))
-    e.types[ty] is int64 || e.types[ty] is text || get(e.probes.readers, ty) == Option.some(c.calls[length(c.calls) - 1].1)
+    match e.types[ty] {
+        int64 => get(e.routines, Routine.read_int) == Option.some(c.calls[length(c.calls) - 1].1)
+        text => get(e.routines, Routine.read_text) == Option.some(c.calls[length(c.calls) - 1].1)
+        _ => get(e.probes.readers, ty) == Option.some(c.calls[length(c.calls) - 1].1)
+    }
 }
 {
     match e.types[ty] {
@@ -187,13 +194,13 @@ ensures {
 /// Whether the reader of every type of the module that has one requested is
 /// written.
 function readers_written(e: Emitter) -> Bool effects { pure } {
-    return all (ty, _) in e.probes.readers { ty < 0 || ty >= length(e.types) || get(e.probes.readers_defined, ty) is some(_) }
+    return helpers_written(e, e.probes.readers, e.probes.readers_defined)
 }
 
 /// Writes the readers requested so far, and those they request.
 public function define_readers(ir: Ir, e: inout Emitter) -> () effects { pure }
 writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, e.shapes, e.frame_slots, e.unsupported, e.internal, e.type_shapes, e.tag_objects, e.helpers.maps, e.probes.readers, e.probes.readers_defined }
-requires { routines_known(e) }
+requires { routines_known(e) && helpers_kept(e, e.probes.readers, e.probes.readers_defined) && globals_typed(e) }
 ensures { readers_written(e) }
 {
     for _ in 0 .. type_search_limit() {
@@ -223,6 +230,7 @@ ensures { called_last(e, c, old(length(c.calls)), Routine.enter) }
 
 public function leave_helper(e: inout Emitter, c: inout Code) -> () effects { pure }
 writes { e.globals, e.global_ids, c.bytes }
+requires { global_fits(e, "bone.depth", i64()) }
 ensures {
     length(c.bytes) > old(length(c.bytes))
     get(e.global_ids, "bone.depth") is some(_)
@@ -609,7 +617,7 @@ function read_bytes(ir: Ir, e: inout Emitter, c: inout Code) -> Int64 effects { 
 /// it has.
 public function define_read_routine(ir: Ir, e: inout Emitter, c: inout Code, wanted: Routine) -> Int64 effects { pure }
 writes { e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, c.bytes, c.calls }
-requires { routines_known(e) }
+requires { routines_known(e) && globals_typed(e) }
 ensures {
     result >= 0
     length(c.bytes) > old(length(c.bytes))
@@ -1088,11 +1096,20 @@ function write_scalar(c: inout Code, to: Int64, point: Int64, lead: Int64, follo
     local_set(inout c, to)
 }
 
+/// Whether ty is a type of the emitter, the prelude's List of element.
+function is_list_of(ir: Ir, e: Emitter, ty: Int64, element: Int64) -> Bool effects { pure } {
+    if ty < 0 || ty >= length(e.types) { return false }
+    return match e.types[ty] {
+        nominal(definition, arguments) => arguments == [element] && definition >= 0 && definition < length(ir.definitions) && ir.definitions[definition].intrinsic == Intrinsic.list
+        _ => false
+    }
+}
+
 /// The concrete type of a list of the concrete type.
 public function list_of(ir: Ir, e: inout Emitter, element: Int64) -> Int64 effects { pure }
 writes { e.types, e.type_ids }
 ensures {
-    result == element || result >= 0 && result < length(e.types) && e.types[result] is nominal(_, _)
+    is_list_of(ir, e, result, element) || result == element && all definition in ir.definitions { definition.intrinsic != Intrinsic.list }
     length(e.types) - old(length(e.types)) <= 1
 }
 {

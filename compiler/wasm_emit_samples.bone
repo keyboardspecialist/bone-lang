@@ -199,3 +199,11 @@ test "the unit of a function is written as a function of the module" {
     let owned = parameter_owned_by(ir, inout e, 0, 0)
     length(e.functions[target].code.bytes) != 0 && !owned && length(e.unsupported) == 0 && length(e.internal) == 0
 }
+
+test "a routine that is called is written, with the routines it calls" {
+    let ir = plain_ir()
+    var e = new_emitter(ir)
+    let target = routine(ir, inout e, Routine.add)
+    define_runtime(ir, inout e)
+    length(e.functions[target].code.bytes) != 0 && all (wanted, _) in e.routines { get(e.defined_routines, wanted) is some(_) }
+}

@@ -828,20 +828,30 @@ function define_hash(ir: Ir, e: inout Emitter, ty: Int64, target: Int64) -> () e
 // Writing the helpers.
 
 /// Whether every helper requested for a type of the module, of maps,
-/// equality, hashing and refinements, is written.
+/// equality, hashing and refinements, is written (helpers_written).
 function type_helpers_written(e: Emitter) -> Bool effects { pure } {
     let h = e.helpers
-    return (all (ty, _) in h.maps { ty < 0 || ty >= length(e.types) || get(h.maps_defined, ty) is some(_) })
-        && (all (ty, _) in h.equality { ty < 0 || ty >= length(e.types) || get(h.equality_defined, ty) is some(_) })
-        && (all (ty, _) in h.hash { ty < 0 || ty >= length(e.types) || get(h.hash_defined, ty) is some(_) })
-        && (all (ty, _) in h.refinements { ty < 0 || ty >= length(e.types) || get(h.refinements_defined, ty) is some(_) })
+    return (all (ty, targets) in h.maps { ty < 0 || ty >= length(e.types) || get(h.maps_defined, ty) is some(_) && all target in targets { function_written(e, target) } })
+        && helpers_written(e, h.equality, h.equality_defined)
+        && helpers_written(e, h.hash, h.hash_defined)
+        && helpers_written(e, h.refinements, h.refinements_defined)
+}
+
+/// Whether every helper requested for a type is a function of the module,
+/// and each marked defined is written (helpers_kept).
+function type_helpers_kept(e: Emitter) -> Bool effects { pure } {
+    let h = e.helpers
+    return (all (ty, targets) in h.maps { length(targets) == 6 && all target in targets { target >= 0 && target < length(e.functions) && (get(h.maps_defined, ty) is none || function_written(e, target)) } })
+        && helpers_kept(e, h.equality, h.equality_defined)
+        && helpers_kept(e, h.hash, h.hash_defined)
+        && helpers_kept(e, h.refinements, h.refinements_defined)
 }
 
 /// Writes the helpers requested so far, and those they request; whether
 /// there were any. Writing one may request units.
 public function define_type_helpers(ir: Ir, e: inout Emitter) -> Bool effects { pure }
 writes { e.types, e.type_ids, e.units, e.unit_ids, e.unit_functions, e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, e.shapes, e.checks_refinements, e.dispatches, e.unsupported, e.internal, e.type_shapes, e.helpers.equality, e.helpers.equality_spans, e.helpers.equality_defined, e.helpers.hash, e.helpers.hash_spans, e.helpers.hash_defined, e.helpers.maps, e.helpers.maps_defined, e.helpers.refinements, e.helpers.refinements_defined, e.helpers.recursive, e.helpers.equal_walk, e.helpers.hash_walk }
-requires { routines_known(e) }
+requires { routines_known(e) && type_helpers_kept(e) && globals_typed(e) }
 ensures { type_helpers_written(e) }
 {
     var any = false
@@ -898,10 +908,13 @@ enum WalkKind { equal, hash }
 /// its helpers.
 public function define_walks(ir: Ir, e: inout Emitter) -> () effects { pure }
 writes { e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.helpers.equal_walk, e.helpers.hash_walk }
+requires { globals_typed(e) }
 ensures {
     length(e.functions) >= old(length(e.functions))
     e.helpers.equal_walk == old(e.helpers.equal_walk) || old(e.helpers.equal_walk) < 0 && is_target(e, e.helpers.equal_walk)
     e.helpers.hash_walk == old(e.helpers.hash_walk) || old(e.helpers.hash_walk) < 0 && is_target(e, e.helpers.hash_walk)
+    length(walk_steps(e, WalkKind.equal)) == 0 || function_written(e, e.helpers.equal_walk)
+    length(walk_steps(e, WalkKind.hash)) == 0 || function_written(e, e.helpers.hash_walk)
 }
 {
     define_walk(ir, inout e, WalkKind.equal)
@@ -1031,6 +1044,7 @@ ensures {
     length(c.calls) == old(length(c.calls)) + 1
     calls_known(e, c, old(length(c.calls)))
     get(e.helpers.maps, map) is some(_) && length(e.helpers.maps[map]) == 6
+    c.calls[length(c.calls) - 1].1 == e.helpers.maps[map][map_helper_position(helper)]
 }
 {
     let targets = map_helpers(inout e, map)
