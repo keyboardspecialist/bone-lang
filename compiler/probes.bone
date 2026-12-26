@@ -2,8 +2,9 @@ module probes
 
 use declarations.{Index, Indexed}
 use host.{CallLimits, Called, Ending, Phase, ProbeModule, Refused}
-use ir.{CallableKind, DefinitionKind, Ir, IrDefinition, IrType}
+use ir.{CallableKind, DefinitionKind, Intrinsic, Ir, IrAuthority, IrCallable, IrDefinition, IrLocal, IrLocalKind, IrType}
 use load.Build
+use syntax.{Mode, Span}
 use wasm.calls_kept
 
 // Trying functions on inputs (docs/design/probes.md): which functions can be
@@ -427,4 +428,92 @@ ensures {
             }
         }
     }
+}
+
+/// A program of two functions, f taking an Int64 and g a capability.
+function sample_ir() -> Ir effects { pure } {
+    let span = Span { start = 0, end = 0 }
+    let definition = IrDefinition {
+        kind = DefinitionKind.function_,
+        name = "f",
+        span,
+        callable = 0,
+        declared = -1,
+        representation = -1,
+        trait_id = -1,
+        target = -1,
+        fields = [],
+        variants = [],
+        members = [],
+        generics = [],
+        effect_parameters = [],
+        capability_source = -1,
+        field_locals = [],
+        entry = false,
+        in_dependency = false,
+        intrinsic = Intrinsic.none,
+    }
+    let callable = IrCallable {
+        kind = CallableKind.function_,
+        owner = 0,
+        name = "f",
+        span,
+        parameters = [0],
+        result = 0,
+        body = Option.none,
+        effects_ = [],
+        effect_parameter = -1,
+        generics = [],
+        effect_parameters = [],
+        receiver = -1,
+        receiver_mode = Mode.owned,
+        capability_source = -1,
+        result_authority = IrAuthority.none,
+        requirement = -1,
+        contracts = [],
+        captures = [],
+        cycle = 0,
+        lambda_predecessors = [],
+        lambda_reenters = false,
+    }
+    let local = IrLocal {
+        kind = IrLocalKind.parameter,
+        owner = 0,
+        name = "x",
+        span,
+        ty = 0,
+        mode = Mode.owned,
+        capability_roots = [],
+        operation_roots = [],
+        mutable = false,
+    }
+    return Ir {
+        source_path = "p",
+        source_length = 100,
+        line_starts = [],
+        files = [],
+        prelude_start = 100,
+        prelude_definitions = 0,
+        types = [IrType.int64, IrType.nominal(1, [])],
+        type_ids = [IrType.int64: 0, IrType.nominal(1, []): 1],
+        definitions = [
+            definition,
+            definition with { kind = DefinitionKind.capability_, name = "Cap", callable = -1 },
+            definition with { name = "g", callable = 1 },
+        ],
+        callables = [callable, callable with { owner = 2, name = "g", parameters = [1] }],
+        locals = [local, local with { owner = 1, name = "c", ty = 1 }],
+        fields = [],
+        variants = [],
+        generics = [],
+        effect_parameters = [],
+        obligations = [],
+    }
+}
+
+test "a function that takes data is run on inputs, one that takes a capability is not" {
+    let ir = sample_ir()
+    indexes_in_range(ir) && not_run(ir, 0) == Option.none && not_run(ir, 1) == Option.some("takes a capability")
+        && obstacles(ir) == [Option.none, Option.some("takes a capability")] && recording_of(ir) == ([], [0])
+        && held_in(ir, [0, 1]) == Option.some("a capability") && predicate_type(ir, 1) == Option.none
 }
