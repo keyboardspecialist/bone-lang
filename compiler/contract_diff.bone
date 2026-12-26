@@ -604,7 +604,7 @@ effects { pure }
 public function held_map(held: List<Held>) -> Map<Identity, List<Text>> effects { pure }
 ensures {
     sum (_, names) in result { length(names) } == length(held)
-    all entry in held { get(result, entry.identity) != Option.none }
+    all entry in held { get(result, entry.identity) is some(names) && any name in names { name == entry.name } }
 }
 {
     var map: Map<Identity, List<Text>> = [:]
@@ -1490,6 +1490,7 @@ ensures {
             && (pair.old_position < 0 || pair.new_position < 0
                 || old_index.declarations[pair.old_position].identity == new_index.declarations[pair.new_position].identity)
     }
+    all at in 1 .. length(result) { !pair_before(result[at], result[at - 1]) }
 }
 {
     var by_identity: Map<Identity, List<Int64>> = [:]
