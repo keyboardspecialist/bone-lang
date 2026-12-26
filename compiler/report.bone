@@ -29,9 +29,13 @@ public function options_of(arguments: List<Text>) -> Option<(Options, List<Text>
 requires { length(arguments) >= 1 }
 ensures {
     match result {
-        some((_, paths)) => length(paths) < length(arguments)
+        some((options, paths)) => length(paths) < length(arguments)
             && paths == slice(arguments, length(arguments) - length(paths), length(arguments))
-        none => any argument in arguments { starts_with(argument, "--") }
+            && (length(paths) == 0 || !starts_with(paths[0], "--"))
+            && options.json == any argument in slice(arguments, 1, length(arguments) - length(paths)) { argument == "--json" }
+        none => any argument in slice(arguments, 1, length(arguments)) {
+            starts_with(argument, "--") && argument != "--json" && !starts_with(argument, "--prefix=") && !starts_with(argument, "--shown=")
+        }
     }
 }
 {
@@ -296,6 +300,7 @@ public function json(diagnostics: List<Reported>) -> Text effects { pure }
 ensures {
     starts_with(result, "[") && ends_with(result, "]") && !contains(result, "\n")
     length(split(result, "{\"schema\":\"bone.diagnostic/1\",")) == length(diagnostics) + 1
+    length(split(result, "]},{\"schema\":\"bone.diagnostic/1\",")) == max(1, length(diagnostics))
 }
 {
     var parts: List<Text> = []
@@ -510,7 +515,10 @@ ensures {
 
 /// text with `\`, a tab and a line feed written `\\`, `\t` and `\n`.
 public function escaped_field(text: Text) -> Text effects { pure }
-ensures { !contains(result, "\n") && !contains(result, "\t") && byte_length(result) >= byte_length(text) }
+ensures {
+    !contains(result, "\n") && !contains(result, "\t")
+    byte_length(result) == byte_length(text) + count byte in to_bytes(text) { byte is '\\' | '\t' | '\n' }
+}
 {
     return replace(replace(replace(text, "\\", "\\\\"), "\t", "\\t"), "\n", "\\n")
 }

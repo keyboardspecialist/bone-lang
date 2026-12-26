@@ -366,15 +366,20 @@ function written_arguments(shapes: Shapes, parameters: Parameters, arguments: Li
 
 // Reading what a module of probes wrote. Only what tells values apart is
 // looked at; a text that is no value of the type stops the reading, or reads
-// as values that are written as another text.
+// as values that are written as another text. Such a text is a bug in bone
+// (docs/design/probes.md, 4.6): a value a module returns has to be readable
+// (read_at), and the calls a test made are run as texts, which the module
+// reads, so one that gives no values is only not used to make others
+// (read_arguments).
 
 /// How deep a value is read. The functions of the compiler that handle values
 /// recurse on them.
 function deepest_read() -> Int64 effects { pure } { return 200 }
 
-/// The text read, where, and whether reading stopped: the value is nested too
-/// deeply, or the text is no value of the type.
-record Reader { text: Text, bytes: Bytes, at: Int64, stopped: Bool }
+/// The text read, where, whether reading stopped, and whether it stopped
+/// because the value is nested too deeply, not because the text is no value
+/// of the type.
+record Reader { text: Text, bytes: Bytes, at: Int64, stopped: Bool, too_deep: Bool }
 
 /// The arguments that write_arguments writes as text, or none, as when they
 /// are nested too deeply or text is no text it writes.
@@ -387,7 +392,7 @@ ensures {
     }
 }
 {
-    var r = Reader { text, bytes = to_bytes(text), at = 0, stopped = false }
+    var r = Reader { text, bytes = to_bytes(text), at = 0, stopped = false, too_deep = false }
     var arguments: List<Value> = []
     for at in 0 .. length(parameters.types) {
         r.at += (if at == 0 { 0 } else { 2 }) + byte_length(parameters.names[at]) + 3
@@ -397,10 +402,9 @@ ensures {
     return Option.some(arguments)
 }
 
-/// The value at an offset of a text; none when it is nested too deeply or
-/// no value of the type is there.
+/// The value at an offset of a text; none when it is nested too deeply.
 public function read_at(shapes: Shapes, ty: Int64, text: Text, offset: Int64) -> Option<Value> effects { pure }
-requires { ty >= 0 && ty < length(shapes.list) && offset >= 0 }
+requires { ty >= 0 && ty < length(shapes.list) && offset >= 0 && readable_at(shapes, ty, text, offset) }
 ensures {
     match result {
         some(value) => fits(shapes, ty, value)
@@ -408,9 +412,20 @@ ensures {
     }
 }
 {
-    var r = Reader { text, bytes = to_bytes(text), at = offset, stopped = false }
+    var r = Reader { text, bytes = to_bytes(text), at = offset, stopped = false, too_deep = false }
     let value = read_value(shapes, inout r, ty, deepest_read())
     return if r.stopped { Option.none } else { Option.some(value) }
+}
+
+/// Whether reading a value of the type at an offset of a text finds one, or
+/// one nested too deeply to read: it does in what write_value writes, and so
+/// in what a module of probes writes.
+public function readable_at(shapes: Shapes, ty: Int64, text: Text, offset: Int64) -> Bool effects { pure }
+ensures nothing
+{
+    var r = Reader { text, bytes = to_bytes(text), at = offset, stopped = false, too_deep = false }
+    let _ = read_value(shapes, inout r, ty, deepest_read())
+    return !r.stopped || r.too_deep
 }
 
 /// The byte at a position, or -1 past the ends.
@@ -429,7 +444,8 @@ function piece(r: Reader, start: Int64, end: Int64) -> Option<Text> effects { pu
 function read_value(shapes: Shapes, r: inout Reader, ty: Int64, depth: Int64) -> Value effects { pure }
 decreases { 2 * depth }
 {
-    if depth == 0 || r.at > length(r.bytes) || ty < 0 || ty >= length(shapes.list) { r.stopped = true }
+    if depth == 0 && !r.stopped { r.too_deep = true }
+    if r.too_deep || r.at < 0 || r.at > length(r.bytes) || ty < 0 || ty >= length(shapes.list) { r.stopped = true }
     if r.stopped { return Value.unit }
     match shapes.list[ty] {
         integer => { return Value.integer(read_integer(inout r)) }
@@ -833,6 +849,7 @@ test "a value written as modules of probes write it reads back, and a text cut s
     well_formed(shapes) && fits(shapes, 0, sample_value()) && read_at(shapes, 0, out, 4) == Option.some(sample_value())
         && text == out + ", kind = Kind.plain" && read_arguments(shapes, parameters, text) == Option.some(arguments)
         && read_arguments(shapes, parameters, slice(text, 0, 30)) == Option.none
+        && readable_at(shapes, 0, out, 4) && !readable_at(shapes, 0, slice(out, 0, 30), 4)
         && part_at(sample_value(), [3, 1], 0) == Value.integer(7)
         && with_part(sample_value(), [5, 1, 0], 0, Value.integer(3)) != sample_value()
 }

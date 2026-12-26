@@ -1156,6 +1156,8 @@ decreases { 4 * (deepest_built(m) - depth) + 1 }
         finished(outcome) => {
             let returned = "returned "
             if !starts_with(outcome, returned) { return Option.none }
+            // A value the module cannot have written stops at read_at's
+            // requires: a bug in bone.
             return read_at(m.shapes, ty, outcome, byte_length(returned))
         }
         impossible(stop) => { g.refusal = stop.message }
