@@ -119,6 +119,13 @@ ensures { laid_out(result, length(source)) }
     return file
 }
 
+/// The tree of source, or none when it does not parse.
+public function tree_of(source: Bytes) -> Option<File> effects { pure }
+ensures nothing
+{
+    return Option.some(try parse(source) recover { _: List<Diagnostic> => { return Option.none } })
+}
+
 /// The source with each byte that is not part of a well-formed UTF-8
 /// sequence written `?`: text of the same length, for the parser, while
 /// the lexer reports those bytes.

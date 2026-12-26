@@ -364,7 +364,19 @@ public record Ir {
 }
 
 /// The index of a type, interned if it is new.
-public function intern(ir: inout Ir, ty: IrType) -> Int64 effects { pure } {
+public function intern(ir: inout Ir, ty: IrType) -> Int64 effects { pure }
+writes { ir.types, ir.type_ids }
+requires {
+    match get(ir.type_ids, ty) {
+        some(id) => id >= 0 && id < length(ir.types) && ir.types[id] == ty
+        none => true
+    }
+}
+ensures {
+    result >= 0 && result < length(ir.types) && ir.types[result] == ty && get(ir.type_ids, ty) == Option.some(result)
+    length(ir.types) - old(length(ir.types)) <= 1
+}
+{
     if get(ir.type_ids, ty) is some(id) { return id }
     let id = length(ir.types)
     ir.types += [ty]
@@ -378,7 +390,9 @@ public function intern(ir: inout Ir, ty: IrType) -> Int64 effects { pure } {
 /// can run an assignment to a place in the local, or pass one as `inout`.
 /// Nothing else can: a callee reaches a caller's local only through such an
 /// argument. Static, and errs toward yes.
-public function assigns(expression: IrExpr, local: Int64) -> Bool effects { pure } {
+public function assigns(expression: IrExpr, local: Int64) -> Bool effects { pure }
+ensures nothing
+{
     var found: Map<Int64, ()> = [:]
     writes(expression, inout found)
     return get(found, local) is some(_)
@@ -386,7 +400,9 @@ public function assigns(expression: IrExpr, local: Int64) -> Bool effects { pure
 
 /// Adds to found every local that evaluating the expression can change
 /// (`assigns`), in one walk.
-public function writes(expression: IrExpr, found: inout Map<Int64, ()>) -> () effects { pure } {
+public function writes(expression: IrExpr, found: inout Map<Int64, ()>) -> () effects { pure }
+ensures { length(found) >= old(length(found)) }
+{
     match expression.kind {
         place(place) => {
             if place.root is temporary(value) { writes(value, inout found) }

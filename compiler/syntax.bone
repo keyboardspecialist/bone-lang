@@ -329,18 +329,34 @@ ensures nothing
 }
 
 /// Whether the spans of file's module path, imports and declarations lie in
-/// source order inside a source of size bytes, none of them empty, as those
-/// of the tree `parse` gives for a source do.
+/// source order inside a source of size bytes, each import with a path, and
+/// those of each
+/// declaration's annotations in order inside it, none of them empty, as
+/// those of the tree `parse` gives for a source do.
 public function laid_out(file: File, size: Int64) -> Bool effects { pure }
 ensures nothing
 {
     var spans = file.module_path
     for line in file.imports {
+        if length(line.path) == 0 { return false }
         spans += line.path
         if line.group is some(names) { spans += names }
     }
-    for declaration in file.declarations { spans += [declaration.span] }
+    for declaration in file.declarations {
+        var inner: List<Span> = []
+        for annotation in declaration.annotations {
+            inner += [annotation.name]
+            if annotation.argument is some(argument) { inner += [argument] }
+        }
+        if !in_order(inner, declaration.span.start, declaration.span.end) { return false }
+        spans += [declaration.span]
+    }
+    return in_order(spans, 0, size)
+}
+
+/// Whether spans lie in order from start up to end, none of them empty.
+function in_order(spans: List<Span>, start: Int64, end: Int64) -> Bool effects { pure } {
     return all i in 0 .. length(spans) {
-        spans[i].start < spans[i].end && spans[i].end <= size && (i == 0 || spans[i - 1].end <= spans[i].start)
+        spans[i].start < spans[i].end && spans[i].start >= (if i == 0 { start } else { spans[i - 1].end }) && spans[i].end <= end
     }
 }
