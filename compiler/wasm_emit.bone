@@ -276,32 +276,16 @@ function is_unreachable(code: Code, before: Int64) -> Bool effects { pure } {
 
 // Function types, functions, imports and globals.
 
-/// Whether the function type, when the emitter has it, is interned at an
-/// index of function_types that holds it.
-function function_type_fits(e: Emitter, wanted: FunctionType) -> Bool effects { pure } {
-    return match get(e.function_type_ids, wanted) {
-        some(index) => is_function_type(e, wanted, index)
-        none => true
-    }
-}
-
 /// Whether index is the interned function type wanted.
 function is_function_type(e: Emitter, wanted: FunctionType, index: Int64) -> Bool effects { pure } {
     return get(e.function_type_ids, wanted) == Option.some(index) && index >= 0 && index < length(e.function_types)
         && e.function_types[index] == wanted
 }
 
-/// The type of a function of count Int64 parameters returning an Int64.
-function values_signature(count: Int64) -> FunctionType effects { pure } {
-    var parameters: List<Int64> = []
-    for _ in 0 .. count { parameters += [i64()] }
-    return FunctionType { parameters, results = [i64()] }
-}
-
-/// The index of a function type, interned.
+/// The index of a function type, interned; an entry of function_type_ids
+/// that is not where it says is replaced.
 public function function_type(e: inout Emitter, parameters: List<Int64>, results: List<Int64>) -> Int64 effects { pure }
 writes { e.function_types, e.function_type_ids }
-requires { function_type_fits(e, FunctionType { parameters, results }) }
 ensures {
     is_function_type(e, FunctionType { parameters, results }, result)
     length(e.function_types) == old(length(e.function_types))
@@ -309,7 +293,9 @@ ensures {
 }
 {
     let wanted = FunctionType { parameters, results }
-    if get(e.function_type_ids, wanted) is some(index) { return index }
+    if get(e.function_type_ids, wanted) is some(index) {
+        if index >= 0 && index < length(e.function_types) && e.function_types[index] == wanted { return index }
+    }
     let index = length(e.function_types)
     e.function_types += [wanted]
     e.function_type_ids[wanted] = index
@@ -319,7 +305,7 @@ ensures {
 /// The type of a function of `count` Int64 parameters returning an Int64.
 public function values_type(e: inout Emitter, count: Int64) -> Int64 effects { pure }
 writes { e.function_types, e.function_type_ids }
-requires { count >= 0 && function_type_fits(e, values_signature(count)) }
+requires { count >= 0 }
 ensures {
     result >= 0 && result < length(e.function_types) && get(e.function_type_ids, e.function_types[result]) == Option.some(result)
     length(e.function_types[result].parameters) == count && all parameter in e.function_types[result].parameters { parameter == i64() }
@@ -893,16 +879,6 @@ decreases { depth }
 
 // Units.
 
-/// Whether the unit, when the emitter has it, is at an index of units whose
-/// function is one the emitter has; and every unit has its function.
-function unit_fits(e: Emitter, unit: Unit) -> Bool effects { pure } {
-    return length(e.units) == length(e.unit_functions)
-        && match get(e.unit_ids, unit) {
-            some(index) => is_unit(e, unit, index)
-            none => true
-        }
-}
-
 /// Whether index is the unit, with a function the emitter has.
 function is_unit(e: Emitter, unit: Unit, index: Int64) -> Bool effects { pure } {
     return index >= 0 && index < length(e.units) && index < length(e.unit_functions) && e.units[index] == unit
@@ -920,10 +896,11 @@ function unit_target(e: Emitter, unit: Unit, target: Int64) -> Bool effects { pu
 /// The call target of a unit's function, requested on first use, which
 /// puts the unit on the worklist. A body takes one Int64 per parameter,
 /// the receiver first when it has one; a refinement check takes the value.
+/// An entry of unit_ids that is not where it says is replaced.
 public function unit_function(ir: Ir, e: inout Emitter, unit: Unit) -> Int64 effects { pure }
 writes { e.units, e.unit_ids, e.unit_functions, e.function_types, e.function_type_ids, e.functions, e.dispatches }
 requires {
-    unit_fits(e, unit)
+    length(e.units) == length(e.unit_functions)
     unit.kind == UnitKind.refinement || unit.kind == UnitKind.refinement_error || unit.callable >= 0 && unit.callable < length(ir.callables)
 }
 ensures {
@@ -933,7 +910,9 @@ ensures {
         && e.function_types[e.functions[result].type_index].results == [i64()]
 }
 {
-    if get(e.unit_ids, unit) is some(index) { return e.unit_functions[index] }
+    if get(e.unit_ids, unit) is some(index) {
+        if is_unit(e, unit, index) { return e.unit_functions[index] }
+    }
     var count = 1
     if unit.kind == UnitKind.body {
         let callable = ir.callables[unit.callable]
@@ -961,7 +940,7 @@ ensures {
 /// The body unit of a callable that is not generic.
 public function body_function(ir: Ir, e: inout Emitter, callable: Int64) -> Int64 effects { pure }
 writes { e.units, e.unit_ids, e.unit_functions, e.function_types, e.function_type_ids, e.functions, e.dispatches }
-requires { callable >= 0 && callable < length(ir.callables) && unit_fits(e, Unit { kind = UnitKind.body, callable, arguments = [], evidence = [] }) }
+requires { callable >= 0 && callable < length(ir.callables) && length(e.units) == length(e.unit_functions) }
 ensures { unit_target(e, Unit { kind = UnitKind.body, callable, arguments = [], evidence = [] }, result) }
 {
     return unit_function(ir, inout e, Unit { kind = UnitKind.body, callable, arguments = [], evidence = [] })
@@ -971,7 +950,7 @@ ensures { unit_target(e, Unit { kind = UnitKind.body, callable, arguments = [], 
 /// span start, span end) -> the operation's result.
 public function operation_function(ir: Ir, e: inout Emitter, callable: Int64) -> Int64 effects { pure }
 writes { e.units, e.unit_ids, e.unit_functions, e.function_types, e.function_type_ids, e.functions, e.dispatches }
-requires { callable >= 0 && callable < length(ir.callables) && unit_fits(e, Unit { kind = UnitKind.operation, callable, arguments = [], evidence = [] }) }
+requires { callable >= 0 && callable < length(ir.callables) && length(e.units) == length(e.unit_functions) }
 ensures { unit_target(e, Unit { kind = UnitKind.operation, callable, arguments = [], evidence = [] }, result) && e.dispatches }
 {
     return unit_function(ir, inout e, Unit { kind = UnitKind.operation, callable, arguments = [], evidence = [] })
@@ -983,7 +962,7 @@ ensures { unit_target(e, Unit { kind = UnitKind.operation, callable, arguments =
 /// position of the first that does not.
 public function refinement_function(ir: Ir, e: inout Emitter, definition: Int64, arguments: List<Int64>) -> Int64 effects { pure }
 writes { e.units, e.unit_ids, e.unit_functions, e.function_types, e.function_type_ids, e.functions, e.checks_refinements, e.dispatches }
-requires { unit_fits(e, Unit { kind = UnitKind.refinement, callable = definition, arguments, evidence = [] }) }
+requires { length(e.units) == length(e.unit_functions) }
 ensures { unit_target(e, Unit { kind = UnitKind.refinement, callable = definition, arguments, evidence = [] }, result) && e.checks_refinements }
 {
     e.checks_refinements = true
@@ -996,7 +975,7 @@ ensures { unit_target(e, Unit { kind = UnitKind.refinement, callable = definitio
 /// returns 0.
 public function refinement_error_function(ir: Ir, e: inout Emitter, definition: Int64, arguments: List<Int64>) -> Int64 effects { pure }
 writes { e.units, e.unit_ids, e.unit_functions, e.function_types, e.function_type_ids, e.functions, e.checks_refinements, e.dispatches }
-requires { unit_fits(e, Unit { kind = UnitKind.refinement_error, callable = definition, arguments, evidence = [] }) }
+requires { length(e.units) == length(e.unit_functions) }
 ensures { unit_target(e, Unit { kind = UnitKind.refinement_error, callable = definition, arguments, evidence = [] }, result) && e.checks_refinements }
 {
     e.checks_refinements = true
@@ -1026,8 +1005,14 @@ function is_concrete(e: Emitter, ty: Int64) -> Bool effects { pure } {
     return ty >= 0 && ty < length(e.types) && !(e.types[ty] is parameter(_)) && !(e.types[ty] is self_type(_))
 }
 
-function intern_type(e: inout Emitter, ty: IrType) -> Int64 effects { pure } {
-    if get(e.type_ids, ty) is some(id) { return id }
+/// The index of a concrete type, interned if it is new; an entry of
+/// type_ids that is not where it says is replaced.
+function intern_type(e: inout Emitter, ty: IrType) -> Int64 effects { pure }
+ensures { result >= 0 && result < length(e.types) && e.types[result] == ty }
+{
+    if get(e.type_ids, ty) is some(id) {
+        if id >= 0 && id < length(e.types) && e.types[id] == ty { return id }
+    }
     let id = length(e.types)
     e.types += [ty]
     e.type_ids[ty] = id
@@ -1320,9 +1305,50 @@ function well_built(built: Built) -> Bool effects { pure } {
     }
 }
 
+/// Whether every index in the IR's tables, outside the bodies, names an
+/// entry of the table it refers to (-1 where it may name none), and its
+/// lines begin in order inside its source.
+function ir_fits(ir: Ir) -> Bool effects { pure } {
+    let types = length(ir.types)
+    let definitions = length(ir.definitions)
+    let locals = length(ir.locals)
+    let fields = length(ir.fields)
+    return ir.source_length >= 0
+        && all index in 0 .. length(ir.line_starts) {
+            ir.line_starts[index] > (if index == 0 { 0 } else { ir.line_starts[index - 1] }) && ir.line_starts[index] <= ir.source_length
+        }
+        && all ty in ir.types {
+            match ty {
+                nominal(definition, arguments) => definition >= 0 && definition < definitions
+                    && all argument in arguments { argument >= 0 && argument < types }
+                tuple(elements) => all element in elements { element >= 0 && element < types }
+                parameter(generic) => generic >= 0 && generic < length(ir.generics)
+                self_type(definition) => definition >= 0 && definition < definitions
+                _ => true
+            }
+        }
+        && all definition in ir.definitions {
+            definition.callable >= -1 && definition.callable < length(ir.callables) && definition.representation >= -1
+                && definition.representation < types && all field in definition.fields { field >= 0 && field < fields }
+                && all variant in definition.variants { variant >= 0 && variant < length(ir.variants) }
+                && all generic in definition.generics { generic >= 0 && generic < length(ir.generics) }
+        }
+        && all callable in ir.callables {
+            all local in callable.parameters { local >= 0 && local < locals } && callable.receiver >= -1 && callable.receiver < locals
+                && all generic in callable.generics { generic >= 0 && generic < length(ir.generics) }
+                && all obligation in callable.contracts { obligation >= 0 && obligation < length(ir.obligations) }
+        }
+        && all local in ir.locals { local.ty >= 0 && local.ty < types }
+        && all field in ir.fields { field.ty >= 0 && field.ty < types && field.owner >= 0 && field.owner < definitions }
+        && all variant in ir.variants {
+            variant.owner >= 0 && variant.owner < definitions && all field in variant.fields { field >= 0 && field < fields }
+        }
+}
+
 /// The module `bone build` writes for the IR's entry point, with the
 /// custom section `bone` holding its description; or why there is none.
 public function build_module(ir: Ir) -> Built effects { pure }
+requires { ir_fits(ir) }
 ensures { well_built(result) }
 {
     return entry_module(ir, false)
@@ -1332,6 +1358,7 @@ ensures { well_built(result) }
 /// capability the host serves to the module `bone` embeds alone (host.bone),
 /// as permission allows.
 public function build_host_only_module(ir: Ir, permission: borrow capability HostOnlyEntry) -> Built effects { pure }
+requires { ir_fits(ir) }
 ensures { well_built(result) }
 {
     return entry_module(ir, true)
@@ -1367,6 +1394,7 @@ function entry_module(ir: Ir, host_only: Bool) -> Built effects { pure } {
 /// (wasm_emit_tests.bone); sources are the files the program was read from,
 /// which the explanations quote.
 public function build_tests(ir: Ir, sources: List<Source>) -> Built effects { pure }
+requires { ir_fits(ir) }
 ensures { well_built(result) && !(result is rejected(_, _)) }
 {
     var entries: List<Int64> = []
