@@ -838,3 +838,10 @@ test "each kind is named by its word" {
         kind_named(kind_word(kind)) == Option.some(kind)
     } && kind_named("routine") == Option.none
 }
+
+test "a target reads back the identity, the token and the path a tool writes" {
+    let identity = Identity { high = 0x0123456789ABCDEF, low = 42 }
+    target_of(" " + identity_target(identity) + "\n") == Target.identity(identity)
+        && target_of("stable:shop-total") == Target.stable("shop-total")
+        && target_of("function shop.orders::total") == Target.path(Option.some(DeclarationKind.function_), "shop.orders", "total")
+}
