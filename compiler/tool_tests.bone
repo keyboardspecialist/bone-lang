@@ -1,0 +1,73 @@
+module tool_tests
+
+use contract_diff.{declaration_delta, pairs_of, same_signature}
+use declarations.{Index, consistent, index_files, resolve_target, view_file}
+use load.{Build, Source}
+use narrowing.name_of
+use parser.parse
+use resolved.{DeclarationKind, Declared}
+use syntax.Span
+
+// Tests of the contract tools on indexes built from source a test holds, so
+// that --evidence runs their functions on well-formed indexes too.
+
+/// The source of a file at path, parsed; a file that does not parse has no
+/// declarations.
+function source_of(path: Text, text: Text) -> Source effects { pure } {
+    let bytes = to_bytes(text)
+    let file = try parse(bytes) recover {
+        _ => { unreachable }
+    }
+    return Source { path, shown = path, text, bytes, file, package = 0 }
+}
+
+/// The index of a file of the module shop holding text after its module line.
+function shop_index(text: Text) -> Index effects { pure } {
+    return index_files([view_file(source_of("shop.bone", "module shop\n\n" + text))])
+}
+
+function old_shop() -> Index effects { pure } {
+    return shop_index("/// The total.\npublic function total(price: Int64) -> Int64 effects { pure }\nensures nothing\n{\n    return price\n}\n\n"
+        + "public record Line { price: Int64 }\n")
+}
+
+function new_shop() -> Index effects { pure } {
+    return shop_index("public record Line { price: Int64 }\n\n/// The total.\n"
+        + "public function total(price: Int64, count: Int64) -> Int64 effects { pure }\nensures { result >= 0 }\n{\n"
+        + "    return price * count\n}\n")
+}
+
+test "an index of a parsed file is consistent, and a target names its declaration" {
+    consistent(old_shop()) && consistent(new_shop()) && resolve_target(old_shop(), "shop::total") == [0]
+        && resolve_target(new_shop(), "function shop::total") == [1] && resolve_target(new_shop(), "shop::none") == []
+}
+
+test "declarations are paired by identity and compared by signature" {
+    let old_index = old_shop()
+    let new_index = new_shop()
+    let pairs = pairs_of(old_index, new_index)
+    length(pairs) == 2 && all pair in pairs { pair.old_position >= 0 && pair.new_position >= 0 }
+        && same_signature(old_index, 1, new_index, 0) && !same_signature(old_index, 0, new_index, 1)
+}
+
+test "the delta of a declaration names what changed" {
+    declaration_delta(old_shop(), 0, [:], [:], new_shop(), 1, [:], [:], [:], [:])
+        == "  signature was: (price: Int64) -> Int64\n  signature now: (price: Int64, count: Int64) -> Int64\n"
+        + "  ensures added: result >= 0\n  contract: guarantees more / demands less (compatible for callers)\n  changed: body\n"
+}
+
+test "a declaration is named by its module" {
+    let source = source_of("shop.bone", "module shop.orders\n\npublic record Line { price: Int64 }\n")
+    let build = Build { sources = [source], packages = [], packaged = false }
+    let line = Declared {
+        source = 0,
+        index = 0,
+        kind = DeclarationKind.record_,
+        name = "Line",
+        span = Span { start = 34, end = 38 },
+        whole = Span { start = 20, end = 56 },
+        exported = true,
+        lambda = false,
+    }
+    name_of(build, [line], 0) == "shop.orders::Line"
+}

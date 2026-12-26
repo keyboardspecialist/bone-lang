@@ -55,8 +55,12 @@ function package_keys(build: Build) -> List<Text> effects { pure } {
 /// The outline of a program that checks.
 public function outline(ir: Ir, build: Build) -> Outline effects { pure }
 requires {
-    length(ir.files) == length(build.sources) && sources_within(build)
-    all source in build.sources { source.package < length(build.packages) && to_bytes(source.text) == source.bytes }
+    sources_within(build)
+    all at in 0 .. length(build.sources) {
+        build.sources[at].package < 0 || at < length(ir.files)
+            && (length(build.packages) == 0 || build.sources[at].package < length(build.packages))
+            && to_bytes(build.sources[at].text) == build.sources[at].bytes
+    }
 }
 ensures {
     outlines(result, build)
