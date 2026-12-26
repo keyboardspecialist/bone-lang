@@ -1359,14 +1359,15 @@ function well_built(built: Built) -> Bool effects { pure } {
 }
 
 /// Whether every index in the IR's tables, outside the bodies, names an
-/// entry of the table it refers to (-1 where it may name none), and its
-/// lines begin in order inside its source.
+/// entry of the table it refers to (-1 where it may name none), its lines
+/// begin in order inside its source, and where the prelude begins and the
+/// span of every callable are source offsets.
 function ir_fits(ir: Ir) -> Bool effects { pure } {
     let types = length(ir.types)
     let definitions = length(ir.definitions)
     let locals = length(ir.locals)
     let fields = length(ir.fields)
-    return ir.source_length >= 0
+    return ir.source_length >= 0 && ir.prelude_start >= 0
         && all index in 0 .. length(ir.line_starts) {
             ir.line_starts[index] > (if index == 0 { 0 } else { ir.line_starts[index - 1] }) && ir.line_starts[index] <= ir.source_length
         }
@@ -1387,7 +1388,8 @@ function ir_fits(ir: Ir) -> Bool effects { pure } {
                 && all generic in definition.generics { generic >= 0 && generic < length(ir.generics) }
         }
         && all callable in ir.callables {
-            all local in callable.parameters { local >= 0 && local < locals } && callable.receiver >= -1 && callable.receiver < locals
+            callable.span.start >= 0 && callable.span.end >= 0
+                && all local in callable.parameters { local >= 0 && local < locals } && callable.receiver >= -1 && callable.receiver < locals
                 && all generic in callable.generics { generic >= 0 && generic < length(ir.generics) }
                 && all obligation in callable.contracts { obligation >= 0 && obligation < length(ir.obligations) }
         }
@@ -1740,6 +1742,7 @@ function define_entry(ir: Ir, e: inout Emitter, entry: Int64, body: Int64, heap_
 
 /// A source offset as the i32 the failure globals hold.
 public function offset(at: Int64) -> Int64 effects { pure }
+requires { at >= 0 }
 ensures { result <= 2147483647 && (result == at || at > 2147483647 && result == 2147483647) }
 {
     if at > 2147483647 { return 2147483647 }
