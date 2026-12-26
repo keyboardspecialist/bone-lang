@@ -116,6 +116,8 @@ function read_signed(bytes: Bytes, at: Int64) -> (Int64, Int64) effects { pure }
         next += 1
         shift += 7
         if byte < 128 {
+            // A tenth byte carries bit 63 and, in its other bits, the sign again.
+            if shift == 70 && byte != 0x00 && byte != 0x7F { return (0, -1) }
             if shift < 64 && bit_and(byte, 64) != 0 { value = bit_or(value, shift_left(-1, shift)) }
             return (value, next)
         }
