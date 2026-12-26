@@ -410,7 +410,7 @@ ensures { appended(code.bytes, old(length(code.bytes)), [0xFC, 0x0B, 0x00]) }
 
 public function i32_const(code: inout Code, value: Int64) -> () effects { pure }
 writes { code.bytes }
-requires { value >= -2_147_483_648 && value <= 2_147_483_647 }
+requires { is_i32(value) }
 ensures {
     length(code.bytes) > old(length(code.bytes))
     code.bytes[old(length(code.bytes))] == 0x41
@@ -681,6 +681,20 @@ function is_target(target: Int64, imports: Int64, functions: Int64) -> Bool effe
     return target >= -imports && target < functions
 }
 
+/// Whether value is a value of i32, read as signed.
+function is_i32(value: Int64) -> Bool effects { pure } {
+    return value >= -2_147_483_648 && value <= 2_147_483_647
+}
+
+/// Whether export names a function, the memory or a global module_ has.
+function is_export_index(export: Export, module_: Module) -> Bool effects { pure } {
+    return export.index >= 0 && match export.kind {
+        function_ => export.index < length(module_.imports) + length(module_.functions)
+        memory_ => export.index == 0
+        global_ => export.index < length(module_.globals)
+    }
+}
+
 /// Whether the five-byte target of each call of code lies inside its bytes,
 /// after the previous call's.
 function calls_in_place(code: Code) -> Bool effects { pure } {
@@ -745,8 +759,9 @@ requires {
             && all call in function_.code.calls { is_target(call.1, length(module_.imports), length(module_.functions)) }
     }
     module_.memory_minimum >= 0 && module_.memory_minimum <= module_.memory_maximum && module_.memory_maximum <= 65_536
-    all global in module_.globals { is_value_type(global.value_type) }
-    all export in module_.exports { export.index >= 0 }
+    all global in module_.globals { is_value_type(global.value_type) && (global.value_type == i64() || is_i32(global.initial)) }
+    all export in module_.exports { is_export_index(export, module_) }
+    module_.data_offset >= 0 && is_i32(module_.data_offset) && module_.data_offset <= module_.memory_minimum * 65_536 - length(module_.data)
     all target in module_.table { is_target(target, length(module_.imports), length(module_.functions)) }
 }
 ensures {
