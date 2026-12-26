@@ -655,7 +655,7 @@ function rendered_inline(ty: IrType) -> Bool effects { pure } {
 /// Whether the render helper of every type of the module that has one
 /// requested is written.
 function renderers_written(e: Emitter) -> Bool effects { pure } {
-    return all (ty, _) in e.failures.renderers { ty < 0 || ty >= length(e.types) || get(e.failures.renderers_defined, ty) is some(_) }
+    return helpers_written(e, e.failures.renderers, e.failures.renderers_defined)
 }
 
 /// Appends the text of the value of the concrete type on the stack to
@@ -973,7 +973,7 @@ function define_renderer(ir: Ir, e: inout Emitter, ty: Int64, target: Int64) -> 
 /// whether there were any.
 public function define_renderers(ir: Ir, e: inout Emitter) -> Bool effects { pure }
 writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, e.unsupported, e.internal, e.helpers.recursive, e.failures.renderers, e.failures.renderers_defined, e.failures.render_walk }
-requires { routines_known(e) && globals_typed(e) }
+requires { routines_known(e) && helpers_kept(e, e.failures.renderers, e.failures.renderers_defined) && globals_typed(e) }
 ensures {
     result == (length(e.failures.renderers_defined) > old(length(e.failures.renderers_defined)))
     renderers_written(e)
@@ -1096,7 +1096,7 @@ function define_unhandled(ir: Ir, e: inout Emitter) -> () effects { pure } {
 /// that runs those of recursive types. Rendering requests no more units.
 public function define_failure_helpers(ir: Ir, e: inout Emitter) -> () effects { pure }
 writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, e.unsupported, e.internal, e.helpers.recursive, e.failures.used, e.failures.renderers, e.failures.renderers_defined, e.failures.render_walk, e.failures.unhandled }
-requires { routines_known(e) && globals_typed(e) }
+requires { routines_known(e) && helpers_kept(e, e.failures.renderers, e.failures.renderers_defined) && globals_typed(e) }
 ensures {
     renderers_written(e)
     !e.failures.used || e.probes.active || is_target(e, e.failures.unhandled) && e.failures.unhandled >= 0

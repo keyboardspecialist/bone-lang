@@ -139,6 +139,23 @@ function globals_typed(e: Emitter) -> Bool effects { pure } {
     }
 }
 
+/// Whether target is a function of the module whose code is written.
+function function_written(e: Emitter, target: Int64) -> Bool effects { pure } {
+    return target >= 0 && target < length(e.functions) && length(e.functions[target].code.bytes) > 0
+}
+
+/// Whether the helper requested for each type of the module is written:
+/// marked defined, and its function has code.
+function helpers_written(e: Emitter, requested: Map<Int64, Int64>, defined: Map<Int64, ()>) -> Bool effects { pure } {
+    return all (ty, target) in requested { ty < 0 || ty >= length(e.types) || get(defined, ty) is some(_) && function_written(e, target) }
+}
+
+/// Whether each helper requested is a function of the module, and each
+/// marked defined is written: what a definer of helpers starts from.
+function helpers_kept(e: Emitter, requested: Map<Int64, Int64>, defined: Map<Int64, ()>) -> Bool effects { pure } {
+    return all (ty, target) in requested { target >= 0 && target < length(e.functions) && (get(defined, ty) is none || function_written(e, target)) }
+}
+
 /// Whether code has one call more than the calls it had, and that call is of
 /// the routine.
 function called_last(e: Emitter, code: Code, calls: Int64, wanted: Routine) -> Bool effects { pure } {
@@ -164,10 +181,10 @@ ensures {
 /// Defines every routine called so far; defining one may call others.
 public function define_runtime(ir: Ir, e: inout Emitter) -> () effects { pure }
 writes { e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.defined_routines, e.data, e.texts, e.internal, e.tag_objects }
-requires { routines_known(e) && globals_typed(e) }
+requires { routines_known(e) && all (wanted, target) in e.routines { target >= 0 && (get(e.defined_routines, wanted) is none || function_written(e, target)) } && globals_typed(e) }
 ensures {
     routines_known(e)
-    length(e.defined_routines) >= 100 || all (wanted, _) in e.routines { get(e.defined_routines, wanted) is some(_) }
+    length(e.defined_routines) >= 100 || all (wanted, target) in e.routines { get(e.defined_routines, wanted) is some(_) && function_written(e, target) }
 }
 {
     var defined = true

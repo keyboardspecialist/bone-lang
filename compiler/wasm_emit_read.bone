@@ -190,13 +190,13 @@ ensures {
 /// Whether the reader of every type of the module that has one requested is
 /// written.
 function readers_written(e: Emitter) -> Bool effects { pure } {
-    return all (ty, _) in e.probes.readers { ty < 0 || ty >= length(e.types) || get(e.probes.readers_defined, ty) is some(_) }
+    return helpers_written(e, e.probes.readers, e.probes.readers_defined)
 }
 
 /// Writes the readers requested so far, and those they request.
 public function define_readers(ir: Ir, e: inout Emitter) -> () effects { pure }
 writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, e.shapes, e.frame_slots, e.unsupported, e.internal, e.type_shapes, e.tag_objects, e.helpers.maps, e.probes.readers, e.probes.readers_defined }
-requires { routines_known(e) && globals_typed(e) }
+requires { routines_known(e) && helpers_kept(e, e.probes.readers, e.probes.readers_defined) && globals_typed(e) }
 ensures { readers_written(e) }
 {
     for _ in 0 .. type_search_limit() {
