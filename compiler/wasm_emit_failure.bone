@@ -1,6 +1,6 @@
 module wasm
 
-use ir.{Call, ClauseKind, DefinitionKind, Ir, IrArm, IrExpr, IrType}
+use ir.{Call, ClauseKind, DefinitionKind, Ir, IrArm, IrExpr}
 use syntax.Span
 use wasm_encode.{
     Code,
@@ -181,6 +181,7 @@ ensures {
     !b.call_may_fail
     length(b.labels) == old(length(b.labels))
     (length(b.code.bytes) > old(length(b.code.bytes))) == old(b.call_may_fail)
+    !old(b.call_may_fail) || e.failures.used
 }
 {
     if !b.call_may_fail { return }
@@ -643,12 +644,17 @@ function box_minted(ir: Ir, e: inout Emitter, b: inout Body, minted: Int64, resu
 // `Name.variant(a, b)`, a distinct or refined value as `Name(value)`, a list
 // as `[a, b]`, a map as `[k: v, k: v]` or `[:]`, bytes as `[0x00, 0x61]`.
 
-/// Whether render_value writes the text of values of the type itself, with
-/// no render helper: Int64, Bool, () and Text.
-function rendered_inline(ty: IrType) -> Bool effects { pure } {
-    return match ty {
-        int64 | boolean | unit | text => true
-        _ => false
+/// Whether the last of the calls in code past the first calls is the one
+/// that renders a value of the concrete type: the routine of Int64 or Text,
+/// render_text for Bool and (), or else the type's render helper or the walk.
+function rendered_by(e: Emitter, c: Code, calls: Int64, ty: Int64) -> Bool effects { pure } {
+    if length(c.calls) <= calls { return false }
+    let last = c.calls[length(c.calls) - 1].1
+    return match e.types[ty] {
+        int64 => get(e.routines, Routine.render_int) == Option.some(last)
+        text => get(e.routines, Routine.render_quoted) == Option.some(last)
+        boolean | unit => get(e.routines, Routine.render_text) == Option.some(last)
+        _ => get(e.failures.renderers, ty) == Option.some(last) || get(e.failures.renderers, ty) is some(_) && last == e.failures.render_walk
     }
 }
 
@@ -667,7 +673,7 @@ requires { type_closed(ir, e, ty) && routines_known(e) }
 ensures {
     length(c.bytes) > old(length(c.bytes))
     calls_known(e, c, old(length(c.calls)))
-    rendered_inline(e.types[ty]) || get(e.failures.renderers, ty) is some(_)
+    rendered_by(e, c, old(length(c.calls)), ty)
 }
 {
     match e.types[ty] {
@@ -1121,6 +1127,11 @@ ensures {
     e.failures.used == old(e.failures.used)
     (length(c.bytes) > old(length(c.bytes))) == e.failures.used
     calls_known(e, c, old(length(c.calls)))
+    if after && e.failures.used {
+        length(c.calls) == old(length(c.calls)) + 1 && c.calls[length(c.calls) - 1].1 == e.failures.unhandled
+    } else {
+        length(c.calls) == old(length(c.calls))
+    }
 }
 {
     if !e.failures.used { return }

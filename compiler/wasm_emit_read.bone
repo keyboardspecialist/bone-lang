@@ -171,7 +171,11 @@ requires { type_closed(ir, e, ty) && routine_known(e, Routine.read_int) && routi
 ensures {
     length(c.calls) == old(length(c.calls)) + 1
     calls_known(e, c, old(length(c.calls)))
-    e.types[ty] is int64 || e.types[ty] is text || get(e.probes.readers, ty) == Option.some(c.calls[length(c.calls) - 1].1)
+    match e.types[ty] {
+        int64 => get(e.routines, Routine.read_int) == Option.some(c.calls[length(c.calls) - 1].1)
+        text => get(e.routines, Routine.read_text) == Option.some(c.calls[length(c.calls) - 1].1)
+        _ => get(e.probes.readers, ty) == Option.some(c.calls[length(c.calls) - 1].1)
+    }
 }
 {
     match e.types[ty] {
@@ -1092,11 +1096,20 @@ function write_scalar(c: inout Code, to: Int64, point: Int64, lead: Int64, follo
     local_set(inout c, to)
 }
 
+/// Whether ty is a type of the emitter, the prelude's List of element.
+function is_list_of(ir: Ir, e: Emitter, ty: Int64, element: Int64) -> Bool effects { pure } {
+    if ty < 0 || ty >= length(e.types) { return false }
+    return match e.types[ty] {
+        nominal(definition, arguments) => arguments == [element] && definition >= 0 && definition < length(ir.definitions) && ir.definitions[definition].intrinsic == Intrinsic.list
+        _ => false
+    }
+}
+
 /// The concrete type of a list of the concrete type.
 public function list_of(ir: Ir, e: inout Emitter, element: Int64) -> Int64 effects { pure }
 writes { e.types, e.type_ids }
 ensures {
-    result == element || result >= 0 && result < length(e.types) && e.types[result] is nominal(_, _)
+    is_list_of(ir, e, result, element) || result == element && all definition in ir.definitions { definition.intrinsic != Intrinsic.list }
     length(e.types) - old(length(e.types)) <= 1
 }
 {

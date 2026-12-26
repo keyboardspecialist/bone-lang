@@ -1044,6 +1044,7 @@ ensures {
     length(c.calls) == old(length(c.calls)) + 1
     calls_known(e, c, old(length(c.calls)))
     get(e.helpers.maps, map) is some(_) && length(e.helpers.maps[map]) == 6
+    c.calls[length(c.calls) - 1].1 == e.helpers.maps[map][map_helper_position(helper)]
 }
 {
     let targets = map_helpers(inout e, map)
