@@ -1477,8 +1477,8 @@ function pair_before(a: Pair, b: Pair) -> Bool effects { pure } {
     return first < second
 }
 
-/// Each declaration of old with the first declaration of new with its identity
-/// that is not paired yet, and those of either without one, in the order of the
+/// Each declaration of old_index with the first declaration of new_index with
+/// its identity that is not paired yet, and those of either without one, in the order of the
 /// report.
 public function pairs_of(old_index: Index, new_index: Index) -> List<Pair> effects { pure }
 ensures {
@@ -1530,7 +1530,7 @@ ensures {
     return sort_by(pairs, pair_before)
 }
 
-/// The contract delta from old to new as `bone diff` prints it
+/// The contract delta from old_index to new_index as `bone diff` prints it
 /// (bone_contract_diff_render).
 public function delta(old_index: Index, new_index: Index, options: DeltaOptions) -> Text effects { pure }
 requires { consistent(old_index) && consistent(new_index) }
@@ -1553,8 +1553,8 @@ ensures {
 }
 
 /// The facet lines `bone diff` prints under a `changed` entry for the
-/// declaration at old_position of old compared with the one at
-/// new_position of new, followed by a `changed:` line
+/// declaration at old_position of old_index compared with the one at
+/// new_position of new_index, followed by a `changed:` line
 /// (bone_contract_diff_render_declaration). old_held and new_held are what
 /// the declarations of each version hold (see held_map), old_given and
 /// new_given what gives out a capability in each (see given_of).
