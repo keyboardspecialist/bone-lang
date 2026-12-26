@@ -741,3 +741,8 @@ function joined(directory: Text, relative: Text) -> Option<Text> effects { pure 
     if length(kept) == 0 { return Option.none }
     return Option.some(join(kept, "/"))
 }
+
+test "a path without the components that say nothing" {
+    normalized("a/./b/../c/") == "a/c" && normalized("/../x/.") == "/x" && normalized("../a/..") == ".." && normalized("./") == "."
+        && child("a", "b") == "a/b" && child("a/", "b") == "a/b" && child("", "b") == "b"
+}

@@ -709,15 +709,15 @@ ensures {
     return slice(line, 0, end) + "..."
 }
 
-/// Two outcomes that are not the same, each on one line, as they are shown: of
-/// long ones the part around where they differ, with `...` for what both share
-/// before and after it.
+/// Two outcomes that are not the same, each on one line, as they are shown:
+/// the part around where they differ, with `...` for more than 40 bytes both
+/// share before it or after it, and each cut as cut cuts it.
 public function cut_apart(was: Text, now: Text) -> (Text, Text) effects { pure }
 ensures {
     byte_length(result.0) <= 246 && byte_length(result.1) <= 246
     !contains(result.0, "\n") && !contains(result.1, "\n") && !contains(result.0, "\r") && !contains(result.1, "\r")
-    byte_length(was) > 240 || byte_length(result.0) == byte_length(was)
-    byte_length(now) > 240 || byte_length(result.1) == byte_length(now)
+    contains(result.0, "...") || byte_length(result.0) == byte_length(was)
+    contains(result.1, "...") || byte_length(result.1) == byte_length(now)
 }
 {
     let around = 40

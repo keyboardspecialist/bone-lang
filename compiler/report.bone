@@ -319,6 +319,13 @@ function location(path: Text, bytes: Bytes, start: Int64, end: Int64, role: Text
         + "},\"role\":\"" + role + "\"}"
 }
 
+/// Whether every `"` of a quoted text but the first and the last byte
+/// follows a `\`.
+function quotes_escaped(quoted: Text) -> Bool effects { pure } {
+    let bytes = to_bytes(quoted)
+    return all at in 1 .. length(bytes) - 1 { bytes[at] != '"' || bytes[at - 1] == '\\' }
+}
+
 /// text as a JSON string: `"`, `\` and the control characters with a short
 /// escape are escaped so, the other control characters as `\u00XX`, and so
 /// is a byte that is not part of a UTF-8 sequence, as the host writes one: a
@@ -327,6 +334,7 @@ public function json_string(text: Text) -> Text effects { pure }
 ensures {
     byte_length(result) >= byte_length(text) + 2 && starts_with(result, "\"") && ends_with(result, "\"")
     all byte in to_bytes(result) { byte >= 32 && byte != 127 }
+    quotes_escaped(result)
 }
 {
     let digits = "0123456789abcdef"

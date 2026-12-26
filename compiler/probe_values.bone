@@ -226,11 +226,19 @@ ensures {
 
 // Writing.
 
+/// Whether every `"` of a quoted text but the first and the last byte
+/// follows a `\`.
+function quotes_escaped(quoted: Text) -> Bool effects { pure } {
+    let bytes = to_bytes(quoted)
+    return all at in 1 .. length(bytes) - 1 { bytes[at] != '"' || bytes[at - 1] == '\\' }
+}
+
 /// A text as diagnostics write it, in double quotes.
 public function quoted(text: Text) -> Text effects { pure }
 ensures {
     byte_length(result) >= byte_length(text) + 2 && starts_with(result, "\"") && ends_with(result, "\"")
     all byte in to_bytes(result) { byte >= 32 && byte != 127 }
+    quotes_escaped(result)
 }
 {
     var out = "\""
