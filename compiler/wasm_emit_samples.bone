@@ -1,6 +1,7 @@
 module wasm
 
-use ir.{Ir, IrType}
+use ir.{CallableKind, DefinitionKind, ExprKind, Intrinsic, Ir, IrAuthority, IrCallable, IrDefinition, IrExpr, IrStatement, IrType, StatementKind}
+use syntax.Mode
 use syntax.Span
 use wasm_encode.code
 
@@ -48,5 +49,153 @@ test "values of Bone's own types and of a tuple are rendered, read, compared and
     read_value(ir, inout e, inout c, types[0])
     read_value(ir, inout e, inout c, types[2])
     read_value(ir, inout e, inout c, types[4])
-    length(e.unsupported) == 0 && length(e.internal) == 0 && get(e.failures.renderers, types[4]) is some(_)
+    length(e.unsupported) == 0 && length(e.internal) == 0
+}
+
+/// An emitter of the plain IR with a tuple of an Int64 and a Text among its
+/// types, and its index.
+function with_tuple(ir: Ir) -> (Emitter, Int64) effects { pure } {
+    var e = new_emitter(ir)
+    let int64 = intern_type(inout e, IrType.int64)
+    let text = intern_type(inout e, IrType.text)
+    let tuple = intern_type(inout e, IrType.tuple([int64, text]))
+    return (e, tuple)
+}
+
+test "the render helper requested for a tuple is written with the helpers of failure" {
+    let ir = plain_ir()
+    let (made, tuple) = with_tuple(ir)
+    var e = made
+    var c = code()
+    render_value(ir, inout e, inout c, tuple)
+    let rendered = define_renderers(ir, inout e)
+    define_failure_helpers(ir, inout e)
+    rendered && get(e.failures.renderers_defined, tuple) is some(_)
+}
+
+test "the helpers requested for a tuple, and the routines they call, are written" {
+    let ir = plain_ir()
+    let (made, tuple) = with_tuple(ir)
+    var e = made
+    var c = code()
+    equal_values(ir, inout e, inout c, tuple, Span { start = 0, end = 0 })
+    read_value(ir, inout e, inout c, tuple)
+    define_readers(ir, inout e)
+    let helped = define_type_helpers(ir, inout e)
+    define_walks(ir, inout e)
+    define_runtime(ir, inout e)
+    helped && length(e.unsupported) == 0 && length(e.internal) == 0
+}
+
+/// The body of a function that has nothing written yet, in one block whose
+/// label is its failure exit.
+function plain_body() -> Body effects { pure } {
+    return Body {
+        code = code(),
+        parameters = 0,
+        locals = 0,
+        labels = [0],
+        next_label = 1,
+        slots = [:],
+        borrowed = [:],
+        borrowing = false,
+        snapshots = [:],
+        owned = [],
+        live = [],
+        obligation = -1,
+        result = -1,
+        self_value = -1,
+        loops = [],
+        unit = Unit { kind = UnitKind.body, callable = 0, arguments = [], evidence = [] },
+        env = no_env(),
+        return_label = -1,
+        span_parameter = -1,
+        depth = 0,
+        deepest = 0,
+        operands = 0,
+        cells = -1,
+        cell_counted = [],
+        inouts = [],
+        try_call = false,
+        try_label = -1,
+        call_may_fail = false,
+        call_failure_label = -1,
+        failed_label = 0,
+        failing = false,
+        guarded_label = -1,
+    }
+}
+
+test "a call that can fail is followed by a test of the pending failure, and one that cannot by nothing" {
+    let ir = plain_ir()
+    var e = new_emitter(ir)
+    let span = Span { start = 0, end = 0 }
+    var cannot = plain_body()
+    check_call_failure(inout e, inout cannot, span)
+    var can = plain_body()
+    can.call_may_fail = true
+    check_call_failure(inout e, inout can, span)
+    length(cannot.code.bytes) == 0 && length(can.code.bytes) != 0 && can.failing && !can.call_may_fail
+}
+
+/// The plain IR with one function, `function one() -> Int64 { return 1 }`.
+function one_function_ir() -> Ir effects { pure } {
+    let span = Span { start = 0, end = 0 }
+    let one = IrExpr { kind = ExprKind.integer(1), span, ty = 0, capability_roots = [], operation_roots = [] }
+    let returned = IrStatement { kind = StatementKind.return_(one), span }
+    let body = IrExpr { kind = ExprKind.block([returned], []), span, ty = 0, capability_roots = [], operation_roots = [] }
+    var ir = plain_ir()
+    ir.definitions = [IrDefinition {
+        kind = DefinitionKind.function_,
+        name = "one",
+        span,
+        callable = 0,
+        declared = -1,
+        representation = -1,
+        trait_id = -1,
+        target = -1,
+        fields = [],
+        variants = [],
+        members = [],
+        generics = [],
+        effect_parameters = [],
+        capability_source = -1,
+        field_locals = [],
+        entry = false,
+        in_dependency = false,
+        intrinsic = Intrinsic.none,
+    }]
+    ir.callables = [IrCallable {
+        kind = CallableKind.function_,
+        owner = 0,
+        name = "one",
+        span,
+        parameters = [],
+        result = 0,
+        body = Option.some(body),
+        effects_ = [],
+        effect_parameter = -1,
+        generics = [],
+        effect_parameters = [],
+        receiver = -1,
+        receiver_mode = Mode.owned,
+        capability_source = -1,
+        result_authority = IrAuthority.none,
+        requirement = -1,
+        contracts = [],
+        captures = [],
+        cycle = 0,
+        lambda_predecessors = [],
+        lambda_reenters = false,
+    }]
+    return ir
+}
+
+test "the unit of a function is written as a function of the module" {
+    let ir = one_function_ir()
+    var e = new_emitter(ir)
+    let target = body_function(ir, inout e, 0)
+    emit_unit(ir, inout e, 0)
+    let owned = parameter_owned_by(ir, inout e, 0, 0)
+    length(e.functions[target].code.bytes) != 0 && !owned && length(e.unsupported) == 0 && length(e.internal) == 0
 }

@@ -410,10 +410,22 @@ function may_own_parameters(ir: Ir, callable: Int64) -> Bool effects { pure } {
     return true
 }
 
+/// Whether callable is one of the IR's, and its owner, parameters, result
+/// and contracts are among the IR's definitions, locals, types and
+/// obligations.
+function callable_known(ir: Ir, callable: Int64) -> Bool effects { pure } {
+    if callable < 0 || callable >= length(ir.callables) { return false }
+    let entry = ir.callables[callable]
+    return entry.owner >= 0 && entry.owner < length(ir.definitions)
+        && entry.result >= 0 && entry.result < length(ir.types)
+        && (all local in entry.parameters { local >= 0 && local < length(ir.locals) })
+        && (all index in entry.contracts { index >= 0 && index < length(ir.obligations) })
+}
+
 /// The last uses of a callable's body, found on first use.
 public function moves_of(ir: Ir, e: inout Emitter, callable: Int64) -> Moves effects { pure }
 writes { e.moves }
-requires { callable >= 0 && callable < length(ir.callables) }
+requires { callable_known(ir, callable) }
 ensures {
     get(e.moves, callable) == Option.some(result)
     length(e.moves) - old(length(e.moves)) <= 1
@@ -454,7 +466,7 @@ function moved_anywhere(moves: Moves, local: Int64) -> Bool effects { pure } {
 /// Whether the read of local at span takes the local's reference.
 public function is_move(ir: Ir, e: inout Emitter, callable: Int64, local: Int64, span: Span) -> Bool effects { pure }
 writes { e.moves }
-requires { callable >= 0 && callable < length(ir.callables) }
+requires { callable_known(ir, callable) }
 ensures {
     get(e.moves, callable) is some(_)
     length(e.moves) - old(length(e.moves)) <= 1
@@ -468,7 +480,7 @@ ensures {
 /// reference.
 public function moved_elsewhere(ir: Ir, e: inout Emitter, callable: Int64, local: Int64, span: Span) -> Bool effects { pure }
 writes { e.moves }
-requires { callable >= 0 && callable < length(ir.callables) }
+requires { callable_known(ir, callable) }
 ensures {
     get(e.moves, callable) is some(_)
     length(e.moves) - old(length(e.moves)) <= 1
@@ -485,7 +497,7 @@ ensures {
 /// reference of its own, which the callable releases.
 public function parameter_owned_by(ir: Ir, e: inout Emitter, callable: Int64, position: Int64) -> Bool effects { pure }
 writes { e.moves }
-requires { callable >= 0 && callable < length(ir.callables) }
+requires { callable_known(ir, callable) }
 ensures {
     get(e.moves, callable) is some(_)
     length(e.moves) - old(length(e.moves)) <= 1
