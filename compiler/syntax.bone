@@ -330,9 +330,8 @@ ensures nothing
 
 /// Whether the spans of file's module path, imports and declarations lie in
 /// source order inside a source of size bytes, each import with a path, and
-/// those of each
-/// declaration's annotations in order inside it, none of them empty, as
-/// those of the tree `parse` gives for a source do.
+/// those of each declaration's annotations in order inside it, none of them
+/// empty, as those of the tree `parse` gives for a source do.
 public function laid_out(file: File, size: Int64) -> Bool effects { pure }
 ensures nothing
 {
