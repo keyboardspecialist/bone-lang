@@ -224,7 +224,7 @@
 @corpus tests/programs/contract_vacuity/types.bone ok eece632aeaf0d365
 @ tests/programs/contract_with_aggregates/main.bone ok 3482062a271605f6
 @corpus tests/programs/contract_write_sets/accepted.bone ok 2ce46fd49116b475
-@corpus tests/programs/contract_write_sets/rejected.bone ok bebc34475a466765
+@corpus tests/programs/contract_write_sets/rejected.bone ok 4b13327010765385
 @corpus tests/programs/contract_writes/accepted.bone ok ec87240cebc067ef
 @corpus tests/programs/contract_writes/dot.bone error
 5:72: error[BONE-PARSE-001]: expected a field name or element number after '.'; found }

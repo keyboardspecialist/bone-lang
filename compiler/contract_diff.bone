@@ -508,10 +508,15 @@ function declares_writes(info: Option<InferredWrites>) -> Bool effects { pure } 
 
 /// The parts a version of a function may write, as `bone diff` compares
 /// them (@write-sets): the paths of its `writes` clause, or the inferred
-/// set in its parameters of a record or tuple type when it declares none.
+/// set in its parameters of a record or tuple type when it declares none,
+/// and each `inout` parameter of another type whole, which its mode covers.
 function compared_writes(declared: List<Text>, info: Option<InferredWrites>) -> List<Text> effects { pure } {
     let some(found) = info else { return declared }
-    return if found.declared { declared } else { found.framed }
+    var paths = if found.declared { declared } else { found.framed }
+    for name in found.moded {
+        if uncovered([name], paths) != 0 { paths += [name] }
+    }
+    return paths
 }
 
 /// The paths of a function's `writes` clause.

@@ -8,5 +8,5 @@ contract_write_sets/rejected.bone:71:5: error[BONE-CONTRACT-012]: inout s.inner.
 contract_write_sets/rejected.bone:72:5: error[BONE-CONTRACT-012]: f(inout s.pair.1) writes s.pair.1, which the writes clause of grown does not allow
 contract_write_sets/rejected.bone:81:5: error[BONE-CONTRACT-012]: declared(inout s) writes s.inner, which the writes clause of caller does not allow
 contract_write_sets/rejected.bone:88:5: error[BONE-CONTRACT-012]: s = State { inner = s.inner, log = [], pair = s.pair, total = 0 } writes s, which the writes clause of counted does not allow
-contract_write_sets/rejected.bone:95:5: error[BONE-CONTRACT-012]: s.pair.0 = 2 writes s.pair.0, which the writes clause of untouched does not allow
-contract_write_sets/rejected.bone:96:5: error[BONE-CONTRACT-012]: bump(inout s.pair.1) writes s.pair.1.hits, which the writes clause of untouched does not allow
+contract_write_sets/rejected.bone:99:5: error[BONE-CONTRACT-012]: s.pair.0 = 2 writes s.pair.0, which the writes clause of untouched does not allow
+contract_write_sets/rejected.bone:100:5: error[BONE-CONTRACT-012]: bump(inout s.pair.1) writes s.pair.1.hits, which the writes clause of untouched does not allow

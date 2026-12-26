@@ -1384,11 +1384,11 @@ main.bone:42:17: BONE-RESOLVE-001: duplicate declaration in module
 42:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/contract_write_sets errors
 accepted.bone:140:17: BONE-RESOLVE-001: duplicate declaration in module
-rejected.bone:99:10: BONE-RESOLVE-001: duplicate declaration in module
+rejected.bone:103:10: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/contract_write_sets/accepted.bone errors
 140:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/contract_write_sets/rejected.bone errors
-99:10: BONE-RESOLVE-001: duplicate declaration in module
+103:10: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/contract_writes errors
 dot.bone:5:72: BONE-PARSE-001: expected a field name or element number after '.'; found }
 dot.bone:9:72: BONE-PARSE-001: expected a field name or element number after '.'; found }

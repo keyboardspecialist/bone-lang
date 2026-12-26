@@ -48,3 +48,27 @@ writes nothing
 {
     return s.counters.hits
 }
+
+/// Names it and counts what it wrote.
+public function moded(s: inout State, out: inout Bytes, n: inout Int64) -> () effects { pure } {
+    s.name = "hit"
+    out += [1]
+    n += 1
+}
+
+/// Names it and counts.
+public function unnamed(s: inout State, n: inout Int64, log: inout List<Text>) -> () effects { pure }
+writes { s.name, n, log }
+{
+    s.name = "hit"
+    n += 1
+    log += ["hit"]
+}
+
+/// Counts.
+public function retyped(s: inout State, n: inout Int64) -> () effects { pure }
+writes { s.name }
+{
+    s.name = "hit"
+    n += 1
+}

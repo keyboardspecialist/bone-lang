@@ -27,13 +27,15 @@ public function writes_required() -> Bool effects { pure } {
 /// and its place among the source's declarations; whether it declares a
 /// `writes` clause; for one that does not, the paths its body writes, and
 /// those of them in a parameter of a record or tuple type, the parameters a
-/// `writes` clause frames.
+/// `writes` clause frames; and the name of each `inout` parameter of another
+/// type, which its mode covers whole.
 public record InferredWrites {
     source: Int64,
     index: Int64,
     declared: Bool,
     paths: List<Text>,
     framed: List<Text>,
+    moded: List<Text>,
 }
 
 /// A path of a write set: its text, `e.helpers.maps`, and where each of its
@@ -120,6 +122,7 @@ function write_sets(c: inout Checker, e: EffectState, required: Bool) -> (List<L
                     declared = true,
                     paths = [],
                     framed = [],
+                    moded = moded_names(c, declared),
                 }]
             }
             continue
@@ -146,6 +149,7 @@ function write_sets(c: inout Checker, e: EffectState, required: Bool) -> (List<L
                 declared = false,
                 paths,
                 framed,
+                moded = moded_names(c, declared),
             }]
         }
     }
@@ -188,11 +192,13 @@ function whole_parameters(c: Checker, declared: Function) -> List<WrittenPath> e
 }
 
 /// Whether values of a type have parts a `writes` clause can name: a record
-/// or a tuple.
+/// or a tuple. A type of the prelude without a definition, `Bytes` or
+/// `List<T>`, is declared as a record is but has no fields.
 function framed_type(c: Checker, ty: Ty) -> Bool effects { pure } {
     if ty is tuple(_) { return true }
     let definition = nominal_declaration(ty)
-    return definition >= 0 && kind_of(c, definition) == DeclarationKind.record_
+    if definition < 0 || c.entries[definition].declared.lambda { return false }
+    return c.entries[definition].tree.item is record_item(_, _, _)
 }
 
 /// The places among a function's parameters of those that are `inout` and
@@ -204,6 +210,18 @@ function framed_parameters(c: Checker, declared: Function) -> List<Int64> effect
         if parameter.mode == Mode.exclusive && framed_type(c, written_at(c, c.source, parameter.written)) { places += [position] }
     }
     return places
+}
+
+/// The name of each `inout` parameter of another type than a record or a
+/// tuple, which its mode covers whole.
+function moded_names(c: Checker, declared: Function) -> List<Text> effects { pure } {
+    let framed = framed_parameters(c, declared)
+    let names = inout_names(c, declared)
+    var moded: List<Text> = []
+    for position in 0 .. length(names) {
+        if names[position] != "" && !(any place in framed { place == position }) { moded += [names[position]] }
+    }
+    return moded
 }
 
 /// The texts of the paths of a set that are in a parameter of a record or

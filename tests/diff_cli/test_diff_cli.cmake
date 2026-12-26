@@ -390,9 +390,11 @@ expect_report(nothing nothing.txt "${FIXTURE_DIR}/nothing/old" "${FIXTURE_DIR}/n
 # set guarantees more (dropped). `writes nothing` is a clause with no path:
 # first on a body that writes nothing it reports nothing (quiet), in place of
 # paths it removes them (stilled), and taken away for a body that writes it
-# adds them (woken) (@bone-diff).
+# adds them (woken). An inout parameter of another type than a record or a
+# tuple is covered by its mode, named or not (moded, unnamed), until it
+# takes a record type (retyped) (@write-sets, @bone-diff).
 expect_report(writes writes.txt "${FIXTURE_DIR}/writes/old" "${FIXTURE_DIR}/writes/new" --no-source --no-behavior)
-if(last_report MATCHES "writes.a::(first|quiet)")
+if(last_report MATCHES "writes.a::(first|quiet|moded|unnamed)")
     message(FATAL_ERROR "a first writes clause that states the inferred set has an entry:\n${last_report}")
 endif()
 

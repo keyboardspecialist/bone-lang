@@ -4,6 +4,12 @@ changed public function writes.a::dropped
   writes removed: s.items
   contract: guarantees more / demands less (compatible for callers)
 changed public function writes.a::edited (body)
+changed public function writes.a::retyped (body)
+  signature was: (s: inout State, n: inout Int64) -> ()
+  signature now: (s: inout State, n: inout Counters) -> ()
+  writes added: n.hits
+  writes removed: n
+  contract: guarantees more / demands less (compatible for callers)
 changed public function writes.a::stilled (body)
   writes removed: s.name
   contract: guarantees more / demands less (compatible for callers)
@@ -16,5 +22,6 @@ changed public function writes.a::woken (body)
   contract: guarantees less / demands more (may break callers)
 
 summary
-  contracts: 2 compatible, 2 may break callers, 0 unknown
+  public API: 0 added, 0 removed, 1 changed in signature or shape
+  contracts: 3 compatible, 2 may break callers, 0 unknown
   behavior: unknown (not analyzed)

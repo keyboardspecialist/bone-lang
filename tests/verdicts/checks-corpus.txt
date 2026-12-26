@@ -1025,8 +1025,8 @@ rejected.bone:71:5: BONE-CONTRACT-012: inout s.inner.counters.grow() writes s.in
 rejected.bone:72:5: BONE-CONTRACT-012: f(inout s.pair.1) writes s.pair.1, which the writes clause of grown does not allow
 rejected.bone:81:5: BONE-CONTRACT-012: declared(inout s) writes s.inner, which the writes clause of caller does not allow
 rejected.bone:88:5: BONE-CONTRACT-012: s = State { inner = s.inner, log = [], pair = s.pair, total = 0 } writes s, which the writes clause of counted does not allow
-rejected.bone:95:5: BONE-CONTRACT-012: s.pair.0 = 2 writes s.pair.0, which the writes clause of untouched does not allow
-rejected.bone:96:5: BONE-CONTRACT-012: bump(inout s.pair.1) writes s.pair.1.hits, which the writes clause of untouched does not allow
+rejected.bone:99:5: BONE-CONTRACT-012: s.pair.0 = 2 writes s.pair.0, which the writes clause of untouched does not allow
+rejected.bone:100:5: BONE-CONTRACT-012: bump(inout s.pair.1) writes s.pair.1.hits, which the writes clause of untouched does not allow
 @corpus tests/programs/contract_write_sets/accepted.bone ok
 @corpus tests/programs/contract_write_sets/rejected.bone errors
 25:5: BONE-CONTRACT-012: s.inner.tag = "a" writes s.inner.tag, which the writes clause of direct does not allow
@@ -1039,8 +1039,8 @@ rejected.bone:96:5: BONE-CONTRACT-012: bump(inout s.pair.1) writes s.pair.1.hits
 72:5: BONE-CONTRACT-012: f(inout s.pair.1) writes s.pair.1, which the writes clause of grown does not allow
 81:5: BONE-CONTRACT-012: declared(inout s) writes s.inner, which the writes clause of caller does not allow
 88:5: BONE-CONTRACT-012: s = State { inner = s.inner, log = [], pair = s.pair, total = 0 } writes s, which the writes clause of counted does not allow
-95:5: BONE-CONTRACT-012: s.pair.0 = 2 writes s.pair.0, which the writes clause of untouched does not allow
-96:5: BONE-CONTRACT-012: bump(inout s.pair.1) writes s.pair.1.hits, which the writes clause of untouched does not allow
+99:5: BONE-CONTRACT-012: s.pair.0 = 2 writes s.pair.0, which the writes clause of untouched does not allow
+100:5: BONE-CONTRACT-012: bump(inout s.pair.1) writes s.pair.1.hits, which the writes clause of untouched does not allow
 @corpus tests/programs/contract_writes errors
 dot.bone:5:72: BONE-PARSE-001: expected a field name or element number after '.'; found }
 empty.bone:5:63: BONE-PARSE-017: a writes block needs at least one path; a function that writes none says writes nothing; found }
