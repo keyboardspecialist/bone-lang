@@ -661,7 +661,8 @@ requires { length(e.data) % 8 == 0 && static_text_fits(e, text) }
 ensures {
     get(e.texts, text) == Option.some(result) && holds_text(e.data, result - static_base(), text)
     length(e.data) % 8 == 0
-    length(e.data) == old(length(e.data)) || result == static_base() + old(length(e.data)) + 8
+    length(e.data) == old(length(e.data))
+        || result == static_base() + old(length(e.data)) + 8 && length(e.data) - old(length(e.data)) < 16 + byte_length(text) + 8
 }
 {
     if get(e.texts, text) is some(address) { return address }
@@ -759,6 +760,7 @@ function type_fits(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure } {
                     || ir.definitions[definition].representation >= 0 && ir.definitions[definition].representation < length(ir.types))
                 && all argument in arguments { argument >= 0 && argument < length(e.types) }
             tuple(elements) => all element in elements { element >= 0 && element < length(e.types) }
+            parameter(_) | self_type(_) => false
             _ => true
         }
 }
@@ -795,13 +797,25 @@ writes { e.types, e.type_ids, e.data, e.shapes, e.unsupported, e.internal, e.typ
 requires {
     type_fits(ir, e, ty) && length(e.data) % 8 == 0
     match get(e.type_shapes, ty) {
-        some(known) => known == 0 || is_shape(e.data, known)
+        some(known) => shape_fits_kind(e, ty, known)
         none => true
     }
 }
-ensures { get(e.type_shapes, ty) == Option.some(result) && (result == 0 || is_shape(e.data, result)) }
+ensures { get(e.type_shapes, ty) == Option.some(result) && shape_fits_kind(e, ty, result) }
 {
     return shape_at(ir, inout e, ty, type_depth())
+}
+
+/// Whether shape may be the shape of the concrete type, by its kind: 0 for
+/// a type held in an i64 and for Text, the shape of `[table index][bound
+/// receiver]` for a function type, and 0 or a shape in static data for any
+/// other.
+function shape_fits_kind(e: Emitter, ty: Int64, shape: Int64) -> Bool effects { pure } {
+    return match e.types[ty] {
+        int64 | boolean | unit | never | text => shape == 0
+        signature(_, _, _, _, _, _) => counts_slots(e.data, shape, [false, true])
+        _ => shape == 0 || is_shape(e.data, shape)
+    }
 }
 
 function shape_at(ir: Ir, e: inout Emitter, ty: Int64, depth: Int64) -> Int64 effects { pure }
@@ -1027,7 +1041,7 @@ function type_depth() -> Int64 effects { pure } { return 1000 }
 public function concrete(ir: Ir, e: inout Emitter, env: Env, ty: Int64, span: Span) -> Int64 effects { pure }
 writes { e.types, e.type_ids, e.unsupported, e.internal }
 requires { ty >= 0 && ty < length(ir.types) && env_fits(e, env) }
-ensures { is_concrete(e, result) && length(e.types) >= old(length(e.types)) }
+ensures { is_concrete(e, result) && same_form(ir, e, ty, result, 1) && length(e.types) >= old(length(e.types)) }
 {
     var placeholder = code()
     return concrete_at(ir, inout e, env, ty, span, inout placeholder, type_depth())
@@ -1075,6 +1089,32 @@ decreases { depth }
     }
 }
 
+/// Whether the concrete type has the form of the IR type written, and, down
+/// to depth more levels, its parts the forms of the written type's parts:
+/// the same type when it has no parts, a nominal type of the same
+/// definition with as many arguments, a tuple of as many elements, or a
+/// function type. A type parameter or Self may stand for any type.
+function same_form(ir: Ir, e: Emitter, written: Int64, ty: Int64, depth: Int64) -> Bool effects { pure }
+decreases { depth }
+{
+    if written < 0 || written >= length(ir.types) || ty < 0 || ty >= length(e.types) { return false }
+    return match ir.types[written] {
+        nominal(definition, arguments) => match e.types[ty] {
+            nominal(found, parts) => found == definition && length(parts) == length(arguments)
+                && (depth <= 0 || all index in 0 .. length(parts) { same_form(ir, e, arguments[index], parts[index], depth - 1) })
+            _ => false
+        }
+        tuple(elements) => match e.types[ty] {
+            tuple(parts) => length(parts) == length(elements)
+                && (depth <= 0 || all index in 0 .. length(parts) { same_form(ir, e, elements[index], parts[index], depth - 1) })
+            _ => false
+        }
+        signature(_, _, _, _, _, _) => e.types[ty] is signature(_, _, _, _, _, _)
+        parameter(_) | self_type(_) => true
+        _ => e.types[ty] == ir.types[written]
+    }
+}
+
 /// The environment binding a nominal concrete type's own parameters to its
 /// arguments.
 public function nominal_env(ir: Ir, e: Emitter, ty: Int64) -> Env effects { pure }
@@ -1093,7 +1133,7 @@ public function representation(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 eff
 writes { e.types, e.type_ids, e.unsupported, e.internal }
 requires { type_fits(ir, e, ty) }
 ensures {
-    result == -1 || is_concrete(e, result)
+    result == -1 || is_concrete(e, result) && represented_by(ir, e, ty, result)
     (result == -1) == !wraps(ir, e, ty)
 }
 {
@@ -1110,7 +1150,7 @@ ensures {
 public function held_in_i64(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure }
 writes { e.types, e.type_ids, e.unsupported, e.internal }
 requires { type_fits(ir, e, ty) }
-ensures { result || !(e.types[ty] is int64 | boolean | unit | never) }
+ensures { wraps(ir, e, ty) || result == (e.types[ty] is int64 | boolean | unit | never) }
 {
     var current = ty
     for _ in 0 .. type_depth() {
@@ -1146,6 +1186,16 @@ ensures {
     return current
 }
 
+/// Whether the concrete type held has the form of the representation that
+/// the nominal concrete type ty declares.
+function represented_by(ir: Ir, e: Emitter, ty: Int64, held: Int64) -> Bool effects { pure } {
+    return match e.types[ty] {
+        nominal(definition, _) => definition >= 0 && definition < length(ir.definitions)
+            && same_form(ir, e, ir.definitions[definition].representation, held, 1)
+        _ => false
+    }
+}
+
 /// Whether the concrete type is a nominal type that is distinct or refined.
 function wraps(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure } {
     return match e.types[ty] {
@@ -1160,7 +1210,7 @@ function wraps(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure } {
 public function text_based(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure }
 writes { e.types, e.type_ids, e.unsupported, e.internal }
 requires { type_fits(ir, e, ty) }
-ensures { result || !(e.types[ty] is text) }
+ensures { wraps(ir, e, ty) || result == (e.types[ty] is text) }
 {
     let held = underlying(ir, inout e, ty)
     return e.types[held] is text
@@ -1181,7 +1231,7 @@ ensures nothing
 public function counted(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure }
 writes { e.types, e.type_ids, e.unsupported, e.internal }
 requires { type_fits(ir, e, ty) }
-ensures { !result || !(e.types[ty] is int64 | boolean | unit | never) }
+ensures { wraps(ir, e, ty) || result == !(e.types[ty] is int64 | boolean | unit | never) }
 {
     let held = underlying(ir, inout e, ty)
     return match e.types[held] {
@@ -1684,7 +1734,7 @@ function define_entry(ir: Ir, e: inout Emitter, entry: Int64, body: Int64, heap_
 
 /// A source offset as the i32 the failure globals hold.
 public function offset(at: Int64) -> Int64 effects { pure }
-ensures { result == at || at > 2147483647 && result == 2147483647 }
+ensures { result <= 2147483647 && (result == at || at > 2147483647 && result == 2147483647) }
 {
     if at > 2147483647 { return 2147483647 }
     return at
