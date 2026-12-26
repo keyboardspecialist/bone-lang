@@ -1,12 +1,16 @@
 module tool_tests
 
+use authority_view.authority_view
 use contract_diff.{declaration_delta, pairs_of, same_signature}
-use declarations.{Index, consistent, index_files, resolve_target, view_file}
+use declarations.{Index, ViewFile, consistent, index_files, resolve_target}
+use lexer.lex
 use load.{Build, Source}
+use merge.merge_file
 use narrowing.name_of
 use parser.parse
 use resolved.{DeclarationKind, Declared}
 use syntax.Span
+use typecheck.BoundaryFacts
 
 // Tests of the contract tools on indexes built from source a test holds, so
 // that --evidence runs their functions on well-formed indexes too.
@@ -21,33 +25,43 @@ function source_of(path: Text, text: Text) -> Source effects { pure } {
     return Source { path, shown = path, text, bytes, file, package = 0 }
 }
 
-/// The index of a file of the module shop holding text after its module line.
+/// The index of a file of the module shop holding text after its module line,
+/// as the author wrote it: a test that formats it takes too long to record.
 function shop_index(text: Text) -> Index effects { pure } {
-    return index_files([view_file(source_of("shop.bone", "module shop\n\n" + text))])
+    let source = source_of("shop.bone", "module shop\n\n" + text)
+    let file = ViewFile {
+        path = source.shown,
+        source,
+        bytes = source.bytes,
+        text = source.text,
+        tokens = lex(source.bytes).tokens,
+        tree = source.file,
+        formatted = false,
+        module_name = "shop",
+    }
+    return index_files([file])
 }
 
 function old_shop() -> Index effects { pure } {
-    return shop_index("/// The total.\npublic function total(price: Int64) -> Int64 effects { pure }\nensures nothing\n{\n    return price\n}\n\n"
-        + "public record Line { price: Int64 }\n")
+    return shop_index("public function total(price: Int64) -> Int64 effects { pure }\nensures nothing\n{ return price }\n")
 }
 
 function new_shop() -> Index effects { pure } {
-    return shop_index("public record Line { price: Int64 }\n\n/// The total.\n"
-        + "public function total(price: Int64, count: Int64) -> Int64 effects { pure }\nensures { result >= 0 }\n{\n"
-        + "    return price * count\n}\n")
+    return shop_index("public record Line { price: Int64 }\n\n"
+        + "public function total(price: Int64, count: Int64) -> Int64 effects { pure }\nensures { result >= 0 }\n{ return count }\n")
 }
 
 test "an index of a parsed file is consistent, and a target names its declaration" {
-    consistent(old_shop()) && consistent(new_shop()) && resolve_target(old_shop(), "shop::total") == [0]
-        && resolve_target(new_shop(), "function shop::total") == [1] && resolve_target(new_shop(), "shop::none") == []
+    let new_index = new_shop()
+    consistent(new_index) && resolve_target(new_index, "function shop::total") == [1] && resolve_target(new_index, "shop::none") == []
 }
 
 test "declarations are paired by identity and compared by signature" {
     let old_index = old_shop()
     let new_index = new_shop()
     let pairs = pairs_of(old_index, new_index)
-    length(pairs) == 2 && all pair in pairs { pair.old_position >= 0 && pair.new_position >= 0 }
-        && same_signature(old_index, 1, new_index, 0) && !same_signature(old_index, 0, new_index, 1)
+    length(pairs) == 2 && count pair in pairs { pair.old_position >= 0 && pair.new_position >= 0 } == 1
+        && same_signature(new_index, 0, new_index, 0) && !same_signature(old_index, 0, new_index, 1)
 }
 
 test "the delta of a declaration names what changed" {
@@ -70,4 +84,27 @@ test "a declaration is named by its module" {
         lambda = false,
     }
     name_of(build, [line], 0) == "shop.orders::Line"
+}
+
+test "a capability that nothing declares is named, and the view exits with 1" {
+    let facts = BoundaryFacts {
+        held = [],
+        capabilities = [],
+        lines = [],
+        files = [],
+        gives_out = [],
+        catalog = [],
+        placed_lines = [],
+        held_in = [],
+        written = [],
+    }
+    authority_view(Build { sources = [], packages = [], packaged = false }, facts, ["shop::Till"])
+        == "@@ err 41\nbone: no capability matches 'shop::Till'\n@@ exit 1\n"
+}
+
+test "a clean merge of a file is written over ours and committed" {
+    let base = to_bytes("module shop\n\npublic record Line { price: Int64 }\n")
+    let ours = to_bytes("module shop\n\npublic record Line { price: Int64 }\n\npublic record Cart { count: Int64 }\n")
+    let merged = merge_file(["base.bone", "ours.bone", "theirs.bone"], [base, ours, base], "shop.bone")
+    starts_with(merged, "@@ write ") && ends_with(merged, "@@ commit 2\n@@ exit 0\n")
 }

@@ -1,6 +1,6 @@
 module reach
 
-use declarations.{kind_and_name, sources_within}
+use declarations.{kind_and_name, sources_within, within}
 use ir.{DefinitionKind, Ir, IrType, ObligationOwner}
 use lexer.{Kind, lex}
 use load.{Build, Source}
@@ -157,16 +157,17 @@ ensures {
 
 /// Whether o could be an outline of build: as many callables, references and
 /// cycles as declarations placed, each placed one a declaration of a source
-/// of build, the sources' files in their bytes (sources_within), and each
-/// reference the position of one.
+/// of build that lies in the source's bytes (within), and each reference the
+/// position of one.
 public function outlines(o: Outline, build: Build) -> Bool effects { pure }
 ensures nothing
 {
     let count = length(o.placed)
-    return length(o.callables) == count && length(o.references) == count && length(o.cycles) == count && sources_within(build)
+    return length(o.callables) == count && length(o.references) == count && length(o.cycles) == count
         && all placed in o.placed {
             placed.source >= 0 && placed.source < length(build.sources) && placed.item >= 0
                 && placed.item < length(build.sources[placed.source].file.declarations)
+                && within(build.sources[placed.source].bytes, build.sources[placed.source].file.declarations[placed.item])
         } && all references in o.references { all at in references { at >= 0 && at < count } }
 }
 
