@@ -23,11 +23,20 @@ public function writes_required() -> Bool effects { pure } {
 }
 
 /// The write set of a top-level function of the root package that has an
-/// `inout` parameter and declares no `writes` clause, as the contract tools
-/// show it: its source and its place among the source's declarations, the
-/// paths its body writes, and those of them in a parameter of a record or
-/// tuple type, the parameters a `writes` clause frames.
-public record InferredWrites { source: Int64, index: Int64, paths: List<Text>, framed: List<Text> }
+/// `inout` parameter, as the contract tools show and compare it: its source
+/// and its place among the source's declarations; whether it declares a
+/// `writes` clause; for one that does not, the paths its body writes, and
+/// those of them in a parameter of a record or tuple type, the parameters a
+/// `writes` clause frames; and the name of each `inout` parameter of another
+/// type, which its mode covers whole.
+public record InferredWrites {
+    source: Int64,
+    index: Int64,
+    declared: Bool,
+    paths: List<Text>,
+    framed: List<Text>,
+    moded: List<Text>,
+}
 
 /// A path of a write set: its text, `e.helpers.maps`, and where each of its
 /// steps is, by which a set is ordered: the parameter's place among the
@@ -39,8 +48,9 @@ record WrittenPath { text: Text, key: List<Int64> }
 /// receiver among them. path is the place up to its first step that is not
 /// a field or a tuple element, and cut says that it had such a step. callee
 /// is the function called when its write set is known, else -1, and
-/// parameter the name of the callee's parameter the place is given for.
-record WriteSite { span: Span, path: WrittenPath, cut: Bool, callee: Int64, parameter: Text }
+/// parameter the name of the callee's parameter the place is given for, and
+/// position its place among the callee's parameters.
+record WriteSite { span: Span, path: WrittenPath, cut: Bool, callee: Int64, parameter: Text, position: Int64 }
 
 /// The walk over one body: the function, the name of each of its
 /// parameters that is `inout` ("" for the others), and the sites found.
@@ -84,7 +94,7 @@ function write_sets(c: inout Checker, e: EffectState, required: Bool) -> (List<L
         }
         var walk = SiteWalk { owner = index, parameters = inout_names(c, declared), sites = [] }
         site_block(c, inout walk, body)
-        w.sites[index] = sort_by(walk.sites, function(a: WriteSite, b: WriteSite) -> Bool effects { pure } {
+        w.sites[index] = ordered_by(walk.sites, function(a: WriteSite, b: WriteSite) -> Bool effects { pure } {
             a.span.start < b.span.start
         })
         var seen: Map<(Text, Bool, Int64, Text), ()> = [:]
@@ -103,8 +113,19 @@ function write_sets(c: inout Checker, e: EffectState, required: Bool) -> (List<L
         let declared = function_of(c, index)
         let source = c.entries[index].declared.source
         c.source = source
+        let root = c.build.sources[source].package == 0
         if declared_paths(declared) is some(_) {
             errors += uncovered_writes(c, w, index)
+            if root {
+                inferred += [InferredWrites {
+                    source,
+                    index = c.entries[index].declared.index,
+                    declared = true,
+                    paths = [],
+                    framed = [],
+                    moded = moded_names(c, declared),
+                }]
+            }
             continue
         }
         let paths = texts_of(w.sets[index])
@@ -122,8 +143,15 @@ function write_sets(c: inout Checker, e: EffectState, required: Bool) -> (List<L
                 },
             }]
         }
-        if c.build.sources[source].package == 0 {
-            inferred += [InferredWrites { source, index = c.entries[index].declared.index, paths, framed }]
+        if root {
+            inferred += [InferredWrites {
+                source,
+                index = c.entries[index].declared.index,
+                declared = false,
+                paths,
+                framed,
+                moded = moded_names(c, declared),
+            }]
         }
     }
     return (errors, inferred)
@@ -165,11 +193,13 @@ function whole_parameters(c: Checker, declared: Function) -> List<WrittenPath> e
 }
 
 /// Whether values of a type have parts a `writes` clause can name: a record
-/// or a tuple.
+/// or a tuple. A type of the prelude without a definition, `Bytes` or
+/// `List<T>`, is declared as a record is but has no fields.
 function framed_type(c: Checker, ty: Ty) -> Bool effects { pure } {
     if ty is tuple(_) { return true }
     let definition = nominal_declaration(ty)
-    return definition >= 0 && kind_of(c, definition) == DeclarationKind.record_
+    if definition < 0 || c.entries[definition].declared.lambda { return false }
+    return c.entries[definition].tree.item is record_item(_, _, _)
 }
 
 /// The places among a function's parameters of those that are `inout` and
@@ -181,6 +211,18 @@ function framed_parameters(c: Checker, declared: Function) -> List<Int64> effect
         if parameter.mode == Mode.exclusive && framed_type(c, written_at(c, c.source, parameter.written)) { places += [position] }
     }
     return places
+}
+
+/// The name of each `inout` parameter of another type than a record or a
+/// tuple, which its mode covers whole.
+function moded_names(c: Checker, declared: Function) -> List<Text> effects { pure } {
+    let framed = framed_parameters(c, declared)
+    let names = inout_names(c, declared)
+    var moded: List<Text> = []
+    for position in 0 .. length(names) {
+        if names[position] != "" && !(any place in framed { place == position }) { moded += [names[position]] }
+    }
+    return moded
 }
 
 /// The texts of the paths of a set that are in a parameter of a record or
@@ -287,8 +329,10 @@ function written_place(c: Checker, expression: Expr) -> Option<(Int64, List<Text
             let definition = nominal_declaration(base_type)
             let fields = record_fields(c, definition)
             var place = -1
+            let size = byte_length(written)
             for at in 0 .. length(fields) {
-                if declared_text(c, definition, fields[at].name) == written { place = at }
+                let field_name = fields[at].name
+                if field_name.end - field_name.start == size && declared_text(c, definition, field_name) == written { place = at }
             }
             Option.some((local, steps + [written], key + [place], false))
         }
@@ -298,14 +342,16 @@ function written_place(c: Checker, expression: Expr) -> Option<(Int64, List<Text
 
 /// A site at span for a place, when the place is in an `inout` parameter of
 /// the function walked.
-function add_site(c: Checker, w: inout SiteWalk, span: Span, place: Expr, callee: Int64, parameter: Text) -> () effects { pure } {
+function add_site(c: Checker, w: inout SiteWalk, span: Span, place: Expr, callee: Int64, parameter: Text, given: Int64) -> ()
+effects { pure }
+{
     let some((local, steps, key, cut)) = written_place(c, place) else { return }
     let found = c.resolution.locals[local]
     if found.kind != LocalKind.parameter || found.owner != w.owner || found.mode != Mode.exclusive { return }
     for position in 0 .. length(w.parameters) {
         if w.parameters[position] != found.name { continue }
         let path = WrittenPath { text = join([found.name] + steps, "."), key = [position] + key }
-        w.sites += [WriteSite { span, path, cut, callee, parameter }]
+        w.sites += [WriteSite { span, path, cut, callee, parameter, position = given }]
         return
     }
 }
@@ -315,7 +361,7 @@ function site_call(c: Checker, w: inout SiteWalk, expression: Expr) -> () effect
     let call(span, callee, arguments, receiver_marked) = expression else { return }
     if receiver_marked {
         // A method's write set is not known.
-        if bare(callee) is field(_, base, _) { add_site(c, inout w, span, base, -1, "") }
+        if bare(callee) is field(_, base, _) { add_site(c, inout w, span, base, -1, "", -1) }
     }
     if !(any argument in arguments { argument.marked }) { return }
     let target = known_callee(c, callee)
@@ -323,9 +369,9 @@ function site_call(c: Checker, w: inout SiteWalk, expression: Expr) -> () effect
     for position in 0 .. length(arguments) {
         if !arguments[position].marked { continue }
         if target >= 0 && position < length(parameters) {
-            add_site(c, inout w, span, arguments[position].value, target, declared_text(c, target, parameters[position].name))
+            add_site(c, inout w, span, arguments[position].value, target, declared_text(c, target, parameters[position].name), position)
         } else {
-            add_site(c, inout w, span, arguments[position].value, -1, "")
+            add_site(c, inout w, span, arguments[position].value, -1, "", -1)
         }
     }
 }
@@ -413,7 +459,7 @@ function site_statement(c: Checker, w: inout SiteWalk, statement: Statement) -> 
         var_binding(_, _, _, value, _) | return_statement(_, value) | expression(value) | fail_statement(_, value)
             | panic_statement(_, value) => site_expression(c, inout w, value)
         assignment(span, _, target, value) => {
-            add_site(c, inout w, span, target, -1, "")
+            add_site(c, inout w, span, target, -1, "", -1)
             site_expression(c, inout w, target)
             site_expression(c, inout w, value)
         }
@@ -452,19 +498,9 @@ function key_before(a: List<Int64>, b: List<Int64>) -> Bool effects { pure } {
     return length(a) < length(b)
 }
 
-/// The paths of a set, with a path added unless a path of the set covers it,
-/// and without the paths it covers; in no order.
-function joined(set: inout List<WrittenPath>, path: WrittenPath) -> () effects { pure } {
-    if any known in set { covers(known.text, path.text) } { return }
-    if any known in set { covers(path.text, known.text) } {
-        set = filter(set, function(known: WrittenPath) -> Bool effects { pure } { !covers(path.text, known.text) })
-    }
-    set += [path]
-}
-
 /// A set in order (see WrittenPath).
 function ordered(set: List<WrittenPath>) -> List<WrittenPath> effects { pure } {
-    return sort_by(set, function(a: WrittenPath, b: WrittenPath) -> Bool effects { pure } { key_before(a.key, b.key) })
+    return ordered_by(set, function(a: WrittenPath, b: WrittenPath) -> Bool effects { pure } { key_before(a.key, b.key) })
 }
 
 /// A set with a path added, in order: nothing when a path of the set covers
@@ -494,38 +530,78 @@ function texts_of(set: List<WrittenPath>) -> List<Text> effects { pure } {
 /// The paths a site writes, given the write sets of the functions: the place
 /// itself, or the place followed by each path of the callee's set for its
 /// parameter, or, for a place that was cut, the place when the callee
-/// writes that parameter at all.
+/// writes that parameter at all. A path of a set is in the parameter whose
+/// place its key starts with.
 function site_paths(w: Writes, site: WriteSite) -> List<WrittenPath> effects { pure } {
     if site.callee < 0 { return [site.path] }
     var paths: List<WrittenPath> = []
+    let skipped = byte_length(site.parameter)
     for path in w.sets[site.callee] {
-        if !covers(site.parameter, path.text) { continue }
+        if path.key[0] != site.position { continue }
         if site.cut { return [site.path] }
-        if site.path.text == site.parameter && site.path.key[0] == path.key[0] {
+        if site.path.text == site.parameter && site.path.key[0] == site.position {
             // The parameter passed on whole as one of the same name and place.
             paths += [path]
             continue
         }
-        paths += [WrittenPath {
-            text = site.path.text + slice(path.text, byte_length(site.parameter), byte_length(path.text)),
-            key = site.path.key + slice(path.key, 1, length(path.key)),
-        }]
+        var key = site.path.key
+        for at in 1 .. length(path.key) { key += [path.key[at]] }
+        paths += [WrittenPath { text = site.path.text + slice(path.text, skipped, byte_length(path.text)), key }]
     }
     return paths
 }
 
-/// The paths a function's body writes.
+/// The paths a function's body writes: each path its sites give is added to
+/// the set unless a path of the set covers it, and takes the place of those
+/// it covers. Both are found by the prefixes of paths rather than by
+/// comparing each with the set. covered holds paths a path of the set
+/// covers, the set's among them, which a set that only grows keeps covering,
+/// and inner the shorter paths that a path of the set lies inside.
 function body_writes(w: Writes, index: Int64) -> List<WrittenPath> effects { pure } {
     var set: List<WrittenPath> = []
+    var covered: Map<Text, ()> = [:]
+    var inner: Map<Text, ()> = [:]
     for site in w.differing[index] {
-        for path in site_paths(w, site) { joined(inout set, path) }
+        for path in site_paths(w, site) {
+            if get(covered, path.text) is some(_) { continue }
+            if any prefix in path_prefixes(path.text) { get(covered, prefix) is some(_) } {
+                covered[path.text] = ()
+                continue
+            }
+            if get(inner, path.text) is some(_) {
+                // It takes the place of the paths it covers.
+                set = filter(set, function(known: WrittenPath) -> Bool effects { pure } { !covers(path.text, known.text) })
+                inner = [:]
+                for kept in set {
+                    for prefix in path_prefixes(kept.text) { inner[prefix] = () }
+                }
+            }
+            set += [path]
+            covered[path.text] = ()
+            for prefix in path_prefixes(path.text) { inner[prefix] = () }
+        }
     }
     return ordered(set)
 }
 
+/// The paths a path lies inside, shortest first: `e` and `e.helpers` for
+/// `e.helpers.maps`.
+function path_prefixes(text: Text) -> List<Text> effects { pure } {
+    var prefixes: List<Text> = []
+    var at = 0
+    let size = byte_length(text)
+    while at < size decreases { size - at } {
+        let some(dot) = find_from(text, ".", at) else { break }
+        prefixes += [slice(text, 0, dot)]
+        at = dot + 1
+    }
+    return prefixes
+}
+
 /// The write sets of the functions that declare none: the strongly connected
 /// components of the call graph, callees first, each until its sets no
-/// longer grow.
+/// longer grow. In a component, a function's set is found again only when
+/// the set of a function it calls grew, which reaches the same smallest sets.
 function infer_writes(c: Checker, e: EffectState, w: inout Writes) -> () effects { pure } {
     let item_order = c_order(c)
     let component = e.component_of
@@ -538,25 +614,55 @@ function infer_writes(c: Checker, e: EffectState, w: inout Writes) -> () effects
     var next = count
     while next != 0 decreases { next } {
         next -= 1
-        if length(members[next]) == 0 { continue }
-        var changed = true
-        var rounds = 0
-        let limit = 64 * (length(members[next]) + 1) * (length(c.entries) + 1)
-        while changed && rounds < limit decreases { limit - rounds } {
-            rounds += 1
-            changed = false
-            for index in members[next] {
-                let after = body_writes(w, index)
-                if texts_of(after) != texts_of(w.sets[index]) {
-                    w.sets[index] = after
-                    changed = true
+        let group = members[next]
+        if length(group) == 0 { continue }
+        if length(group) == 1 && !(any site in w.differing[group[0]] { site.callee == group[0] }) {
+            // A function that calls no function of its own component is done
+            // at once.
+            w.sets[group[0]] = body_writes(w, group[0])
+            continue
+        }
+        // The members that call each member.
+        var callers: Map<Int64, List<Int64>> = [:]
+        for index in group {
+            for site in w.differing[index] {
+                if site.callee < 0 || component[site.callee] != next || w.fixed[site.callee] { continue }
+                let known = match get(callers, site.callee) {
+                    some(list) => list
+                    none => []
                 }
+                if !(any caller in known { caller == index }) { callers[site.callee] = known + [index] }
             }
-            // A function that calls no function of its own component is
-            // done in one round.
-            if length(members[next]) == 1 && !(any site in w.sites[members[next][0]] { site.callee == members[next][0] }) { changed = false }
+        }
+        var pending = group
+        var queued: Map<Int64, Bool> = [:]
+        for index in group { queued[index] = true }
+        var at = 0
+        let limit = 64 * (length(group) + 1) * (length(c.entries) + 1)
+        while at < length(pending) && at < limit decreases { limit - at } {
+            let index = pending[at]
+            at += 1
+            queued[index] = false
+            let after = body_writes(w, index)
+            if same_paths(after, w.sets[index]) { continue }
+            w.sets[index] = after
+            let some(calling) = get(callers, index) else { continue }
+            for caller in calling {
+                if get(queued, caller) == Option.some(true) { continue }
+                queued[caller] = true
+                pending += [caller]
+            }
         }
     }
+}
+
+/// Whether two sets hold the same paths in the same order.
+function same_paths(a: List<WrittenPath>, b: List<WrittenPath>) -> Bool effects { pure } {
+    if length(a) != length(b) { return false }
+    for at in 0 .. length(a) {
+        if a[at].text != b[at].text { return false }
+    }
+    return true
 }
 
 /// The writes of a function's body that its declared set does not cover

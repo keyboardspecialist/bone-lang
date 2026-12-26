@@ -1384,16 +1384,16 @@ main.bone:42:17: BONE-RESOLVE-001: duplicate declaration in module
 42:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/contract_write_sets errors
 accepted.bone:140:17: BONE-RESOLVE-001: duplicate declaration in module
-rejected.bone:91:10: BONE-RESOLVE-001: duplicate declaration in module
+rejected.bone:103:10: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/contract_write_sets/accepted.bone errors
 140:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/contract_write_sets/rejected.bone errors
-91:10: BONE-RESOLVE-001: duplicate declaration in module
+103:10: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/contract_writes errors
 dot.bone:5:72: BONE-PARSE-001: expected a field name or element number after '.'; found }
 dot.bone:9:72: BONE-PARSE-001: expected a field name or element number after '.'; found }
-empty.bone:5:63: BONE-PARSE-001: expected a path in writes: an inout parameter, then fields; found }
-empty.bone:9:63: BONE-PARSE-001: expected a path in writes: an inout parameter, then fields; found }
+empty.bone:5:63: BONE-PARSE-017: a writes block needs at least one path; a function that writes none says writes nothing; found }
+empty.bone:9:63: BONE-PARSE-017: a writes block needs at least one path; a function that writes none says writes nothing; found }
 syntax.bone:6:81: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 syntax.bone:10:76: BONE-PARSE-008: a function has one writes clause; write each path in it
 syntax.bone:15:61: BONE-PARSE-019: only a top-level function declares writes
@@ -1401,13 +1401,13 @@ syntax.bone:18:80: BONE-PARSE-024: tuple projection indices cannot contain leadi
 syntax.bone:22:82: BONE-PARSE-001: expected a newline or ',' between the paths of writes; found identifier
 syntax.bone:26:82: BONE-PARSE-001: expected a newline or ',' between the paths of writes; found identifier
 @corpus tests/programs/contract_writes/accepted.bone errors
-48:17: BONE-RESOLVE-001: duplicate declaration in module
+59:17: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/contract_writes/dot.bone errors
 5:72: BONE-PARSE-001: expected a field name or element number after '.'; found }
 9:72: BONE-PARSE-001: expected a field name or element number after '.'; found }
 @corpus tests/programs/contract_writes/empty.bone errors
-5:63: BONE-PARSE-001: expected a path in writes: an inout parameter, then fields; found }
-9:63: BONE-PARSE-001: expected a path in writes: an inout parameter, then fields; found }
+5:63: BONE-PARSE-017: a writes block needs at least one path; a function that writes none says writes nothing; found }
+9:63: BONE-PARSE-017: a writes block needs at least one path; a function that writes none says writes nothing; found }
 @corpus tests/programs/contract_writes/rejected.bone errors
 27:10: BONE-RESOLVE-001: duplicate declaration in module
 @corpus tests/programs/contract_writes/syntax.bone errors

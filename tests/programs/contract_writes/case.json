@@ -35,7 +35,7 @@
       "program": "empty.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "contract_writes/empty.bone:5:63: error[BONE-PARSE-001]: expected a path in writes: an inout parameter, then fields; found }\n"
+      "stderr": "contract_writes/empty.bone:5:63: error[BONE-PARSE-017]: a writes block needs at least one path; a function that writes none says writes nothing; found }\n"
     },
     {
       "name": "dot",

@@ -1855,7 +1855,7 @@ rejected.bone:64:45: BONE-TYPE-017: generic argument inference produced conflict
 64:45: BONE-TYPE-017: generic argument inference produced conflicting exact types
 @corpus tests/programs/contract_writes errors
 dot.bone:5:72: BONE-PARSE-001: expected a field name or element number after '.'; found }
-empty.bone:5:63: BONE-PARSE-001: expected a path in writes: an inout parameter, then fields; found }
+empty.bone:5:63: BONE-PARSE-017: a writes block needs at least one path; a function that writes none says writes nothing; found }
 syntax.bone:6:81: BONE-PARSE-009: function clauses must be ordered as authority, effects, writes, requires, ensures, fails, decreases
 syntax.bone:10:76: BONE-PARSE-008: a function has one writes clause; write each path in it
 syntax.bone:15:61: BONE-PARSE-019: only a top-level function declares writes
@@ -1864,12 +1864,13 @@ syntax.bone:22:82: BONE-PARSE-001: expected a newline or ',' between the paths o
 @corpus tests/programs/contract_writes/accepted.bone errors
 15:5: BONE-TYPE-002: assignment value is not assignable to the mutable local's fixed type
 17:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
-35:38: BONE-TYPE-013: record field value has the wrong type
-37:38: BONE-TYPE-013: record field value has the wrong type
+34:5: BONE-TYPE-004: return type mismatch: expected Int64, found Bool
+46:38: BONE-TYPE-013: record field value has the wrong type
+48:38: BONE-TYPE-013: record field value has the wrong type
 @corpus tests/programs/contract_writes/dot.bone errors
 5:72: BONE-PARSE-001: expected a field name or element number after '.'; found }
 @corpus tests/programs/contract_writes/empty.bone errors
-5:63: BONE-PARSE-001: expected a path in writes: an inout parameter, then fields; found }
+5:63: BONE-PARSE-017: a writes block needs at least one path; a function that writes none says writes nothing; found }
 @corpus tests/programs/contract_writes/rejected.bone errors
 11:5: BONE-CONTRACT-013: writes names key, which is not an inout parameter
 12:5: BONE-CONTRACT-013: writes names other, which is not an inout parameter

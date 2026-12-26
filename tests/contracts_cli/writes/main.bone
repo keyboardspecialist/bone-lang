@@ -41,3 +41,13 @@ writes { cache.entries }
 {
     cache.entries = []
 }
+
+/// Declares that it writes nothing: the view shows it as written, with no
+/// inferred set.
+public function look(cache: inout Cache, reads: inout Int64) -> Int64 effects { pure }
+writes nothing
+ensures nothing
+{
+    reads += 1
+    return cache.counters.hits
+}

@@ -621,7 +621,9 @@ effects { pure }
         if request.headers { parts += [header_of(entry)] }
         if get(evidence.lines, position) is some(line) { parts += ["// evidence: runtime-checked; " + line + "\n"] }
         if get(written, entry.identity) is some(inferred) {
-            parts += [if length(inferred.paths) == 0 { "// writes { }\n" } else { "// writes { " + join(inferred.paths, ", ") + " }\n" }]
+            if !inferred.declared {
+                parts += [if length(inferred.paths) == 0 { "// writes { }\n" } else { "// writes { " + join(inferred.paths, ", ") + " }\n" }]
+            }
         }
         let some(shown) = to_text(normalized(raw_text(index, entry))) else { unreachable }
         parts += [shown]

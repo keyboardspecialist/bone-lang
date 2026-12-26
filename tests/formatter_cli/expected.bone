@@ -8,3 +8,4 @@ function bump(box: inout Box<(Int64, Int64)>, by: Int64) -> () effects { pure } 
     box.value.1 } ensures nothing {
     box.value.0 += by
 }
+function peek(box: inout Box<Int64>) -> Int64 effects { pure } writes nothing ensures nothing { box.value }

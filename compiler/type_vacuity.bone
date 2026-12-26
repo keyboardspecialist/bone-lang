@@ -2,8 +2,8 @@ module typecheck
 
 use lexer.{Diagnostic, Kind, is_trivia, token_at}
 use load.Located
-use narrowing.{Giving, classify}
-use syntax.{Expr, Function, Mode, Span, Type, expr_span}
+use narrowing.{GivesOut, Giving, classify}
+use syntax.{Clause, Expr, Function, Mode, Span, Type, expr_span}
 
 // Conditions that say nothing (specification, @vacuity), checked in the
 // contracts phase: a `requires` or `ensures` condition of a function,
@@ -58,14 +58,17 @@ function vacuity(c: Checker) -> List<Located> effects { pure } {
             _ => ()
         }
     }
+    let stating_nothing = filter(classify(c.build, c.resolution.declarations, c.refs), function(one: GivesOut) -> Bool effects { pure } {
+        one.data && !one.states_ensures
+    })
+    if length(stating_nothing) == 0 { return found }
     // A declaration's place by its source and its index there.
     var placed: Map<(Int64, Int64), Int64> = [:]
     for id in 0 .. length(c.entries) {
         let declared = c.entries[id].declared
         if !declared.lambda { placed[(declared.source, declared.index)] = id }
     }
-    for one in classify(c.build, c.resolution.declarations, c.refs) {
-        if !one.data || one.states_ensures { continue }
+    for one in stating_nothing {
         let some(id) = get(placed, (one.source, one.index)) else { continue }
         let item = c.build.sources[one.source].file.declarations[one.index].item
         let at = match item {
@@ -109,6 +112,8 @@ function module_named(c: Checker, source: Int64) -> Text effects { pure } {
 function said_nothing(c: Checker, source: Int64, routine: Function, member: Bool, parts: List<Text>) -> List<Located>
 effects { pure }
 {
+    // Most routines state no condition.
+    if !(any clause in routine.clauses { has_conditions(clause) }) { return [] }
     let bytes = c.build.sources[source].bytes
     var parameters: List<Text> = []
     var changed: List<Text> = []
@@ -166,6 +171,14 @@ effects { pure }
         }
     }
     return found
+}
+
+/// Whether a clause is a `requires` or `ensures` clause with a condition.
+function has_conditions(clause: Clause) -> Bool effects { pure } {
+    return match clause {
+        precondition(_, written) | postcondition(_, written) => length(written) != 0
+        _ => false
+    }
 }
 
 function said_text(bytes: Bytes, span: Span) -> Text effects { pure } {

@@ -34,3 +34,49 @@ writes { s.counters.hits }
     bump(inout s.counters)
     bump(inout s.counters)
 }
+
+/// Reads a hit.
+public function quiet(s: inout State) -> Int64 effects { pure }
+writes nothing
+{
+    return s.counters.hits
+}
+
+/// Names it.
+public function stilled(s: inout State) -> () effects { pure }
+writes nothing
+{
+    let _ = s.name
+}
+
+/// Reads a hit.
+public function woken(s: inout State) -> Int64 effects { pure } {
+    s.name = "read"
+    return s.counters.hits
+}
+
+/// Names it and counts what it wrote.
+public function moded(s: inout State, out: inout Bytes, n: inout Int64) -> () effects { pure }
+writes { s.name, out, n }
+{
+    s.name = "hit"
+    out += [1]
+    n += 1
+}
+
+/// Names it and counts.
+public function unnamed(s: inout State, n: inout Int64, log: inout List<Text>) -> () effects { pure }
+writes { s.name }
+{
+    s.name = "hit"
+    n += 1
+    log += ["hit"]
+}
+
+/// Counts.
+public function retyped(s: inout State, n: inout Counters) -> () effects { pure }
+writes { s.name, n.hits }
+{
+    s.name = "hit"
+    n.hits += 1
+}

@@ -27,3 +27,9 @@ public function hit(cache: inout Cache, out: inout Bytes, key: Text) -> Int64 ef
 /// Declares its write set, which the view shows as written.
 public function clear(cache: inout Cache) -> () effects { pure }
 writes { cache.entries }
+
+/// Declares that it writes nothing: the view shows it as written, with no
+/// inferred set.
+public function look(cache: inout Cache, reads: inout Int64) -> Int64 effects { pure }
+writes nothing
+ensures nothing

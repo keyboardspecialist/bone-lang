@@ -23,6 +23,17 @@ public function clear(cache: inout Cache) -> () effects { pure } writes { cache 
     cache.entries = []
 }
 
+/// `writes nothing` says that no part of an inout record or tuple changes;
+/// an inout parameter of another type is covered by its mode.
+public function peek(cache: inout Cache, reads: inout Int64) -> Int64
+effects { pure }
+writes nothing
+ensures nothing
+{
+    reads += 1
+    return cache.counters.hits
+}
+
 /// `writes` is a word only directly after a signature.
 function writes(writes: Int64) -> Int64 effects { pure } {
     return writes * 2
