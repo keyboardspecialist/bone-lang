@@ -1,9 +1,9 @@
 module wasm
 
-use ir.{CallableKind, DefinitionKind, Evidence, Intrinsic, Ir, IrType, description, entry_parameters_written, tests_description}
+use ir.{CallableKind, DefinitionKind, Evidence, Intrinsic, Ir, IrAuthority, IrCallable, IrDefinition, IrField, IrGeneric, IrType, description, entry_parameters_written, tests_description}
 use load.Source
 use main.HostOnlyEntry
-use syntax.Span
+use syntax.{Mode, Span}
 use wasm_encode.{
     Code,
     Export,
@@ -46,29 +46,29 @@ use wasm_encode.{
 
 // The codes a module reports a runtime failure with.
 
-public function code_unbound_operation() -> Int64 effects { pure } { return 5 }
-public function code_integer_overflow() -> Int64 effects { pure } { return 7 }
-public function code_division_by_zero() -> Int64 effects { pure } { return 8 }
-public function code_call_depth_limit() -> Int64 effects { pure } { return 10 }
-public function code_value_limit() -> Int64 effects { pure } { return 11 }
-public function code_panic() -> Int64 effects { pure } { return 15 }
-public function code_reached_unreachable() -> Int64 effects { pure } { return 16 }
-public function code_require_fallback_returned() -> Int64 effects { pure } { return 17 }
-public function code_require_violation() -> Int64 effects { pure } { return 18 }
-public function code_ensure_violation() -> Int64 effects { pure } { return 19 }
-public function code_refinement_violation() -> Int64 effects { pure } { return 20 }
-public function code_index_out_of_range() -> Int64 effects { pure } { return 24 }
-public function code_invariant_violation() -> Int64 effects { pure } { return 26 }
-public function code_decreases_violation() -> Int64 effects { pure } { return 27 }
-public function code_byte_out_of_range() -> Int64 effects { pure } { return 28 }
+public function code_unbound_operation() -> Int64 effects { pure } ensures nothing { return 5 }
+public function code_integer_overflow() -> Int64 effects { pure } ensures nothing { return 7 }
+public function code_division_by_zero() -> Int64 effects { pure } ensures nothing { return 8 }
+public function code_call_depth_limit() -> Int64 effects { pure } ensures nothing { return 10 }
+public function code_value_limit() -> Int64 effects { pure } ensures nothing { return 11 }
+public function code_panic() -> Int64 effects { pure } ensures nothing { return 15 }
+public function code_reached_unreachable() -> Int64 effects { pure } ensures nothing { return 16 }
+public function code_require_fallback_returned() -> Int64 effects { pure } ensures nothing { return 17 }
+public function code_require_violation() -> Int64 effects { pure } ensures nothing { return 18 }
+public function code_ensure_violation() -> Int64 effects { pure } ensures nothing { return 19 }
+public function code_refinement_violation() -> Int64 effects { pure } ensures nothing { return 20 }
+public function code_index_out_of_range() -> Int64 effects { pure } ensures nothing { return 24 }
+public function code_invariant_violation() -> Int64 effects { pure } ensures nothing { return 26 }
+public function code_decreases_violation() -> Int64 effects { pure } ensures nothing { return 27 }
+public function code_byte_out_of_range() -> Int64 effects { pure } ensures nothing { return 28 }
 
 /// Where static data begins in linear memory; the free-list heads of the
 /// allocator, one Int64 per size class, come first.
-public function static_base() -> Int64 effects { pure } { return 8 }
-public function class_count() -> Int64 effects { pure } { return 116 }
+public function static_base() -> Int64 effects { pure } ensures nothing { return 8 }
+public function class_count() -> Int64 effects { pure } ensures nothing { return 116 }
 
 /// The count word of a static object, which is never counted or freed.
-public function sticky() -> Int64 effects { pure } { return 0xFFFFFFFF }
+public function sticky() -> Int64 effects { pure } ensures nothing { return 0xFFFFFFFF }
 
 /// The call-depth limit `bone build` writes, `bone run`'s default.
 function default_call_depth_limit() -> Int64 effects { pure } { return 10000 }
@@ -244,22 +244,58 @@ public enum Built { module_(bytes: Bytes), rejected(code: Text, reason: Text), u
 
 /// Records a construct not supported yet; the code it would have been is
 /// `unreachable`, so that the code around it stays valid.
-public function unsupported(e: inout Emitter, code: inout Code, span: Span, what: Text) -> () effects { pure } {
+public function unsupported(e: inout Emitter, code: inout Code, span: Span, what: Text) -> () effects { pure }
+writes { e.unsupported, code.bytes }
+ensures {
+    length(e.unsupported) == old(length(e.unsupported)) + 1 && e.unsupported[length(e.unsupported) - 1] == Unsupported { span, what }
+    is_unreachable(code, old(length(code.bytes)))
+}
+{
     e.unsupported += [Unsupported { span, what }]
     unreachable_(inout code)
 }
 
-public function internal_error(e: inout Emitter, code: inout Code, message: Text) -> () effects { pure } {
+/// Records what went wrong in the back end itself; the code it would have
+/// been is `unreachable`.
+public function internal_error(e: inout Emitter, code: inout Code, message: Text) -> () effects { pure }
+writes { e.internal, code.bytes }
+ensures {
+    length(e.internal) == old(length(e.internal)) + 1 && e.internal[length(e.internal) - 1] == message
+    is_unreachable(code, old(length(code.bytes)))
+}
+{
     e.internal += [message]
     unreachable_(inout code)
 }
 
+/// Whether the code is what it was up to length before and then one
+/// `unreachable`.
+function is_unreachable(code: Code, before: Int64) -> Bool effects { pure } {
+    return length(code.bytes) == before + 1 && code.bytes[before] == 0x00
+}
+
 // Function types, functions, imports and globals.
 
-/// The index of a function type, interned.
-public function function_type(e: inout Emitter, parameters: List<Int64>, results: List<Int64>) -> Int64 effects { pure } {
+/// Whether index is the interned function type wanted.
+function is_function_type(e: Emitter, wanted: FunctionType, index: Int64) -> Bool effects { pure } {
+    return get(e.function_type_ids, wanted) == Option.some(index) && index >= 0 && index < length(e.function_types)
+        && e.function_types[index] == wanted
+}
+
+/// The index of a function type, interned; an entry of function_type_ids
+/// that is not where it says is replaced.
+public function function_type(e: inout Emitter, parameters: List<Int64>, results: List<Int64>) -> Int64 effects { pure }
+writes { e.function_types, e.function_type_ids }
+ensures {
+    is_function_type(e, FunctionType { parameters, results }, result)
+    length(e.function_types) == old(length(e.function_types))
+        || result == old(length(e.function_types)) && length(e.function_types) == result + 1
+}
+{
     let wanted = FunctionType { parameters, results }
-    if get(e.function_type_ids, wanted) is some(index) { return index }
+    if get(e.function_type_ids, wanted) is some(index) {
+        if index >= 0 && index < length(e.function_types) && e.function_types[index] == wanted { return index }
+    }
     let index = length(e.function_types)
     e.function_types += [wanted]
     e.function_type_ids[wanted] = index
@@ -267,30 +303,77 @@ public function function_type(e: inout Emitter, parameters: List<Int64>, results
 }
 
 /// The type of a function of `count` Int64 parameters returning an Int64.
-public function values_type(e: inout Emitter, count: Int64) -> Int64 effects { pure } {
+public function values_type(e: inout Emitter, count: Int64) -> Int64 effects { pure }
+writes { e.function_types, e.function_type_ids }
+requires { count >= 0 }
+ensures {
+    result >= 0 && result < length(e.function_types) && get(e.function_type_ids, e.function_types[result]) == Option.some(result)
+    length(e.function_types[result].parameters) == count && all parameter in e.function_types[result].parameters { parameter == i64() }
+    e.function_types[result].results == [i64()]
+    length(e.function_types) - old(length(e.function_types)) <= 1
+}
+{
     var parameters: List<Int64> = []
     for _ in 0 .. count { parameters += [i64()] }
     return function_type(inout e, parameters, [i64()])
 }
 
 /// A new function of the type, to be written later: its call target.
-public function reserve_function(e: inout Emitter, type_index: Int64) -> Int64 effects { pure } {
+public function reserve_function(e: inout Emitter, type_index: Int64) -> Int64 effects { pure }
+writes { e.functions }
+requires { type_index >= 0 && type_index < length(e.function_types) }
+ensures {
+    result == old(length(e.functions)) && length(e.functions) == result + 1
+    e.functions[result].type_index == type_index && length(e.functions[result].locals) == 0 && length(e.functions[result].code.bytes) == 0
+}
+{
     e.functions += [Defined { type_index, locals = [], code = code() }]
     return length(e.functions) - 1
 }
 
 /// Writes a reserved function: its locals after the parameters, all Int64,
 /// and its code.
-public function define_function(e: inout Emitter, target: Int64, locals: Int64, written: Code) -> () effects { pure } {
+public function define_function(e: inout Emitter, target: Int64, locals: Int64, written: Code) -> () effects { pure }
+writes { e.functions }
+requires { target >= 0 && target < length(e.functions) && locals >= 0 }
+ensures {
+    length(e.functions) == old(length(e.functions)) && e.functions[target].type_index == old(e.functions[target].type_index)
+    length(e.functions[target].locals) == locals && all local in e.functions[target].locals { local == i64() }
+    e.functions[target].code == written
+}
+{
     var types: List<Int64> = []
     for _ in 0 .. locals { types += [i64()] }
     e.functions[target].locals = types
     e.functions[target].code = written
 }
 
+/// Whether the import named import_name, when the emitter has it, is an
+/// import from `bone` of the type.
+function import_fits(e: Emitter, import_name: Text, type_index: Int64) -> Bool effects { pure } {
+    return match get(e.import_ids, import_name) {
+        some(index) => is_import(e, import_name, type_index, -1 - index)
+        none => true
+    }
+}
+
+/// Whether target is the call target of the import named import_name from
+/// `bone`, of the type: -1 for the first import, -2 for the second.
+function is_import(e: Emitter, import_name: Text, type_index: Int64, target: Int64) -> Bool effects { pure } {
+    return target < 0 && -1 - target < length(e.imports) && get(e.import_ids, import_name) == Option.some(-1 - target)
+        && e.imports[-1 - target] == Import { module_name = "bone", name = import_name, type_index }
+}
+
 /// The call target of the import named name from the module `bone`, of the
 /// type, added on first use.
-public function import_function(e: inout Emitter, import_name: Text, type_index: Int64) -> Int64 effects { pure } {
+public function import_function(e: inout Emitter, import_name: Text, type_index: Int64) -> Int64 effects { pure }
+writes { e.imports, e.import_ids }
+requires { type_index >= 0 && type_index < length(e.function_types) && import_fits(e, import_name, type_index) }
+ensures {
+    is_import(e, import_name, type_index, result)
+    length(e.imports) == old(length(e.imports)) || -1 - result == old(length(e.imports)) && length(e.imports) == old(length(e.imports)) + 1
+}
+{
     if get(e.import_ids, import_name) is some(index) { return -1 - index }
     let index = length(e.imports)
     e.imports += [Import { module_name = "bone", name = import_name, type_index }]
@@ -298,9 +381,33 @@ public function import_function(e: inout Emitter, import_name: Text, type_index:
     return -1 - index
 }
 
+/// Whether the global named global_name, when the emitter has it, is a
+/// global of the value type.
+function global_fits(e: Emitter, global_name: Text, value_type: Int64) -> Bool effects { pure } {
+    return match get(e.global_ids, global_name) {
+        some(index) => is_global(e, global_name, value_type, index)
+        none => true
+    }
+}
+
+/// Whether index is the global named global_name, of the value type.
+function is_global(e: Emitter, global_name: Text, value_type: Int64, index: Int64) -> Bool effects { pure } {
+    return get(e.global_ids, global_name) == Option.some(index) && index >= 0 && index < length(e.globals)
+        && e.globals[index].value_type == value_type
+}
+
 /// The index of the global named name, added on first use as a mutable
-/// global of the value type, starting at 0.
-public function global(e: inout Emitter, global_name: Text, value_type: Int64) -> Int64 effects { pure } {
+/// global of the value type, starting at 0. A name is asked for with one
+/// type only.
+public function global(e: inout Emitter, global_name: Text, value_type: Int64) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+requires { global_fits(e, global_name, value_type) }
+ensures {
+    is_global(e, global_name, value_type, result)
+    length(e.globals) == old(length(e.globals))
+        || result == old(length(e.globals)) && length(e.globals) == result + 1 && e.globals[result].mutable && e.globals[result].initial == 0
+}
+{
     if get(e.global_ids, global_name) is some(index) { return index }
     let index = length(e.globals)
     e.globals += [Global { value_type, mutable = true, initial = 0 }]
@@ -309,37 +416,141 @@ public function global(e: inout Emitter, global_name: Text, value_type: Int64) -
 }
 
 /// The globals every module has, by their names in src/wasm_emit*.c.
-public function failure_code_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone_failure_code", i32()) }
-public function failure_start_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone_failure_span_start", i32()) }
-public function failure_end_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone_failure_span_end", i32()) }
-public function failure_message_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone_failure_message", i64()) }
-public function depth_limit_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone_call_depth_limit", i64()) }
-public function depth_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.depth", i64()) }
-public function measure_cycle_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.measure.cycle", i64()) }
-public function measure_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.measure", i64()) }
-public function call_span_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.call.span", i64()) }
-public function heap_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.heap", i64()) }
-public function dead_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.dead", i64()) }
-public function freeing_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.freeing", i64()) }
-public function render_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.render", i64()) }
-public function walk_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.walk", i64()) }
-public function walk_top_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.walk.top", i64()) }
-public function walk_room_global(e: inout Emitter) -> Int64 effects { pure } { return global(inout e, "bone.walk.room", i64()) }
+public function failure_code_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone_failure_code", i32()) }
+ensures { is_global(e, "bone_failure_code", i32(), result) }
+{
+    return global(inout e, "bone_failure_code", i32())
+}
+public function failure_start_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone_failure_span_start", i32()) }
+ensures { is_global(e, "bone_failure_span_start", i32(), result) }
+{
+    return global(inout e, "bone_failure_span_start", i32())
+}
+public function failure_end_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone_failure_span_end", i32()) }
+ensures { is_global(e, "bone_failure_span_end", i32(), result) }
+{
+    return global(inout e, "bone_failure_span_end", i32())
+}
+public function failure_message_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone_failure_message", i64()) }
+ensures { is_global(e, "bone_failure_message", i64(), result) }
+{
+    return global(inout e, "bone_failure_message", i64())
+}
+public function depth_limit_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone_call_depth_limit", i64()) }
+ensures { is_global(e, "bone_call_depth_limit", i64(), result) }
+{
+    return global(inout e, "bone_call_depth_limit", i64())
+}
+public function depth_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.depth", i64()) }
+ensures { is_global(e, "bone.depth", i64(), result) }
+{
+    return global(inout e, "bone.depth", i64())
+}
+public function measure_cycle_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.measure.cycle", i64()) }
+ensures { is_global(e, "bone.measure.cycle", i64(), result) }
+{
+    return global(inout e, "bone.measure.cycle", i64())
+}
+public function measure_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.measure", i64()) }
+ensures { is_global(e, "bone.measure", i64(), result) }
+{
+    return global(inout e, "bone.measure", i64())
+}
+public function call_span_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.call.span", i64()) }
+ensures { is_global(e, "bone.call.span", i64(), result) }
+{
+    return global(inout e, "bone.call.span", i64())
+}
+public function heap_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.heap", i64()) }
+ensures { is_global(e, "bone.heap", i64(), result) }
+{
+    return global(inout e, "bone.heap", i64())
+}
+public function dead_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.dead", i64()) }
+ensures { is_global(e, "bone.dead", i64(), result) }
+{
+    return global(inout e, "bone.dead", i64())
+}
+public function freeing_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.freeing", i64()) }
+ensures { is_global(e, "bone.freeing", i64(), result) }
+{
+    return global(inout e, "bone.freeing", i64())
+}
+public function render_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.render", i64()) }
+ensures { is_global(e, "bone.render", i64(), result) }
+{
+    return global(inout e, "bone.render", i64())
+}
+public function walk_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.walk", i64()) }
+ensures { is_global(e, "bone.walk", i64(), result) }
+{
+    return global(inout e, "bone.walk", i64())
+}
+public function walk_top_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.walk.top", i64()) }
+ensures { is_global(e, "bone.walk.top", i64(), result) }
+{
+    return global(inout e, "bone.walk.top", i64())
+}
+public function walk_room_global(e: inout Emitter) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.walk.room", i64()) }
+ensures { is_global(e, "bone.walk.room", i64(), result) }
+{
+    return global(inout e, "bone.walk.room", i64())
+}
 
 /// The global of a cycle a lambda is on: `bone.cycle.N.measured`,
 /// `.measure`, `.lambda` or `.base`.
-public function cycle_global(e: inout Emitter, cycle: Int64, what: Text) -> Int64 effects { pure } {
+public function cycle_global(e: inout Emitter, cycle: Int64, what: Text) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.cycle." + to_text(cycle) + "." + what, i64()) }
+ensures { is_global(e, "bone.cycle." + to_text(cycle) + "." + what, i64(), result) }
+{
     return global(inout e, "bone.cycle." + to_text(cycle) + "." + what, i64())
 }
 
 /// The mark of a lambda on a cycle of lambdas alone.
-public function lambda_mark_global(e: inout Emitter, lambda: Int64) -> Int64 effects { pure } {
+public function lambda_mark_global(e: inout Emitter, lambda: Int64) -> Int64 effects { pure }
+writes { e.globals, e.global_ids }
+requires { global_fits(e, "bone.lambda." + to_text(lambda) + ".mark", i64()) }
+ensures { is_global(e, "bone.lambda." + to_text(lambda) + ".mark", i64(), result) }
+{
     return global(inout e, "bone.lambda." + to_text(lambda) + ".mark", i64())
 }
 
 /// Whether a lambda lies on the cycle, which then has the globals
 /// cycle_global names.
-public function cycle_tracked(ir: Ir, cycle: Int64) -> Bool effects { pure } {
+public function cycle_tracked(ir: Ir, cycle: Int64) -> Bool effects { pure } ensures nothing {
     if cycle == 0 { return false }
     for callable in ir.callables {
         if callable.kind == CallableKind.lambda && callable.cycle == cycle { return true }
@@ -349,7 +560,7 @@ public function cycle_tracked(ir: Ir, cycle: Int64) -> Bool effects { pure } {
 
 /// Whether a lambda on the cycle lies on a cycle of lambdas alone, so that
 /// the cycle has `base` and the lambda a mark.
-public function cycle_reenters(ir: Ir, cycle: Int64) -> Bool effects { pure } {
+public function cycle_reenters(ir: Ir, cycle: Int64) -> Bool effects { pure } ensures nothing {
     if cycle == 0 { return false }
     for callable in ir.callables {
         if callable.cycle == cycle && callable.lambda_reenters { return true }
@@ -367,10 +578,92 @@ function last_cycle(ir: Ir) -> Int64 effects { pure } {
 
 // Static data.
 
+/// The Int64 written little-endian at offset at of data.
+function word_at(data: Bytes, at: Int64) -> Int64 effects { pure }
+requires { at >= 0 && at + 8 <= length(data) }
+{
+    var value = 0
+    for index in 0 .. 8 { value = bit_or(value, shift_left(data[at + index], 8 * index)) }
+    return value
+}
+
+/// Whether offset at of the static data holds the object of text: its
+/// length, then its bytes, after the header of an object never counted.
+function holds_text(data: Bytes, at: Int64, text: Text) -> Bool effects { pure } {
+    return at >= 8 && at % 8 == 0 && at + 8 + byte_length(text) <= length(data) && word_at(data, at - 8) == sticky()
+        && word_at(data, at) == byte_length(text) && slice(data, at + 8, at + 8 + byte_length(text)) == to_bytes(text)
+}
+
+/// Whether the text, when the emitter has it, is at an address that holds it.
+function static_text_fits(e: Emitter, text: Text) -> Bool effects { pure } {
+    return match get(e.texts, text) {
+        some(address) => holds_text(e.data, address - static_base(), text)
+        none => true
+    }
+}
+
+/// Whether offset at of the static data holds the words.
+function holds_words(data: Bytes, at: Int64, words: List<Int64>) -> Bool effects { pure } {
+    return at >= 0 && at % 8 == 0 && at + 8 * length(words) <= length(data)
+        && all index in 0 .. length(words) { word_at(data, at + 8 * index) == words[index] }
+}
+
+/// Whether the words, when the emitter has them as a shape, are where it
+/// says.
+function static_shape_fits(e: Emitter, words: List<Int64>) -> Bool effects { pure } {
+    return match get(e.shapes, words) {
+        some(shape) => holds_words(e.data, 8 * shape - static_base(), words)
+        none => true
+    }
+}
+
+/// Whether offset at of the static data holds the enum value `[tag]`, after
+/// the header of an object never counted.
+function holds_tag(data: Bytes, at: Int64, tag: Int64) -> Bool effects { pure } {
+    return at >= 8 && at % 8 == 0 && at + 8 <= length(data) && word_at(data, at - 8) == sticky() && word_at(data, at) == tag
+}
+
+/// Whether the tag, when the emitter has its value, is at an address that
+/// holds it.
+function static_tag_fits(e: Emitter, tag: Int64) -> Bool effects { pure } {
+    return match get(e.tag_objects, tag) {
+        some(address) => holds_tag(e.data, address - static_base(), tag)
+        none => true
+    }
+}
+
+/// Whether shape is a shape in the static data: its first word's low byte
+/// is a kind of shape.
+function is_shape(data: Bytes, shape: Int64) -> Bool effects { pure } {
+    let at = 8 * shape - static_base()
+    return at >= 0 && at + 8 <= length(data) && bit_and(word_at(data, at), 255) >= shape_slots()
+        && bit_and(word_at(data, at), 255) <= shape_enum()
+}
+
+/// Whether shape is the shape of an object of these slots: of the kind
+/// slots, with the mask words its first word counts, whose bit for each
+/// slot is set when the slot is counted.
+function counts_slots(data: Bytes, shape: Int64, counted_slots: List<Bool>) -> Bool effects { pure } {
+    let at = 8 * shape - static_base()
+    let mask_words = (length(counted_slots) + 63) / 64
+    return at >= 0 && at + 8 * (1 + mask_words) <= length(data) && word_at(data, at) == shape_slots() + shift_left(mask_words, 8)
+        && all slot in 0 .. length(counted_slots) {
+            (bit_and(shift_right_logical(word_at(data, at + 8 + slot / 64 * 8), slot % 64), 1) == 1) == counted_slots[slot]
+        }
+}
+
 /// The address of an immutable Text holding these bytes:
 /// `[header][length][bytes...]`, padded so that every object starts at a
 /// multiple of 8, with the header of an object that is never counted.
-public function static_text(e: inout Emitter, text: Text) -> Int64 effects { pure } {
+public function static_text(e: inout Emitter, text: Text) -> Int64 effects { pure }
+writes { e.data, e.texts }
+requires { length(e.data) % 8 == 0 && static_text_fits(e, text) }
+ensures {
+    get(e.texts, text) == Option.some(result) && holds_text(e.data, result - static_base(), text)
+    length(e.data) % 8 == 0
+    length(e.data) == old(length(e.data)) || result == static_base() + old(length(e.data)) + 8
+}
+{
     if get(e.texts, text) is some(address) { return address }
     let bytes = to_bytes(text)
     little_endian(inout e.data, sticky())
@@ -386,7 +679,15 @@ public function static_text(e: inout Emitter, text: Text) -> Int64 effects { pur
 /// A shape (docs/wasm-backend.md, Memory): the address, divided by 8, of
 /// these words in static data. A module has a few dozen; equal ones share
 /// their entry.
-public function static_shape(e: inout Emitter, words: List<Int64>) -> Int64 effects { pure } {
+public function static_shape(e: inout Emitter, words: List<Int64>) -> Int64 effects { pure }
+writes { e.data, e.shapes }
+requires { length(e.data) % 8 == 0 && static_shape_fits(e, words) }
+ensures {
+    get(e.shapes, words) == Option.some(result) && holds_words(e.data, 8 * result - static_base(), words)
+    length(e.data) == old(length(e.data))
+        || 8 * result == static_base() + old(length(e.data)) && length(e.data) == old(length(e.data)) + 8 * length(words)
+}
+{
     if get(e.shapes, words) is some(shape) { return shape }
     let shape = (static_base() + length(e.data)) / 8
     for word in words { little_endian(inout e.data, word) }
@@ -396,29 +697,48 @@ public function static_shape(e: inout Emitter, words: List<Int64>) -> Int64 effe
 
 /// The shape of an object of these slots, a bitmask of those that are
 /// counted; 0, a leaf, when none is.
-public function slots_shape(e: inout Emitter, counted_slots: List<Bool>) -> Int64 effects { pure } {
+public function slots_shape(e: inout Emitter, counted_slots: List<Bool>) -> Int64 effects { pure }
+writes { e.data, e.shapes }
+requires { length(e.data) % 8 == 0 && static_shape_fits(e, slots_words(counted_slots)) }
+ensures {
+    (result == 0) == !(any slot in counted_slots { slot })
+    result == 0 || get(e.shapes, slots_words(counted_slots)) == Option.some(result) && counts_slots(e.data, result, counted_slots)
+}
+{
+    let words = slots_words(counted_slots)
+    return if any slot in counted_slots { slot } { static_shape(inout e, words) } else { 0 }
+}
+
+/// The words of the shape of an object of these slots.
+function slots_words(counted_slots: List<Bool>) -> List<Int64> effects { pure } {
     let mask_words = (length(counted_slots) + 63) / 64
     var words = [shape_slots() + shift_left(mask_words, 8)]
     for _ in 0 .. mask_words { words += [0] }
-    var any = false
     for slot in 0 .. length(counted_slots) {
         if !counted_slots[slot] { continue }
         words[1 + slot / 64] = bit_or(words[1 + slot / 64], shift_left(1, slot % 64))
-        any = true
     }
-    return if any { static_shape(inout e, words) } else { 0 }
+    return words
 }
 
 /// The kind of a shape, its first word's low byte: a leaf (0) has no counted
 /// slots.
-public function shape_slots() -> Int64 effects { pure } { return 1 }
-public function shape_list() -> Int64 effects { pure } { return 2 }
-public function shape_map() -> Int64 effects { pure } { return 3 }
-public function shape_enum() -> Int64 effects { pure } { return 4 }
+public function shape_slots() -> Int64 effects { pure } ensures nothing { return 1 }
+public function shape_list() -> Int64 effects { pure } ensures nothing { return 2 }
+public function shape_map() -> Int64 effects { pure } ensures nothing { return 3 }
+public function shape_enum() -> Int64 effects { pure } ensures nothing { return 4 }
 
 /// The address of the shared immutable enum value `[tag]` of a variant
 /// without a payload, in static data with a header that is never counted.
-public function static_tag(e: inout Emitter, tag: Int64) -> Int64 effects { pure } {
+public function static_tag(e: inout Emitter, tag: Int64) -> Int64 effects { pure }
+writes { e.data, e.tag_objects }
+requires { length(e.data) % 8 == 0 && static_tag_fits(e, tag) }
+ensures {
+    get(e.tag_objects, tag) == Option.some(result) && holds_tag(e.data, result - static_base(), tag)
+    length(e.data) % 8 == 0
+    length(e.data) == old(length(e.data)) || result == static_base() + old(length(e.data)) + 8 && length(e.data) == old(length(e.data)) + 16
+}
+{
     if get(e.tag_objects, tag) is some(address) { return address }
     little_endian(inout e.data, sticky())
     let address = static_base() + length(e.data)
@@ -427,10 +747,41 @@ public function static_tag(e: inout Emitter, tag: Int64) -> Int64 effects { pure
     return address
 }
 
+/// Whether ty is a concrete type of the emitter whose parts are: the
+/// definition of a nominal type, with its representation when it is
+/// distinct or refined, and the concrete types of its arguments or
+/// elements.
+function type_fits(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure } {
+    return ty >= 0 && ty < length(e.types)
+        && match e.types[ty] {
+            nominal(definition, arguments) => definition >= 0 && definition < length(ir.definitions)
+                && (ir.definitions[definition].kind != DefinitionKind.distinct_ && ir.definitions[definition].kind != DefinitionKind.refined_
+                    || ir.definitions[definition].representation >= 0 && ir.definitions[definition].representation < length(ir.types))
+                && all argument in arguments { argument >= 0 && argument < length(e.types) }
+            tuple(elements) => all element in elements { element >= 0 && element < length(e.types) }
+            _ => true
+        }
+}
+
 /// Whether the concrete type is the prelude's List, Map or Bytes.
-public function is_list(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure } { return type_intrinsic(ir, e, ty) == Intrinsic.list }
-public function is_map(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure } { return type_intrinsic(ir, e, ty) == Intrinsic.map }
-public function is_bytes(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure } { return type_intrinsic(ir, e, ty) == Intrinsic.bytes }
+public function is_list(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure }
+requires { type_fits(ir, e, ty) }
+ensures nothing
+{
+    return type_intrinsic(ir, e, ty) == Intrinsic.list
+}
+public function is_map(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure }
+requires { type_fits(ir, e, ty) }
+ensures nothing
+{
+    return type_intrinsic(ir, e, ty) == Intrinsic.map
+}
+public function is_bytes(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure }
+requires { type_fits(ir, e, ty) }
+ensures nothing
+{
+    return type_intrinsic(ir, e, ty) == Intrinsic.bytes
+}
 
 function type_intrinsic(ir: Ir, e: Emitter, ty: Int64) -> Intrinsic effects { pure } {
     if e.types[ty] is nominal(definition, _) { return ir.definitions[definition].intrinsic }
@@ -439,7 +790,17 @@ function type_intrinsic(ir: Ir, e: Emitter, ty: Int64) -> Intrinsic effects { pu
 
 /// The shape of the objects a value of the concrete type points to: 0 for a
 /// type whose values are not counted objects or have no counted slots.
-public function shape(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure } {
+public function shape(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure }
+writes { e.types, e.type_ids, e.data, e.shapes, e.unsupported, e.internal, e.type_shapes }
+requires {
+    type_fits(ir, e, ty) && length(e.data) % 8 == 0
+    match get(e.type_shapes, ty) {
+        some(known) => known == 0 || is_shape(e.data, known)
+        none => true
+    }
+}
+ensures { get(e.type_shapes, ty) == Option.some(result) && (result == 0 || is_shape(e.data, result)) }
+{
     return shape_at(ir, inout e, ty, type_depth())
 }
 
@@ -518,11 +879,40 @@ decreases { depth }
 
 // Units.
 
+/// Whether index is the unit, with a function the emitter has.
+function is_unit(e: Emitter, unit: Unit, index: Int64) -> Bool effects { pure } {
+    return index >= 0 && index < length(e.units) && index < length(e.unit_functions) && e.units[index] == unit
+        && e.unit_functions[index] >= 0 && e.unit_functions[index] < length(e.functions)
+}
+
+/// Whether target is the function of the unit, which the emitter has.
+function unit_target(e: Emitter, unit: Unit, target: Int64) -> Bool effects { pure } {
+    return match get(e.unit_ids, unit) {
+        some(index) => is_unit(e, unit, index) && e.unit_functions[index] == target
+        none => false
+    }
+}
+
 /// The call target of a unit's function, requested on first use, which
 /// puts the unit on the worklist. A body takes one Int64 per parameter,
 /// the receiver first when it has one; a refinement check takes the value.
-public function unit_function(ir: Ir, e: inout Emitter, unit: Unit) -> Int64 effects { pure } {
-    if get(e.unit_ids, unit) is some(index) { return e.unit_functions[index] }
+/// An entry of unit_ids that is not where it says is replaced.
+public function unit_function(ir: Ir, e: inout Emitter, unit: Unit) -> Int64 effects { pure }
+writes { e.units, e.unit_ids, e.unit_functions, e.function_types, e.function_type_ids, e.functions, e.dispatches }
+requires {
+    length(e.units) == length(e.unit_functions)
+    unit.kind == UnitKind.refinement || unit.kind == UnitKind.refinement_error || unit.callable >= 0 && unit.callable < length(ir.callables)
+}
+ensures {
+    unit_target(e, unit, result) && length(e.units) == length(e.unit_functions)
+    length(e.units) == old(length(e.units))
+        || length(e.units) == old(length(e.units)) + 1 && e.units[length(e.units) - 1] == unit && result == length(e.functions) - 1
+        && e.function_types[e.functions[result].type_index].results == [i64()]
+}
+{
+    if get(e.unit_ids, unit) is some(index) {
+        if is_unit(e, unit, index) { return e.unit_functions[index] }
+    }
     var count = 1
     if unit.kind == UnitKind.body {
         let callable = ir.callables[unit.callable]
@@ -548,13 +938,21 @@ public function unit_function(ir: Ir, e: inout Emitter, unit: Unit) -> Int64 eff
 }
 
 /// The body unit of a callable that is not generic.
-public function body_function(ir: Ir, e: inout Emitter, callable: Int64) -> Int64 effects { pure } {
+public function body_function(ir: Ir, e: inout Emitter, callable: Int64) -> Int64 effects { pure }
+writes { e.units, e.unit_ids, e.unit_functions, e.function_types, e.function_type_ids, e.functions, e.dispatches }
+requires { callable >= 0 && callable < length(ir.callables) && length(e.units) == length(e.unit_functions) }
+ensures { unit_target(e, Unit { kind = UnitKind.body, callable, arguments = [], evidence = [] }, result) }
+{
     return unit_function(ir, inout e, Unit { kind = UnitKind.body, callable, arguments = [], evidence = [] })
 }
 
 /// The dispatch unit of a capability operation: (receiver, arguments...,
 /// span start, span end) -> the operation's result.
-public function operation_function(ir: Ir, e: inout Emitter, callable: Int64) -> Int64 effects { pure } {
+public function operation_function(ir: Ir, e: inout Emitter, callable: Int64) -> Int64 effects { pure }
+writes { e.units, e.unit_ids, e.unit_functions, e.function_types, e.function_type_ids, e.functions, e.dispatches }
+requires { callable >= 0 && callable < length(ir.callables) && length(e.units) == length(e.unit_functions) }
+ensures { unit_target(e, Unit { kind = UnitKind.operation, callable, arguments = [], evidence = [] }, result) && e.dispatches }
+{
     return unit_function(ir, inout e, Unit { kind = UnitKind.operation, callable, arguments = [], evidence = [] })
 }
 
@@ -562,7 +960,11 @@ public function operation_function(ir: Ir, e: inout Emitter, callable: Int64) ->
 /// arguments of the instance (none when the type is not generic): (value)
 /// -> 0 when every line of the predicate holds, else one more than the
 /// position of the first that does not.
-public function refinement_function(ir: Ir, e: inout Emitter, definition: Int64, arguments: List<Int64>) -> Int64 effects { pure } {
+public function refinement_function(ir: Ir, e: inout Emitter, definition: Int64, arguments: List<Int64>) -> Int64 effects { pure }
+writes { e.units, e.unit_ids, e.unit_functions, e.function_types, e.function_type_ids, e.functions, e.checks_refinements, e.dispatches }
+requires { length(e.units) == length(e.unit_functions) }
+ensures { unit_target(e, Unit { kind = UnitKind.refinement, callable = definition, arguments, evidence = [] }, result) && e.checks_refinements }
+{
     e.checks_refinements = true
     return unit_function(ir, inout e, Unit { kind = UnitKind.refinement, callable = definition, arguments, evidence = [] })
 }
@@ -571,7 +973,11 @@ public function refinement_function(ir: Ir, e: inout Emitter, definition: Int64,
 /// of the instance: (value, line) makes the error that line `line` of the
 /// predicate names, counted from 1, the pending failure, for that value; it
 /// returns 0.
-public function refinement_error_function(ir: Ir, e: inout Emitter, definition: Int64, arguments: List<Int64>) -> Int64 effects { pure } {
+public function refinement_error_function(ir: Ir, e: inout Emitter, definition: Int64, arguments: List<Int64>) -> Int64 effects { pure }
+writes { e.units, e.unit_ids, e.unit_functions, e.function_types, e.function_type_ids, e.functions, e.checks_refinements, e.dispatches }
+requires { length(e.units) == length(e.unit_functions) }
+ensures { unit_target(e, Unit { kind = UnitKind.refinement_error, callable = definition, arguments, evidence = [] }, result) && e.checks_refinements }
+{
     e.checks_refinements = true
     return unit_function(ir, inout e, Unit { kind = UnitKind.refinement_error, callable = definition, arguments, evidence = [] })
 }
@@ -583,12 +989,30 @@ public function refinement_error_function(ir: Ir, e: inout Emitter, definition: 
 /// concrete type self_type, or -1.
 public record Env { generics: List<Int64>, arguments: List<Int64>, self_type: Int64 }
 
-public function no_env() -> Env effects { pure } {
+public function no_env() -> Env effects { pure } ensures nothing {
     return Env { generics = [], arguments = [], self_type = -1 }
 }
 
-function intern_type(e: inout Emitter, ty: IrType) -> Int64 effects { pure } {
-    if get(e.type_ids, ty) is some(id) { return id }
+/// Whether every type env binds is a concrete type of the emitter.
+function env_fits(e: Emitter, env: Env) -> Bool effects { pure } {
+    return all argument in env.arguments { argument >= 0 && argument < length(e.types) } && env.self_type >= -1
+        && env.self_type < length(e.types)
+}
+
+/// Whether ty is a concrete type of the emitter: one that mentions no type
+/// parameter and no Self.
+function is_concrete(e: Emitter, ty: Int64) -> Bool effects { pure } {
+    return ty >= 0 && ty < length(e.types) && !(e.types[ty] is parameter(_)) && !(e.types[ty] is self_type(_))
+}
+
+/// The index of a concrete type, interned if it is new; an entry of
+/// type_ids that is not where it says is replaced.
+function intern_type(e: inout Emitter, ty: IrType) -> Int64 effects { pure }
+ensures { result >= 0 && result < length(e.types) && e.types[result] == ty }
+{
+    if get(e.type_ids, ty) is some(id) {
+        if id >= 0 && id < length(e.types) && e.types[id] == ty { return id }
+    }
     let id = length(e.types)
     e.types += [ty]
     e.type_ids[ty] = id
@@ -600,7 +1024,11 @@ function type_depth() -> Int64 effects { pure } { return 1000 }
 
 /// The concrete type an IR type denotes in env; a type parameter env does
 /// not bind is not supported, and stands for Never.
-public function concrete(ir: Ir, e: inout Emitter, env: Env, ty: Int64, span: Span) -> Int64 effects { pure } {
+public function concrete(ir: Ir, e: inout Emitter, env: Env, ty: Int64, span: Span) -> Int64 effects { pure }
+writes { e.types, e.type_ids, e.unsupported, e.internal }
+requires { ty >= 0 && ty < length(ir.types) && env_fits(e, env) }
+ensures { is_concrete(e, result) && length(e.types) >= old(length(e.types)) }
+{
     var placeholder = code()
     return concrete_at(ir, inout e, env, ty, span, inout placeholder, type_depth())
 }
@@ -649,7 +1077,10 @@ decreases { depth }
 
 /// The environment binding a nominal concrete type's own parameters to its
 /// arguments.
-public function nominal_env(ir: Ir, e: Emitter, ty: Int64) -> Env effects { pure } {
+public function nominal_env(ir: Ir, e: Emitter, ty: Int64) -> Env effects { pure }
+requires { type_fits(ir, e, ty) }
+ensures { result.self_type == -1 && env_fits(e, result) && (length(result.arguments) == 0 || e.types[ty] is nominal(_, _)) }
+{
     if e.types[ty] is nominal(definition, arguments) {
         return Env { generics = ir.definitions[definition].generics, arguments, self_type = -1 }
     }
@@ -658,7 +1089,14 @@ public function nominal_env(ir: Ir, e: Emitter, ty: Int64) -> Env effects { pure
 
 /// The concrete type a distinct or refined concrete type is represented
 /// by, or -1 for any other type.
-public function representation(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure } {
+public function representation(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure }
+writes { e.types, e.type_ids, e.unsupported, e.internal }
+requires { type_fits(ir, e, ty) }
+ensures {
+    result == -1 || is_concrete(e, result)
+    (result == -1) == !wraps(ir, e, ty)
+}
+{
     let nominal(definition, _) = e.types[ty] else { return -1 }
     let declared = ir.definitions[definition]
     if declared.kind != DefinitionKind.distinct_ && declared.kind != DefinitionKind.refined_ { return -1 }
@@ -669,7 +1107,11 @@ public function representation(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 eff
 /// Whether a value of the concrete type is an Int64, a Bool, () or Never,
 /// or a distinct or refined type over one: a value that is the i64 itself
 /// rather than a reference to an object.
-public function held_in_i64(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } {
+public function held_in_i64(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure }
+writes { e.types, e.type_ids, e.unsupported, e.internal }
+requires { type_fits(ir, e, ty) }
+ensures { result || !(e.types[ty] is int64 | boolean | unit | never) }
+{
     var current = ty
     for _ in 0 .. type_depth() {
         match e.types[current] {
@@ -687,7 +1129,14 @@ public function held_in_i64(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects
 
 /// The concrete type a value of the concrete type is held as: the type
 /// itself, or what a distinct or refined type is over, all the way down.
-public function underlying(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure } {
+public function underlying(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects { pure }
+writes { e.types, e.type_ids, e.unsupported, e.internal }
+requires { type_fits(ir, e, ty) }
+ensures {
+    result >= 0 && result < length(e.types)
+    !(e.types[result] is nominal(_, _)) || !wraps(ir, e, result)
+}
+{
     var current = ty
     for _ in 0 .. type_depth() {
         let next = representation(ir, inout e, current)
@@ -697,15 +1146,31 @@ public function underlying(ir: Ir, e: inout Emitter, ty: Int64) -> Int64 effects
     return current
 }
 
+/// Whether the concrete type is a nominal type that is distinct or refined.
+function wraps(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure } {
+    return match e.types[ty] {
+        nominal(definition, _) => definition >= 0 && definition < length(ir.definitions)
+            && (ir.definitions[definition].kind == DefinitionKind.distinct_ || ir.definitions[definition].kind == DefinitionKind.refined_)
+        _ => false
+    }
+}
+
 /// Whether a value of the concrete type is a Text, or a distinct or refined
 /// type over one.
-public function text_based(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } {
+public function text_based(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure }
+writes { e.types, e.type_ids, e.unsupported, e.internal }
+requires { type_fits(ir, e, ty) }
+ensures { result || !(e.types[ty] is text) }
+{
     let held = underlying(ir, inout e, ty)
     return e.types[held] is text
 }
 
 /// Whether the concrete type is a capability.
-public function capability_type(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure } {
+public function capability_type(ir: Ir, e: Emitter, ty: Int64) -> Bool effects { pure }
+requires { type_fits(ir, e, ty) }
+ensures nothing
+{
     if e.types[ty] is nominal(definition, _) { return ir.definitions[definition].kind == DefinitionKind.capability_ }
     return false
 }
@@ -713,7 +1178,11 @@ public function capability_type(ir: Ir, e: Emitter, ty: Int64) -> Bool effects {
 /// Whether a value of the concrete type points to a counted object: a Text, a
 /// tuple, a function value, or any named type but a distinct or refined one
 /// over a type that is not counted.
-public function counted(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure } {
+public function counted(ir: Ir, e: inout Emitter, ty: Int64) -> Bool effects { pure }
+writes { e.types, e.type_ids, e.unsupported, e.internal }
+requires { type_fits(ir, e, ty) }
+ensures { !result || !(e.types[ty] is int64 | boolean | unit | never) }
+{
     let held = underlying(ir, inout e, ty)
     return match e.types[held] {
         text | tuple(_) | signature(_, _, _, _, _, _) | nominal(_, _) => true
@@ -741,7 +1210,13 @@ function authority_capability(ir: Ir, definition: Int64) -> Bool effects { pure 
 }
 
 /// The capability definition of a parameter's type, or -1.
-public function capability_of(ir: Ir, ty: Int64) -> Int64 effects { pure } {
+public function capability_of(ir: Ir, ty: Int64) -> Int64 effects { pure }
+requires { ty >= 0 && ty < length(ir.types) && (match ir.types[ty] { nominal(definition, _) => definition >= 0 && definition < length(ir.definitions), _ => true }) }
+ensures {
+    result == -1 || result >= 0 && result < length(ir.definitions) && ir.definitions[result].kind == DefinitionKind.capability_
+        && (match ir.types[ty] { nominal(definition, _) => definition == result, _ => false })
+}
+{
     if ir.types[ty] is nominal(definition, _) {
         if ir.definitions[definition].kind == DefinitionKind.capability_ { return definition }
     }
@@ -815,14 +1290,74 @@ function new_emitter(ir: Ir) -> Emitter effects { pure } {
     return e
 }
 
+/// Whether what building came to is well formed: a module's bytes begin
+/// with the WebAssembly magic and version 1, and every other outcome says
+/// why.
+function well_built(built: Built) -> Bool effects { pure } {
+    return match built {
+        module_(bytes) => length(bytes) >= 8 && slice(bytes, 0, 8) == [0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00]
+        rejected(_, reason) => reason != ""
+        unsupported(found) => length(found) > 0
+        internal(message) => message != ""
+    }
+}
+
+/// Whether every index in the IR's tables, outside the bodies, names an
+/// entry of the table it refers to (-1 where it may name none), and its
+/// lines begin in order inside its source.
+function ir_fits(ir: Ir) -> Bool effects { pure } {
+    let types = length(ir.types)
+    let definitions = length(ir.definitions)
+    let locals = length(ir.locals)
+    let fields = length(ir.fields)
+    return ir.source_length >= 0
+        && all index in 0 .. length(ir.line_starts) {
+            ir.line_starts[index] > (if index == 0 { 0 } else { ir.line_starts[index - 1] }) && ir.line_starts[index] <= ir.source_length
+        }
+        && all ty in ir.types {
+            match ty {
+                nominal(definition, arguments) => definition >= 0 && definition < definitions
+                    && all argument in arguments { argument >= 0 && argument < types }
+                tuple(elements) => all element in elements { element >= 0 && element < types }
+                parameter(generic) => generic >= 0 && generic < length(ir.generics)
+                self_type(definition) => definition >= 0 && definition < definitions
+                _ => true
+            }
+        }
+        && all definition in ir.definitions {
+            definition.callable >= -1 && definition.callable < length(ir.callables) && definition.representation >= -1
+                && definition.representation < types && all field in definition.fields { field >= 0 && field < fields }
+                && all variant in definition.variants { variant >= 0 && variant < length(ir.variants) }
+                && all generic in definition.generics { generic >= 0 && generic < length(ir.generics) }
+        }
+        && all callable in ir.callables {
+            all local in callable.parameters { local >= 0 && local < locals } && callable.receiver >= -1 && callable.receiver < locals
+                && all generic in callable.generics { generic >= 0 && generic < length(ir.generics) }
+                && all obligation in callable.contracts { obligation >= 0 && obligation < length(ir.obligations) }
+        }
+        && all local in ir.locals { local.ty >= 0 && local.ty < types }
+        && all field in ir.fields { field.ty >= 0 && field.ty < types && field.owner >= 0 && field.owner < definitions }
+        && all variant in ir.variants {
+            variant.owner >= 0 && variant.owner < definitions && all field in variant.fields { field >= 0 && field < fields }
+        }
+}
+
 /// The module `bone build` writes for the IR's entry point, with the
 /// custom section `bone` holding its description; or why there is none.
-public function build_module(ir: Ir) -> Built effects { pure } { return entry_module(ir, false) }
+public function build_module(ir: Ir) -> Built effects { pure }
+requires { ir_fits(ir) }
+ensures { well_built(result) }
+{
+    return entry_module(ir, false)
+}
 
 /// The module build_module writes, but whose entry point may also take a
 /// capability the host serves to the module `bone` embeds alone (host.bone),
 /// as permission allows.
-public function build_host_only_module(ir: Ir, permission: borrow capability HostOnlyEntry) -> Built effects { pure } {
+public function build_host_only_module(ir: Ir, permission: borrow capability HostOnlyEntry) -> Built effects { pure }
+requires { ir_fits(ir) }
+ensures { well_built(result) }
+{
     return entry_module(ir, true)
 }
 
@@ -855,7 +1390,10 @@ function entry_module(ir: Ir, host_only: Bool) -> Built effects { pure } {
 /// test explains itself when false in `bone_test_explanation`
 /// (wasm_emit_tests.bone); sources are the files the program was read from,
 /// which the explanations quote.
-public function build_tests(ir: Ir, sources: List<Source>) -> Built effects { pure } {
+public function build_tests(ir: Ir, sources: List<Source>) -> Built effects { pure }
+requires { ir_fits(ir) }
+ensures { well_built(result) && !(result is rejected(_, _)) }
+{
     var entries: List<Int64> = []
     for definition in ir.definitions {
         if definition.kind == DefinitionKind.test_ && !definition.in_dependency { entries += [definition.callable] }
@@ -1145,7 +1683,159 @@ function define_entry(ir: Ir, e: inout Emitter, entry: Int64, body: Int64, heap_
 }
 
 /// A source offset as the i32 the failure globals hold.
-public function offset(at: Int64) -> Int64 effects { pure } {
+public function offset(at: Int64) -> Int64 effects { pure }
+ensures { result == at || at > 2147483647 && result == 2147483647 }
+{
     if at > 2147483647 { return 2147483647 }
     return at
+}
+
+// Tests: a small IR, whose values also serve `--evidence` as well-formed
+// inputs.
+
+/// The IR of a program with these types: Int64 (0), Text (1), a record
+/// Point of a Text and an Int64 (2), a distinct Name over Text (3), the
+/// prelude's List<T> (5) and List<Int64> (6), with T (4), a tuple of a Text
+/// and a Point (7), a capability Grant (8) and Bool (9); and one function,
+/// `run() -> Int64`.
+function sample_ir() -> Ir effects { pure } {
+    let span = Span { start = 0, end = 1 }
+    let types = [
+        IrType.int64,
+        IrType.text,
+        IrType.nominal(0, []),
+        IrType.nominal(1, []),
+        IrType.parameter(0),
+        IrType.nominal(2, [4]),
+        IrType.nominal(2, [0]),
+        IrType.tuple([1, 2]),
+        IrType.nominal(3, []),
+        IrType.boolean,
+    ]
+    var type_ids: Map<IrType, Int64> = [:]
+    for index in 0 .. length(types) { type_ids[types[index]] = index }
+    let definition = IrDefinition {
+        kind = DefinitionKind.record_,
+        name = "Point",
+        span,
+        callable = -1,
+        declared = -1,
+        representation = -1,
+        trait_id = -1,
+        target = -1,
+        fields = [0, 1],
+        variants = [],
+        members = [],
+        generics = [],
+        effect_parameters = [],
+        capability_source = -1,
+        field_locals = [],
+        entry = false,
+        in_dependency = false,
+        intrinsic = Intrinsic.none,
+    }
+    return Ir {
+        source_path = "sample",
+        source_length = 1,
+        line_starts = [],
+        files = [],
+        prelude_start = 1,
+        prelude_definitions = 0,
+        types,
+        type_ids,
+        definitions = [
+            definition,
+            definition with { kind = DefinitionKind.distinct_, name = "Name", representation = 1, fields = [] },
+            definition with { name = "List", fields = [], generics = [0], intrinsic = Intrinsic.list },
+            definition with { kind = DefinitionKind.capability_, name = "Grant", fields = [] },
+            definition with { kind = DefinitionKind.function_, name = "run", callable = 0, fields = [] },
+        ],
+        callables = [
+            IrCallable {
+                kind = CallableKind.function_,
+                owner = 4,
+                name = "run",
+                span,
+                parameters = [],
+                result = 0,
+                body = Option.none,
+                effects_ = [],
+                effect_parameter = -1,
+                generics = [],
+                effect_parameters = [],
+                receiver = -1,
+                receiver_mode = Mode.owned,
+                capability_source = -1,
+                result_authority = IrAuthority.none,
+                requirement = -1,
+                contracts = [],
+                captures = [],
+                cycle = 0,
+                lambda_predecessors = [],
+                lambda_reenters = false,
+            },
+        ],
+        locals = [],
+        fields = [IrField { owner = 0, name = "label", span, ty = 1 }, IrField { owner = 0, name = "count", span, ty = 0 }],
+        variants = [],
+        generics = [IrGeneric { owner = 2, name = "T", span, ordinal = 0, bound = -1 }],
+        effect_parameters = [],
+        obligations = [],
+    }
+}
+
+test "concrete types are interned once and bind type parameters" {
+    let ir = sample_ir()
+    var e = new_emitter(ir)
+    let span = Span { start = 0, end = 1 }
+    let int64 = concrete(ir, inout e, no_env(), 0, span)
+    let list = concrete(ir, inout e, Env { generics = [0], arguments = [int64], self_type = -1 }, 5, span)
+    int64 == concrete(ir, inout e, no_env(), 0, span) && list == concrete(ir, inout e, no_env(), 6, span)
+        && nominal_env(ir, e, list) == Env { generics = [0], arguments = [int64], self_type = -1 } && length(e.unsupported) == 0
+        && concrete(ir, inout e, no_env(), 4, span) >= 0 && length(e.unsupported) == 1
+}
+
+test "what a concrete type is held as" {
+    let ir = sample_ir()
+    var e = new_emitter(ir)
+    let span = Span { start = 0, end = 1 }
+    var types: List<Int64> = []
+    for ty in 0 .. length(ir.types) { types += [concrete(ir, inout e, no_env(), ty, span)] }
+    let text = types[1]
+    let name = types[3]
+    underlying(ir, inout e, name) == text && representation(ir, inout e, name) == text && representation(ir, inout e, types[2]) == -1
+        && text_based(ir, inout e, name) && !text_based(ir, inout e, types[2]) && held_in_i64(ir, inout e, types[0])
+        && held_in_i64(ir, inout e, types[9]) && !held_in_i64(ir, inout e, name) && counted(ir, inout e, types[2])
+        && counted(ir, inout e, types[7]) && !counted(ir, inout e, types[0]) && is_list(ir, e, types[6]) && !is_map(ir, e, types[6])
+        && !is_bytes(ir, e, types[6]) && capability_type(ir, e, types[8]) && !capability_type(ir, e, types[2])
+        && capability_of(ir, 8) == 3 && capability_of(ir, 2) == -1
+}
+
+test "shapes, texts and tags in static data are shared" {
+    let ir = sample_ir()
+    var e = new_emitter(ir)
+    let span = Span { start = 0, end = 1 }
+    var types: List<Int64> = []
+    for ty in 0 .. length(ir.types) { types += [concrete(ir, inout e, no_env(), ty, span)] }
+    let point = shape(ir, inout e, types[2])
+    let text = static_text(inout e, "label")
+    let tag = static_tag(inout e, 3)
+    point != 0 && point == shape(ir, inout e, types[2]) && point == slots_shape(inout e, [true, false])
+        && shape(ir, inout e, types[0]) == 0 && shape(ir, inout e, types[1]) == 0 && shape(ir, inout e, types[7]) != 0
+        && slots_shape(inout e, [false, false]) == 0 && text == static_text(inout e, "label") && text != static_text(inout e, "")
+        && tag == static_tag(inout e, 3) && static_shape(inout e, [shape_list()]) == static_shape(inout e, [shape_list()])
+}
+
+test "globals, imports, function types and units are interned by their keys" {
+    let ir = sample_ir()
+    var e = new_emitter(ir)
+    let depth = depth_global(inout e)
+    let cycle = cycle_global(inout e, 1, "measured")
+    let one = values_type(inout e, 1)
+    let import = import_function(inout e, "bone:argument", one)
+    let run = body_function(ir, inout e, 0)
+    depth == depth_global(inout e) && cycle == cycle_global(inout e, 1, "measured") && cycle != lambda_mark_global(inout e, 0)
+        && one == function_type(inout e, [i64()], [i64()]) && import == -1
+        && import == import_function(inout e, "bone:argument", one) && run == body_function(ir, inout e, 0)
+        && run != operation_function(ir, inout e, 0) && failure_code_global(inout e) == 0
 }
