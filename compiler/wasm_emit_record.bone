@@ -75,7 +75,7 @@ ensures {
 /// call when a test is running, if the callable is one to be recorded.
 public function record_call(ir: Ir, e: inout Emitter, b: inout Body) -> () effects { pure }
 writes { e.types, e.type_ids, e.function_types, e.function_type_ids, e.functions, e.globals, e.global_ids, e.routines, e.data, e.texts, e.unsupported, e.internal, e.helpers.recursive, e.failures.renderers, e.failures.render_walk, b.code.bytes, b.code.calls, b.locals, b.labels, b.next_label, b.slots, b.owned, b.operands }
-requires { routines_known(e) && globals_typed(e) }
+requires { routines_known(e) && (get(e.probes.recorded, b.unit.callable) is none || globals_typed(e)) }
 ensures {
     length(b.labels) == old(length(b.labels))
     calls_known(e, b.code, old(length(b.code.calls)))

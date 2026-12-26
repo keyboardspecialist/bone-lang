@@ -176,7 +176,7 @@ function leave_call_failed(e: inout Emitter, b: inout Body, span: Span) -> () ef
 /// releases. The call's result stays on the stack.
 public function check_call_failure(e: inout Emitter, b: inout Body, span: Span) -> () effects { pure }
 writes { e.globals, e.global_ids, e.unsupported, e.failures.used, b.code.bytes, b.labels, b.next_label, b.call_may_fail, b.failing }
-requires { globals_typed(e) }
+requires { global_fits(e, "bone.pending", i64()) }
 ensures {
     !b.call_may_fail
     length(b.labels) == old(length(b.labels))
@@ -1127,7 +1127,7 @@ public function entry_failure(e: inout Emitter, c: inout Code, after: Bool) -> (
 writes { e.globals, e.global_ids, e.failures.used, c.bytes, c.calls }
 requires {
     !after || !e.failures.used || is_target(e, e.failures.unhandled)
-    globals_typed(e)
+    global_fits(e, "bone.pending", i64())
 }
 ensures {
     e.failures.used == old(e.failures.used)

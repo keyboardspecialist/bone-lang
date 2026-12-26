@@ -230,7 +230,7 @@ ensures { called_last(e, c, old(length(c.calls)), Routine.enter) }
 
 public function leave_helper(e: inout Emitter, c: inout Code) -> () effects { pure }
 writes { e.globals, e.global_ids, c.bytes }
-requires { globals_typed(e) }
+requires { global_fits(e, "bone.depth", i64()) }
 ensures {
     length(c.bytes) > old(length(c.bytes))
     get(e.global_ids, "bone.depth") is some(_)
