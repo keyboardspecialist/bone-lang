@@ -5,6 +5,7 @@ use ir.{DefinitionKind, Ir, IrType, ObligationOwner}
 use lexer.{Kind, lex}
 use load.{Build, Source}
 use mentions.{Mentioned, mention_callable, mention_obligation, nothing_mentioned}
+use parser.parse
 use probes.names_function
 
 // What a change reaches (specification, Behavior on test and generated
@@ -159,9 +160,7 @@ ensures {
 /// cycles as declarations placed, each placed one a declaration of a source
 /// of build that lies in the source's bytes (within), and each reference the
 /// position of one.
-public function outlines(o: Outline, build: Build) -> Bool effects { pure }
-ensures nothing
-{
+function outlines(o: Outline, build: Build) -> Bool effects { pure } {
     let count = length(o.placed)
     return length(o.callables) == count && length(o.references) == count && length(o.cycles) == count
         && all placed in o.placed {
@@ -267,6 +266,7 @@ ensures {
     length(result) == length(new_outline.placed)
     all at in 0 .. length(result) {
         result[at] >= -1 && (result[at] <= 0 || any reached in new_outline.references[at] { result[reached] == result[at] - 1 })
+            && all reached in new_outline.references[at] { result[reached] < 0 || result[at] >= 0 && result[at] <= result[reached] + 1 }
     }
 }
 {
@@ -355,4 +355,30 @@ function predicate_code(ir: Ir, build: Build, definition: Int64) -> Text effects
         }
     }
     return code
+}
+
+/// A build of one file of the module shop, holding text after its module line.
+function shop_build(text: Text) -> Build effects { pure } {
+    let source_text = "module shop\n\n" + text
+    let bytes = to_bytes(source_text)
+    let file = try parse(bytes) recover {
+        _ => { unreachable }
+    }
+    return Build { sources = [Source { path = "shop.bone", shown = "shop.bone", text = source_text, bytes, file, package = 0 }], packages = [], packaged = false }
+}
+
+/// The outline of the three functions of shop_build("function a() …"), in
+/// which a calls b and b calls c.
+function chain_outline() -> Outline effects { pure } {
+    var placed: List<Placed> = []
+    for (item, key) in [(0, "a"), (1, "b"), (2, "c")] { placed += [Placed { key, start = 100 * item, end = 100 * item + 50, source = 0, item }] }
+    return Outline { placed, callables = [-1, -1, -1], references = [[1], [2], []], cycles = [[], [], []] }
+}
+
+test "a declaration is as far from a change as the shortest chain of references to one" {
+    let calls = "function a() -> Int64 { return b() }\nfunction b() -> Int64 { return c() }\n"
+    let old_build = shop_build(calls + "function c() -> Int64 { return 1 }\n")
+    let new_build = shop_build(calls + "function c() -> Int64 { return 2 }\n")
+    distances(chain_outline(), old_build, chain_outline(), new_build) == [2, 1, 0]
+        && distances(chain_outline(), old_build, chain_outline(), old_build) == [-1, -1, -1]
 }

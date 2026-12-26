@@ -196,15 +196,8 @@ ensures {
     return to_text(tenths / 10) + "." + to_text(tenths % 10)
 }
 
-/// Whether the double nearest to `(2 * tenths + 1) / 20`, halfway between
-/// tenths and the next tenth, prints as the next tenth with one decimal.
-/// The value is a double itself when 5 divides `2 * tenths + 1` (it is a
-/// multiple of 1/4), and then prints as the even tenth. Otherwise it lies
-/// strictly between two doubles of 53 bits: scaled by a power of two so
-/// that the quotient by 20 has 53 bits, the remainder says which is
-/// nearer (it is never 10, as 5 does not divide the numerator).
-/// The tenths a number written as percent writes it shows, `12.3` as 123,
-/// or -1 for another text.
+/// The tenths a text that percent returns shows, 123 for `12.3`, or -1 for
+/// another text.
 function tenths_shown(shown: Text) -> Int64 effects { pure } {
     let parts = split(shown, ".")
     if length(parts) != 2 || byte_length(parts[1]) != 1 { return -1 }
@@ -213,6 +206,13 @@ function tenths_shown(shown: Text) -> Int64 effects { pure } {
     return whole * 10 + tenth
 }
 
+/// Whether the double nearest to `(2 * tenths + 1) / 20`, halfway between
+/// tenths and the next tenth, prints as the next tenth with one decimal.
+/// The value is a double itself when 5 divides `2 * tenths + 1` (it is a
+/// multiple of 1/4), and then prints as the even tenth. Otherwise it lies
+/// strictly between two doubles of 53 bits: scaled by a power of two so
+/// that the quotient by 20 has 53 bits, the remainder says which is
+/// nearer (it is never 10, as 5 does not divide the numerator).
 function halfway_rounds_up(tenths: Int64) -> Bool effects { pure } {
     let odd = 2 * tenths + 1
     if odd % 5 == 0 { return tenths % 2 == 1 }

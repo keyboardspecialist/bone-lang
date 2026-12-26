@@ -1,6 +1,6 @@
 module authority_view
 
-use declarations.{ViewFile, boundary_line_text, file_within, line_within, token_at, view_file}
+use declarations.{ViewFile, boundary_line_text, line_within, parsed, token_at, view_file}
 use lexer.Kind
 use load.Build
 use narrowing.{GivesOut, Giving}
@@ -32,7 +32,7 @@ requires {
     all given in facts.gives_out {
         given.source >= 0 && given.source < length(build.sources) && given.source < length(facts.files)
             && to_bytes(build.sources[given.source].text) == build.sources[given.source].bytes
-            && file_within(build.sources[given.source].bytes, build.sources[given.source].file) && given.index >= 0
+            && parsed(build.sources[given.source].bytes, build.sources[given.source].file) && given.index >= 0
             && given.index < length(build.sources[given.source].file.declarations)
             && match build.sources[given.source].file.declarations[given.index].item {
                 capability_item(_, _, _, _, operations) => given.operation >= 0 && given.operation < length(operations)

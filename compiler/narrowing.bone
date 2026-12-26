@@ -1,6 +1,6 @@
 module narrowing
 
-use declarations.{file_within, identity_of, sources_within}
+use declarations.{identity_of, module_within, sources_within}
 use digest.Identity
 use load.Build
 use resolved.{DeclarationKind, Declared, Target}
@@ -180,10 +180,10 @@ public function name_of(build: Build, declarations: List<Declared>, id: Int64) -
 requires {
     id >= 0 && id < length(declarations)
     declarations[id].source >= 0 && declarations[id].source < length(build.sources)
-    file_within(build.sources[declarations[id].source].bytes, build.sources[declarations[id].source].file)
+    module_within(build.sources[declarations[id].source].bytes, build.sources[declarations[id].source].file)
 }
 ensures {
-    ends_with(result, declarations[id].name)
+    result == declarations[id].name || ends_with(result, "::" + declarations[id].name)
     build.sources[declarations[id].source].package >= 0 || result == declarations[id].name
 }
 {
@@ -213,7 +213,11 @@ requires {
 }
 ensures {
     sum (_, list) in result { length(list) } == count one in given { build.sources[one.source].package == 0 }
-    all (_, list) in result { length(list) != 0 }
+    all (identity, list) in result {
+        length(list) != 0 && all one in list {
+            identity_of(build.sources[one.source].bytes, build.sources[one.source].file, build.sources[one.source].file.declarations[one.index]) == identity
+        }
+    }
 }
 {
     var map: Map<Identity, List<GivesOut>> = [:]
