@@ -899,6 +899,16 @@ function is_unit(e: Emitter, unit: Unit, index: Int64) -> Bool effects { pure } 
         && e.unit_functions[index] >= 0 && e.unit_functions[index] < length(e.functions)
 }
 
+/// Whether the unit, when the emitter has it, is where unit_ids says, and
+/// every unit has its function.
+function unit_fits(e: Emitter, unit: Unit) -> Bool effects { pure } {
+    return length(e.units) == length(e.unit_functions)
+        && match get(e.unit_ids, unit) {
+            some(index) => is_unit(e, unit, index)
+            none => true
+        }
+}
+
 /// Whether target is the function of the unit, which the emitter has.
 function unit_target(e: Emitter, unit: Unit, target: Int64) -> Bool effects { pure } {
     return match get(e.unit_ids, unit) {
@@ -910,11 +920,10 @@ function unit_target(e: Emitter, unit: Unit, target: Int64) -> Bool effects { pu
 /// The call target of a unit's function, requested on first use, which
 /// puts the unit on the worklist. A body takes one Int64 per parameter,
 /// the receiver first when it has one; a refinement check takes the value.
-/// An entry of unit_ids that is not where it says is replaced.
 public function unit_function(ir: Ir, e: inout Emitter, unit: Unit) -> Int64 effects { pure }
 writes { e.units, e.unit_ids, e.unit_functions, e.function_types, e.function_type_ids, e.functions, e.dispatches }
 requires {
-    length(e.units) == length(e.unit_functions)
+    unit_fits(e, unit)
     unit.kind == UnitKind.refinement || unit.kind == UnitKind.refinement_error || unit.callable >= 0 && unit.callable < length(ir.callables)
 }
 ensures {
@@ -924,9 +933,7 @@ ensures {
         && e.function_types[e.functions[result].type_index].results == [i64()]
 }
 {
-    if get(e.unit_ids, unit) is some(index) {
-        if is_unit(e, unit, index) { return e.unit_functions[index] }
-    }
+    if get(e.unit_ids, unit) is some(index) { return e.unit_functions[index] }
     var count = 1
     if unit.kind == UnitKind.body {
         let callable = ir.callables[unit.callable]
@@ -954,7 +961,7 @@ ensures {
 /// The body unit of a callable that is not generic.
 public function body_function(ir: Ir, e: inout Emitter, callable: Int64) -> Int64 effects { pure }
 writes { e.units, e.unit_ids, e.unit_functions, e.function_types, e.function_type_ids, e.functions, e.dispatches }
-requires { callable >= 0 && callable < length(ir.callables) && length(e.units) == length(e.unit_functions) }
+requires { callable >= 0 && callable < length(ir.callables) && unit_fits(e, Unit { kind = UnitKind.body, callable, arguments = [], evidence = [] }) }
 ensures { unit_target(e, Unit { kind = UnitKind.body, callable, arguments = [], evidence = [] }, result) }
 {
     return unit_function(ir, inout e, Unit { kind = UnitKind.body, callable, arguments = [], evidence = [] })
@@ -964,7 +971,7 @@ ensures { unit_target(e, Unit { kind = UnitKind.body, callable, arguments = [], 
 /// span start, span end) -> the operation's result.
 public function operation_function(ir: Ir, e: inout Emitter, callable: Int64) -> Int64 effects { pure }
 writes { e.units, e.unit_ids, e.unit_functions, e.function_types, e.function_type_ids, e.functions, e.dispatches }
-requires { callable >= 0 && callable < length(ir.callables) && length(e.units) == length(e.unit_functions) }
+requires { callable >= 0 && callable < length(ir.callables) && unit_fits(e, Unit { kind = UnitKind.operation, callable, arguments = [], evidence = [] }) }
 ensures { unit_target(e, Unit { kind = UnitKind.operation, callable, arguments = [], evidence = [] }, result) && e.dispatches }
 {
     return unit_function(ir, inout e, Unit { kind = UnitKind.operation, callable, arguments = [], evidence = [] })
@@ -976,7 +983,7 @@ ensures { unit_target(e, Unit { kind = UnitKind.operation, callable, arguments =
 /// position of the first that does not.
 public function refinement_function(ir: Ir, e: inout Emitter, definition: Int64, arguments: List<Int64>) -> Int64 effects { pure }
 writes { e.units, e.unit_ids, e.unit_functions, e.function_types, e.function_type_ids, e.functions, e.checks_refinements, e.dispatches }
-requires { length(e.units) == length(e.unit_functions) }
+requires { unit_fits(e, Unit { kind = UnitKind.refinement, callable = definition, arguments, evidence = [] }) }
 ensures { unit_target(e, Unit { kind = UnitKind.refinement, callable = definition, arguments, evidence = [] }, result) && e.checks_refinements }
 {
     e.checks_refinements = true
@@ -989,7 +996,7 @@ ensures { unit_target(e, Unit { kind = UnitKind.refinement, callable = definitio
 /// returns 0.
 public function refinement_error_function(ir: Ir, e: inout Emitter, definition: Int64, arguments: List<Int64>) -> Int64 effects { pure }
 writes { e.units, e.unit_ids, e.unit_functions, e.function_types, e.function_type_ids, e.functions, e.checks_refinements, e.dispatches }
-requires { length(e.units) == length(e.unit_functions) }
+requires { unit_fits(e, Unit { kind = UnitKind.refinement_error, callable = definition, arguments, evidence = [] }) }
 ensures { unit_target(e, Unit { kind = UnitKind.refinement_error, callable = definition, arguments, evidence = [] }, result) && e.checks_refinements }
 {
     e.checks_refinements = true
