@@ -3,6 +3,7 @@ module declarations
 use digest.{Identity, fingerprint, identity_byte, identity_start, identity_target, identity_text}
 use format.format_tree
 use lexer.{Kind, Token, lex}
+use parser.parse
 use load.{BoundaryLine, Build, Manifest, Source}
 use resolved.DeclarationKind
 use syntax.{Declaration, File, Function, Item, Span, Visibility, type_span}
@@ -91,7 +92,7 @@ ensures nothing
 public function index_build(build: Build) -> Index effects { pure }
 requires {
     all source in build.sources {
-        source.package != 0 || to_bytes(source.text) == source.bytes && file_within(source.bytes, source.file)
+        source.package != 0 || to_bytes(source.text) == source.bytes && parsed(source.bytes, source.file)
     }
 }
 ensures {
@@ -141,7 +142,7 @@ ensures {
 /// The view of a source: formatted when the formatter accepts it and its
 /// output has as many declarations, else the author's text.
 public function view_file(source: Source) -> ViewFile effects { pure }
-requires { to_bytes(source.text) == source.bytes && file_within(source.bytes, source.file) }
+requires { to_bytes(source.text) == source.bytes && parsed(source.bytes, source.file) }
 ensures {
     result.path == source.shown
     length(result.tree.declarations) == length(source.file.declarations)
@@ -187,6 +188,17 @@ ensures {
         formatted = true,
         module_name = module_of(bytes, tree),
     }
+}
+
+/// Whether file is the tree the parser gives for bytes, as it is for each
+/// source of a build: the formatter reads the tree with the tokens of bytes.
+public function parsed(bytes: Bytes, file: File) -> Bool effects { pure }
+ensures nothing
+{
+    let tree = try parse(bytes) recover {
+        _ => { return false }
+    }
+    return tree == file
 }
 
 /// The module path of a file, without the layout in it.

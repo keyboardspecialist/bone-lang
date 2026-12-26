@@ -2,7 +2,7 @@ module tool_tests
 
 use authority_view.authority_view
 use contract_diff.{declaration_delta, pairs_of, same_signature}
-use declarations.{Index, ViewFile, consistent, index_files, resolve_target}
+use declarations.{Index, ViewFile, consistent, index_build, index_files, path_of, resolve_target}
 use lexer.lex
 use load.{Build, Source}
 use merge.merge_file
@@ -54,6 +54,14 @@ function new_shop() -> Index effects { pure } {
 test "an index of a parsed file is consistent, and a target names its declaration" {
     let new_index = new_shop()
     consistent(new_index) && resolve_target(new_index, "function shop::total") == [1] && resolve_target(new_index, "shop::none") == []
+}
+
+test "the index of a build holds the declarations of its root package, formatted" {
+    let root = source_of("shop.bone", "module shop\n\n/// A line.\npublic record Line {  price: Int64 }\n")
+    let other = source_of("bank.bone", "module bank\n\npublic record Account { cents: Int64 }\n") with { package = 1 }
+    let index = index_build(Build { sources = [root, other], packages = [], packaged = false })
+    length(index.declarations) == 1 && path_of(index.declarations[0]) == "shop::Line" && index.files[0].formatted
+        && index.declarations[0].text == "/// A line.\npublic record Line { price: Int64 }\n"
 }
 
 test "declarations are paired by identity and compared by signature" {
