@@ -1,6 +1,6 @@
 module wasm_encode_tests
 
-use wasm_encode.{Code, Export, ExportKind, Function, FunctionType, Global, Import, Module, call, code, encode, i32, i64, signed, unsigned}
+use wasm_encode.{Code, Export, ExportKind, Function, FunctionType, Global, Import, Module, call, code, encode, i32, i64, little_endian, nop, signed, unsigned}
 
 function unsigned_bytes(value: Int64) -> Bytes effects { pure } {
     var out: Bytes = []
@@ -21,6 +21,23 @@ test "numbers as LEB128, the examples of the WebAssembly specification" {
         && signed_bytes(63) == [0x3F]
         && signed_bytes(64) == [0xC0, 0x00]
         && signed_bytes(-64) == [0x40]
+}
+
+test "the ten bytes of the largest and smallest Int64" {
+    signed_bytes(9_223_372_036_854_775_807) == [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00]
+        && signed_bytes(-9_223_372_036_854_775_807 - 1) == [0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x7F]
+        && unsigned_bytes(9_223_372_036_854_775_807) == [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F]
+}
+
+function little_endian_bytes(value: Int64) -> Bytes effects { pure } {
+    var out: Bytes = []
+    little_endian(inout out, value)
+    return out
+}
+
+test "eight bytes, the lowest first" {
+    little_endian_bytes(0x0102030405060708) == [0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01]
+        && little_endian_bytes(-2) == [0xFE, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]
 }
 
 function calling_import() -> Code effects { pure } {
@@ -55,5 +72,54 @@ test "a module with every kind of section, byte for byte" {
         0x0A, 0x0E, 0x01, 0x0C, 0x02, 0x02, 0x7E, 0x01, 0x7F, 0x10, 0x80, 0x80, 0x80, 0x80, 0x00, 0x0B,
         0x0B, 0x07, 0x01, 0x00, 0x41, 0x10, 0x0B, 0x01, 0x07,
         0x00, 0x03, 0x01, 0x63, 0x09,
+    ]
+}
+
+function calling_twice() -> Code effects { pure } {
+    var c = code()
+    nop(inout c)
+    call(inout c, 1)
+    nop(inout c)
+    call(inout c, 1)
+    nop(inout c)
+    return c
+}
+
+function doing_nothing() -> Code effects { pure } {
+    var c = code()
+    nop(inout c)
+    return c
+}
+
+test "a module without the sections it has nothing for, byte for byte" {
+    encode(Module {
+        types = [FunctionType { parameters = [], results = [] }, FunctionType { parameters = [i64(), i32()], results = [i64()] }],
+        imports = [],
+        functions = [
+            Function { type_index = 0, locals = [], code = calling_twice() },
+            Function { type_index = 0, locals = [i32(), i64(), i64(), i32()], code = doing_nothing() },
+        ],
+        memory_minimum = 1,
+        memory_maximum = 3,
+        globals = [Global { value_type = i32(), mutable = false, initial = -1 }],
+        exports = [
+            Export { name = "f", kind = ExportKind.function_, index = 0 },
+            Export { name = "m", kind = ExportKind.memory_, index = 0 },
+            Export { name = "g", kind = ExportKind.global_, index = 0 },
+        ],
+        data_offset = 8,
+        data = [],
+        custom = [],
+        table = [],
+    }) == [
+        0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00,
+        0x01, 0x0A, 0x02, 0x60, 0x00, 0x00, 0x60, 0x02, 0x7E, 0x7F, 0x01, 0x7E,
+        0x03, 0x03, 0x02, 0x00, 0x00,
+        0x05, 0x04, 0x01, 0x01, 0x01, 0x03,
+        0x06, 0x06, 0x01, 0x7F, 0x00, 0x41, 0x7F, 0x0B,
+        0x07, 0x0D, 0x03, 0x01, 0x66, 0x00, 0x00, 0x01, 0x6D, 0x02, 0x00, 0x01, 0x67, 0x03, 0x00,
+        0x0A, 0x1D, 0x02,
+        0x11, 0x00, 0x01, 0x10, 0x81, 0x80, 0x80, 0x80, 0x00, 0x01, 0x10, 0x81, 0x80, 0x80, 0x80, 0x00, 0x01, 0x0B,
+        0x09, 0x03, 0x01, 0x7F, 0x02, 0x7E, 0x01, 0x7F, 0x01, 0x0B,
     ]
 }

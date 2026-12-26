@@ -116,6 +116,8 @@ function read_signed(bytes: Bytes, at: Int64) -> (Int64, Int64) effects { pure }
         next += 1
         shift += 7
         if byte < 128 {
+            // A tenth byte carries bit 63 and, in its other bits, the sign again.
+            if shift == 70 && byte != 0x00 && byte != 0x7F { return (0, -1) }
             if shift < 64 && bit_and(byte, 64) != 0 { value = bit_or(value, shift_left(-1, shift)) }
             return (value, next)
         }
@@ -174,7 +176,8 @@ public function code() -> Code effects { pure } ensures nothing {
     return Code { bytes = [], calls = [] }
 }
 
-/// Appends the code of piece, its calls moved with it.
+/// Appends the code of piece, its calls moved with it. piece's calls lie
+/// in its bytes, as `encode` requires of a function's code.
 public function append(code: inout Code, piece: Code) -> () effects { pure }
 writes { code.bytes, code.calls }
 requires { calls_in_place(piece) }
@@ -410,7 +413,7 @@ ensures { appended(code.bytes, old(length(code.bytes)), [0xFC, 0x0B, 0x00]) }
 
 public function i32_const(code: inout Code, value: Int64) -> () effects { pure }
 writes { code.bytes }
-requires { value >= -2_147_483_648 && value <= 2_147_483_647 }
+requires { is_i32(value) }
 ensures {
     length(code.bytes) > old(length(code.bytes))
     code.bytes[old(length(code.bytes))] == 0x41
@@ -681,6 +684,20 @@ function is_target(target: Int64, imports: Int64, functions: Int64) -> Bool effe
     return target >= -imports && target < functions
 }
 
+/// Whether value is a value of i32, read as signed.
+function is_i32(value: Int64) -> Bool effects { pure } {
+    return value >= -2_147_483_648 && value <= 2_147_483_647
+}
+
+/// Whether export names a function, the memory or a global module_ has.
+function is_export_index(export: Export, module_: Module) -> Bool effects { pure } {
+    return export.index >= 0 && match export.kind {
+        function_ => export.index < length(module_.imports) + length(module_.functions)
+        memory_ => export.index == 0
+        global_ => export.index < length(module_.globals)
+    }
+}
+
 /// Whether the five-byte target of each call of code lies inside its bytes,
 /// after the previous call's.
 function calls_in_place(code: Code) -> Bool effects { pure } {
@@ -724,13 +741,257 @@ function in_order(sections: List<(Int64, Int64, Int64)>) -> Bool effects { pure 
     return true
 }
 
-/// The count of entries the first section with id in the binary module
-/// bytes starts with, or -1 when it has none.
-function entries(bytes: Bytes, id: Int64) -> Int64 effects { pure } {
-    for (section_id, start, _) in sections(bytes) {
-        if section_id == id { return read_unsigned(bytes, start).0 }
+/// The unsigned LEB128 number at at in bytes, at moved past it; at becomes
+/// -1, and stays so, when there is none.
+function take_unsigned(bytes: Bytes, at: inout Int64) -> Int64 effects { pure } {
+    let (value, after) = read_unsigned(bytes, at)
+    at = after
+    return value
+}
+
+/// The count bytes at at in bytes, at moved past them; at becomes -1, and
+/// stays so, when bytes end first.
+function take_bytes(bytes: Bytes, at: inout Int64, count: Int64) -> Bytes effects { pure } {
+    if at < 0 || count < 0 || count > length(bytes) - at {
+        at = -1
+        return []
     }
-    return -1
+    at += count
+    return slice(bytes, at - count, at)
+}
+
+/// The name at at in bytes, as `name` writes one, at moved past it.
+function take_name(bytes: Bytes, at: inout Int64) -> Option<Text> effects { pure } {
+    let size = take_unsigned(bytes, inout at)
+    return to_text(take_bytes(bytes, inout at, size))
+}
+
+/// The vector of value types at at in bytes, at moved past it.
+function take_value_types(bytes: Bytes, at: inout Int64) -> List<Int64> effects { pure } {
+    let count = take_unsigned(bytes, inout at)
+    var types: List<Int64> = []
+    for type_ in take_bytes(bytes, inout at, count) { types += [type_] }
+    return types
+}
+
+/// The index WebAssembly gives the function a call target names in a module
+/// with imports imports: the imports come first.
+function function_index(target: Int64, imports: Int64) -> Int64 effects { pure } {
+    return if target >= 0 { imports + target } else { -1 - target }
+}
+
+/// Whether the section contents from start to end in bytes are the vector of
+/// module_'s type section.
+function holds_types(bytes: Bytes, start: Int64, end: Int64, module_: Module) -> Bool effects { pure } {
+    var at = start
+    if take_unsigned(bytes, inout at) != length(module_.types) { return false }
+    for type_ in module_.types {
+        if take_bytes(bytes, inout at, 1) != [0x60] { return false }
+        if take_value_types(bytes, inout at) != type_.parameters { return false }
+        if take_value_types(bytes, inout at) != type_.results { return false }
+    }
+    return at == end
+}
+
+/// Whether the section contents from start to end in bytes are module_'s
+/// imports, each a function of its type.
+function holds_imports(bytes: Bytes, start: Int64, end: Int64, module_: Module) -> Bool effects { pure } {
+    var at = start
+    if take_unsigned(bytes, inout at) != length(module_.imports) { return false }
+    for import_ in module_.imports {
+        if take_name(bytes, inout at) != Option.some(import_.module_name) { return false }
+        if take_name(bytes, inout at) != Option.some(import_.name) { return false }
+        if take_bytes(bytes, inout at, 1) != [0x00] { return false }
+        if take_unsigned(bytes, inout at) != import_.type_index { return false }
+    }
+    return at == end
+}
+
+/// Whether the section contents from start to end in bytes are the type
+/// index of each function module_ defines.
+function holds_declarations(bytes: Bytes, start: Int64, end: Int64, module_: Module) -> Bool effects { pure } {
+    var at = start
+    if take_unsigned(bytes, inout at) != length(module_.functions) { return false }
+    for function_ in module_.functions {
+        if take_unsigned(bytes, inout at) != function_.type_index { return false }
+    }
+    return at == end
+}
+
+/// Whether the section contents from start to end in bytes are one funcref
+/// table whose minimum and maximum are the length of module_'s table.
+function holds_table(bytes: Bytes, start: Int64, end: Int64, module_: Module) -> Bool effects { pure } {
+    var at = start
+    if take_bytes(bytes, inout at, 3) != [0x01, 0x70, 0x01] { return false }
+    if take_unsigned(bytes, inout at) != length(module_.table) { return false }
+    if take_unsigned(bytes, inout at) != length(module_.table) { return false }
+    return at == end
+}
+
+/// Whether the section contents from start to end in bytes are one memory
+/// of module_'s minimum and maximum.
+function holds_memory(bytes: Bytes, start: Int64, end: Int64, module_: Module) -> Bool effects { pure } {
+    var at = start
+    if take_bytes(bytes, inout at, 2) != [0x01, 0x01] { return false }
+    if take_unsigned(bytes, inout at) != module_.memory_minimum { return false }
+    if take_unsigned(bytes, inout at) != module_.memory_maximum { return false }
+    return at == end
+}
+
+/// Whether the section contents from start to end in bytes are module_'s
+/// globals, each initialized by the constant instruction of its type.
+function holds_globals(bytes: Bytes, start: Int64, end: Int64, module_: Module) -> Bool effects { pure } {
+    var at = start
+    if take_unsigned(bytes, inout at) != length(module_.globals) { return false }
+    for global in module_.globals {
+        let constant = if global.value_type == i32() { 0x41 } else { 0x42 }
+        if take_bytes(bytes, inout at, 3) != [global.value_type, if global.mutable { 1 } else { 0 }, constant] { return false }
+        let (initial, after) = read_signed(bytes, at)
+        if initial != global.initial || after < 0 { return false }
+        at = after
+        if take_bytes(bytes, inout at, 1) != [0x0B] { return false }
+    }
+    return at == end
+}
+
+/// Whether the section contents from start to end in bytes are module_'s
+/// exports, each kind as WebAssembly numbers it.
+function holds_exports(bytes: Bytes, start: Int64, end: Int64, module_: Module) -> Bool effects { pure } {
+    var at = start
+    if take_unsigned(bytes, inout at) != length(module_.exports) { return false }
+    for export in module_.exports {
+        if take_name(bytes, inout at) != Option.some(export.name) { return false }
+        let kind = match export.kind {
+            function_ => 0x00
+            memory_ => 0x02
+            global_ => 0x03
+        }
+        if take_bytes(bytes, inout at, 1) != [kind] { return false }
+        if take_unsigned(bytes, inout at) != export.index { return false }
+    }
+    return at == end
+}
+
+/// Whether the section contents from start to end in bytes are one active
+/// segment that fills table 0 from index 0 with the function each target of
+/// module_'s table names.
+function holds_elements(bytes: Bytes, start: Int64, end: Int64, module_: Module) -> Bool effects { pure } {
+    var at = start
+    if take_bytes(bytes, inout at, 5) != [0x01, 0x00, 0x41, 0x00, 0x0B] { return false }
+    if take_unsigned(bytes, inout at) != length(module_.table) { return false }
+    for target in module_.table {
+        if take_unsigned(bytes, inout at) != function_index(target, length(module_.imports)) { return false }
+    }
+    return at == end
+}
+
+/// Whether the section contents from start to end in bytes are the bodies of
+/// module_'s functions: of each, its byte length, its locals as runs of one
+/// type, and its code, in which each call's five bytes read as the index of
+/// the function it calls and every other byte is the function's own, then
+/// `end`.
+function holds_bodies(bytes: Bytes, start: Int64, end: Int64, module_: Module) -> Bool effects { pure } {
+    var at = start
+    if take_unsigned(bytes, inout at) != length(module_.functions) { return false }
+    for function_ in module_.functions {
+        let size = take_unsigned(bytes, inout at)
+        if at < 0 || size > end - at { return false }
+        let body_end = at + size
+        let runs = take_unsigned(bytes, inout at)
+        if runs > length(function_.locals) { return false }
+        var locals: List<Int64> = []
+        for _ in 0 .. runs {
+            let count = take_unsigned(bytes, inout at)
+            let type_ = take_bytes(bytes, inout at, 1)
+            if at < 0 || count > length(function_.locals) - length(locals) { return false }
+            for _ in 0 .. count { locals += [type_[0]] }
+        }
+        if locals != function_.locals { return false }
+        let code = function_.code
+        if at < 0 || body_end - at != length(code.bytes) + 1 || bytes[body_end - 1] != 0x0B { return false }
+        var from = 0
+        for (offset, target) in code.calls {
+            if slice(bytes, at + from, at + offset) != slice(code.bytes, from, offset) { return false }
+            if read_unsigned(bytes, at + offset) != (function_index(target, length(module_.imports)), at + offset + 5) { return false }
+            from = offset + 5
+        }
+        if slice(bytes, at + from, body_end - 1) != slice(code.bytes, from, length(code.bytes)) { return false }
+        at = body_end
+    }
+    return at == end
+}
+
+/// Whether the section contents from start to end in bytes are one active
+/// segment of module_'s data at its data offset in memory 0.
+function holds_data(bytes: Bytes, start: Int64, end: Int64, module_: Module) -> Bool effects { pure } {
+    var at = start
+    if take_bytes(bytes, inout at, 3) != [0x01, 0x00, 0x41] { return false }
+    let (offset, after) = read_signed(bytes, at)
+    if offset != module_.data_offset || after < 0 { return false }
+    at = after
+    if take_bytes(bytes, inout at, 1) != [0x0B] { return false }
+    if take_unsigned(bytes, inout at) != length(module_.data) { return false }
+    if take_bytes(bytes, inout at, length(module_.data)) != module_.data { return false }
+    return at == end
+}
+
+/// Whether the section contents from start to end in bytes are the custom
+/// section of name custom_name and contents contents.
+function holds_custom(bytes: Bytes, start: Int64, end: Int64, custom_name: Text, contents: Bytes) -> Bool effects { pure } {
+    var at = start
+    if take_name(bytes, inout at) != Option.some(custom_name) { return false }
+    return at >= 0 && at <= end && slice(bytes, at, end) == contents
+}
+
+/// Whether the binary module bytes, read back, is module_: after its header,
+/// the sections WebAssembly 2.0 defines that module_ has a part for, in
+/// their order, each holding that part, then its custom sections in order.
+function reads_as(bytes: Bytes, module_: Module) -> Bool effects { pure } {
+    let found = sections(bytes)
+    var ids: List<Int64> = []
+    for (id, _, _) in found { ids += [id] }
+    var wanted = [1]
+    if length(module_.imports) > 0 { wanted += [2] }
+    wanted += [3]
+    if length(module_.table) > 0 { wanted += [4] }
+    wanted += [5]
+    if length(module_.globals) > 0 { wanted += [6] }
+    wanted += [7]
+    if length(module_.table) > 0 { wanted += [9] }
+    wanted += [10]
+    if length(module_.data) > 0 { wanted += [11] }
+    for _ in module_.custom { wanted += [0] }
+    if ids != wanted { return false }
+    var custom = 0
+    for (id, start, end) in found {
+        var holds = false
+        if id == 0 {
+            holds = holds_custom(bytes, start, end, module_.custom[custom].0, module_.custom[custom].1)
+            custom += 1
+        } else if id == 1 {
+            holds = holds_types(bytes, start, end, module_)
+        } else if id == 2 {
+            holds = holds_imports(bytes, start, end, module_)
+        } else if id == 3 {
+            holds = holds_declarations(bytes, start, end, module_)
+        } else if id == 4 {
+            holds = holds_table(bytes, start, end, module_)
+        } else if id == 5 {
+            holds = holds_memory(bytes, start, end, module_)
+        } else if id == 6 {
+            holds = holds_globals(bytes, start, end, module_)
+        } else if id == 7 {
+            holds = holds_exports(bytes, start, end, module_)
+        } else if id == 9 {
+            holds = holds_elements(bytes, start, end, module_)
+        } else if id == 10 {
+            holds = holds_bodies(bytes, start, end, module_)
+        } else if id == 11 {
+            holds = holds_data(bytes, start, end, module_)
+        }
+        if !holds { return false }
+    }
+    return true
 }
 
 /// The binary module.
@@ -745,19 +1006,15 @@ requires {
             && all call in function_.code.calls { is_target(call.1, length(module_.imports), length(module_.functions)) }
     }
     module_.memory_minimum >= 0 && module_.memory_minimum <= module_.memory_maximum && module_.memory_maximum <= 65_536
-    all global in module_.globals { is_value_type(global.value_type) }
-    all export in module_.exports { export.index >= 0 }
+    all global in module_.globals { is_value_type(global.value_type) && (global.value_type == i64() || is_i32(global.initial)) }
+    all export in module_.exports { is_export_index(export, module_) }
+    module_.data_offset >= 0 && is_i32(module_.data_offset) && module_.data_offset <= module_.memory_minimum * 65_536 - length(module_.data)
     all target in module_.table { is_target(target, length(module_.imports), length(module_.functions)) }
 }
 ensures {
     slice(result, 0, 8) == [0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00]
     in_order(sections(result))
-    count section in sections(result) { section.0 == 0 } == length(module_.custom)
-    entries(result, 1) == length(module_.types)
-    entries(result, 2) == if length(module_.imports) == 0 { -1 } else { length(module_.imports) }
-    entries(result, 3) == length(module_.functions)
-    entries(result, 7) == length(module_.exports)
-    entries(result, 10) == length(module_.functions)
+    reads_as(result, module_)
 }
 {
     var out: Bytes = [0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00]
