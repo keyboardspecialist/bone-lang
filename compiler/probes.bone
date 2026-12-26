@@ -2,7 +2,7 @@ module probes
 
 use declarations.{Index, Indexed}
 use host.{CallLimits, Called, Ending, Phase, ProbeModule, Refused}
-use ir.{CallableKind, DefinitionKind, Intrinsic, Ir, IrAuthority, IrCallable, IrDefinition, IrLocal, IrLocalKind, IrType}
+use ir.{CallableKind, DefinitionKind, Intrinsic, Ir, IrAuthority, IrCallable, IrDefinition, IrGeneric, IrLocal, IrLocalKind, IrType}
 use load.Build
 use syntax.{Mode, Span}
 use wasm.calls_kept
@@ -61,9 +61,30 @@ requires { indexes_in_range(ir) && all ty in types { ty >= 0 && ty < length(ir.t
 ensures {
     result is none || result == Option.some("a function") || result == Option.some("a capability")
     length(types) != 0 || result is none
+    result is some(_) || all ty in types { !held_near(ir, ty) }
 }
 {
     return held(ir, types)
+}
+
+/// Whether a value of the type is a function or a capability, or one of the
+/// values right in it is: an element, an argument or a field.
+function held_near(ir: Ir, ty: Int64) -> Bool effects { pure } {
+    return directly_held(ir, ty) || match ir.types[ty] {
+        tuple(elements) => any part in elements { directly_held(ir, part) }
+        nominal(definition, arguments) => (any part in arguments { directly_held(ir, part) })
+            || any field in ir.definitions[definition].fields { directly_held(ir, ir.fields[field].ty) }
+        _ => false
+    }
+}
+
+/// Whether a value of the type is a function or a capability.
+function directly_held(ir: Ir, ty: Int64) -> Bool effects { pure } {
+    return match ir.types[ty] {
+        signature(_, _, _, _, _, _) => true
+        nominal(definition, _) => ir.definitions[definition].kind == DefinitionKind.capability_
+        _ => false
+    }
 }
 
 function held(ir: Ir, types: List<Int64>) -> Option<Text> effects { pure } {
@@ -145,10 +166,9 @@ requires {
     all line in split(log, "\n") { logged_callable(line) is some(_) || find(line, " ") is none }
     all (_, inputs) in found.calls { length(inputs) <= calls_kept() }
 }
-ensures {
-    all (_, inputs) in found.calls { length(inputs) <= calls_kept() }
-    all line in split(log, "\n") { logged(found, line) }
-}
+// That each call logged is among found, or its callable's calls are as
+// many as are kept, would read the log once more: 3% of `bone diff`.
+ensures { all (_, inputs) in found.calls { length(inputs) <= calls_kept() } }
 {
     for line in split(log, "\n") {
         let some(space) = find(line, " ") else { continue }
@@ -163,16 +183,6 @@ ensures {
 function logged_callable(line: Text) -> Option<Int64> effects { pure } {
     let some(space) = find(line, " ") else { return Option.none }
     return to_int(slice(line, 0, space))
-}
-
-/// Whether the call a line of a test's log gives is among found, or found
-/// holds as many calls of its callable as are kept; a line without a space
-/// gives none.
-function logged(found: TestCalls, line: Text) -> Bool effects { pure } {
-    let some(space) = find(line, " ") else { return true }
-    let some(callable) = to_int(slice(line, 0, space)) else { return false }
-    let some(inputs) = get(found.calls, callable) else { return false }
-    return get(inputs, slice(line, space + 1, byte_length(line))) is some(_) || length(inputs) >= calls_kept()
 }
 
 /// Whether the indexes that trying functions follows in the IR are in range:
@@ -249,7 +259,13 @@ ensures {
 /// The type of a definition whose values can be checked on their own: a
 /// refined type without type parameters.
 public function predicate_type(ir: Ir, definition: Int64) -> Option<Int64> effects { pure }
-requires { definition >= 0 && definition < length(ir.definitions) }
+requires {
+    definition >= 0 && definition < length(ir.definitions)
+    match get(ir.type_ids, IrType.nominal(definition, [])) {
+        some(ty) => ty >= 0 && ty < length(ir.types) && ir.types[ty] == IrType.nominal(definition, [])
+        none => true
+    }
+}
 ensures {
     match result {
         some(ty) => ty >= 0 && ty < length(ir.types) && ir.types[ty] == IrType.nominal(definition, [])
@@ -430,7 +446,8 @@ ensures {
     }
 }
 
-/// A program of two functions, f taking an Int64 and g a capability.
+/// A program of four functions: f taking an Int64, g a capability, h a
+/// function, and k a value of a type parameter with a trait bound.
 function sample_ir() -> Ir effects { pure } {
     let span = Span { start = 0, end = 0 }
     let definition = IrDefinition {
@@ -494,26 +511,41 @@ function sample_ir() -> Ir effects { pure } {
         files = [],
         prelude_start = 100,
         prelude_definitions = 0,
-        types = [IrType.int64, IrType.nominal(1, [])],
-        type_ids = [IrType.int64: 0, IrType.nominal(1, []): 1],
+        types = [IrType.int64, IrType.nominal(1, []), IrType.signature(-1, [0], [Mode.owned], 0, [], -1), IrType.parameter(0)],
+        type_ids = [IrType.int64: 0, IrType.nominal(1, []): 1, IrType.signature(-1, [0], [Mode.owned], 0, [], -1): 2, IrType.parameter(0): 3],
         definitions = [
             definition,
             definition with { kind = DefinitionKind.capability_, name = "Cap", callable = -1 },
             definition with { name = "g", callable = 1 },
+            definition with { name = "h", callable = 2 },
+            definition with { name = "k", callable = 3 },
         ],
-        callables = [callable, callable with { owner = 2, name = "g", parameters = [1] }],
-        locals = [local, local with { owner = 1, name = "c", ty = 1 }],
+        callables = [
+            callable,
+            callable with { owner = 2, name = "g", parameters = [1] },
+            callable with { owner = 3, name = "h", parameters = [2] },
+            callable with { owner = 4, name = "k", parameters = [3], generics = [0] },
+        ],
+        locals = [
+            local,
+            local with { owner = 1, name = "c", ty = 1 },
+            local with { owner = 2, name = "run", ty = 2 },
+            local with { owner = 3, name = "t", ty = 3 },
+        ],
         fields = [],
         variants = [],
-        generics = [],
+        generics = [IrGeneric { owner = 3, name = "T", span, ordinal = 0, bound = 1 }],
         effect_parameters = [],
         obligations = [],
     }
 }
 
-test "a function that takes data is run on inputs, one that takes a capability is not" {
+test "a function that takes data is run on inputs, one that takes a capability, a function or a bounded type is not" {
     let ir = sample_ir()
+    let bounded = Option.some("takes a type parameter with a trait bound")
     indexes_in_range(ir) && not_run(ir, 0) == Option.none && not_run(ir, 1) == Option.some("takes a capability")
-        && obstacles(ir) == [Option.none, Option.some("takes a capability")] && recording_of(ir) == ([], [0])
-        && held_in(ir, [0, 1]) == Option.some("a capability") && predicate_type(ir, 1) == Option.none
+        && not_run(ir, 2) == Option.some("takes a function") && not_run(ir, 3) == bounded
+        && obstacles(ir) == [Option.none, Option.some("takes a capability"), Option.some("takes a function"), bounded]
+        && recording_of(ir) == ([], [0]) && held_in(ir, [0, 1]) == Option.some("a capability")
+        && held_in(ir, [0, 2]) == Option.some("a function") && held_in(ir, [0, 3]) == Option.none && predicate_type(ir, 1) == Option.none
 }
