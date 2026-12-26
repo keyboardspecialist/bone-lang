@@ -60,7 +60,16 @@ public record Located { source: Int64, diagnostic: Diagnostic }
 /// Diagnostics in source order: by file in package order, the order of the
 /// build's sources, then as comes_before orders them in one file; of those
 /// with the same code, location and message only the first.
-public function located_in_source_order(diagnostics: List<Located>) -> List<Located> effects { pure } {
+public function located_in_source_order(diagnostics: List<Located>) -> List<Located> effects { pure }
+ensures {
+    length(result) <= length(diagnostics) && (length(diagnostics) == 0 || length(result) > 0)
+    all at in 0 .. length(result) {
+        (any located in diagnostics { located == result[at] })
+            && (at == 0 || result[at - 1].source < result[at].source
+                || result[at - 1].source == result[at].source && comes_before(result[at - 1].diagnostic, result[at].diagnostic))
+    }
+}
+{
     let before = function(first: Located, second: Located) -> Bool {
         if first.source != second.source { first.source < second.source }
         else { comes_before(first.diagnostic, second.diagnostic) }
@@ -94,12 +103,16 @@ public enum Loaded {
 public record Naming { shown: Text, rooted: Bool }
 
 /// The naming of a build named by the path the compiler is given.
-public function plain_naming(path: Text) -> Naming effects { pure } {
+public function plain_naming(path: Text) -> Naming effects { pure }
+ensures nothing
+{
     return Naming { shown = path, rooted = false }
 }
 
 /// The path diagnostics give the prelude.
-public function prelude_path() -> Text effects { pure } {
+public function prelude_path() -> Text effects { pure }
+ensures nothing
+{
     return "<prelude>"
 }
 
@@ -130,6 +143,7 @@ record Gathered {
 public function load(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     package_paths: borrow capability PackagePaths, path: Text, naming: Naming) -> Loaded
 effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
+ensures { prelude_last(result) }
 {
     return load_files(source, prelude, package_paths, path, naming, Option.none)
 }
@@ -146,6 +160,7 @@ public record Given { path: Text, shown: Text, bytes: Bytes }
 public function load_files(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     package_paths: borrow capability PackagePaths, path: Text, naming: Naming, files: Option<List<Given>>) -> Loaded
 effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
+ensures { prelude_last(result) }
 {
     let gathered = try gather(source, package_paths, path, naming, files) recover {
         message: Text => { return Loaded.unreadable(message) }
@@ -194,10 +209,32 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
     return parsed(reads, standard, gathered.packages, gathered.packaged)
 }
 
+/// Whether a build, or the files a load rejected, end with the prelude, and
+/// only there, and a diagnostic is in one of the files or about the package.
+function prelude_last(loaded: Loaded) -> Bool effects { pure } {
+    return match loaded {
+        built(build) => length(build.sources) > 0 && build.sources[length(build.sources) - 1].path == prelude_path()
+            && build.sources[length(build.sources) - 1].package == -1
+            && all at in 0 .. length(build.sources) - 1 { build.sources[at].package >= 0 }
+        rejected(reads, diagnostics) => length(diagnostics) > 0
+            && all located in diagnostics { located.source >= -1 && located.source < length(reads) }
+        unreadable(message) => message != ""
+    }
+}
+
 /// The build of the files read, of the packages given, with standard, the
 /// text of the prelude, after them; or what is wrong in any of them.
 public function parsed(files: List<Read>, standard: Bytes, packages: List<Package>, packaged: Bool) -> Loaded
 effects { pure }
+requires { all read in files { read.package >= 0 } }
+ensures {
+    prelude_last(result)
+    match result {
+        built(build) => length(build.sources) == length(files) + 1 && build.packages == packages && build.packaged == packaged
+        rejected(reads, diagnostics) => length(reads) == length(files) + 1 && all located in diagnostics { located.source >= 0 }
+        unreadable(_) => false
+    }
+}
 {
     let reads = files + [Read { path = prelude_path(), shown = prelude_path(), bytes = standard, package = -1 }]
     var sources: List<Source> = []
@@ -278,7 +315,12 @@ effects { filesystem.read<source>, package_paths.resolve<package_paths>, fails<T
 
 /// The path of name in directory: with a `/` between them unless directory is
 /// empty or ends with one.
-public function child(directory: Text, name: Text) -> Text effects { pure } {
+public function child(directory: Text, name: Text) -> Text effects { pure }
+ensures {
+    starts_with(result, directory) && ends_with(result, name)
+    byte_length(result) - byte_length(directory) - byte_length(name) == (if directory == "" || ends_with(directory, "/") { 0 } else { 1 })
+}
+{
     if directory == "" || ends_with(directory, "/") { return directory + name }
     return directory + "/" + name
 }
@@ -286,7 +328,15 @@ public function child(directory: Text, name: Text) -> Text effects { pure } {
 /// path with `.` and the components `..` cancels left out, and `.` when
 /// nothing is left: a `..` that leads up out of a relative path is kept, one
 /// above `/` left out.
-public function normalized(path: Text) -> Text effects { pure } {
+public function normalized(path: Text) -> Text effects { pure }
+ensures {
+    starts_with(result, "/") == starts_with(path, "/")
+    result == "." || result == "/" || all component in split(if starts_with(result, "/") { slice(result, 1, byte_length(result)) } else { result }, "/") {
+        component != "" && component != "."
+    }
+    !starts_with(path, "/") || all component in split(result, "/") { component != ".." }
+}
+{
     let absolute = starts_with(path, "/")
     var kept: List<Text> = []
     var cancellable = 0
@@ -690,4 +740,9 @@ function joined(directory: Text, relative: Text) -> Option<Text> effects { pure 
     }
     if length(kept) == 0 { return Option.none }
     return Option.some(join(kept, "/"))
+}
+
+test "a path without the components that say nothing" {
+    normalized("a/./b/../c/") == "a/c" && normalized("/../x/.") == "/x" && normalized("../a/..") == ".." && normalized("./") == "."
+        && child("a", "b") == "a/b" && child("a/", "b") == "a/b" && child("", "b") == "b"
 }

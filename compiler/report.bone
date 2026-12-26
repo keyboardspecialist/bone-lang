@@ -25,7 +25,16 @@ public record Options { json: Bool, prefix: Text, naming: Option<Naming> }
 /// The options after the mode at the start of arguments, and the paths
 /// after them: `--json`, `--prefix=P` and `--shown=P`. None when an option
 /// is not one of these.
-public function options_of(arguments: List<Text>) -> Option<(Options, List<Text>)> effects { pure } {
+public function options_of(arguments: List<Text>) -> Option<(Options, List<Text>)> effects { pure }
+requires { length(arguments) >= 1 }
+ensures {
+    match result {
+        some((_, paths)) => length(paths) < length(arguments)
+            && paths == slice(arguments, length(arguments) - length(paths), length(arguments))
+        none => any argument in arguments { starts_with(argument, "--") }
+    }
+}
+{
     var options = Options { json = false, prefix = "", naming = Option.none }
     var first = 1
     while first < length(arguments) && starts_with(arguments[first], "--") decreases { length(arguments) - first } {
@@ -48,7 +57,9 @@ public function options_of(arguments: List<Text>) -> Option<(Options, List<Text>
 }
 
 /// How the files of the program at path are named under options.
-public function naming_of(options: Options, path: Text) -> Naming effects { pure } {
+public function naming_of(options: Options, path: Text) -> Naming effects { pure }
+ensures nothing
+{
     return match options.naming {
         some(naming) => naming
         none => plain_naming(options.prefix + path)
@@ -58,7 +69,13 @@ public function naming_of(options: Options, path: Text) -> Naming effects { pure
 /// The line and the column of a byte offset into source, both from 1: a line
 /// ends after `\n`, `\r\n` or `\r`, a column counts bytes, and an offset past
 /// the end is at the end.
-public function position(source: Bytes, offset: Int64) -> (Int64, Int64) effects { pure } {
+public function position(source: Bytes, offset: Int64) -> (Int64, Int64) effects { pure }
+ensures {
+    result.0 >= 1 && result.1 >= 1 && result.1 <= max(0, min(offset, length(source))) + 1
+    result.1 == max(0, min(offset, length(source))) + 1 || source[max(0, min(offset, length(source))) - result.1] is '\n' | '\r'
+    result.0 - 1 == line_ends(source, max(0, min(offset, length(source))) - result.1 + 1)
+}
+{
     let at = if offset > length(source) { length(source) } else if offset < 0 { 0 } else { offset }
     var line = 1
     var line_start = 0
@@ -76,10 +93,27 @@ public function position(source: Bytes, offset: Int64) -> (Int64, Int64) effects
     return (line, at - line_start + 1)
 }
 
+/// How many lines end before end: at a `\n`, or at a `\r` that no `\n`
+/// follows.
+function line_ends(source: Bytes, end: Int64) -> Int64 effects { pure }
+requires { end >= 0 && end <= length(source) }
+{
+    return count at in 0 .. end { source[at] == '\n' || source[at] == '\r' && (at + 1 == length(source) || source[at + 1] != '\n') }
+}
+
 /// The diagnostics a load rejected with, as `bone check` reports them: one
 /// about the package as a whole is at the start of shown, the path the
 /// package is named by.
-public function reported_reads(reads: List<Read>, diagnostics: List<Located>, shown: Text) -> List<Reported> effects { pure } {
+public function reported_reads(reads: List<Read>, diagnostics: List<Located>, shown: Text) -> List<Reported> effects { pure }
+requires { all located in diagnostics { located.source < length(reads) } }
+ensures {
+    length(result) <= length(diagnostics)
+    all reported in result {
+        (reported.path == shown || any read in reads { read.shown == reported.path })
+            && any located in diagnostics { located.diagnostic == reported.diagnostic }
+    }
+}
+{
     var reported: List<Reported> = []
     for located in located_in_source_order(diagnostics) {
         reported += [if located.source < 0 {
@@ -94,7 +128,16 @@ public function reported_reads(reads: List<Read>, diagnostics: List<Located>, sh
 
 /// Diagnostics in the source files of a build, as `bone check` reports
 /// them.
-public function reported_sources(build: Build, diagnostics: List<Located>) -> List<Reported> effects { pure } {
+public function reported_sources(build: Build, diagnostics: List<Located>) -> List<Reported> effects { pure }
+requires { all located in diagnostics { located.source >= 0 && located.source < length(build.sources) } }
+ensures {
+    length(result) <= length(diagnostics)
+    all reported in result {
+        (any file in build.sources { file.shown == reported.path })
+            && any located in diagnostics { located.diagnostic == reported.diagnostic }
+    }
+}
+{
     var reported: List<Reported> = []
     for located in located_in_source_order(diagnostics) {
         let file = build.sources[located.source]
@@ -104,7 +147,12 @@ public function reported_sources(build: Build, diagnostics: List<Located>) -> Li
 }
 
 /// The errors of the boundary check, as `bone check` reports them.
-public function reported_boundaries(boundaries: List<Bounded>) -> List<Reported> effects { pure } {
+public function reported_boundaries(boundaries: List<Bounded>) -> List<Reported> effects { pure }
+ensures {
+    length(result) == length(boundaries)
+    all at in 0 .. length(result) { result[at].diagnostic == boundaries[at].diagnostic && result[at].path == boundaries[at].path }
+}
+{
     var reported: List<Reported> = []
     for bounded in boundaries {
         reported += [Reported { path = bounded.path, bytes = bounded.bytes, diagnostic = bounded.diagnostic, second = bounded.second }]
@@ -128,6 +176,13 @@ public enum Checked {
 public function check_program(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     package_paths: borrow capability PackagePaths, path: Text, naming: Naming, lowered: Bool) -> Checked
 effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
+ensures {
+    match result {
+        accepted(_, ir, declarations, _) => (ir is some(_)) == lowered && declarations >= 0
+        rejected(diagnostics) => length(diagnostics) > 0
+        unloadable(message) => message != ""
+    }
+}
 {
     return check_loaded(source, prelude, package_paths, path, naming, Option.none, lowered)
 }
@@ -137,6 +192,13 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
 public function check_files(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     package_paths: borrow capability PackagePaths, path: Text, naming: Naming, files: Option<List<Given>>, lowered: Bool) -> Checked
 effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
+ensures {
+    match result {
+        accepted(_, ir, declarations, _) => (ir is some(_)) == lowered && declarations >= 0
+        rejected(diagnostics) => length(diagnostics) > 0
+        unloadable(message) => message != ""
+    }
+}
 {
     return check_loaded(source, prelude, package_paths, path, naming, files, lowered)
 }
@@ -162,6 +224,14 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
 /// `bone check` does not report yet (typecheck::writes_required).
 public function check_sources(path: Text, files: List<Given>, standard: Bytes, lowered: Bool, require_writes: Bool) -> Checked
 effects { pure }
+ensures {
+    match result {
+        accepted(build, ir, declarations, _) => (ir is some(_)) == lowered && declarations >= 0
+            && length(build.sources) == length(files) + 1 && build.packaged
+        rejected(diagnostics) => length(diagnostics) > 0
+        unloadable(_) => false
+    }
+}
 {
     var reads: List<Read> = []
     for file in files { reads += [Read { path = file.path, shown = file.shown, bytes = file.bytes, package = 0 }] }
@@ -194,7 +264,14 @@ function checked(build: Build, path: Text, lowered: Bool, require_writes: Bool) 
 /// Diagnostics for people, as `bone check` prints them: for each
 /// `file:line:col: error[CODE]: message`, and for one with a second
 /// location `file:line:col: note: the line this breaks` after it.
-public function human(diagnostics: List<Reported>) -> List<Text> effects { pure } {
+public function human(diagnostics: List<Reported>) -> List<Text> effects { pure }
+ensures {
+    length(result) == length(diagnostics) + count reported in diagnostics { reported.second is some(_) }
+    all reported in diagnostics {
+        any line in result { starts_with(line, reported.path + ":") && ends_with(line, ": error[" + reported.diagnostic.code + "]: " + reported.diagnostic.message) }
+    }
+}
+{
     var lines: List<Text> = []
     for reported in diagnostics {
         lines += [reported.path + ":" + at(reported.bytes, reported.diagnostic.start) + ": error["
@@ -215,7 +292,12 @@ function at(bytes: Bytes, offset: Int64) -> Text effects { pure } {
 /// --diagnostic-format=json` prints them: an array of `bone.diagnostic/1`
 /// objects, each with its primary location and its secondary one, when it
 /// has one.
-public function json(diagnostics: List<Reported>) -> Text effects { pure } {
+public function json(diagnostics: List<Reported>) -> Text effects { pure }
+ensures {
+    starts_with(result, "[") && ends_with(result, "]") && !contains(result, "\n")
+    length(split(result, "{\"schema\":\"bone.diagnostic/1\",")) == length(diagnostics) + 1
+}
+{
     var parts: List<Text> = []
     for reported in diagnostics {
         var part = "{\"schema\":\"bone.diagnostic/1\",\"code\":" + json_string(reported.diagnostic.code)
@@ -237,11 +319,24 @@ function location(path: Text, bytes: Bytes, start: Int64, end: Int64, role: Text
         + "},\"role\":\"" + role + "\"}"
 }
 
+/// Whether every `"` of a quoted text but the first and the last byte
+/// follows a `\`.
+function quotes_escaped(quoted: Text) -> Bool effects { pure } {
+    let bytes = to_bytes(quoted)
+    return all at in 1 .. length(bytes) - 1 { bytes[at] != '"' || bytes[at - 1] == '\\' }
+}
+
 /// text as a JSON string: `"`, `\` and the control characters with a short
 /// escape are escaped so, the other control characters as `\u00XX`, and so
 /// is a byte that is not part of a UTF-8 sequence, as the host writes one: a
 /// text of the host, such as a path, may hold it.
-public function json_string(text: Text) -> Text effects { pure } {
+public function json_string(text: Text) -> Text effects { pure }
+ensures {
+    byte_length(result) >= byte_length(text) + 2 && starts_with(result, "\"") && ends_with(result, "\"")
+    all byte in to_bytes(result) { byte >= 32 && byte != 127 }
+    quotes_escaped(result)
+}
+{
     let digits = "0123456789abcdef"
     let bytes = to_bytes(text)
     var out: Bytes = ['"']
@@ -297,6 +392,8 @@ effects {
     package_paths.resolve<package_paths>,
     E,
 }
+requires { length(arguments) >= 1 }
+ensures { result is 0 | 2 | 3 }
 {
     let some((options, paths)) = options_of(arguments) else {
         write_error("compiler: unknown option\n")
@@ -356,6 +453,8 @@ effects {
     package_paths.resolve<package_paths>,
     E,
 }
+requires { length(arguments) >= 1 }
+ensures { result is 0 | 2 | 3 }
 {
     let some((options, paths)) = options_of(arguments) else {
         write_error("compiler: unknown option\n")
@@ -397,14 +496,22 @@ function counted(count: Int64, noun: Text) -> Text effects { pure } {
 }
 
 /// `@@ path kind N` and the N lines.
-public function section(path: Text, kind: Text, lines: List<Text>) -> Text effects { pure } {
+public function section(path: Text, kind: Text, lines: List<Text>) -> Text effects { pure }
+ensures {
+    starts_with(result, "@@ " + path + " " + kind + " " + to_text(length(lines)) + "\n")
+    byte_length(result) == byte_length(path) + byte_length(kind) + byte_length(to_text(length(lines))) + 6
+        + sum line in lines { byte_length(line) + 1 }
+}
+{
     var out = "@@ " + path + " " + kind + " " + to_text(length(lines)) + "\n"
     for line in lines { out += line + "\n" }
     return out
 }
 
 /// text with `\`, a tab and a line feed written `\\`, `\t` and `\n`.
-public function escaped_field(text: Text) -> Text effects { pure } {
+public function escaped_field(text: Text) -> Text effects { pure }
+ensures { !contains(result, "\n") && !contains(result, "\t") && byte_length(result) >= byte_length(text) }
+{
     return replace(replace(replace(text, "\\", "\\\\"), "\t", "\\t"), "\n", "\\n")
 }
 
@@ -430,6 +537,8 @@ effects {
     package_paths.resolve<package_paths>,
     E,
 }
+requires { length(arguments) >= 1 }
+ensures { result is 0 | 2 | 3 }
 {
     let some((options, paths)) = options_of(arguments) else {
         write_error("compiler: unknown option\n")

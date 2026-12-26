@@ -7,7 +7,7 @@ use ir.{ClauseKind, Ir}
 use load.Build
 use probe_inputs.{function_literals, material_of}
 use probe_values.Shape
-use probes.{TestCalls, definition_of, limited, not_run, probe_limits, recording_of, runner, test_limits}
+use probes.{TestCalls, definition_of, indexes_in_range, limited, obstacles, probe_limits, recording_of, runner, test_limits}
 use trials.{Tally, Trial, Version, cut, probes_module, shown, test_calls, tried}
 use wasm.Probed
 
@@ -24,20 +24,26 @@ public record Evidence { lines: Map<Int64, Text>, counts: Text, recording: Text 
 public function evidence_of(probe_modules: borrow capability ProbeModules, ir: Ir, build: Build, index: Index, places: List<Int64>,
     seed: Text) -> Evidence
 effects { probe_modules.load<probe_modules>, probe_modules.call<probe_modules>, fails<Refused> }
+requires { indexes_in_range(ir) && all place in places { place >= 0 && place < length(index.declarations) } }
+ensures { all place in places { get(result.lines, place) is some(_) } }
 {
+    let reasons = obstacles(ir)
     var callables: Map<Int64, Int64> = [:]
     var functions: List<Int64> = []
     for place in places {
         let some(definition) = definition_of(ir, build, index, index.declarations[place]) else { unreachable }
         callables[place] = ir.definitions[definition].callable
-        if not_run(ir, callables[place]) is none { functions += [callables[place]] }
+        if reasons[callables[place]] is none { functions += [callables[place]] }
     }
     var evidence = Evidence { lines = [:], counts = "", recording = "" }
     // Held, without ensures, broken, stopped on a defect, not run, not called
     // by a test.
     var counts = [0, 0, 0, 0, 0, 0]
     if length(functions) == 0 {
-        for place in places { evidence.lines[place] = "not run (" + obstacle(ir, callables[place]) + ")" }
+        for place in places {
+            let some(reason) = reasons[callables[place]] else { unreachable }
+            evidence.lines[place] = "not run (" + reason + ")"
+        }
         counts[4] = length(places)
         evidence.counts = counted(counts)
         return evidence
@@ -68,7 +74,7 @@ effects { probe_modules.load<probe_modules>, probe_modules.call<probe_modules>, 
         // The calls of a generic function are not recorded.
         let untested = length(called) == 0 && length(ir.callables[callable].generics) == 0
         var line = ""
-        if not_run(ir, callable) is some(reason) {
+        if reasons[callable] is some(reason) {
             line = "not run (" + reason + ")"
             counts[4] += 1
         } else {
@@ -101,30 +107,36 @@ effects { probe_modules.load<probe_modules>, probe_modules.call<probe_modules>, 
     return evidence
 }
 
-function obstacle(ir: Ir, callable: Int64) -> Text effects { pure } {
-    return match not_run(ir, callable) {
-        some(reason) => reason
-        none => ""
-    }
-}
-
 function counted(counts: List<Int64>) -> Text effects { pure } {
     return plural(counts[0] + counts[2] + counts[3] + counts[4], "function") + " with a contract: " + to_text(counts[0]) + " held ("
         + to_text(counts[1]) + " without ensures), " + to_text(counts[2]) + " broken, " + to_text(counts[3])
         + " stopped on a defect, " + to_text(counts[4]) + " not run; " + to_text(counts[5]) + " not called by a test"
 }
 
-public function unfinished_recordings(count: Int64) -> Text effects { pure } {
+public function unfinished_recordings(count: Int64) -> Text effects { pure }
+ensures { (result == "") == (count == 0) && (count == 0 || starts_with(result, "recording the calls of " + plural(count, "test") + " ")) }
+{
     if count == 0 { return "" }
     return "recording the calls of " + plural(count, "test") + " did not finish; calls " + (if count == 1 { "it" } else { "they" })
         + " would have made are not among the inputs"
 }
 
-public function states_ensures(ir: Ir, callable: Int64) -> Bool effects { pure } {
+public function states_ensures(ir: Ir, callable: Int64) -> Bool effects { pure }
+requires {
+    callable >= 0 && callable < length(ir.callables)
+    all clause in ir.callables[callable].contracts { clause >= 0 && clause < length(ir.obligations) }
+}
+ensures nothing
+{
     return any clause in ir.callables[callable].contracts { ir.obligations[clause].kind == ClauseKind.ensures_ }
 }
 
-public function plural(count: Int64, noun: Text) -> Text effects { pure } {
+public function plural(count: Int64, noun: Text) -> Text effects { pure }
+ensures {
+    starts_with(result, to_text(count) + " " + noun)
+    byte_length(result) == byte_length(to_text(count)) + 1 + byte_length(noun) + (if count == 1 { 0 } else { 1 })
+}
+{
     return to_text(count) + " " + noun + (if count == 1 { "" } else { "s" })
 }
 

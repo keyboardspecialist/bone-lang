@@ -26,7 +26,16 @@ public record Operand { shown: Text, path: Option<Text>, failure: Text }
 /// the user wrote, and `/` followed by the path it resolves to, or what
 /// the C library says of a path it cannot resolve, which never begins with
 /// `/`.
-public function operand_at(arguments: List<Text>, position: Int64) -> Operand effects { pure } {
+public function operand_at(arguments: List<Text>, position: Int64) -> Operand effects { pure }
+requires { position >= 0 && position < length(arguments) - 1 }
+ensures {
+    result.shown == arguments[position]
+    match result.path {
+        some(path) => "/" + path == arguments[position + 1] && result.failure == ""
+        none => !starts_with(arguments[position + 1], "/") && ends_with(result.failure, arguments[position + 1])
+    }
+}
+{
     let shown = arguments[position]
     let resolved = arguments[position + 1]
     if starts_with(resolved, "/") {
@@ -36,19 +45,37 @@ public function operand_at(arguments: List<Text>, position: Int64) -> Operand ef
 }
 
 /// What the host prints on standard output.
-public function out(text: Text) -> Text effects { pure } {
+public function out(text: Text) -> Text effects { pure }
+ensures { record_of(result, "@@ out ", text) }
+{
     if text == "" { return "" }
     return "@@ out " + to_text(byte_length(text)) + "\n" + text
 }
 
 /// What the host prints on standard error.
-public function err(text: Text) -> Text effects { pure } {
+public function err(text: Text) -> Text effects { pure }
+ensures { record_of(result, "@@ err ", text) }
+{
     if text == "" { return "" }
     return "@@ err " + to_text(byte_length(text)) + "\n" + text
 }
 
+/// Whether printed is the record that starts with heading, or nothing for an
+/// empty text: heading, the number of bytes of text, a line feed and text.
+function record_of(printed: Text, heading: Text, text: Text) -> Bool effects { pure } {
+    if text == "" { return printed == "" }
+    let rest = byte_length(printed) - byte_length(text) - 1
+    return starts_with(printed, heading) && ends_with(printed, "\n" + text) && rest >= byte_length(heading)
+        && to_int(slice(printed, byte_length(heading), rest)) == Option.some(byte_length(text))
+}
+
 /// The status the command exits with.
-public function exit(status: Int64) -> Text effects { pure } {
+public function exit(status: Int64) -> Text effects { pure }
+ensures {
+    starts_with(result, "@@ exit ") && ends_with(result, "\n")
+    to_int(slice(result, byte_length("@@ exit "), byte_length(result) - 1)) == Option.some(status)
+}
+{
     return "@@ exit " + to_text(status) + "\n"
 }
 
@@ -67,6 +94,12 @@ public enum Compiled { failed(report: Text), compiled(program: Program, ir: Opti
 public function compile_operand(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     package_paths: borrow capability PackagePaths, operand: Operand, side: Text, lowered: Bool) -> Compiled
 effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
+ensures {
+    match result {
+        failed(report) => ends_with(report, "\n") && (side == "" || starts_with(report, "bone: the " + side + " side '"))
+        compiled(_, ir) => (ir is some(_)) == lowered && operand.path is some(_)
+    }
+}
 {
     let heading = if side == "" { "" } else { "bone: the " + side + " side '" + operand.shown + "' does not check\n" }
     let some(path) = operand.path else { return Compiled.failed(heading + "bone: " + operand.failure + "\n") }
@@ -79,6 +112,12 @@ effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resol
 public function compile_files(source: borrow capability ReadDirectory, prelude: borrow capability ReadDirectory,
     package_paths: borrow capability PackagePaths, path: Text, naming: Naming, lowered: Bool, heading: Text) -> Compiled
 effects { filesystem.read<source>, filesystem.read<prelude>, package_paths.resolve<package_paths> }
+ensures {
+    match result {
+        failed(report) => starts_with(report, heading) && byte_length(report) > byte_length(heading)
+        compiled(_, ir) => (ir is some(_)) == lowered
+    }
+}
 {
     return match check_program(source, prelude, package_paths, path, naming, lowered) {
         unloadable(message) => Compiled.failed(heading + "bone: " + message + "\n")
@@ -153,6 +192,8 @@ effects {
     probe_modules.call<probe_modules>,
     E,
 }
+requires { length(arguments) >= 1 }
+ensures { result is 0 | 2 }
 {
     let mode = arguments[0]
     if mode == "--show" && length(arguments) == 4 {

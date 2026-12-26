@@ -10,26 +10,48 @@ use wasm_build.{build_host_only_paths, build_paths}
 
 /// The line and column of a byte offset, both from 1: a line ends at `\n`,
 /// `\r\n` or `\r`, and a column counts bytes.
-public function line_and_column(source: Bytes, offset: Int64) -> (Int64, Int64) effects { pure } {
+public function line_and_column(source: Bytes, offset: Int64) -> (Int64, Int64) effects { pure }
+requires { offset >= 0 && offset <= length(source) }
+ensures {
+    result.0 >= 1 && result.1 >= 1 && result.1 <= offset + 1
+    result.1 == offset + 1 || source[offset - result.1] is '\n' | '\r'
+    result.0 - 1 == count at in 0 .. offset - result.1 + 1 {
+        source[at] == '\n' || source[at] == '\r' && (at + 1 == length(source) || source[at + 1] != '\n')
+    }
+}
+{
     var line = 1
     var line_start = 0
     var index = 0
     while index < offset && index < length(source) decreases { length(source) - index } {
         let byte = source[index]
+        var next = index + 1
+        if byte == '\r' && next < length(source) && source[next] == '\n' { next += 1 }
         if byte == '\n' || byte == '\r' {
-            if byte == '\r' && index + 1 < length(source) && source[index + 1] == '\n' {
-                index += 1
-            }
+            // A line that ends with `\r\n` holds the `\r`.
+            if next > offset { break }
             line += 1
-            line_start = index + 1
+            line_start = next
         }
-        index += 1
+        index = next
     }
     return (line, offset - line_start + 1)
 }
 
 /// A diagnostic as `bone check` prints it, without the path.
-public function describe(source: Bytes, diagnostic: Diagnostic) -> Text effects { pure } {
+public function describe(source: Bytes, diagnostic: Diagnostic) -> Text effects { pure }
+requires { diagnostic.start >= 0 && diagnostic.start <= length(source) }
+ensures {
+    ends_with(result, ": error[" + diagnostic.code + "]: " + diagnostic.message)
+    match find(result, ":") {
+        some(colon) => match to_int(slice(result, 0, colon)) {
+            some(line) => line >= 1
+            none => false
+        }
+        none => false
+    }
+}
+{
     let (line, column) = line_and_column(source, diagnostic.start)
     return to_text(line) + ":" + to_text(column) + ": error[" + diagnostic.code + "]: "
         + diagnostic.message
@@ -64,6 +86,7 @@ effects {
     filesystem.write<out>,
     E,
 }
+ensures { result >= 0 && result <= 4 }
 {
     if length(paths) > 0 && paths[0] == "--check" {
         return check_main(source, prelude, package_paths, write, write_error, paths)
@@ -138,6 +161,7 @@ effects {
     console.write<console>,
     error_console.write<errors>,
 }
+ensures { result >= 0 && result <= 4 }
 {
     return run(source, prelude, out, console.write, errors.write, WrittenPaths {}, NoProbeModules {}, root, paths)
 }

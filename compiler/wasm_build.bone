@@ -4,13 +4,15 @@ use host.PackagePaths
 use ir.{DefinitionKind, Ir, IrFile}
 use load.{Build, Source, normalized, prelude_path}
 use main.{HostOnlyEntry, line_and_column}
-use probes.{names_function, not_run, predicate_type, recording_of}
+use probes.{names_function, obstacles, predicate_type, recording_of}
 use report.{Options, check_program, escaped_field, human, json, naming_of, options_of, section}
 use wasm.{Built, Probed, build_host_only_module, build_module, build_probes, build_tests}
 
 /// The file of the module built from path: path with each `/` made `_`,
 /// then `.wasm`.
-public function module_file(path: Text) -> Text effects { pure } {
+public function module_file(path: Text) -> Text effects { pure }
+ensures { ends_with(result, ".wasm") && !contains(result, "/") && byte_length(result) == byte_length(path) + 5 }
+{
     var name: Bytes = []
     for byte in to_bytes(path) { name += [if byte == '/' { '_' } else { byte }] }
     let some(text) = to_text(name) else { return "module.wasm" }
@@ -55,6 +57,8 @@ effects {
     filesystem.write<out>,
     E,
 }
+requires { length(arguments) >= 1 }
+ensures { result is 0 | 2 | 3 | 4 }
 {
     let some((options, paths)) = options_of(arguments) else {
         write_error("compiler: unknown option\n")
@@ -96,6 +100,8 @@ effects {
     filesystem.write<out>,
     E,
 }
+requires { length(arguments) >= 1 }
+ensures { result is 0 | 2 | 3 | 4 }
 {
     let some((options, paths)) = options_of(arguments) else {
         write_error("compiler: unknown option\n")
@@ -183,7 +189,15 @@ effects { filesystem.write<out>, E }
 
 /// Where an offset of the aggregate source is, as diagnostics say it:
 /// `file:line:col`.
-public function located(ir: Ir, build: Build, offset: Int64) -> Text effects { pure } {
+public function located(ir: Ir, build: Build, offset: Int64) -> Text effects { pure }
+requires {
+    all file in ir.files {
+        file.start >= 0 && file.start <= file.end
+            && all read in build.sources { read.path != file.path || file.end - file.start <= length(read.bytes) }
+    }
+}
+ensures { result == "offset " + to_text(offset) || any read in build.sources { starts_with(result, read.shown + ":") } }
+{
     for file in ir.files {
         if offset < file.start || offset >= file.end { continue }
         for read in build.sources {
@@ -199,12 +213,13 @@ public function located(ir: Ir, build: Build, offset: Int64) -> Text effects { p
 /// inputs, its refined types without type parameters, as IR types, and its
 /// tests, with the functions they are to record the calls of.
 function probed_of(ir: Ir) -> Probed effects { pure } {
+    let reasons = obstacles(ir)
     var functions: List<Int64> = []
     var predicated: List<Int64> = []
     for index in 0 .. length(ir.definitions) {
         let definition = ir.definitions[index]
         if definition.in_dependency || definition.span.start >= ir.prelude_start { continue }
-        if names_function(ir, definition) && not_run(ir, definition.callable) is none { functions += [definition.callable] }
+        if names_function(ir, definition) && reasons[definition.callable] is none { functions += [definition.callable] }
         if predicate_type(ir, index) is some(ty) { predicated += [ty] }
     }
     let (tests, recorded) = recording_of(ir)

@@ -5,8 +5,9 @@ use host.Refused
 use ir.{CallKind, DefinitionKind, Intrinsic, Ir, IrExpr, IrType}
 use lexer.Kind
 use mentions.{Mentioned, mention_callable, nothing_mentioned}
-use probe_values.{Parameters, Shape, Shapes, Value, read_arguments, read_at, shapes_of, write_arguments, write_value}
-use probes.{ProbeRunner, TestCalls, names_function, not_run, probe_limits, verdict_of, within}
+use probe_values.{Parameters, Shape, Shapes, Value, arguments_fit, deepest, fits, parameters_within, read_arguments, read_at, shapes_of,
+    well_formed, write_arguments, write_value}
+use probes.{ProbeRunner, TestCalls, indexes_in_range, names_function, obstacles, probe_limits, verdict_of, within}
 use syntax.Mode
 
 // The inputs a function is tried on (specification, Where inputs come from):
@@ -41,7 +42,10 @@ function program_literals(ir: Ir) -> Literals effects { pure } {
 
 /// The first literals of a function and of the functions it calls, directly or
 /// through others: the values its behavior turns on.
-public function function_literals(ir: Ir, callable: Int64) -> Literals effects { pure } {
+public function function_literals(ir: Ir, callable: Int64) -> Literals effects { pure }
+requires { callable >= 0 && callable < length(ir.callables) && indexes_in_range(ir) }
+ensures { length(result.integers) <= 32 && length(result.texts) <= 32 && each_once(result) }
+{
     var found = nothing_mentioned()
     found.callables[callable] = ()
     for at in 0 .. 12 {
@@ -53,12 +57,28 @@ public function function_literals(ir: Ir, callable: Int64) -> Literals effects {
 }
 
 /// The literals of both, the first's first, each once.
-public function both_literals(first: Literals, second: Literals) -> Literals effects { pure } {
+public function both_literals(first: Literals, second: Literals) -> Literals effects { pure }
+ensures {
+    each_once(result)
+    length(result.integers) <= length(first.integers) + length(second.integers)
+    length(result.texts) <= length(first.texts) + length(second.texts)
+    all value in first.integers + second.integers { any kept in result.integers { kept == value } }
+    all value in first.texts + second.texts { any kept in result.texts { kept == value } }
+}
+{
     var integers: Map<Int64, ()> = [:]
     var texts: Map<Text, ()> = [:]
     for value in first.integers + second.integers { integers[value] = () }
     for value in first.texts + second.texts { texts[value] = () }
     return Literals { integers = keys(integers), texts = keys(texts) }
+}
+
+/// Whether each literal is there once.
+function each_once(literals: Literals) -> Bool effects { pure } {
+    let integers = literals.integers
+    let texts = literals.texts
+    return (all at in 0 .. length(integers) { !(any earlier in 0 .. at { integers[earlier] == integers[at] }) })
+        && all at in 0 .. length(texts) { !(any earlier in 0 .. at { texts[earlier] == texts[at] }) }
 }
 
 /// What a predicate states of a value by comparisons with integer literals:
@@ -269,7 +289,32 @@ public record Material {
 }
 
 /// The material with other literals than those of its program alone.
-public function with_literals(m: Material, literals: Literals) -> Material effects { pure } { return m with { literals = literals } }
+public function with_literals(m: Material, literals: Literals) -> Material effects { pure }
+ensures nothing
+{
+    return m with { literals = literals }
+}
+
+/// Whether the parts of the material are where they belong: the shapes are
+/// well formed, there is what is stated, the makers and the values the tests
+/// built of each, a length is stated to be at least 0, a maker's parameters
+/// are among the shapes and each value is one of its type.
+public function material_holds(m: Material) -> Bool effects { pure }
+ensures nothing
+{
+    let count = length(m.shapes.list)
+    return well_formed(m.shapes) && length(m.stated) == count && length(m.makers) == count && length(m.known) == count
+        && all ty in 0 .. count {
+            stated_holds(m.stated[ty]) && all maker in m.makers[ty] { parameters_within(m.shapes, maker.parameters) }
+                && all value in m.known[ty] { fits(m.shapes, ty, value) }
+        }
+}
+
+/// Whether what is stated of a length, and of the lengths of the parts, is at
+/// least 0.
+function stated_holds(stated: Stated) -> Bool effects { pure } {
+    return stated.shortest >= 0 && all part in stated.parts { stated_holds(part.stated) }
+}
 
 function types_of(ir: Ir, callable: Int64) -> List<Int64> effects { pure } {
     var types: List<Int64> = []
@@ -278,7 +323,15 @@ function types_of(ir: Ir, callable: Int64) -> List<Int64> effects { pure } {
 }
 
 /// A function's parameters, their types among the shapes.
-public function parameters_of(ir: Ir, shapes: Shapes, callable: Int64) -> Parameters effects { pure } {
+public function parameters_of(ir: Ir, shapes: Shapes, callable: Int64) -> Parameters effects { pure }
+requires {
+    well_formed(shapes) && callable >= 0 && callable < length(ir.callables)
+    all local in ir.callables[callable].parameters {
+        local >= 0 && local < length(ir.locals) && get(shapes.positions, ir.locals[local].ty) is some(_)
+    }
+}
+ensures { length(result.types) == length(ir.callables[callable].parameters) && parameters_within(shapes, result) }
+{
     var names: List<Text> = []
     var types: List<Int64> = []
     for local in ir.callables[callable].parameters {
@@ -298,6 +351,7 @@ function most_made() -> Int64 effects { pure } { return 2 }
 /// The functions that return each type, by its index in the IR: the first 16
 /// of the program that take only data, without type parameters or `inout`.
 function returning(ir: Ir) -> Map<Int64, List<Int64>> effects { pure } {
+    let reasons = obstacles(ir)
     var found: Map<Int64, List<Int64>> = [:]
     for definition in ir.definitions {
         if !names_function(ir, definition) || definition.span.start >= ir.prelude_start { continue }
@@ -312,14 +366,24 @@ function returning(ir: Ir) -> Map<Int64, List<Int64>> effects { pure } {
             some(earlier) => earlier
             none => []
         }
-        if length(known) < 16 && not_run(ir, definition.callable) is none { found[callable.result] = known + [definition.callable] }
+        if length(known) < 16 && reasons[definition.callable] is none { found[callable.result] = known + [definition.callable] }
     }
     return found
 }
 
 /// What the inputs of functions, given as callables, are made from, and the
 /// callables that make values for them. calls are the calls the tests make.
-public function material_of(ir: Ir, functions: List<Int64>, calls: TestCalls) -> (Material, List<Int64>) effects { pure } {
+public function material_of(ir: Ir, functions: List<Int64>, calls: TestCalls) -> (Material, List<Int64>) effects { pure }
+requires {
+    indexes_in_range(ir)
+    all callable in functions + keys(calls.calls) { callable >= 0 && callable < length(ir.callables) }
+}
+ensures {
+    material_holds(result.0)
+    all callable in result.1 { callable >= 0 && callable < length(ir.callables) }
+    all callable in functions { parameters_within(result.0.shapes, parameters_of(ir, result.0.shapes, callable)) }
+}
+{
     let returned_by = returning(ir)
     var types: List<Int64> = []
     for callable in functions { types += types_of(ir, callable) }
@@ -397,23 +461,37 @@ function keep_built(shapes: Shapes, built: inout List<Map<Value, ()>>, ty: Int64
     if nominal && length(built[ty]) < 24 { built[ty][value] = () }
     match value {
         parts(values) | variant(_, values) => {
-            for at in 0 .. length(values) { keep_built(shapes, inout built, part_type(shapes, ty, value, at), values[at]) }
+            for at in 0 .. length(values) { keep_built(shapes, inout built, type_of_part(shapes, ty, value, at), values[at]) }
         }
         entries(keys, values) => {
             let map(key, _) = shapes.list[ty] else { unreachable }
             for at in 0 .. length(values) {
                 keep_built(shapes, inout built, key, keys[at])
-                keep_built(shapes, inout built, part_type(shapes, ty, value, at), values[at])
+                keep_built(shapes, inout built, type_of_part(shapes, ty, value, at), values[at])
             }
         }
-        wrapped(inner) => keep_built(shapes, inout built, part_type(shapes, ty, value, 0), inner)
+        wrapped(inner) => keep_built(shapes, inout built, type_of_part(shapes, ty, value, 0), inner)
         _ => ()
     }
 }
 
 /// The type of the part of a value of the type at a position (see
 /// probe_values.part_at).
-public function part_type(shapes: Shapes, ty: Int64, value: Value, at: Int64) -> Int64 effects { pure } {
+public function part_type(shapes: Shapes, ty: Int64, value: Value, at: Int64) -> Int64 effects { pure }
+requires { fits(shapes, ty, value) && at >= 0 && at < part_count(value) }
+ensures {
+    match value {
+        parts(values) | variant(_, values) | entries(_, values) => fits(shapes, result, values[at])
+        wrapped(inner) => fits(shapes, result, inner)
+        _ => false
+    }
+}
+{
+    return type_of_part(shapes, ty, value, at)
+}
+
+/// part_type, for the values inside a value, whose type is known to fit.
+function type_of_part(shapes: Shapes, ty: Int64, value: Value, at: Int64) -> Int64 effects { pure } {
     return match shapes.list[ty] {
         tuple(types) | record_(_, _, types) => types[at]
         list(item) => item
@@ -424,6 +502,15 @@ public function part_type(shapes: Shapes, ty: Int64, value: Value, at: Int64) ->
             _ => { unreachable }
         }
         _ => { unreachable }
+    }
+}
+
+/// How many values lie right in a value.
+function part_count(value: Value) -> Int64 effects { pure } {
+    return match value {
+        parts(values) | variant(_, values) | entries(_, values) => length(values)
+        wrapped(_) => 1
+        _ => 0
     }
 }
 
@@ -461,12 +548,21 @@ public record Generator {
 }
 
 /// How many inputs are built from boundary values, before random ones.
-public function boundary_inputs() -> Int64 effects { pure } { return 40 }
+public function boundary_inputs() -> Int64 effects { pure }
+ensures nothing
+{
+    return 40
+}
 
 /// Starts the inputs of a function, whose code mentions the literals: from its
 /// identity, so that they do not change when other functions do, and from the
 /// seed.
-public function generator(local: Literals, identity: Text, seed: Text) -> Generator effects { pure } {
+public function generator(local: Literals, identity: Text, seed: Text) -> Generator effects { pure }
+ensures {
+    result.random != 0 && result.local == local && length(result.seen) == 0 && result.nodes == 0 && result.made == 0
+    length(result.failures) == 0 && result.lacking == "" && result.refusal == ""
+}
+{
     var state = 0
     let digest = sha256(to_bytes(identity + " " + seed))
     for at in 0 .. 8 { state = bit_or(shift_left(state, 8), digest[at]) }
@@ -558,9 +654,9 @@ function see(g: inout Generator, ty: Int64, value: Value) -> () effects { pure }
 function see_all(shapes: Shapes, g: inout Generator, ty: Int64, value: Value) -> () effects { pure } {
     match value {
         parts(values) | variant(_, values) | entries(_, values) => {
-            for at in 0 .. length(values) { see_all(shapes, inout g, part_type(shapes, ty, value, at), values[at]) }
+            for at in 0 .. length(values) { see_all(shapes, inout g, type_of_part(shapes, ty, value, at), values[at]) }
         }
-        wrapped(inner) => see_all(shapes, inout g, part_type(shapes, ty, value, 0), inner)
+        wrapped(inner) => see_all(shapes, inout g, type_of_part(shapes, ty, value, 0), inner)
         _ => ()
     }
     see(inout g, ty, value)
@@ -904,7 +1000,17 @@ decreases { 4 * (deepest_built(m) - depth) + 2 }
 
 /// The variant whose least deep value is the least deep.
 public function least_variant(shapes: Shapes, fields: List<List<Int64>>) -> Int64 effects { pure }
-requires { length(fields) > 0 }
+requires {
+    length(fields) > 0 && all types in fields { all ty in types { ty >= 0 && ty < length(shapes.depths) } }
+    all depth in shapes.depths { depth <= length(shapes.depths) }
+}
+ensures {
+    result >= 0 && result < length(fields)
+    all types in fields {
+        deepest(shapes.depths, types) < 0
+            || deepest(shapes.depths, fields[result]) >= 0 && deepest(shapes.depths, fields[result]) <= deepest(shapes.depths, types)
+    }
+}
 {
     var least = 0
     var least_depth = -1
@@ -1063,7 +1169,13 @@ decreases { 4 * (deepest_built(m) - depth) + 1 }
 public function generated_input(module_: borrow capability ProbeRunner, m: Material, g: inout Generator, parameters: Parameters,
     number: Int64) -> Option<List<Value>>
 effects { probe_modules.call<module_> }
-requires { within(probe_limits(), module_.limits()) }
+requires { within(probe_limits(), module_.limits()) && parameters_within(m.shapes, parameters) }
+ensures {
+    match result {
+        some(arguments) => arguments_fit(m.shapes, parameters, arguments)
+        none => true
+    }
+}
 {
     g.nodes = 0
     g.seen = []
@@ -1076,7 +1188,22 @@ requires { within(probe_limits(), module_.limits()) }
 /// The smallest value of the enum with this variant, to shrink a value to.
 public function smallest_variant(module_: borrow capability ProbeRunner, m: Material, g: inout Generator, ty: Int64, index: Int64) -> Option<Value>
 effects { probe_modules.call<module_> }
-requires { within(probe_limits(), module_.limits()) }
+requires {
+    within(probe_limits(), module_.limits()) && ty >= 0 && ty < length(m.shapes.list)
+    match m.shapes.list[ty] {
+        enum_(_, _, fields) => index >= 0 && index < length(fields)
+        _ => false
+    }
+}
+ensures {
+    match result {
+        some(value) => fits(m.shapes, ty, value) && match value {
+            variant(chosen, _) => chosen == index
+            _ => false
+        }
+        none => true
+    }
+}
 {
     g.nodes = most_nodes()
     g.seen = []
@@ -1087,11 +1214,18 @@ requires { within(probe_limits(), module_.limits()) }
 // Types with few values, all of which are tried.
 
 /// How many values are few enough: as many inputs as are generated otherwise.
-public function few() -> Int64 effects { pure } { return 200 }
+public function few() -> Int64 effects { pure }
+ensures nothing
+{
+    return 200
+}
 
 /// The number of values of the types together, when they are few, or 0. A value
 /// of a refined type is counted when it is within what its predicate states.
-public function combinations(m: Material, types: List<Int64>) -> Int64 effects { pure } {
+public function combinations(m: Material, types: List<Int64>) -> Int64 effects { pure }
+requires { well_formed(m.shapes) && length(m.stated) == length(m.shapes.list) && all ty in types { ty >= 0 && ty < length(m.shapes.list) } }
+ensures { result >= 0 && result <= few() }
+{
     return product(m, types, [], unstated(), 12)
 }
 
@@ -1142,7 +1276,11 @@ function inner_stated(m: Material, ty: Int64, stated: Stated) -> Stated effects 
 
 /// The values of the types with this number, from 0 up to combinations.
 public function combination(m: Material, types: List<Int64>, number: Int64) -> List<Value> effects { pure }
-requires { number >= 0 && number < combinations(m, types) }
+requires {
+    well_formed(m.shapes) && length(m.stated) == length(m.shapes.list) && all ty in types { ty >= 0 && ty < length(m.shapes.list) }
+    number >= 0 && number < combinations(m, types)
+}
+ensures { length(result) == length(types) && all at in 0 .. length(types) { fits(m.shapes, types[at], result[at]) } }
 {
     return factors(m, types, [], unstated(), number, 12)
 }
@@ -1186,4 +1324,25 @@ decreases { 2 * depth }
         }
         opaque => { unreachable }
     }
+}
+
+test "the values of types with few of them, and the types of parts" {
+    let shapes = Shapes {
+        list = [Shape.tuple([1, 2]), Shape.boolean, Shape.enum_("Kind", ["plain", "nested"], [[], [1, 1]]), Shape.list(1)],
+        depths = [2, 0, 0, 0],
+        positions = [:],
+    }
+    let m = Material {
+        shapes,
+        stated = [unstated(), unstated(), unstated(), unstated()],
+        makers = [[], [], [], []],
+        known = [[], [], [], []],
+        literals = Literals { integers = [], texts = [] },
+    }
+    let pair = Value.parts([Value.boolean(true), Value.variant(1, [Value.boolean(false), Value.boolean(true)])])
+    combinations(m, [0]) == 10 && combinations(m, [3]) == 0 && combination(m, [0], 1) == [Value.parts([Value.boolean(true), Value.variant(0, [])])]
+        && least_variant(shapes, [[1, 1], [], [3]]) == 1 && part_type(shapes, 0, pair, 1) == 2
+        && part_type(shapes, 2, Value.variant(1, [Value.boolean(false), Value.boolean(true)]), 0) == 1
+        && both_literals(Literals { integers = [1, 2], texts = ["a"] }, Literals { integers = [2, 3], texts = ["a", "b"] })
+        == Literals { integers = [1, 2, 3], texts = ["a", "b"] }
 }
