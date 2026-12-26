@@ -668,6 +668,7 @@ effects {
     probe_modules.load<probe_modules>,
     probe_modules.call<probe_modules>,
 }
+ensures nothing
 {
     let dry_run = asked.dry_run
     let some(path) = operand.path else { return [err("bone: " + operand.failure + "\n"), exit(1)] }

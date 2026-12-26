@@ -1,7 +1,8 @@
 module contract_diff
 
 use contract_view.written_by_identity
-use declarations.{Index, Indexed, ViewFile, boundary_line_text, declaration_of, identity_of, in_body, is_doc_comment, kind_and_name, kind_word, path_of, token_at}
+use declarations.{Index, Indexed, ViewFile, boundary_line_text, consistent, declaration_of, identity_of, in_body, in_index, is_doc_comment, kind_and_name,
+    kind_word, line_within, path_of, sources_within, token_at}
 use digest.Identity
 use lexer.{Kind, Token}
 use narrowing.{GivesOut, Giving, gives_out_by_identity, giving_word}
@@ -600,7 +601,12 @@ effects { pure }
 }
 
 /// The names each declaration holds, by its identity.
-public function held_map(held: List<Held>) -> Map<Identity, List<Text>> effects { pure } {
+public function held_map(held: List<Held>) -> Map<Identity, List<Text>> effects { pure }
+ensures {
+    sum (_, names) in result { length(names) } == length(held)
+    all entry in held { get(result, entry.identity) != Option.none }
+}
+{
     var map: Map<Identity, List<Text>> = [:]
     for entry in held {
         let names = match get(map, entry.identity) {
@@ -722,7 +728,9 @@ function shape_lines(noun: Text, was: Surface, now: Surface) -> Text effects { p
 }
 
 /// The names a declaration holds, of one version's.
-public function held_by(held: Map<Identity, List<Text>>, entry: Indexed) -> List<Text> effects { pure } {
+public function held_by(held: Map<Identity, List<Text>>, entry: Indexed) -> List<Text> effects { pure }
+ensures nothing
+{
     return match get(held, entry.identity) {
         some(names) => names
         none => []
@@ -731,7 +739,12 @@ public function held_by(held: Map<Identity, List<Text>>, entry: Indexed) -> List
 
 /// The line of all that a declaration holds, or nothing when it holds
 /// nothing.
-public function holds_line(names: List<Text>) -> Text effects { pure } {
+public function holds_line(names: List<Text>) -> Text effects { pure }
+ensures {
+    (result == "") == (length(names) == 0)
+    result == "" || starts_with(result, "  holds: ") && ends_with(result, "\n")
+}
+{
     return if length(names) == 0 { "" } else { line("holds:", join(names, ", ")) }
 }
 
@@ -1073,7 +1086,16 @@ function giving_changes(before: List<GivesOut>, after: List<GivesOut>) -> (Text,
 
 /// The minting and narrowing facets of a declaration only one version has:
 /// what it mints and narrows when added, and `no longer …` when removed.
-public function giving_lines_of(given: Map<Identity, List<GivesOut>>, entry: Indexed, added: Bool) -> Text effects { pure } {
+public function giving_lines_of(given: Map<Identity, List<GivesOut>>, entry: Indexed, added: Bool) -> Text effects { pure }
+ensures {
+    (result == "") == (match get(given, entry.identity) {
+        some(list) => length(list) == 0
+        none => true
+    })
+    result == "" || starts_with(result, "  authority: ") && ends_with(result, "\n")
+    added || result == "" || contains(result, ": no longer ")
+}
+{
     let list = given_list(given, entry)
     let (out, _, _) = if added { giving_changes([], list) } else { giving_changes(list, []) }
     return out
@@ -1109,7 +1131,16 @@ function guarantees_less(r: Report, old_entry: Indexed, new_entry: Indexed, was:
 
 /// The write sets inferred for the functions of a program's root package
 /// that declare none, by the identity of each function.
-public function written_of(program: Program) -> Map<Identity, InferredWrites> effects { pure } {
+public function written_of(program: Program) -> Map<Identity, InferredWrites> effects { pure }
+requires {
+    sources_within(program.build)
+    all inferred in program.facts.written {
+        inferred.source >= 0 && inferred.source < length(program.build.sources) && inferred.index >= 0
+            && inferred.index < length(program.build.sources[inferred.source].file.declarations)
+    }
+}
+ensures nothing
+{
     return written_by_identity(program.build, program.facts.written)
 }
 
@@ -1132,7 +1163,16 @@ effects { pure }
 
 /// What gives out a capability in a program's root package, by the identity
 /// of its declaration (narrowing.bone).
-public function given_of(program: Program) -> Map<Identity, List<GivesOut>> effects { pure } {
+public function given_of(program: Program) -> Map<Identity, List<GivesOut>> effects { pure }
+requires {
+    sources_within(program.build)
+    all given in program.facts.gives_out {
+        given.source >= 0 && given.source < length(program.build.sources) && given.index >= 0
+            && given.index < length(program.build.sources[given.source].file.declarations)
+    }
+}
+ensures nothing
+{
     return gives_out_by_identity(program.build, program.facts.gives_out)
 }
 
@@ -1278,8 +1318,11 @@ function source_added(entry: Indexed) -> Text effects { pure } {
 }
 
 /// Whether a function has the same signature in both versions.
-public function same_signature(old: Index, old_position: Int64, new: Index, new_position: Int64) -> Bool effects { pure } {
-    return surface_of(old, old.declarations[old_position]).signature == surface_of(new, new.declarations[new_position]).signature
+public function same_signature(old_index: Index, old_position: Int64, new_index: Index, new_position: Int64) -> Bool effects { pure }
+requires { in_index(old_index, old_position) && in_index(new_index, new_position) }
+ensures nothing
+{
+    return surface_of(old_index, old_index.declarations[old_position]).signature == surface_of(new_index, new_index.declarations[new_position]).signature
 }
 
 /// What running showed of the declaration at a position of the new index.
@@ -1434,13 +1477,24 @@ function pair_before(a: Pair, b: Pair) -> Bool effects { pure } {
     return first < second
 }
 
-/// Each declaration of old with the first declaration of new with its identity
-/// that is not paired yet, and those of either without one, in the order of the
+/// Each declaration of old_index with the first declaration of new_index with
+/// its identity that is not paired yet, and those of either without one, in the order of the
 /// report.
-public function pairs_of(old: Index, new: Index) -> List<Pair> effects { pure } {
+public function pairs_of(old_index: Index, new_index: Index) -> List<Pair> effects { pure }
+ensures {
+    count pair in result { pair.old_position >= 0 } == length(old_index.declarations)
+    count pair in result { pair.new_position >= 0 } == length(new_index.declarations)
+    all pair in result {
+        pair.old_position < length(old_index.declarations) && pair.new_position < length(new_index.declarations)
+            && (pair.old_position >= 0 || pair.new_position >= 0)
+            && (pair.old_position < 0 || pair.new_position < 0
+                || old_index.declarations[pair.old_position].identity == new_index.declarations[pair.new_position].identity)
+    }
+}
+{
     var by_identity: Map<Identity, List<Int64>> = [:]
-    for position in 0 .. length(new.declarations) {
-        let identity = new.declarations[position].identity
+    for position in 0 .. length(new_index.declarations) {
+        let identity = new_index.declarations[position].identity
         let known = match get(by_identity, identity) {
             some(list) => list
             none => []
@@ -1449,10 +1503,10 @@ public function pairs_of(old: Index, new: Index) -> List<Pair> effects { pure } 
     }
     var used: Map<Identity, Int64> = [:]
     var matched: List<Bool> = []
-    for _ in 0 .. length(new.declarations) { matched += [false] }
+    for _ in 0 .. length(new_index.declarations) { matched += [false] }
     var pairs: List<Pair> = []
-    for position in 0 .. length(old.declarations) {
-        let entry = old.declarations[position]
+    for position in 0 .. length(old_index.declarations) {
+        let entry = old_index.declarations[position]
         let taken = match get(used, entry.identity) {
             some(count) => count
             none => 0
@@ -1465,20 +1519,28 @@ public function pairs_of(old: Index, new: Index) -> List<Pair> effects { pure } 
             let partner = candidates[taken]
             used[entry.identity] = taken + 1
             matched[partner] = true
-            pairs += [Pair { old_position = position, new_position = partner, key = new.declarations[partner] }]
+            pairs += [Pair { old_position = position, new_position = partner, key = new_index.declarations[partner] }]
         } else {
             pairs += [Pair { old_position = position, new_position = -1, key = entry }]
         }
     }
-    for position in 0 .. length(new.declarations) {
-        if !matched[position] { pairs += [Pair { old_position = -1, new_position = position, key = new.declarations[position] }] }
+    for position in 0 .. length(new_index.declarations) {
+        if !matched[position] { pairs += [Pair { old_position = -1, new_position = position, key = new_index.declarations[position] }] }
     }
     return sort_by(pairs, pair_before)
 }
 
-/// The contract delta from old to new as `bone diff` prints it
+/// The contract delta from old_index to new_index as `bone diff` prints it
 /// (bone_contract_diff_render).
-public function delta(old: Index, new: Index, options: DeltaOptions) -> Text effects { pure } {
+public function delta(old_index: Index, new_index: Index, options: DeltaOptions) -> Text effects { pure }
+requires { consistent(old_index) && consistent(new_index) }
+ensures {
+    starts_with(result, options.manifest_entry)
+    result == "no declaration changes\n" || contains(result, "\nsummary\n")
+    options.manifest_entry == "" || result != "no declaration changes\n"
+    options.findings != Option.none || result == "no declaration changes\n" || ends_with(result, "  behavior: unknown (not analyzed)\n")
+}
+{
     var r = new_report(options.lines, options.findings, held_map(options.old_held), held_map(options.new_held), options.old_given,
         options.new_given, options.old_written, options.new_written)
     var out = ""
@@ -1486,25 +1548,27 @@ public function delta(old: Index, new: Index, options: DeltaOptions) -> Text eff
         out += options.manifest_entry
         r.entries += 1
     }
-    for pair in pairs_of(old, new) { out += pair_lines(inout r, old, new, pair) }
+    for pair in pairs_of(old_index, new_index) { out += pair_lines(inout r, old_index, new_index, pair) }
     return out + summary(r, options.boundaries_summary)
 }
 
 /// The facet lines `bone diff` prints under a `changed` entry for the
-/// declaration at old_position of old compared with the one at
-/// new_position of new, followed by a `changed:` line
+/// declaration at old_position of old_index compared with the one at
+/// new_position of new_index, followed by a `changed:` line
 /// (bone_contract_diff_render_declaration). old_held and new_held are what
 /// the declarations of each version hold (see held_map), old_given and
 /// new_given what gives out a capability in each (see given_of).
-public function declaration_delta(old: Index, old_position: Int64, old_held: Map<Identity, List<Text>>,
-    old_given: Map<Identity, List<GivesOut>>, new: Index, new_position: Int64, new_held: Map<Identity, List<Text>>,
+public function declaration_delta(old_index: Index, old_position: Int64, old_held: Map<Identity, List<Text>>,
+    old_given: Map<Identity, List<GivesOut>>, new_index: Index, new_position: Int64, new_held: Map<Identity, List<Text>>,
     new_given: Map<Identity, List<GivesOut>>, old_written: Map<Identity, InferredWrites>, new_written: Map<Identity, InferredWrites>) -> Text
 effects { pure }
+requires { in_index(old_index, old_position) && in_index(new_index, new_position) }
+ensures { result == "" || starts_with(result, "  ") && ends_with(result, "\n") }
 {
     var r = new_report(SourceLines.none, Option.none, old_held, new_held, old_given, new_given, old_written, new_written)
-    let old_entry = old.declarations[old_position]
-    let new_entry = new.declarations[new_position]
-    let (was, now) = writes_compared(surface_of(old, old_entry), surface_of(new, new_entry), old_written, new_written, old_entry,
+    let old_entry = old_index.declarations[old_position]
+    let new_entry = new_index.declarations[new_position]
+    let (was, now) = writes_compared(surface_of(old_index, old_entry), surface_of(new_index, new_entry), old_written, new_written, old_entry,
         new_entry)
     let (facets, other, _) = changed_lines(inout r, old_entry, new_entry, was, now)
     if other == "" { return facets }
@@ -1527,7 +1591,22 @@ function unsigned_before(a: Int64, b: Int64) -> Bool effects { pure } {
 
 /// What every top-level declaration of a program's root package holds
 /// (bone_compilation_boundary_held_names).
-public function held_names(program: Program) -> List<Held> effects { pure } {
+public function held_names(program: Program) -> List<Held> effects { pure }
+requires {
+    sources_within(program.build)
+    all entry in program.facts.held {
+        entry.source >= 0 && entry.source < length(program.build.sources) && entry.index >= 0
+            && entry.index < length(program.build.sources[entry.source].file.declarations)
+    }
+}
+ensures {
+    length(result) == length(program.facts.held)
+    all at in 1 .. length(result) {
+        identity_before(result[at - 1].identity, result[at].identity)
+            || result[at - 1].identity == result[at].identity && result[at - 1].name <= result[at].name
+    }
+}
+{
     var held: List<Held> = []
     for entry in program.facts.held {
         let source = program.build.sources[entry.source]
@@ -1551,7 +1630,15 @@ public record Meaning {
     files: List<FilePlace>,
 }
 
-public function meaning(program: Program) -> Meaning effects { pure } {
+public function meaning(program: Program) -> Meaning effects { pure }
+requires {
+    length(program.build.packages) == 0 || match program.build.packages[0].manifest {
+        some(manifest) => all line in manifest.boundaries { line_within(manifest, line) }
+        none => true
+    }
+}
+ensures { all line in result.lines { starts_with(line, "confine ") || starts_with(line, "deny ") } }
+{
     var lines: List<Text> = []
     if length(program.build.packages) != 0 && program.build.packages[0].manifest is some(manifest) {
         for boundary in manifest.boundaries { lines += [boundary_line_text(manifest, boundary)] }
@@ -1625,7 +1712,12 @@ public record BoundaryChange { entry: Text, summary: Text, changed: Bool }
 /// `narrowed:` per capability) and the `widened for C (modules)` parts of
 /// the summary, separated by "; ". Both are empty when the meaning is the
 /// same.
-public function compare_boundaries(old: Meaning, new: Meaning, extra: Option<Meaning>) -> BoundaryChange effects { pure } {
+public function compare_boundaries(old: Meaning, new: Meaning, extra: Option<Meaning>) -> BoundaryChange effects { pure }
+ensures {
+    result.changed == (result.entry != "") && result.changed == (result.summary != "")
+    !result.changed || starts_with(result.entry, "changed manifest bone.package\n") && ends_with(result.entry, "\n")
+}
+{
     // The capabilities either version names: the new version's order, then
     // the old one's.
     var names: List<Text> = []

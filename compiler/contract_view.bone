@@ -2,7 +2,7 @@ module contract_view
 
 use authority_view.authority_view
 use declarations.{Index, Indexed, ViewFile, boundary_line_text, declaration_of, header_of, identity_of, index_build, is_doc_comment,
-    path_of, resolve_target, token_at, unresolved}
+    path_of, resolve_target, sources_within, token_at, unresolved}
 use digest.Identity
 use evidence.{Evidence, evidence_of}
 use host.{PackagePaths, ProbeModules, Refused}
@@ -37,6 +37,7 @@ effects {
     probe_modules.load<probe_modules>,
     probe_modules.call<probe_modules>,
 }
+ensures nothing
 {
     if length(arguments) >= 4 && arguments[1] == "--authority" {
         let operand = operand_at(arguments, 2)
@@ -88,6 +89,7 @@ effects {
     probe_modules.load<probe_modules>,
     probe_modules.call<probe_modules>,
 }
+ensures nothing
 {
     let some(path) = operand.path else { return load_failure(operand.shown, operand.failure, request.json) }
     let naming = Naming { shown = operand.shown, rooted = true }
@@ -179,7 +181,13 @@ function load_failure(shown: Text, message: Text, json: Bool) -> Text effects { 
 /// halfway between two tenths as its double is, below, above, or, when the
 /// double is the halfway value itself, to the even tenth. 0.0 when source
 /// is 0.
-public function percent(view: Int64, source: Int64) -> Text effects { pure } {
+public function percent(view: Int64, source: Int64) -> Text effects { pure }
+requires { view >= 0 && source >= 0 && view <= 9_000_000_000_000_000 / 1000 }
+ensures {
+    byte_length(result) >= 3 && matches_at(result, byte_length(result) - 2, ".")
+    source == 0 || abs(tenths_shown(result) * source - 1000 * view) * 2 <= source
+}
+{
     if source == 0 { return "0.0" }
     let scaled = 1000 * view
     var tenths = scaled / source
@@ -195,6 +203,16 @@ public function percent(view: Int64, source: Int64) -> Text effects { pure } {
 /// strictly between two doubles of 53 bits: scaled by a power of two so
 /// that the quotient by 20 has 53 bits, the remainder says which is
 /// nearer (it is never 10, as 5 does not divide the numerator).
+/// The tenths a number written as percent writes it shows, `12.3` as 123,
+/// or -1 for another text.
+function tenths_shown(shown: Text) -> Int64 effects { pure } {
+    let parts = split(shown, ".")
+    if length(parts) != 2 || byte_length(parts[1]) != 1 { return -1 }
+    let some(whole) = to_int(parts[0]) else { return -1 }
+    let some(tenth) = to_int(parts[1]) else { return -1 }
+    return whole * 10 + tenth
+}
+
 function halfway_rounds_up(tenths: Int64) -> Bool effects { pure } {
     let odd = 2 * tenths + 1
     if odd % 5 == 0 { return tenths % 2 == 1 }
@@ -379,7 +397,9 @@ function type_name(file: ViewFile, written: Type) -> Text effects { pure } {
 }
 
 /// A type without the parentheses around it.
-public function bare_type(written: Type) -> Type effects { pure } {
+public function bare_type(written: Type) -> Type effects { pure }
+ensures { !(result is parenthesized(_, _)) }
+{
     return match written {
         parenthesized(_, inner) => bare_type(inner)
         _ => written
@@ -615,7 +635,16 @@ effects { pure }
 /// The write sets inferred for the root package's functions, by the
 /// identity of each function (declarations.bone), as the contract tools find
 /// declarations.
-public function written_by_identity(build: Build, written: List<InferredWrites>) -> Map<Identity, InferredWrites> effects { pure } {
+public function written_by_identity(build: Build, written: List<InferredWrites>) -> Map<Identity, InferredWrites> effects { pure }
+requires {
+    sources_within(build)
+    all inferred in written {
+        inferred.source >= 0 && inferred.source < length(build.sources) && inferred.index >= 0
+            && inferred.index < length(build.sources[inferred.source].file.declarations)
+    }
+}
+ensures { length(result) <= length(written) && (length(result) == 0) == (length(written) == 0) }
+{
     var map: Map<Identity, InferredWrites> = [:]
     for inferred in written {
         let source = build.sources[inferred.source]

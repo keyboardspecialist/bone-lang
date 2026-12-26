@@ -1,6 +1,6 @@
 module reach
 
-use declarations.kind_and_name
+use declarations.{kind_and_name, sources_within, within}
 use ir.{DefinitionKind, Ir, IrType, ObligationOwner}
 use lexer.{Kind, lex}
 use load.{Build, Source}
@@ -53,7 +53,20 @@ function package_keys(build: Build) -> List<Text> effects { pure } {
 }
 
 /// The outline of a program that checks.
-public function outline(ir: Ir, build: Build) -> Outline effects { pure } {
+public function outline(ir: Ir, build: Build) -> Outline effects { pure }
+requires {
+    sources_within(build)
+    all at in 0 .. length(build.sources) {
+        build.sources[at].package < 0 || at < length(ir.files)
+            && (length(build.packages) == 0 || build.sources[at].package < length(build.packages))
+            && to_bytes(build.sources[at].text) == build.sources[at].bytes
+    }
+}
+ensures {
+    outlines(result, build)
+    all at in 1 .. length(result.placed) { result.placed[at - 1].end <= result.placed[at].start }
+}
+{
     let packages = package_keys(build)
     var o = Outline { placed = [], callables = [], references = [], cycles = [] }
     var known: Map<Text, ()> = [:]
@@ -140,6 +153,22 @@ public function outline(ir: Ir, build: Build) -> Outline effects { pure } {
     }
     for references in found { o.references += [keys(references)] }
     return o
+}
+
+/// Whether o could be an outline of build: as many callables, references and
+/// cycles as declarations placed, each placed one a declaration of a source
+/// of build that lies in the source's bytes (within), and each reference the
+/// position of one.
+public function outlines(o: Outline, build: Build) -> Bool effects { pure }
+ensures nothing
+{
+    let count = length(o.placed)
+    return length(o.callables) == count && length(o.references) == count && length(o.cycles) == count
+        && all placed in o.placed {
+            placed.source >= 0 && placed.source < length(build.sources) && placed.item >= 0
+                && placed.item < length(build.sources[placed.source].file.declarations)
+                && within(build.sources[placed.source].bytes, build.sources[placed.source].file.declarations[placed.item])
+        } && all references in o.references { all at in references { at >= 0 && at < count } }
 }
 
 /// The declaration that holds an offset of the aggregate source, or -1.
@@ -232,25 +261,31 @@ function text_at(build: Build, placed: Placed) -> Bytes effects { pure } {
 /// the same when its code is and when every name in it refers to a
 /// declaration of the same name. So one from which only the same declarations
 /// are reached is the same code in both versions, with all it can run.
-public function distances(old: Outline, old_build: Build, new: Outline, new_build: Build) -> List<Int64> effects { pure }
-ensures { length(result) == length(new.placed) }
+public function distances(old_outline: Outline, old_build: Build, new_outline: Outline, new_build: Build) -> List<Int64> effects { pure }
+requires { outlines(old_outline, old_build) && outlines(new_outline, new_build) }
+ensures {
+    length(result) == length(new_outline.placed)
+    all at in 0 .. length(result) {
+        result[at] >= -1 && (result[at] <= 0 || any reached in new_outline.references[at] { result[reached] == result[at] - 1 })
+    }
+}
 {
     var before: Map<Text, Int64> = [:]
-    for at in 0 .. length(old.placed) { before[old.placed[at].key] = at }
+    for at in 0 .. length(old_outline.placed) { before[old_outline.placed[at].key] = at }
     var far: List<Int64> = []
     var pending: List<Int64> = []
     var referring: List<List<Int64>> = []
-    for _ in new.placed { referring += [[]] }
-    for at in 0 .. length(new.placed) {
-        for reached in new.references[at] { referring[reached] += [at] }
-        let same = match get(before, new.placed[at].key) {
-            some(was) => same_declaration(old, old_build, was, new, new_build, at)
+    for _ in new_outline.placed { referring += [[]] }
+    for at in 0 .. length(new_outline.placed) {
+        for reached in new_outline.references[at] { referring[reached] += [at] }
+        let same = match get(before, new_outline.placed[at].key) {
+            some(was) => same_declaration(old_outline, old_build, was, new_outline, new_build, at)
             none => false
         }
         far += [if same { -1 } else { 0 }]
         if !same { pending += [at] }
     }
-    for next in 0 .. length(new.placed) {
+    for next in 0 .. length(new_outline.placed) {
         if next == length(pending) { break }
         for at in referring[pending[next]] {
             if far[at] >= 0 { continue }
@@ -275,23 +310,29 @@ function same_declaration(old: Outline, old_build: Build, was: Int64, new: Outli
 /// a value that the old version's type of the same name does not, by their
 /// definitions: the old type has a predicate, and the code of the new one's,
 /// if it has one, is not the same.
-public function widened_types(old: Outline, old_version: (Ir, Build), new: Outline, new_version: (Ir, Build)) -> Map<Int64, ()>
+public function widened_types(old_outline: Outline, old_version: (Ir, Build), new_outline: Outline, new_version: (Ir, Build)) -> Map<Int64, ()>
 effects { pure }
+requires { outlines(old_outline, old_version.1) && outlines(new_outline, new_version.1) }
+ensures {
+    all (id, _) in result {
+        id >= 0 && id < length(new_version.0.definitions) && new_version.0.definitions[id].kind is distinct_ | refined_
+    }
+}
 {
     let (old_ir, old_build) = old_version
     let (new_ir, new_build) = new_version
     var before: Map<Text, Int64> = [:]
     for id in 0 .. length(old_ir.definitions) {
         if !(old_ir.definitions[id].kind is distinct_ | refined_) { continue }
-        let at = placed_at(old, old_ir.definitions[id].span.start)
-        if at >= 0 { before[old.placed[at].key] = id }
+        let at = placed_at(old_outline, old_ir.definitions[id].span.start)
+        if at >= 0 { before[old_outline.placed[at].key] = id }
     }
     var widened: Map<Int64, ()> = [:]
     for id in 0 .. length(new_ir.definitions) {
         if !(new_ir.definitions[id].kind is distinct_ | refined_) { continue }
-        let at = placed_at(new, new_ir.definitions[id].span.start)
+        let at = placed_at(new_outline, new_ir.definitions[id].span.start)
         if at < 0 { continue }
-        let some(was) = get(before, new.placed[at].key) else { continue }
+        let some(was) = get(before, new_outline.placed[at].key) else { continue }
         let code = predicate_code(new_ir, new_build, id)
         let old_code = predicate_code(old_ir, old_build, was)
         if code == old_code || old_code == "" { continue }

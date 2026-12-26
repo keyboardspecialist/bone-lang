@@ -1,6 +1,6 @@
 module narrowing
 
-use declarations.identity_of
+use declarations.{file_within, identity_of, sources_within}
 use digest.Identity
 use load.Build
 use resolved.{DeclarationKind, Declared, Target}
@@ -51,7 +51,28 @@ public record GivesOut {
 /// excepted, that give out a capability, in source order and, in a
 /// capability, in the order of its operations. refs is what each name refers
 /// to by (source, start), as the type checker keeps it.
-public function classify(build: Build, declarations: List<Declared>, refs: Map<(Int64, Int64), Target>) -> List<GivesOut> effects { pure } {
+public function classify(build: Build, declarations: List<Declared>, refs: Map<(Int64, Int64), Target>) -> List<GivesOut> effects { pure }
+requires {
+    sources_within(build)
+    all declared in declarations {
+        declared.source >= 0 && declared.source < length(build.sources) && declared.index >= 0
+            && (declared.lambda || declared.index < length(build.sources[declared.source].file.declarations))
+    }
+    all (_, target) in refs {
+        match target {
+            declaration(id) => id >= 0 && id < length(declarations)
+            _ => true
+        }
+    }
+}
+ensures {
+    all given in result {
+        given.gives >= 0 && given.gives < length(declarations) && declarations[given.gives].kind == DeclarationKind.capability_
+            && build.sources[given.source].package >= 0 && (given.giving == Giving.mints || given.from == given.gives || given.from >= 0)
+            && (given.from >= 0 || given.from_name == "")
+    }
+}
+{
     var found: List<GivesOut> = []
     var id = 0
     for declared in declarations {
@@ -155,7 +176,17 @@ function has_data(build: Build, declarations: List<Declared>, id: Int64) -> Bool
 }
 
 /// A declaration named `module::Name`, or `Name` in the prelude.
-public function name_of(build: Build, declarations: List<Declared>, id: Int64) -> Text effects { pure } {
+public function name_of(build: Build, declarations: List<Declared>, id: Int64) -> Text effects { pure }
+requires {
+    id >= 0 && id < length(declarations)
+    declarations[id].source >= 0 && declarations[id].source < length(build.sources)
+    file_within(build.sources[declarations[id].source].bytes, build.sources[declarations[id].source].file)
+}
+ensures {
+    ends_with(result, declarations[id].name)
+    build.sources[declarations[id].source].package >= 0 || result == declarations[id].name
+}
+{
     let declared = declarations[id]
     let source = build.sources[declared.source]
     if source.package < 0 { return declared.name }
@@ -172,7 +203,19 @@ public function name_of(build: Build, declarations: List<Declared>, id: Int64) -
 /// What gives out a capability in the root package, by the identity of the
 /// top-level declaration (declarations.bone) it is or belongs to, as the
 /// contract tools find declarations.
-public function gives_out_by_identity(build: Build, given: List<GivesOut>) -> Map<Identity, List<GivesOut>> effects { pure } {
+public function gives_out_by_identity(build: Build, given: List<GivesOut>) -> Map<Identity, List<GivesOut>> effects { pure }
+requires {
+    sources_within(build)
+    all one in given {
+        one.source >= 0 && one.source < length(build.sources) && one.index >= 0
+            && one.index < length(build.sources[one.source].file.declarations)
+    }
+}
+ensures {
+    sum (_, list) in result { length(list) } == count one in given { build.sources[one.source].package == 0 }
+    all (_, list) in result { length(list) != 0 }
+}
+{
     var map: Map<Identity, List<GivesOut>> = [:]
     for one in given {
         let source = build.sources[one.source]
@@ -189,7 +232,9 @@ public function gives_out_by_identity(build: Build, given: List<GivesOut>) -> Ma
 
 /// The words of the label a tool shows for what it does: `narrowing` or
 /// `minting`.
-public function giving_word(giving: Giving) -> Text effects { pure } {
+public function giving_word(giving: Giving) -> Text effects { pure }
+ensures nothing
+{
     return match giving {
         narrows => "narrowing"
         mints => "minting"

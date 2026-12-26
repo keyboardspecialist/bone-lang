@@ -11,7 +11,27 @@ use typecheck.{InspectedRow, Inspection}
 /// what each refers to, and the type of every expression. The prelude's own
 /// are left out. A place is a file, named as diagnostics name it, and byte
 /// offsets into it.
-public function inspection_json(build: Build, resolution: Resolution, inspection: Inspection, shown: Text) -> Text effects { pure } {
+public function inspection_json(build: Build, resolution: Resolution, inspection: Inspection, shown: Text) -> Text effects { pure }
+requires {
+    all declared in resolution.declarations { declared.source >= 0 && declared.source < length(build.sources) }
+    all local in resolution.locals { local.source >= 0 && local.source < length(build.sources) }
+    length(inspection.locals) >= length(resolution.locals)
+    all reference in resolution.references {
+        reference.source >= 0 && reference.source < length(build.sources)
+            && match reference.target {
+                declaration(id) | type_parameter(id, _) | effect_parameter(id) | refinement_self(id) | self_type(id) => id >= 0
+                    && id < length(resolution.declarations)
+                local(id) => id >= 0 && id < length(resolution.locals)
+                _ => true
+            }
+    }
+    all (source, _, _, _) in inspection.expressions { source >= 0 && source < length(build.sources) }
+}
+ensures {
+    starts_with(result, "{\"program\":" + json_string(shown) + ",\"files\":[") && ends_with(result, "]}")
+    contains(result, "],\"declarations\":[") && contains(result, "],\"expressions\":[")
+}
+{
     let prelude = length(build.sources) - 1
     var files: List<Text> = []
     for index in 0 .. prelude {

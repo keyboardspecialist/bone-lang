@@ -54,7 +54,9 @@ public record Indexed {
 
 /// The fingerprint of the declaration's text (specification, Targets and
 /// fingerprints).
-public function fingerprint_of(entry: Indexed) -> Text effects { pure } {
+public function fingerprint_of(entry: Indexed) -> Text effects { pure }
+ensures { byte_length(result) == 16 }
+{
     return fingerprint(entry.text)
 }
 
@@ -62,8 +64,41 @@ public function fingerprint_of(entry: Indexed) -> Text effects { pure } {
 /// and then in source order.
 public record Index { files: List<ViewFile>, declarations: List<Indexed> }
 
+/// Whether position is the place of an entry of the index that is a
+/// declaration of its file's tree, whose span runs from code_start to end,
+/// and whose bytes lie in its file's view text: from start, at most
+/// code_start, to end.
+public function in_index(index: Index, position: Int64) -> Bool effects { pure }
+ensures nothing
+{
+    if position < 0 || position >= length(index.declarations) { return false }
+    let entry = index.declarations[position]
+    return entry.file >= 0 && entry.file < length(index.files) && entry.item >= 0
+        && entry.item < length(index.files[entry.file].tree.declarations)
+        && index.files[entry.file].tree.declarations[entry.item].span == Span { start = entry.code_start, end = entry.end }
+        && 0 <= entry.start && entry.start <= entry.code_start && entry.code_start <= entry.end
+        && entry.end <= byte_length(index.files[entry.file].text)
+}
+
+/// Whether every entry of an index is in it (see in_index).
+public function consistent(index: Index) -> Bool effects { pure }
+ensures nothing
+{
+    return all position in 0 .. length(index.declarations) { in_index(index, position) }
+}
+
 /// The index of the root package of a build that checks.
-public function index_build(build: Build) -> Index effects { pure } {
+public function index_build(build: Build) -> Index effects { pure }
+requires {
+    all source in build.sources {
+        source.package != 0 || to_bytes(source.text) == source.bytes && file_within(source.bytes, source.file)
+    }
+}
+ensures {
+    length(result.files) == count source in build.sources { source.package == 0 }
+    consistent(result)
+}
+{
     var files: List<ViewFile> = []
     for source in build.sources {
         if source.package == 0 { files += [view_file(source)] }
@@ -72,7 +107,24 @@ public function index_build(build: Build) -> Index effects { pure } {
 }
 
 /// The index of view files.
-public function index_files(files: List<ViewFile>) -> Index effects { pure } {
+public function index_files(files: List<ViewFile>) -> Index effects { pure }
+requires {
+    all file in files {
+        to_bytes(file.text) == file.bytes && file_within(file.bytes, file.tree)
+            && all token in file.tokens { span_within(file.bytes, Span { start = token.start, end = token.end }) }
+    }
+}
+ensures {
+    length(result.files) == length(files)
+    length(result.declarations) == sum file in files { length(file.tree.declarations) }
+    all at in 1 .. length(result.declarations) {
+        result.declarations[at - 1].file < result.declarations[at].file
+            || result.declarations[at - 1].file == result.declarations[at].file
+            && result.declarations[at - 1].item + 1 == result.declarations[at].item
+    }
+    consistent(result)
+}
+{
     var declarations: List<Indexed> = []
     var file_index = 0
     for file in files {
@@ -88,7 +140,15 @@ public function index_files(files: List<ViewFile>) -> Index effects { pure } {
 
 /// The view of a source: formatted when the formatter accepts it and its
 /// output has as many declarations, else the author's text.
-public function view_file(source: Source) -> ViewFile effects { pure } {
+public function view_file(source: Source) -> ViewFile effects { pure }
+requires { to_bytes(source.text) == source.bytes && file_within(source.bytes, source.file) }
+ensures {
+    result.path == source.shown
+    length(result.tree.declarations) == length(source.file.declarations)
+    result.formatted || result.bytes == source.bytes
+    to_bytes(result.text) == result.bytes
+}
+{
     let module_name = module_of(source.bytes, source.file)
     let (bytes, tokens, tree) = try format_tree(source.bytes, source.file) recover {
         _ => {
@@ -144,7 +204,15 @@ function module_of(bytes: Bytes, file: File) -> Text effects { pure } {
 
 /// What a declaration declares, and where its name is: for an
 /// implementation from its keyword to the end of its type.
-public function kind_and_name(bytes: Bytes, declaration: Declaration) -> (DeclarationKind, Span) effects { pure } {
+public function kind_and_name(bytes: Bytes, declaration: Declaration) -> (DeclarationKind, Span) effects { pure }
+requires {
+    match declaration.item {
+        implementation_item(trait_name, _, _) => 0 <= trait_name.start && trait_name.start <= length(bytes)
+        _ => true
+    }
+}
+ensures nothing
+{
     return match declaration.item {
         record_item(name, _, _) | intrinsic_type(name, _) => (DeclarationKind.record_, name)
         enum_item(name, _, _) => (DeclarationKind.enum_, name)
@@ -176,7 +244,9 @@ function kind_byte(kind: DeclarationKind) -> Int64 effects { pure } {
 }
 
 /// The word a kind is written with in targets and reports.
-public function kind_word(kind: DeclarationKind) -> Text effects { pure } {
+public function kind_word(kind: DeclarationKind) -> Text effects { pure }
+ensures nothing
+{
     return match kind {
         record_ => "record"
         enum_ => "enum"
@@ -190,7 +260,14 @@ public function kind_word(kind: DeclarationKind) -> Text effects { pure } {
 }
 
 /// The kind a word names.
-public function kind_named(word: Text) -> Option<DeclarationKind> effects { pure } {
+public function kind_named(word: Text) -> Option<DeclarationKind> effects { pure }
+ensures {
+    match result {
+        some(kind) => kind_word(kind) == word
+        none => true
+    }
+}
+{
     for kind in [DeclarationKind.record_, DeclarationKind.enum_, DeclarationKind.type_, DeclarationKind.capability_,
         DeclarationKind.function_, DeclarationKind.trait_, DeclarationKind.implementation_, DeclarationKind.test_] {
         if kind_word(kind) == word { return Option.some(kind) }
@@ -200,7 +277,13 @@ public function kind_named(word: Text) -> Option<DeclarationKind> effects { pure
 
 /// The bytes of span without layout and comments, as identities hash names
 /// and paths.
-public function path_bytes(bytes: Bytes, span: Span) -> Bytes effects { pure } {
+public function path_bytes(bytes: Bytes, span: Span) -> Bytes effects { pure }
+requires { span_within(bytes, span) }
+ensures {
+    length(result) <= span.end - span.start
+    all byte in result { !(byte is ' ' | '\t' | '\r' | '\n') }
+}
+{
     var kept: Bytes = []
     var at = span.start
     while at < span.end decreases { span.end - at } {
@@ -238,7 +321,15 @@ function hash_bytes(identity: Identity, bytes: Bytes) -> Identity effects { pure
 }
 
 /// The argument of a declaration's `@stable`, quotes included.
-public function stable_span(bytes: Bytes, declaration: Declaration) -> Option<Span> effects { pure } {
+public function stable_span(bytes: Bytes, declaration: Declaration) -> Option<Span> effects { pure }
+requires { within(bytes, declaration) }
+ensures {
+    match result {
+        some(argument) => argument.end > argument.start + 1 && !(declaration.item is test_item(_, _, _))
+        none => true
+    }
+}
+{
     if declaration.item is test_item(_, _, _) { return Option.none }
     for annotation in declaration.annotations {
         let name = slice(bytes, annotation.name.start, annotation.name.end)
@@ -253,7 +344,10 @@ public function stable_span(bytes: Bytes, declaration: Declaration) -> Option<Sp
 /// The semantic identity of a declaration of the root package (the
 /// specification's identities): from its `@stable` token, or from its
 /// module, kind and name.
-public function identity_of(bytes: Bytes, file: File, declaration: Declaration) -> Identity effects { pure } {
+public function identity_of(bytes: Bytes, file: File, declaration: Declaration) -> Identity effects { pure }
+requires { within(bytes, declaration) && module_within(bytes, file) }
+ensures nothing
+{
     let start = identity_text(identity_start(), "bone.semantic-id/1")
     if stable_span(bytes, declaration) is some(written) {
         let hashed = identity_text(start, "stable")
@@ -271,7 +365,13 @@ public function identity_of(bytes: Bytes, file: File, declaration: Declaration) 
 }
 
 /// The index of the first token that starts at or after offset.
-public function token_at(tokens: List<Token>, offset: Int64) -> Int64 effects { pure } {
+public function token_at(tokens: List<Token>, offset: Int64) -> Int64 effects { pure }
+ensures {
+    result >= 0 && result <= length(tokens)
+    result == length(tokens) || tokens[result].start >= offset
+    result == 0 || tokens[result - 1].start < offset
+}
+{
     var low = 0
     var high = length(tokens)
     while low < high decreases { high - low } {
@@ -282,13 +382,16 @@ public function token_at(tokens: List<Token>, offset: Int64) -> Int64 effects { 
 }
 
 /// Whether a token is a `///` comment.
-public function is_doc_comment(bytes: Bytes, token: Token) -> Bool effects { pure } {
+public function is_doc_comment(bytes: Bytes, token: Token) -> Bool effects { pure }
+requires { span_within(bytes, Span { start = token.start, end = token.end }) }
+ensures nothing
+{
     return token.kind == Kind.line_comment && token.end - token.start >= 3 && bytes[token.start] == '/'
         && bytes[token.start + 1] == '/' && bytes[token.start + 2] == '/'
 }
 
 /// A declaration's start moved up over the `///` lines directly above it.
-public function doc_start(bytes: Bytes, tokens: List<Token>, start: Int64) -> Int64 effects { pure } {
+function doc_start(bytes: Bytes, tokens: List<Token>, start: Int64) -> Int64 effects { pure } {
     var index = token_at(tokens, start)
     var result = start
     while index > 0 decreases { index } {
@@ -309,7 +412,16 @@ public function doc_start(bytes: Bytes, tokens: List<Token>, start: Int64) -> In
 }
 
 /// The spans of a declaration's implementation bodies.
-public function holes_of(declaration: Declaration) -> List<Span> effects { pure } {
+public function holes_of(declaration: Declaration) -> List<Span> effects { pure }
+ensures {
+    match declaration.item {
+        function_item(_) => length(result) <= 1
+        capability_item(_, _, _, _, operations) => length(result) <= length(operations)
+        trait_item(_, methods) | implementation_item(_, _, methods) => length(result) <= length(methods)
+        _ => length(result) == 0
+    }
+}
+{
     return match declaration.item {
         function_item(declared) => bodies([declared])
         capability_item(_, _, _, _, operations) => bodies(operations)
@@ -326,8 +438,75 @@ function bodies(functions: List<Function>) -> List<Span> effects { pure } {
     return spans
 }
 
+/// Whether the spans of a declaration that the index reads lie in bytes: its
+/// own, the names and arguments of its annotations, and the one kind_and_name
+/// gives.
+public function within(bytes: Bytes, declaration: Declaration) -> Bool effects { pure }
+ensures nothing
+{
+    if !span_within(bytes, declaration.span) { return false }
+    for annotation in declaration.annotations {
+        if !span_within(bytes, annotation.name) { return false }
+        if annotation.argument is some(argument) && !span_within(bytes, argument) { return false }
+    }
+    if declaration.item is implementation_item(trait_name, _, _) {
+        if trait_name.start < 0 || trait_name.start > length(bytes) { return false }
+    }
+    let (_, name) = kind_and_name(bytes, declaration)
+    return span_within(bytes, name)
+}
+
+/// Whether the spans of a file's module path, of its imports and of its
+/// declarations that the index reads lie in bytes (see within), each import
+/// naming a path.
+public function file_within(bytes: Bytes, file: File) -> Bool effects { pure }
+ensures nothing
+{
+    return module_within(bytes, file)
+        && all import_ in file.imports {
+            length(import_.path) != 0 && all name in import_.path { span_within(bytes, name) }
+                && match import_.group {
+                    some(names) => all name in names { span_within(bytes, name) }
+                    none => true
+                }
+        } && all declaration in file.declarations { within(bytes, declaration) }
+}
+
+/// Whether the span of a file's module path lies in bytes.
+function module_within(bytes: Bytes, file: File) -> Bool effects { pure } {
+    let path = file.module_path
+    return length(path) == 0 || span_within(bytes, Span { start = path[0].start, end = path[length(path) - 1].end })
+}
+
+/// Whether the files of every source of a build lie in its bytes (see
+/// file_within).
+public function sources_within(build: Build) -> Bool effects { pure }
+ensures nothing
+{
+    return all source in build.sources { file_within(source.bytes, source.file) }
+}
+
+/// Whether the spans of a boundary line's capabilities and places lie in its
+/// manifest's bytes.
+public function line_within(manifest: Manifest, line: BoundaryLine) -> Bool effects { pure }
+ensures nothing
+{
+    return all item in line.capabilities + line.places { span_within(manifest.bytes, item.span) }
+}
+
+/// Whether span lies in bytes, its start not after its end.
+function span_within(bytes: Bytes, span: Span) -> Bool effects { pure } {
+    return 0 <= span.start && span.start <= span.end && span.end <= length(bytes)
+}
+
 /// The name of a declaration as the index spells it.
-public function name_of(bytes: Bytes, declaration: Declaration) -> Text effects { pure } {
+public function name_of(bytes: Bytes, declaration: Declaration) -> Text effects { pure }
+requires { within(bytes, declaration) }
+ensures {
+    kind_and_name(bytes, declaration).0 == DeclarationKind.test_
+        || !starts_with(result, " ") && !ends_with(result, " ") && !contains(result, "\n")
+}
+{
     let (kind, span) = kind_and_name(bytes, declaration)
     if kind == DeclarationKind.test_ {
         let some(label) = to_text(slice(bytes, span.start, span.end)) else { return "" }
@@ -345,7 +524,14 @@ public function name_of(bytes: Bytes, declaration: Declaration) -> Text effects 
 
 /// The bytes of span with each run of layout one space, and none at the
 /// start or the end.
-public function collapsed(bytes: Bytes, span: Span) -> Text effects { pure } {
+public function collapsed(bytes: Bytes, span: Span) -> Text effects { pure }
+requires { span_within(bytes, span) }
+ensures {
+    byte_length(result) <= span.end - span.start
+    !starts_with(result, " ") && !ends_with(result, " ") && !contains(result, "  ")
+    !contains(result, "\t") && !contains(result, "\r") && !contains(result, "\n")
+}
+{
     var kept: Bytes = []
     var pending = false
     for at in span.start .. span.end {
@@ -396,22 +582,37 @@ function indexed(file: ViewFile, file_index: Int64, item: Int64, declaration: De
 }
 
 /// The declaration of the tree an entry of the index is.
-public function declaration_of(index: Index, entry: Indexed) -> Declaration effects { pure } {
+public function declaration_of(index: Index, entry: Indexed) -> Declaration effects { pure }
+requires {
+    entry.file >= 0 && entry.file < length(index.files)
+    entry.item >= 0 && entry.item < length(index.files[entry.file].tree.declarations)
+}
+ensures nothing
+{
     return index.files[entry.file].tree.declarations[entry.item]
 }
 
 /// Whether offset is inside one of the declaration's implementation bodies.
-public function in_body(entry: Indexed, offset: Int64) -> Bool effects { pure } {
+public function in_body(entry: Indexed, offset: Int64) -> Bool effects { pure }
+ensures nothing
+{
     return any hole in entry.holes { offset >= hole.start && offset < hole.end }
 }
 
 /// `module::name`.
-public function path_of(entry: Indexed) -> Text effects { pure } {
+public function path_of(entry: Indexed) -> Text effects { pure }
+ensures nothing
+{
     return entry.module_name + "::" + entry.name
 }
 
 /// The line a declaration's target is given by: `// KIND module::name  sem:1:…  base fp:…`.
-public function header_of(entry: Indexed) -> Text effects { pure } {
+public function header_of(entry: Indexed) -> Text effects { pure }
+ensures {
+    starts_with(result, "// " + kind_word(entry.kind) + " " + entry.module_name + "::") && ends_with(result, "\n")
+    contains(result, "  sem:1:") && contains(result, "  base fp:")
+}
+{
     return "// " + kind_word(entry.kind) + " " + path_of(entry) + "  " + identity_target(entry.identity) + "  base fp:"
         + fingerprint_of(entry) + "\n"
 }
@@ -427,7 +628,16 @@ public enum Target {
 
 /// Reads a target: `[kind ]module.path::name`, `stable:<token>` or
 /// `sem:1:<32 hexadecimal digits>`, with the blanks around it ignored.
-public function target_of(written: Text) -> Target effects { pure } {
+public function target_of(written: Text) -> Target effects { pure }
+ensures {
+    match result {
+        stable(token) => contains(written, "stable:" + token)
+        identity(_) => contains(written, "sem:1:")
+        path(_, module_name, name) => contains(written, module_name + "::" + name)
+        invalid => true
+    }
+}
+{
     let bytes = to_bytes(written)
     var start = 0
     while start < length(bytes) && bytes[start] is ' ' | '\t' decreases { length(bytes) - start } { start += 1 }
@@ -485,7 +695,9 @@ function name_matches(entry: Indexed, name: Text) -> Bool effects { pure } {
 }
 
 /// Whether a target names a declaration.
-public function target_matches(target: Target, entry: Indexed) -> Bool effects { pure } {
+public function target_matches(target: Target, entry: Indexed) -> Bool effects { pure }
+ensures nothing
+{
     return match target {
         stable(token) => entry.stable == Option.some(token)
         identity(identity) => entry.identity == identity
@@ -498,7 +710,14 @@ public function target_matches(target: Target, entry: Indexed) -> Bool effects {
 }
 
 /// The positions in the index of the declarations a target names.
-public function resolve_target(index: Index, written: Text) -> List<Int64> effects { pure } {
+public function resolve_target(index: Index, written: Text) -> List<Int64> effects { pure }
+ensures {
+    all at in 0 .. length(result) {
+        result[at] >= 0 && result[at] < length(index.declarations) && (at == 0 || result[at - 1] < result[at])
+    }
+    all position in result { target_matches(target_of(written), index.declarations[position]) }
+}
+{
     let target = target_of(written)
     var matches: List<Int64> = []
     var position = 0
@@ -519,7 +738,9 @@ function candidate_line(entry: Indexed) -> Text effects { pure } {
 /// declaration: those of the same name anywhere, else every declaration of
 /// the module it names, or for a `stable:` target every declaration with a
 /// `@stable` token.
-public function candidates(index: Index, written: Text) -> Text effects { pure } {
+public function candidates(index: Index, written: Text) -> Text effects { pure }
+ensures { result == "" || starts_with(result, "  ") && ends_with(result, "\n") }
+{
     let target = target_of(written)
     for pass in 0 .. 2 {
         var listed = ""
@@ -538,7 +759,14 @@ public function candidates(index: Index, written: Text) -> Text effects { pure }
 
 /// Why a target did not name exactly one declaration: none, with the
 /// candidates, or several, with each of them (the first 16).
-public function unresolved(index: Index, written: Text, matches: List<Int64>) -> Text effects { pure } {
+public function unresolved(index: Index, written: Text, matches: List<Int64>) -> Text effects { pure }
+requires { all position in matches { position >= 0 && position < length(index.declarations) } }
+ensures {
+    length(matches) != 0 || starts_with(result, "bone: no declaration matches target '" + written + "'\n")
+    length(matches) == 0 || starts_with(result, "bone: target '" + written + "' is ambiguous; candidates:\n")
+    ends_with(result, "\n")
+}
+{
     if length(matches) == 0 {
         var out = "bone: no declaration matches target '" + written + "'\n"
         if !contains(written, "::") && !starts_with(written, "stable:") && !starts_with(written, "sem:1:") {
@@ -562,7 +790,13 @@ public function unresolved(index: Index, written: Text, matches: List<Int64>) ->
 /// A boundary line of a manifest in canonical form: `confine` or `deny`,
 /// the capabilities separated by `, `, `to` or `in`, and the places
 /// separated by `, `, each as written.
-public function boundary_line_text(manifest: Manifest, line: BoundaryLine) -> Text effects { pure } {
+public function boundary_line_text(manifest: Manifest, line: BoundaryLine) -> Text effects { pure }
+requires { line_within(manifest, line) }
+ensures {
+    starts_with(result, if line.confine { "confine " } else { "deny " })
+    length(line.places) == 0 || contains(result, if line.confine { " to " } else { " in " })
+}
+{
     var out = if line.confine { "confine " } else { "deny " }
     var index = 0
     for item in line.capabilities + line.places {
