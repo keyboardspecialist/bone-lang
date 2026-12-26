@@ -1094,10 +1094,7 @@ writes { e.types, e.type_ids, e.unsupported, e.internal }
 requires { type_fits(ir, e, ty) }
 ensures {
     result == -1 || is_concrete(e, result)
-    (result == -1) == !(match e.types[ty] {
-        nominal(definition, _) => ir.definitions[definition].kind == DefinitionKind.distinct_ || ir.definitions[definition].kind == DefinitionKind.refined_
-        _ => false
-    })
+    (result == -1) == !wraps(ir, e, ty)
 }
 {
     let nominal(definition, _) = e.types[ty] else { return -1 }
