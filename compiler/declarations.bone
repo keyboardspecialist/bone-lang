@@ -477,9 +477,7 @@ ensures nothing
 /// Whether the spans of a file's module path, of its imports and of its
 /// declarations that the index reads lie in bytes (see within), each import
 /// naming a path.
-public function file_within(bytes: Bytes, file: File) -> Bool effects { pure }
-ensures nothing
-{
+function file_within(bytes: Bytes, file: File) -> Bool effects { pure } {
     return module_within(bytes, file)
         && all import_ in file.imports {
             length(import_.path) != 0 && all name in import_.path { span_within(bytes, name) }
@@ -491,7 +489,9 @@ ensures nothing
 }
 
 /// Whether the span of a file's module path lies in bytes.
-function module_within(bytes: Bytes, file: File) -> Bool effects { pure } {
+public function module_within(bytes: Bytes, file: File) -> Bool effects { pure }
+ensures nothing
+{
     let path = file.module_path
     return length(path) == 0 || span_within(bytes, Span { start = path[0].start, end = path[length(path) - 1].end })
 }

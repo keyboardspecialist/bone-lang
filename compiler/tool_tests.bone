@@ -2,11 +2,11 @@ module tool_tests
 
 use authority_view.authority_view
 use contract_diff.{declaration_delta, pairs_of, same_signature}
-use declarations.{Index, ViewFile, consistent, index_build, index_files, path_of, resolve_target, unresolved}
+use declarations.{Index, ViewFile, consistent, identity_of, index_build, index_files, path_of, resolve_target, unresolved}
 use lexer.lex
 use load.{Build, Source}
 use merge.merge_file
-use narrowing.name_of
+use narrowing.{GivesOut, Giving, gives_out_by_identity, name_of}
 use parser.parse
 use resolved.{DeclarationKind, Declared}
 use syntax.Span
@@ -99,6 +99,26 @@ test "a declaration is named by its module" {
         lambda = false,
     }
     name_of(build, [line], 0) == "shop.orders::Line"
+}
+
+test "what gives out a capability is found by the identity of its declaration" {
+    let source = source_of("shop.bone", "module shop\n\npublic record Line { price: Int64 }\n\npublic function till() -> Int64 { return 0 }\n")
+    let given = GivesOut {
+        source = 0,
+        index = 1,
+        operation = -1,
+        operation_name = "",
+        giving = Giving.mints,
+        gives = 0,
+        gives_name = "shop::Till",
+        from = -1,
+        from_name = "",
+        data = false,
+        states_ensures = false,
+    }
+    let found = gives_out_by_identity(Build { sources = [source], packages = [], packaged = false }, [given])
+    let till = identity_of(source.bytes, source.file, source.file.declarations[1])
+    length(found) == 1 && get(found, till) == Option.some([given])
 }
 
 test "a capability that nothing declares is named, and the view exits with 1" {
